@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.cadence.music"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.cadence.music"
