@@ -99,7 +99,7 @@ fun NowPlayingSheet(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeek: (Float) -> Unit,
-    onToggleFavorite: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onPlayTrack: (Track) -> Unit
@@ -214,7 +214,7 @@ fun NowPlayingSheet(
                 )
 
                 Surface(
-                    onClick = onToggleFavorite,
+                    onClick = { onToggleFavorite(track.id) },
                     shape = CircleShape,
                     color = Color.White.copy(alpha = 0.12f),
                     modifier = Modifier.size(38.dp)
@@ -336,7 +336,7 @@ fun NowPlayingSheet(
 
             // Tactile Wavy Scrubber + Timecodes
             WavyScrubber(
-                progress = uiState.progress,
+                progressProvider = { uiState.progress },
                 isPlaying = uiState.isPlaying,
                 onSeek = onSeek,
                 modifier = Modifier.fillMaxWidth()

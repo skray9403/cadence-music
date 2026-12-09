@@ -167,7 +167,7 @@ fun LibraryScreen(
                 }
             }
 
-            if (!uiState.hasAudioPermission && uiState.isUsingSampleCatalog) {
+            if (!uiState.hasAudioPermission) {
                 item(key = "permission_banner") {
                     Surface(
                         onClick = onRequestPermission,
@@ -597,3 +597,16 @@ private fun MiniEqualizerBars(isPlaying: Boolean) {
         }
     }
 }
+
+@Composable
+fun TrackRow(
+    track: Track,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit
+) = TrackListRow(
+    track = track,
+    isCurrent = isCurrent,
+    isPlaying = isPlaying,
+    onClick = onClick
+)

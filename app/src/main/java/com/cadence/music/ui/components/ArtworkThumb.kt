@@ -88,7 +88,7 @@ fun LivingAuraBackdrop(
 fun ArtworkThumb(
     artUri: String?,
     paletteKey: String,
-    contentDescription: String?,
+    contentDescription: String? = null,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(14.dp),
     showHairlineBorder: Boolean = true
