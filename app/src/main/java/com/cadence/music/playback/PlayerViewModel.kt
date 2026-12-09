@@ -18,6 +18,7 @@ import com.cadence.music.model.LibraryFilter
 import com.cadence.music.model.MotionPreset
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.PunchHoleMode
+import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.ThemePreference
 import com.cadence.music.model.Track
 import kotlinx.coroutines.delay
@@ -184,10 +185,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipNext() {
-        val list = _uiState.value.tracks
+        val state = _uiState.value
+        val list = state.tracks
         if (list.isEmpty()) return
-        val curIdx = list.indexOfFirst { it.id == _uiState.value.currentTrack?.id }
+        if (state.repeatMode == RepeatMode.ONE && state.currentTrack != null) {
+            playTrack(state.currentTrack)
+            return
+        }
+        if (state.isShuffleEnabled && list.size > 1) {
+            val candidates = list.filter { it.id != state.currentTrack?.id }
+            playTrack(candidates.random())
+            return
+        }
+        val curIdx = list.indexOfFirst { it.id == state.currentTrack?.id }
         playTrack(list[(curIdx + 1).mod(list.size)])
+    }
+
+    fun toggleShuffle() {
+        _uiState.update { it.copy(isShuffleEnabled = !it.isShuffleEnabled) }
+    }
+
+    fun cycleRepeatMode() {
+        _uiState.update { state ->
+            val next = when (state.repeatMode) {
+                RepeatMode.OFF -> RepeatMode.ALL
+                RepeatMode.ALL -> RepeatMode.ONE
+                RepeatMode.ONE -> RepeatMode.OFF
+            }
+            state.copy(repeatMode = next)
+        }
     }
 
     fun skipPrevious() {

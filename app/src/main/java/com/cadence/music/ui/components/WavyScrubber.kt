@@ -74,7 +74,7 @@ fun WavyScrubber(
         val midY = size.height / 2f
         val progress = progressProvider().coerceIn(0f, 1f)
         val activeX = (progress * size.width).coerceAtLeast(0f)
-        val strokePx = 4.dp.toPx()
+        val strokePx = 4.5.dp.toPx()
 
         drawLine(
             color = trackBg,
@@ -85,7 +85,7 @@ fun WavyScrubber(
         )
 
         wavePath.reset()
-        val maxAmp = 4.5.dp.toPx() * amplitudeState.value
+        val maxAmp = 5.5.dp.toPx() * amplitudeState.value
         val phase = phaseState.value
         val wavelength = 24.dp.toPx()
         var x = 0f

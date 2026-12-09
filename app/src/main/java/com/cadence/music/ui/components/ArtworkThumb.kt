@@ -41,19 +41,25 @@ fun ArtworkThumb(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 color = accent.copy(alpha = 0.24f),
-                radius = size.minDimension * 0.42f,
-                center = Offset(size.width * 0.78f, size.height * 0.25f)
+                radius = size.minDimension * 0.44f,
+                center = Offset(size.width * 0.78f, size.height * 0.24f)
             )
             drawCircle(
-                color = Color.Black.copy(alpha = 0.16f),
-                radius = size.minDimension * 0.34f,
-                center = Offset(size.width * 0.22f, size.height * 0.82f)
+                color = Color.Black.copy(alpha = 0.18f),
+                radius = size.minDimension * 0.36f,
+                center = Offset(size.width * 0.20f, size.height * 0.84f)
+            )
+            drawCircle(
+                color = accent.copy(alpha = 0.12f),
+                radius = size.minDimension * 0.18f,
+                center = Offset(size.width * 0.5f, size.height * 0.5f)
             )
         }
         Icon(
             imageVector = Icons.Rounded.MusicNote,
             contentDescription = null,
-            tint = accent.copy(alpha = 0.85f)
+            tint = accent.copy(alpha = 0.9f),
+            modifier = Modifier.fillMaxSize(0.32f)
         )
         if (!artUri.isNullOrBlank()) {
             AsyncImage(

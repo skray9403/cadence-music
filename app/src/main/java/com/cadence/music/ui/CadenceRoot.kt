@@ -1,10 +1,13 @@
 package com.cadence.music.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -12,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -58,6 +62,7 @@ import com.cadence.music.ui.screens.SearchScreen
 import com.cadence.music.ui.screens.SettingsScreen
 import com.cadence.music.ui.theme.LocalCadenceMotion
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CadenceRoot(
     uiState: PlayerUiState,
@@ -71,6 +76,7 @@ fun CadenceRoot(
 
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
     var isScrollMorphed by rememberSaveable { mutableStateOf(false) }
+    val imeVisible = WindowInsets.isImeVisible
 
     val scrollConnection = remember {
         object : NestedScrollConnection {
@@ -85,59 +91,76 @@ fun CadenceRoot(
         }
     }
 
-    val bottomDockClearance = if (isExpandedWidth) 24.dp else 112.dp
+    val bottomDockClearance = when {
+        isExpandedWidth -> 24.dp
+        imeVisible -> 16.dp
+        uiState.preferences.dockStyle == DockStyle.VINYL_NOTCH -> 132.dp
+        else -> 112.dp
+    }
+
+    val surfaceBg = MaterialTheme.colorScheme.surface
 
     val entryProvider = entryProvider {
         entry<LibraryRoute> {
-            LibraryScreen(
-                uiState = uiState,
-                reselectEvents = navigator.reselectEvents,
-                scrollConnection = scrollConnection,
-                bottomInsetPadding = bottomDockClearance,
-                onSelectFilter = viewModel::setFilter,
-                onPlayTrack = viewModel::playTrack,
-                onShuffleAll = viewModel::shuffleAll,
-                onOpenSettings = { navigator.navigate(SettingsRoute) },
-                onRequestPermission = onRequestAudioPermission
-            )
+            OpaqueRouteContainer(surfaceBg) {
+                LibraryScreen(
+                    uiState = uiState,
+                    reselectEvents = navigator.reselectEvents,
+                    scrollConnection = scrollConnection,
+                    bottomInsetPadding = bottomDockClearance,
+                    onSelectFilter = viewModel::setFilter,
+                    onPlayTrack = viewModel::playTrack,
+                    onShuffleAll = viewModel::shuffleAll,
+                    onOpenSettings = { navigator.navigate(SettingsRoute) },
+                    onRequestPermission = onRequestAudioPermission
+                )
+            }
         }
         entry<AlbumsRoute> {
-            AlbumsScreen(
-                albums = uiState.albums,
-                scrollConnection = scrollConnection,
-                bottomInsetPadding = bottomDockClearance,
-                onSelectAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) }
-            )
+            OpaqueRouteContainer(surfaceBg) {
+                AlbumsScreen(
+                    albums = uiState.albums,
+                    scrollConnection = scrollConnection,
+                    bottomInsetPadding = bottomDockClearance,
+                    onSelectAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) }
+                )
+            }
         }
         entry<AlbumDetailRoute> { route ->
-            AlbumDetailScreen(
-                albumId = route.albumId,
-                uiState = uiState,
-                bottomInsetPadding = bottomDockClearance,
-                onBack = navigator::goBack,
-                onPlayTrack = viewModel::playTrack
-            )
+            OpaqueRouteContainer(surfaceBg) {
+                AlbumDetailScreen(
+                    albumId = route.albumId,
+                    uiState = uiState,
+                    bottomInsetPadding = bottomDockClearance,
+                    onBack = navigator::goBack,
+                    onPlayTrack = viewModel::playTrack
+                )
+            }
         }
         entry<SearchRoute> {
-            SearchScreen(
-                uiState = uiState,
-                scrollConnection = scrollConnection,
-                bottomInsetPadding = bottomDockClearance,
-                onQueryChange = viewModel::setSearchQuery,
-                onPlayTrack = viewModel::playTrack
-            )
+            OpaqueRouteContainer(surfaceBg) {
+                SearchScreen(
+                    uiState = uiState,
+                    scrollConnection = scrollConnection,
+                    bottomInsetPadding = bottomDockClearance,
+                    onQueryChange = viewModel::setSearchQuery,
+                    onPlayTrack = viewModel::playTrack
+                )
+            }
         }
         entry<SettingsRoute> {
-            SettingsScreen(
-                preferences = uiState.preferences,
-                bottomInsetPadding = bottomDockClearance,
-                onBack = navigator::goBack,
-                onSelectDockStyle = viewModel::setDockStyle,
-                onSelectPunchHoleMode = viewModel::setPunchHoleMode,
-                onSelectMotionPreset = viewModel::setMotionPreset,
-                onSelectThemePreference = viewModel::setThemePreference,
-                onToggleDynamicColor = viewModel::setDynamicColor
-            )
+            OpaqueRouteContainer(surfaceBg) {
+                SettingsScreen(
+                    preferences = uiState.preferences,
+                    bottomInsetPadding = bottomDockClearance,
+                    onBack = navigator::goBack,
+                    onSelectDockStyle = viewModel::setDockStyle,
+                    onSelectPunchHoleMode = viewModel::setPunchHoleMode,
+                    onSelectMotionPreset = viewModel::setMotionPreset,
+                    onSelectThemePreference = viewModel::setThemePreference,
+                    onToggleDynamicColor = viewModel::setDynamicColor
+                )
+            }
         }
     }
 
@@ -145,7 +168,7 @@ fun CadenceRoot(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.surface
+        color = surfaceBg
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (isExpandedWidth) {
@@ -182,7 +205,10 @@ fun CadenceRoot(
                             onSkipNext = viewModel::skipNext,
                             onSkipPrevious = viewModel::skipPrevious,
                             onSeek = viewModel::seekTo,
-                            onToggleFavorite = viewModel::toggleFavorite
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onToggleShuffle = viewModel::toggleShuffle,
+                            onCycleRepeat = viewModel::cycleRepeatMode,
+                            onPlayTrack = viewModel::playTrack
                         )
                     }
                 }
@@ -195,24 +221,30 @@ fun CadenceRoot(
 
                 StatusBarProtection()
 
-                CadenceBottomDock(
-                    dockStyle = uiState.preferences.dockStyle,
-                    currentRoute = navState.topLevelRoute,
-                    track = uiState.currentTrack,
-                    isPlaying = uiState.isPlaying,
-                    progress = uiState.progress,
-                    isScrollMorphed = isScrollMorphed && uiState.preferences.dockStyle == DockStyle.SCROLL_MORPH,
-                    onSelectRoute = { route ->
-                        isScrollMorphed = false
-                        navigator.navigate(route)
-                    },
-                    onToggleMorph = { isScrollMorphed = !isScrollMorphed },
-                    onTogglePlayPause = viewModel::togglePlayPause,
-                    onSkipNext = viewModel::skipNext,
-                    onSkipPrevious = viewModel::skipPrevious,
-                    onOpenNowPlaying = { showNowPlaying = true },
+                AnimatedVisibility(
+                    visible = !imeVisible,
+                    enter = slideInVertically(motion.fastSpatial()) { it } + fadeIn(motion.fastEffects()),
+                    exit = slideOutVertically(motion.fastSpatial()) { it } + fadeOut(motion.fastEffects()),
                     modifier = Modifier.align(Alignment.BottomCenter)
-                )
+                ) {
+                    CadenceBottomDock(
+                        dockStyle = uiState.preferences.dockStyle,
+                        currentRoute = navState.topLevelRoute,
+                        track = uiState.currentTrack,
+                        isPlaying = uiState.isPlaying,
+                        progress = uiState.progress,
+                        isScrollMorphed = isScrollMorphed && uiState.preferences.dockStyle == DockStyle.SCROLL_MORPH,
+                        onSelectRoute = { route ->
+                            isScrollMorphed = false
+                            navigator.navigate(route)
+                        },
+                        onToggleMorph = { isScrollMorphed = !isScrollMorphed },
+                        onTogglePlayPause = viewModel::togglePlayPause,
+                        onSkipNext = viewModel::skipNext,
+                        onSkipPrevious = viewModel::skipPrevious,
+                        onOpenNowPlaying = { showNowPlaying = true }
+                    )
+                }
             }
 
             AnimatedVisibility(
@@ -228,7 +260,10 @@ fun CadenceRoot(
                     onSkipNext = viewModel::skipNext,
                     onSkipPrevious = viewModel::skipPrevious,
                     onSeek = viewModel::seekTo,
-                    onToggleFavorite = viewModel::toggleFavorite
+                    onToggleFavorite = viewModel::toggleFavorite,
+                    onToggleShuffle = viewModel::toggleShuffle,
+                    onCycleRepeat = viewModel::cycleRepeatMode,
+                    onPlayTrack = viewModel::playTrack
                 )
             }
 
@@ -242,6 +277,20 @@ fun CadenceRoot(
                 onOpenNowPlaying = { showNowPlaying = true }
             )
         }
+    }
+}
+
+@Composable
+private fun OpaqueRouteContainer(
+    background: Color,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(background)
+    ) {
+        content()
     }
 }
 

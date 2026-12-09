@@ -163,7 +163,7 @@ fun LibraryScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "${filteredTracks.size} tracks · ${uiState.preferences.dockStyle.title} · ${uiState.preferences.punchHoleMode.title}",
+                    text = "${filteredTracks.size} tracks · ${(filteredTracks.sumOf { it.durationMs } / 60_000L).coerceAtLeast(1L)} min",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

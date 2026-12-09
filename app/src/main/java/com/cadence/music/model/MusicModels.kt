@@ -12,7 +12,7 @@ enum class DockStyle(
     ),
     VINYL_NOTCH(
         title = "Vinyl Notch",
-        subtitle = "Peeking 58dp album sleeve with live rounded-rect progress collar; flick sideways to skip"
+        subtitle = "Peeking 58dp album sleeve with live rounded-rect progress collar and active track pill; flick sleeve to skip"
     ),
     SPLIT_DECK(
         title = "Split Deck",
@@ -57,6 +57,10 @@ enum class LibraryFilter(val label: String) {
     ALL("All"),
     LOSSLESS("Lossless"),
     FAVORITES("Favorites")
+}
+
+enum class RepeatMode {
+    OFF, ALL, ONE
 }
 
 @Immutable
@@ -111,6 +115,8 @@ data class PlayerUiState(
     val searchQuery: String = "",
     val currentTrack: Track? = null,
     val isPlaying: Boolean = false,
+    val isShuffleEnabled: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isUsingSampleLibrary: Boolean = true,
@@ -121,11 +127,18 @@ data class PlayerUiState(
     val progress: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
+    val activeLyricIndex: Int
+        get() {
+            val track = currentTrack ?: return -1
+            if (track.lyrics.isEmpty()) return -1
+            return ((progress * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
+        }
+
     val activeLyricLine: String
         get() {
             val track = currentTrack ?: return ""
-            if (track.lyrics.isEmpty()) return track.codecLabel
-            val idx = ((progress * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
+            val idx = activeLyricIndex
+            if (idx < 0) return track.codecLabel
             return track.lyrics[idx]
         }
 
@@ -145,5 +158,13 @@ data class PlayerUiState(
                     it.artist.contains(q, ignoreCase = true) ||
                     it.album.contains(q, ignoreCase = true)
             }
+        }
+
+    val upNextTracks: List<Track>
+        get() {
+            if (tracks.isEmpty()) return emptyList()
+            val curIdx = tracks.indexOfFirst { it.id == currentTrack?.id }
+            if (curIdx < 0) return tracks
+            return tracks.drop(curIdx + 1) + tracks.take(curIdx)
         }
 }

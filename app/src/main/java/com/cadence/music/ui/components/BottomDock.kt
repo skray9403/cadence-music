@@ -390,7 +390,7 @@ private fun VinylNotchDock(
 ) {
     val motion = LocalCadenceMotion.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    val trackBg = MaterialTheme.colorScheme.surfaceVariant
+    val trackBg = MaterialTheme.colorScheme.outlineVariant
     var dragOffset by remember { mutableFloatStateOf(0f) }
     val playCorner by animateDpAsState(
         targetValue = if (isPlaying) 12.dp else 20.dp,
@@ -398,70 +398,40 @@ private fun VinylNotchDock(
         label = "vinylPlayCorner"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(68.dp),
-        contentAlignment = Alignment.BottomCenter
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(54.dp),
-            shape = RoundedCornerShape(27.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp
-        ) {
-            Row(
+        // Compact floating Now Playing track pill above the notch so title/artist are always visible
+        if (track != null) {
+            Surface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 78.dp, end = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(start = 76.dp)
+                    .clickable(onClick = onOpenNowPlaying),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
+                tonalElevation = 2.dp,
+                shadowElevation = 2.dp
             ) {
-                CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
-                    val selected = dest.route == currentRoute
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHigh
-                            )
-                            .clickable(role = Role.Tab) { onSelectRoute(dest.route) },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = dest.icon,
-                            contentDescription = dest.label,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(playCorner))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable(role = Role.Button, onClick = onTogglePlayPause),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.size(20.dp)
+                    Text(
+                        text = track.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = "· ${track.artist}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -469,67 +439,138 @@ private fun VinylNotchDock(
 
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 10.dp, bottom = 4.dp)
-                .offset(x = (dragOffset * 0.25f).coerceIn(-18f, 18f).dp)
-                .size(62.dp)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            if (dragOffset < -42f) onSkipNext()
-                            else if (dragOffset > 42f) onSkipPrevious()
-                            dragOffset = 0f
-                        },
-                        onDragCancel = { dragOffset = 0f },
-                        onHorizontalDrag = { _, delta -> dragOffset += delta }
+                .fillMaxWidth()
+                .height(66.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 4.dp,
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 80.dp, end = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
+                        val selected = dest.route == currentRoute
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(21.dp))
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primaryContainer
+                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                                )
+                                .clickable(role = Role.Tab) { onSelectRoute(dest.route) },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = dest.icon,
+                                contentDescription = dest.label,
+                                tint = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(playCorner))
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable(role = Role.Button, onClick = onTogglePlayPause),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
+            }
+
+            // Peeking 62dp album sleeve with high-contrast rounded-rect progress collar
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = 3.dp)
+                    .offset(x = (dragOffset * 0.25f).coerceIn(-18f, 18f).dp)
+                    .size(62.dp)
+                    .pointerInput(Unit) {
+                        detectHorizontalDragGestures(
+                            onDragEnd = {
+                                if (dragOffset < -42f) onSkipNext()
+                                else if (dragOffset > 42f) onSkipPrevious()
+                                dragOffset = 0f
+                            },
+                            onDragCancel = { dragOffset = 0f },
+                            onHorizontalDrag = { _, delta -> dragOffset += delta }
+                        )
+                    }
+                    .clickable(onClick = onOpenNowPlaying),
+                contentAlignment = Alignment.Center
+            ) {
+                ArtworkThumb(
+                    artUri = track?.artUri,
+                    paletteKey = track?.paletteKey ?: "terracotta",
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(54.dp)
+                )
+                val collarFullPath = remember { Path() }
+                val collarSegmentPath = remember { Path() }
+                val collarMeasure = remember { PathMeasure() }
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val stroke = 3.dp.toPx()
+                    val inset = stroke / 2f
+                    val corner = 18.dp.toPx()
+                    drawRoundRect(
+                        color = trackBg.copy(alpha = 0.7f),
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - stroke, size.height - stroke),
+                        cornerRadius = CornerRadius(corner, corner),
+                        style = Stroke(width = stroke)
+                    )
+                    collarFullPath.reset()
+                    collarFullPath.addRoundRect(
+                        RoundRect(
+                            left = inset,
+                            top = inset,
+                            right = size.width - inset,
+                            bottom = size.height - inset,
+                            cornerRadius = CornerRadius(corner, corner)
+                        )
+                    )
+                    collarMeasure.setPath(collarFullPath, false)
+                    collarSegmentPath.reset()
+                    collarMeasure.getSegment(
+                        startDistance = 0f,
+                        stopDistance = collarMeasure.length * progress.coerceIn(0f, 1f),
+                        destination = collarSegmentPath,
+                        startWithMoveTo = true
+                    )
+                    drawPath(
+                        path = collarSegmentPath,
+                        color = primaryColor,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
                     )
                 }
-                .clickable(onClick = onOpenNowPlaying),
-            contentAlignment = Alignment.Center
-        ) {
-            ArtworkThumb(
-                artUri = track?.artUri,
-                paletteKey = track?.paletteKey ?: "terracotta",
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.size(54.dp)
-            )
-            val collarFullPath = remember { Path() }
-            val collarSegmentPath = remember { Path() }
-            val collarMeasure = remember { PathMeasure() }
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val stroke = 2.5.dp.toPx()
-                val inset = stroke / 2f
-                val corner = 18.dp.toPx()
-                drawRoundRect(
-                    color = trackBg.copy(alpha = 0.65f),
-                    topLeft = Offset(inset, inset),
-                    size = Size(size.width - stroke, size.height - stroke),
-                    cornerRadius = CornerRadius(corner, corner),
-                    style = Stroke(width = stroke)
-                )
-                collarFullPath.reset()
-                collarFullPath.addRoundRect(
-                    RoundRect(
-                        left = inset,
-                        top = inset,
-                        right = size.width - inset,
-                        bottom = size.height - inset,
-                        cornerRadius = CornerRadius(corner, corner)
-                    )
-                )
-                collarMeasure.setPath(collarFullPath, false)
-                collarSegmentPath.reset()
-                collarMeasure.getSegment(
-                    startDistance = 0f,
-                    stopDistance = collarMeasure.length * progress.coerceIn(0f, 1f),
-                    destination = collarSegmentPath,
-                    startWithMoveTo = true
-                )
-                drawPath(
-                    path = collarSegmentPath,
-                    color = primaryColor,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
             }
         }
     }
