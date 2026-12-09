@@ -1,0 +1,172 @@
+package com.cadence.music.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.cadence.music.model.Album
+import com.cadence.music.model.PlayerUiState
+import com.cadence.music.model.Track
+import com.cadence.music.ui.components.ArtworkThumb
+
+@Composable
+fun AlbumsScreen(
+    albums: List<Album>,
+    scrollConnection: NestedScrollConnection,
+    bottomInsetPadding: Dp,
+    onSelectAlbum: (Long) -> Unit
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 156.dp),
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(scrollConnection),
+        contentPadding = PaddingValues(
+            top = 12.dp,
+            bottom = bottomInsetPadding,
+            start = 16.dp,
+            end = 16.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "albumsHeader", contentType = "header") {
+            Column(modifier = Modifier.statusBarsPadding().padding(top = 18.dp, bottom = 6.dp)) {
+                Text(
+                    text = "Albums",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${albums.size} collections",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        items(albums, key = { it.id }, contentType = { "album" }) { album ->
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .clickable { onSelectAlbum(album.id) }
+                    .padding(10.dp)
+            ) {
+                ArtworkThumb(
+                    artUri = album.artUri,
+                    paletteKey = album.paletteKey,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = album.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = "${album.artist} · ${album.trackCount} tracks",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun AlbumDetailScreen(
+    albumId: Long,
+    uiState: PlayerUiState,
+    bottomInsetPadding: Dp,
+    onBack: () -> Unit,
+    onPlayTrack: (Track) -> Unit
+) {
+    val album = remember(albumId, uiState.albums) { uiState.albums.firstOrNull { it.id == albumId } }
+    val albumTracks = remember(albumId, uiState.tracks) { uiState.tracks.filter { it.albumId == albumId } }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = 12.dp,
+            bottom = bottomInsetPadding,
+            start = 16.dp,
+            end = 16.dp
+        ),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        item(key = "albumHero", contentType = "header") {
+            Column(modifier = Modifier.statusBarsPadding().padding(top = 14.dp, bottom = 8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    FilledTonalIconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
+                    Column {
+                        Text(
+                            text = album?.title ?: "Album",
+                            style = MaterialTheme.typography.headlineMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = album?.artist.orEmpty(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        items(albumTracks, key = { it.id }, contentType = { "track" }) { track ->
+            val active = track.id == uiState.currentTrack?.id
+            TrackRow(
+                track = track,
+                isActive = active,
+                isPlaying = active && uiState.isPlaying,
+                onClick = { onPlayTrack(track) }
+            )
+        }
+    }
+}

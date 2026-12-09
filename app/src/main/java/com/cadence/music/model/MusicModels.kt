@@ -1,0 +1,149 @@
+package com.cadence.music.model
+
+import androidx.compose.runtime.Immutable
+
+enum class DockStyle(
+    val title: String,
+    val subtitle: String
+) {
+    SCROLL_MORPH(
+        title = "Scroll-Morph",
+        subtitle = "Zero-sum row: nav pill collapses into a squircle while the disc expands into a mini-player on scroll"
+    ),
+    VINYL_NOTCH(
+        title = "Vinyl Notch",
+        subtitle = "Peeking 58dp album sleeve with live rounded-rect progress collar; flick sideways to skip"
+    ),
+    SPLIT_DECK(
+        title = "Split Deck",
+        subtitle = "Permanent dual-island row pairing a compact 3-icon nav squircle with a pill transport deck"
+    )
+}
+
+enum class PunchHoleMode(
+    val title: String,
+    val subtitle: String
+) {
+    HALO_RING(
+        title = "Halo Ring",
+        subtitle = "2.5dp progress arc hugging the camera lens in album accent color; tap to play/pause"
+    ),
+    ACOUSTIC_PILL(
+        title = "Acoustic Pill",
+        subtitle = "OLED-black pill around the lens with micro artwork dot and 3 live equalizer bars"
+    ),
+    LYRIC_TICKER(
+        title = "Lyric Ticker",
+        subtitle = "Slim OLED-black capsule showing active synced lyric or codec tag; tap for Now Playing"
+    ),
+    BARE(
+        title = "Bare",
+        subtitle = "Standard unobstructed status bar with no cutout chrome"
+    )
+}
+
+enum class MotionPreset(val label: String) {
+    EXPRESSIVE("Expressive"),
+    STANDARD("Standard")
+}
+
+enum class ThemePreference(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
+enum class LibraryFilter(val label: String) {
+    ALL("All"),
+    LOSSLESS("Lossless"),
+    FAVORITES("Favorites")
+}
+
+@Immutable
+data class CadencePreferences(
+    val dockStyle: DockStyle = DockStyle.SCROLL_MORPH,
+    val punchHoleMode: PunchHoleMode = PunchHoleMode.HALO_RING,
+    val motionPreset: MotionPreset = MotionPreset.EXPRESSIVE,
+    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val dynamicColor: Boolean = false
+)
+
+@Immutable
+data class Track(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumId: Long,
+    val durationMs: Long,
+    val contentUri: String?,
+    val artUri: String?,
+    val paletteKey: String = "terracotta",
+    val codecLabel: String = "FLAC 24-bit",
+    val isLossless: Boolean = true,
+    val lyrics: List<String> = emptyList()
+) {
+    val formattedDuration: String
+        get() {
+            val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
+            val minutes = totalSeconds / 60L
+            val seconds = totalSeconds % 60L
+            return "%d:%02d".format(minutes, seconds)
+        }
+}
+
+@Immutable
+data class Album(
+    val id: Long,
+    val title: String,
+    val artist: String,
+    val artUri: String?,
+    val paletteKey: String,
+    val trackCount: Int
+)
+
+@Immutable
+data class PlayerUiState(
+    val tracks: List<Track> = emptyList(),
+    val albums: List<Album> = emptyList(),
+    val favoriteIds: Set<Long> = emptySet(),
+    val activeFilter: LibraryFilter = LibraryFilter.ALL,
+    val searchQuery: String = "",
+    val currentTrack: Track? = null,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isUsingSampleLibrary: Boolean = true,
+    val hasAudioPermission: Boolean = false,
+    val isScanning: Boolean = false,
+    val preferences: CadencePreferences = CadencePreferences()
+) {
+    val progress: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+
+    val activeLyricLine: String
+        get() {
+            val track = currentTrack ?: return ""
+            if (track.lyrics.isEmpty()) return track.codecLabel
+            val idx = ((progress * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
+            return track.lyrics[idx]
+        }
+
+    val filteredTracks: List<Track>
+        get() = when (activeFilter) {
+            LibraryFilter.ALL -> tracks
+            LibraryFilter.LOSSLESS -> tracks.filter { it.isLossless }
+            LibraryFilter.FAVORITES -> tracks.filter { it.id in favoriteIds }
+        }
+
+    val searchResults: List<Track>
+        get() {
+            val q = searchQuery.trim()
+            if (q.isEmpty()) return tracks
+            return tracks.filter {
+                it.title.contains(q, ignoreCase = true) ||
+                    it.artist.contains(q, ignoreCase = true) ||
+                    it.album.contains(q, ignoreCase = true)
+            }
+        }
+}
