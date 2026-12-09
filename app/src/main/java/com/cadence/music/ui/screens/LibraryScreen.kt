@@ -601,12 +601,12 @@ private fun MiniEqualizerBars(isPlaying: Boolean) {
 @Composable
 fun TrackRow(
     track: Track,
-    isCurrent: Boolean,
+    isActive: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit
 ) = TrackListRow(
     track = track,
-    isCurrent = isCurrent,
+    isCurrent = isActive,
     isPlaying = isPlaying,
     onClick = onClick
 )
