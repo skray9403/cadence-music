@@ -94,8 +94,9 @@ fun CadenceRoot(
     val bottomDockClearance = when {
         isExpandedWidth -> 24.dp
         imeVisible -> 16.dp
-        uiState.preferences.dockStyle == DockStyle.VINYL_NOTCH -> 132.dp
-        else -> 112.dp
+        uiState.preferences.dockStyle == DockStyle.SCROLL_MORPH -> 152.dp
+        uiState.preferences.dockStyle == DockStyle.VINYL_NOTCH -> 144.dp
+        else -> 104.dp
     }
 
     val surfaceBg = MaterialTheme.colorScheme.surface
@@ -306,7 +307,7 @@ private fun StatusBarProtection() {
             .height(heightDp)
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(surface, surface.copy(alpha = 0.75f), Color.Transparent)
+                    colors = listOf(surface.copy(alpha = 0.45f), Color.Transparent)
                 )
             )
     )

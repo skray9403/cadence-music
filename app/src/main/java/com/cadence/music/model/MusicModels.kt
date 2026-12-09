@@ -68,7 +68,7 @@ data class CadencePreferences(
     val dockStyle: DockStyle = DockStyle.SCROLL_MORPH,
     val punchHoleMode: PunchHoleMode = PunchHoleMode.HALO_RING,
     val motionPreset: MotionPreset = MotionPreset.EXPRESSIVE,
-    val themePreference: ThemePreference = ThemePreference.SYSTEM,
+    val themePreference: ThemePreference = ThemePreference.DARK,
     val dynamicColor: Boolean = false
 )
 

@@ -1,14 +1,15 @@
 package com.cadence.music.ui.components
 
-import androidx.compose.foundation.Canvas
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material3.Icon
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -16,57 +17,127 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import coil3.compose.SubcomposeAsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.cadence.music.R
+import com.cadence.music.ui.theme.LocalCadenceMotion
+
+@DrawableRes
+fun editorialCoverRes(paletteKey: String): Int = when (paletteKey) {
+    "cobalt" -> R.drawable.cover_nocturne
+    "amber" -> R.drawable.cover_amber
+    "sage" -> R.drawable.cover_emerald
+    else -> R.drawable.cover_eclipse
+}
+
+fun editorialAuraColors(paletteKey: String): Pair<Color, Color> = when (paletteKey) {
+    "cobalt" -> Color(0xFFFF375F) to Color(0xFF2563EB)
+    "amber" -> Color(0xFFF59E0B) to Color(0xFFB45309)
+    "sage" -> Color(0xFF10B981) to Color(0xFF065F46)
+    else -> Color(0xFFD946EF) to Color(0xFF4F46E5)
+}
+
+fun editorialBadgeLabel(paletteKey: String): String = when (paletteKey) {
+    "cobalt" -> "SPATIAL AUDIO"
+    "amber" -> "HI-RES MASTER"
+    "sage" -> "ESSENTIAL MIX"
+    else -> "EDITOR PICK"
+}
+
+@Composable
+fun LivingAuraBackdrop(
+    paletteKey: String,
+    modifier: Modifier = Modifier
+) {
+    val (target1, target2) = editorialAuraColors(paletteKey)
+    val motion = LocalCadenceMotion.current
+    val aura1 by animateColorAsState(target1, motion.defaultEffects(), label = "aura1")
+    val aura2 by animateColorAsState(target2, motion.defaultEffects(), label = "aura2")
+
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(aura1.copy(alpha = 0.36f), Color.Transparent),
+                        center = Offset(180f, 80f),
+                        radius = 780f
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(aura2.copy(alpha = 0.34f), Color.Transparent),
+                        center = Offset(920f, 360f),
+                        radius = 720f
+                    )
+                )
+        )
+    }
+}
 
 @Composable
 fun ArtworkThumb(
     artUri: String?,
     paletteKey: String,
-    shape: Shape,
-    modifier: Modifier = Modifier
+    contentDescription: String?,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(14.dp),
+    showHairlineBorder: Boolean = true
 ) {
-    val (bgA, bgB, accent) = when (paletteKey) {
-        "cobalt" -> Triple(Color(0xFF102A43), Color(0xFF235284), Color(0xFFA5C9FF))
-        "sage" -> Triple(Color(0xFF1F3B27), Color(0xFF3E724C), Color(0xFFB7F1BE))
-        "amber" -> Triple(Color(0xFF422708), Color(0xFF9A5B13), Color(0xFFFFDDB7))
-        else -> Triple(Color(0xFF5E2612), Color(0xFFB45A36), Color(0xFFFFDBCD))
+    val fallbackRes = editorialCoverRes(paletteKey)
+    val borderMod = if (showHairlineBorder) {
+        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
+    } else {
+        Modifier
     }
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(Brush.linearGradient(listOf(bgA, bgB))),
-        contentAlignment = Alignment.Center
+            .then(borderMod)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                color = accent.copy(alpha = 0.24f),
-                radius = size.minDimension * 0.44f,
-                center = Offset(size.width * 0.78f, size.height * 0.24f)
-            )
-            drawCircle(
-                color = Color.Black.copy(alpha = 0.18f),
-                radius = size.minDimension * 0.36f,
-                center = Offset(size.width * 0.20f, size.height * 0.84f)
-            )
-            drawCircle(
-                color = accent.copy(alpha = 0.12f),
-                radius = size.minDimension * 0.18f,
-                center = Offset(size.width * 0.5f, size.height * 0.5f)
-            )
-        }
-        Icon(
-            imageVector = Icons.Rounded.MusicNote,
-            contentDescription = null,
-            tint = accent.copy(alpha = 0.9f),
-            modifier = Modifier.fillMaxSize(0.32f)
-        )
-        if (!artUri.isNullOrBlank()) {
-            AsyncImage(
-                model = artUri,
-                contentDescription = null,
+        if (artUri.isNullOrBlank()) {
+            Image(
+                painter = painterResource(id = fallbackRes),
+                contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            val context = LocalContext.current
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(artUri)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    Image(
+                        painter = painterResource(id = fallbackRes),
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                },
+                error = {
+                    Image(
+                        painter = painterResource(id = fallbackRes),
+                        contentDescription = contentDescription,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             )
         }
     }

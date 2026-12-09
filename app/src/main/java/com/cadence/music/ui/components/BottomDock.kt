@@ -1,19 +1,16 @@
 package com.cadence.music.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,20 +45,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import com.cadence.music.model.DockStyle
 import com.cadence.music.model.Track
@@ -85,288 +78,219 @@ fun CadenceBottomDock(
     onOpenNowPlaying: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val motion = LocalCadenceMotion.current
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
-        when (dockStyle) {
-            DockStyle.SCROLL_MORPH -> ScrollMorphDock(
-                currentRoute = currentRoute,
-                track = track,
-                isPlaying = isPlaying,
-                progress = progress,
-                isMorphed = isScrollMorphed,
-                onSelectRoute = onSelectRoute,
-                onExpandNav = onToggleMorph,
-                onTogglePlayPause = onTogglePlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                onOpenNowPlaying = onOpenNowPlaying
-            )
-
-            DockStyle.VINYL_NOTCH -> VinylNotchDock(
-                currentRoute = currentRoute,
-                track = track,
-                isPlaying = isPlaying,
-                progress = progress,
-                onSelectRoute = onSelectRoute,
-                onTogglePlayPause = onTogglePlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                onOpenNowPlaying = onOpenNowPlaying
-            )
-
-            DockStyle.SPLIT_DECK -> SplitDeckDock(
-                currentRoute = currentRoute,
-                track = track,
-                isPlaying = isPlaying,
-                progress = progress,
-                onSelectRoute = onSelectRoute,
-                onTogglePlayPause = onTogglePlayPause,
-                onSkipNext = onSkipNext,
-                onOpenNowPlaying = onOpenNowPlaying
-            )
+        AnimatedContent(
+            targetState = dockStyle,
+            transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
+            label = "dockStyleSwitch"
+        ) { style ->
+            when (style) {
+                DockStyle.SCROLL_MORPH -> LiquidEditorialDock(
+                    currentRoute = currentRoute,
+                    track = track,
+                    isPlaying = isPlaying,
+                    progress = progress,
+                    isCompact = isScrollMorphed,
+                    onSelectRoute = onSelectRoute,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onOpenNowPlaying = onOpenNowPlaying
+                )
+                DockStyle.VINYL_NOTCH -> VinylNotchDock(
+                    currentRoute = currentRoute,
+                    track = track,
+                    isPlaying = isPlaying,
+                    progress = progress,
+                    onSelectRoute = onSelectRoute,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onSkipPrevious = onSkipPrevious,
+                    onOpenNowPlaying = onOpenNowPlaying
+                )
+                DockStyle.SPLIT_DECK -> SplitDeckDock(
+                    currentRoute = currentRoute,
+                    track = track,
+                    isPlaying = isPlaying,
+                    progress = progress,
+                    onSelectRoute = onSelectRoute,
+                    onTogglePlayPause = onTogglePlayPause,
+                    onSkipNext = onSkipNext,
+                    onOpenNowPlaying = onOpenNowPlaying
+                )
+            }
         }
     }
 }
 
+/**
+ * Flagship Concept 01: Liquid Editorial stacked frosted-glass miniplayer + floating 3-tab capsule.
+ * Smoothly tucks the tab capsule away on downward scroll so more music stays visible.
+ */
 @Composable
-private fun ScrollMorphDock(
+private fun LiquidEditorialDock(
     currentRoute: NavKey,
     track: Track?,
     isPlaying: Boolean,
     progress: Float,
-    isMorphed: Boolean,
+    isCompact: Boolean,
     onSelectRoute: (NavKey) -> Unit,
-    onExpandNav: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
-    onSkipPrevious: () -> Unit,
     onOpenNowPlaying: () -> Unit
 ) {
-    val motion = LocalCadenceMotion.current
-    val navWeight by animateFloatAsState(
-        targetValue = if (isMorphed) 0.22f else 0.78f,
-        animationSpec = motion.defaultSpatial(),
-        label = "navWeight"
+    val glassBg = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.90f)
+    val specularBorder = Brush.verticalGradient(
+        colors = listOf(
+            Color.White.copy(alpha = 0.22f),
+            Color.White.copy(alpha = 0.06f)
+        )
     )
-    val playerWeight by animateFloatAsState(
-        targetValue = if (isMorphed) 0.78f else 0.22f,
-        animationSpec = motion.defaultSpatial(),
-        label = "playerWeight"
-    )
+    val accent = MaterialTheme.colorScheme.primary
 
-    val discRotation = rememberSpinAngle(isPlaying = isPlaying && !motion.reducedMotion)
-    val playCorner by animateDpAsState(
-        targetValue = if (isPlaying) 12.dp else 20.dp,
-        animationSpec = motion.fastSpatial(),
-        label = "playCorner"
-    )
-    var dragAccum by remember { mutableFloatStateOf(0f) }
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(64.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Surface(
-            modifier = Modifier
-                .weight(navWeight)
-                .height(60.dp),
-            shape = RoundedCornerShape(if (isMorphed) 20.dp else 30.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp
-        ) {
-            AnimatedContent(
-                targetState = isMorphed,
-                transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
-                label = "navMorphContent"
-            ) { collapsed ->
-                if (collapsed) {
-                    val activeDest = CADENCE_TOP_LEVEL_DESTINATIONS.firstOrNull { it.route == currentRoute }
-                        ?: CADENCE_TOP_LEVEL_DESTINATIONS.first()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clickable(role = Role.Button, onClick = onExpandNav)
-                            .semantics { contentDescription = "Expand navigation bar" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = activeDest.icon,
-                            contentDescription = activeDest.label,
-                            tint = MaterialTheme.colorScheme.primary
+        // Floating Liquid Glass Miniplayer
+        if (track != null) {
+            val miniShape = RoundedCornerShape(18.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(miniShape)
+                    .background(glassBg)
+                    .border(0.9.dp, specularBorder, miniShape)
+                    .clickable(onClick = onOpenNowPlaying)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 8.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(11.dp)
+                ) {
+                    ArtworkThumb(
+                        artUri = track.artUri,
+                        paletteKey = track.paletteKey,
+                        contentDescription = track.title,
+                        shape = RoundedCornerShape(11.dp),
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = track.artist,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
-                            val selected = dest.route == currentRoute
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(24.dp))
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh
-                                    )
-                                    .clickable(role = Role.Tab) { onSelectRoute(dest.route) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Icon(
-                                        imageVector = dest.icon,
-                                        contentDescription = dest.label,
-                                        tint = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = dest.label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
+                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
                     }
+                    IconButton(onClick = onSkipNext, modifier = Modifier.size(38.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+
+                // Hairline live accent progress bar at bottom edge
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp)
+                        .height(2.5.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progress.coerceIn(0f, 1f))
+                            .height(2.5.dp)
+                            .clip(CircleShape)
+                            .background(accent)
+                    )
                 }
             }
         }
 
-        val primaryColor = MaterialTheme.colorScheme.primary
-        val trackTrackBg = MaterialTheme.colorScheme.surfaceVariant
-        Surface(
-            modifier = Modifier
-                .weight(playerWeight)
-                .height(60.dp)
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragEnd = {
-                            if (dragAccum < -48f) onSkipNext()
-                            else if (dragAccum > 48f) onSkipPrevious()
-                            dragAccum = 0f
-                        },
-                        onDragCancel = { dragAccum = 0f },
-                        onHorizontalDrag = { _, dragAmount -> dragAccum += dragAmount }
-                    )
-                },
-            shape = RoundedCornerShape(30.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp
+        // Floating 3-Tab Glass Capsule
+        AnimatedVisibility(
+            visible = !isCompact,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (isMorphed) {
-                    Canvas(
+            val capsuleShape = RoundedCornerShape(29.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .clip(capsuleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f))
+                    .border(0.9.dp, specularBorder, capsuleShape)
+                    .padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
+                    val selected = currentRoute == dest.route
+                    val itemShape = RoundedCornerShape(24.dp)
+                    Box(
                         modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp)
-                            .height(2.5.dp)
+                            .weight(1f)
+                            .fillMaxSize()
+                            .clip(itemShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.11f)
+                                else Color.Transparent
+                            )
+                            .clickable { onSelectRoute(dest.route) },
+                        contentAlignment = Alignment.Center
                     ) {
-                        drawLine(
-                            color = trackTrackBg,
-                            start = Offset(0f, size.height / 2f),
-                            end = Offset(size.width, size.height / 2f),
-                            strokeWidth = size.height,
-                            cap = StrokeCap.Round
-                        )
-                        drawLine(
-                            color = primaryColor,
-                            start = Offset(0f, size.height / 2f),
-                            end = Offset(size.width * progress.coerceIn(0f, 1f), size.height / 2f),
-                            strokeWidth = size.height,
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable { onOpenNowPlaying() }
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = if (isMorphed) Arrangement.spacedBy(10.dp) else Arrangement.Center
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        ArtworkThumb(
-                            artUri = track?.artUri,
-                            paletteKey = track?.paletteKey ?: "terracotta",
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .graphicsLayer { rotationZ = discRotation }
-                        )
-                        if (!isMorphed) {
-                            Canvas(modifier = Modifier.size(48.dp)) {
-                                drawArc(
-                                    color = primaryColor,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * progress.coerceIn(0f, 1f),
-                                    useCenter = false,
-                                    style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                                )
-                            }
-                        }
-                    }
-
-                    if (isMorphed) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = track?.title ?: "Not Playing",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = track?.artist ?: "Tap a track to play",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(playCorner))
-                                .background(MaterialTheme.colorScheme.primary)
-                                .clickable(role = Role.Button, onClick = onTogglePlayPause),
-                            contentAlignment = Alignment.Center
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Icon(
-                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.size(22.dp)
+                                imageVector = dest.icon,
+                                contentDescription = dest.label,
+                                tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = dest.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    letterSpacing = 0.1.sp
+                                ),
+                                color = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -388,47 +312,45 @@ private fun VinylNotchDock(
     onSkipPrevious: () -> Unit,
     onOpenNowPlaying: () -> Unit
 ) {
-    val motion = LocalCadenceMotion.current
+    var dragAccumulated by remember { mutableFloatStateOf(0f) }
     val primaryColor = MaterialTheme.colorScheme.primary
-    val trackBg = MaterialTheme.colorScheme.outlineVariant
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val playCorner by animateDpAsState(
-        targetValue = if (isPlaying) 12.dp else 20.dp,
-        animationSpec = motion.fastSpatial(),
-        label = "vinylPlayCorner"
-    )
+    val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+    val fullPath = remember { Path() }
+    val progressPath = remember { Path() }
+    val pathMeasure = remember { PathMeasure() }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Compact floating Now Playing track pill above the notch so title/artist are always visible
         if (track != null) {
             Surface(
-                modifier = Modifier
-                    .padding(start = 76.dp)
-                    .clickable(onClick = onOpenNowPlaying),
+                onClick = onOpenNowPlaying,
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.94f),
-                tonalElevation = 2.dp,
-                shadowElevation = 2.dp
+                color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f))
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = track.title,
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "· ${track.artist}",
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "·",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = primaryColor
+                    )
+                    Text(
+                        text = track.artist,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -440,137 +362,108 @@ private fun VinylNotchDock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
+                .height(74.dp),
             contentAlignment = Alignment.BottomCenter
         ) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 4.dp,
-                shadowElevation = 6.dp
+                    .height(58.dp),
+                shape = RoundedCornerShape(29.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
+                border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.15f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 80.dp, end = 8.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
-                        val selected = dest.route == currentRoute
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(21.dp))
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primaryContainer
-                                    else MaterialTheme.colorScheme.surfaceContainerHigh
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        CADENCE_TOP_LEVEL_DESTINATIONS.take(2).forEach { dest ->
+                            val selected = currentRoute == dest.route
+                            IconButton(onClick = { onSelectRoute(dest.route) }) {
+                                Icon(
+                                    imageVector = dest.icon,
+                                    contentDescription = dest.label,
+                                    tint = if (selected) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                .clickable(role = Role.Tab) { onSelectRoute(dest.route) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = dest.icon,
-                                contentDescription = dest.label,
-                                tint = if (selected) {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(21.dp)
-                            )
+                            }
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    Spacer(modifier = Modifier.width(68.dp))
 
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(playCorner))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable(role = Role.Button, onClick = onTogglePlayPause),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(21.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val searchDest = CADENCE_TOP_LEVEL_DESTINATIONS.last()
+                        val searchSelected = currentRoute == searchDest.route
+                        IconButton(onClick = { onSelectRoute(searchDest.route) }) {
+                            Icon(
+                                imageVector = searchDest.icon,
+                                contentDescription = searchDest.label,
+                                tint = if (searchSelected) primaryColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = onTogglePlayPause) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
             }
 
-            // Peeking 62dp album sleeve with high-contrast rounded-rect progress collar
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 8.dp, bottom = 3.dp)
-                    .offset(x = (dragOffset * 0.25f).coerceIn(-18f, 18f).dp)
-                    .size(62.dp)
+                    .align(Alignment.TopCenter)
+                    .size(64.dp)
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
-                                if (dragOffset < -42f) onSkipNext()
-                                else if (dragOffset > 42f) onSkipPrevious()
-                                dragOffset = 0f
+                                if (dragAccumulated < -40f) onSkipNext()
+                                else if (dragAccumulated > 40f) onSkipPrevious()
+                                dragAccumulated = 0f
                             },
-                            onDragCancel = { dragOffset = 0f },
-                            onHorizontalDrag = { _, delta -> dragOffset += delta }
+                            onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount }
                         )
                     }
                     .clickable(onClick = onOpenNowPlaying),
                 contentAlignment = Alignment.Center
             ) {
-                ArtworkThumb(
-                    artUri = track?.artUri,
-                    paletteKey = track?.paletteKey ?: "terracotta",
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.size(54.dp)
-                )
-                val collarFullPath = remember { Path() }
-                val collarSegmentPath = remember { Path() }
-                val collarMeasure = remember { PathMeasure() }
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = 3.dp.toPx()
-                    val inset = stroke / 2f
-                    val corner = 18.dp.toPx()
-                    drawRoundRect(
-                        color = trackBg.copy(alpha = 0.7f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - stroke, size.height - stroke),
-                        cornerRadius = CornerRadius(corner, corner),
-                        style = Stroke(width = stroke)
-                    )
-                    collarFullPath.reset()
-                    collarFullPath.addRoundRect(
+                    val strokePx = 3.dp.toPx()
+                    val inset = strokePx / 2f
+                    val radius = 19.dp.toPx()
+                    fullPath.reset()
+                    fullPath.addRoundRect(
                         RoundRect(
                             left = inset,
                             top = inset,
                             right = size.width - inset,
                             bottom = size.height - inset,
-                            cornerRadius = CornerRadius(corner, corner)
+                            cornerRadius = CornerRadius(radius, radius)
                         )
                     )
-                    collarMeasure.setPath(collarFullPath, false)
-                    collarSegmentPath.reset()
-                    collarMeasure.getSegment(
-                        startDistance = 0f,
-                        stopDistance = collarMeasure.length * progress.coerceIn(0f, 1f),
-                        destination = collarSegmentPath,
-                        startWithMoveTo = true
-                    )
+                    drawPath(path = fullPath, color = trackColor, style = Stroke(width = strokePx))
+                    pathMeasure.setPath(fullPath, false)
+                    progressPath.reset()
+                    pathMeasure.getSegment(0f, pathMeasure.length * progress.coerceIn(0f, 1f), progressPath, true)
                     drawPath(
-                        path = collarSegmentPath,
+                        path = progressPath,
                         color = primaryColor,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
                     )
                 }
+                ArtworkThumb(
+                    artUri = track?.artUri,
+                    paletteKey = track?.paletteKey ?: "cobalt",
+                    contentDescription = track?.title,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(54.dp)
+                )
             }
         }
     }
@@ -587,22 +480,79 @@ private fun SplitDeckDock(
     onSkipNext: () -> Unit,
     onOpenNowPlaying: () -> Unit
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val trackBg = MaterialTheme.colorScheme.surfaceVariant
+    val accent = MaterialTheme.colorScheme.primary
+    val border = BorderStroke(0.85.dp, Color.White.copy(alpha = 0.16f))
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            .height(62.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            modifier = Modifier.height(58.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 4.dp,
-            shadowElevation = 6.dp
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxSize(),
+            shape = RoundedCornerShape(31.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.92f),
+            border = border,
+            onClick = onOpenNowPlaying
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = 7.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                ArtworkThumb(
+                    artUri = track?.artUri,
+                    paletteKey = track?.paletteKey ?: "cobalt",
+                    contentDescription = track?.title,
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .border(1.5.dp, accent, CircleShape)
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track?.title ?: "Cadence",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = track?.artist ?: "Select a track",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (isPlaying) "Pause" else "Play",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+                IconButton(onClick = onSkipNext, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = "Next",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(31.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.94f),
+            border = border,
+            modifier = Modifier.height(62.dp)
         ) {
             Row(
                 modifier = Modifier.padding(horizontal = 6.dp),
@@ -610,105 +560,21 @@ private fun SplitDeckDock(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
-                    val selected = dest.route == currentRoute
-                    Box(
+                    val selected = currentRoute == dest.route
+                    IconButton(
+                        onClick = { onSelectRoute(dest.route) },
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .size(40.dp)
+                            .clip(CircleShape)
                             .background(
-                                if (selected) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHigh
+                                if (selected) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                else Color.Transparent
                             )
-                            .clickable(role = Role.Tab) { onSelectRoute(dest.route) },
-                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = dest.icon,
                             contentDescription = dest.label,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        Surface(
-            modifier = Modifier
-                .weight(1f)
-                .height(58.dp),
-            shape = RoundedCornerShape(29.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            tonalElevation = 6.dp,
-            shadowElevation = 6.dp
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Canvas(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .padding(horizontal = 22.dp)
-                        .height(2.5.dp)
-                ) {
-                    drawLine(
-                        color = trackBg,
-                        start = Offset(0f, size.height / 2f),
-                        end = Offset(size.width, size.height / 2f),
-                        strokeWidth = size.height,
-                        cap = StrokeCap.Round
-                    )
-                    drawLine(
-                        color = primaryColor,
-                        start = Offset(0f, size.height / 2f),
-                        end = Offset(size.width * progress.coerceIn(0f, 1f), size.height / 2f),
-                        strokeWidth = size.height,
-                        cap = StrokeCap.Round
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clickable(onClick = onOpenNowPlaying)
-                        .padding(start = 8.dp, end = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ArtworkThumb(
-                        artUri = track?.artUri,
-                        paletteKey = track?.paletteKey ?: "terracotta",
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.size(40.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track?.title ?: "Cadence",
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = track?.artist ?: "Select a track",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play"
-                        )
-                    }
-                    IconButton(onClick = onSkipNext, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.SkipNext,
-                            contentDescription = "Next track",
+                            tint = if (selected) accent else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -716,20 +582,4 @@ private fun SplitDeckDock(
             }
         }
     }
-}
-
-@Composable
-private fun rememberSpinAngle(isPlaying: Boolean): Float {
-    if (!isPlaying) return 0f
-    val infinite = rememberInfiniteTransition(label = "vinylSpin")
-    val angle by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 12_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "discAngle"
-    )
-    return angle
 }

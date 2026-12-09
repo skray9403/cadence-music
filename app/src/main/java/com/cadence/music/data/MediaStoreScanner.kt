@@ -10,7 +10,7 @@ import kotlinx.coroutines.withContext
 
 object MediaStoreScanner {
 
-    private val paletteRotation = listOf("terracotta", "cobalt", "sage", "amber")
+    private val paletteRotation = listOf("cobalt", "amber", "sage", "terracotta")
 
     suspend fun scanLocalAudio(context: Context): List<Track> = withContext(Dispatchers.IO) {
         val result = mutableListOf<Track>()
@@ -68,7 +68,7 @@ object MediaStoreScanner {
                         contentUri = contentUri,
                         artUri = artUri,
                         paletteKey = paletteRotation[(albumId.toInt() and Int.MAX_VALUE) % paletteRotation.size],
-                        codecLabel = if (isLossless) "FLAC Lossless" else "AAC 320 kbps",
+                        codecLabel = if (isLossless) "24-BIT / 96 kHz LOSSLESS" else "AAC 320 kbps",
                         isLossless = isLossless
                     )
                 }
@@ -80,145 +80,121 @@ object MediaStoreScanner {
     fun sampleTracks(): List<Track> = listOf(
         Track(
             id = 101L,
-            title = "Sunlit Courtyard",
-            artist = "Maren Lind",
-            album = "Clay & Geometry",
+            title = "Nocturne Glass",
+            artist = "Sora Takahashi",
+            album = "Rain Over Shibuya",
             albumId = 1L,
-            durationMs = 228_000L,
+            durationMs = 224_000L,
             contentUri = null,
             artUri = null,
-            paletteKey = "terracotta",
-            codecLabel = "FLAC 24-bit",
+            paletteKey = "cobalt",
+            codecLabel = "24-BIT / 96 kHz LOSSLESS",
             isLossless = true,
             lyrics = listOf(
-                "Warm clay walls hold the afternoon hush",
-                "Shadows stretch slow across the stone arch",
-                "Soft brass echoes in the open courtyard",
-                "Stay until the ochre light turns deep"
+                "Crimson reflections across the midnight glass",
+                "Every raindrop holds a signal from the avenue",
+                "Static hums softly while the city slows down",
+                "Hold the frequency until the skyline turns blue",
+                "Neon drifts in stereo, weightless in the dark",
+                "Stay inside the afterglow before the morning breaks"
             )
         ),
         Track(
             id = 102L,
-            title = "Afternoon Plaster",
-            artist = "Maren Lind",
-            album = "Clay & Geometry",
-            albumId = 1L,
-            durationMs = 194_000L,
+            title = "Amber Solitude",
+            artist = "Kaelen Vance",
+            album = "Monolith & Sand",
+            albumId = 2L,
+            durationMs = 258_000L,
             contentUri = null,
             artUri = null,
-            paletteKey = "terracotta",
-            codecLabel = "FLAC 24-bit",
+            paletteKey = "amber",
+            codecLabel = "24-BIT / 192 kHz HI-RES",
             isLossless = true,
             lyrics = listOf(
-                "Dust motes drift through a narrow window",
-                "Cedar and linen in the quiet room",
-                "Every note settles like dry terracotta"
+                "Golden dust settles on the basalt stone",
+                "Wind writes quiet geometry across the ridge",
+                "No horizon left, only warm terracotta light",
+                "Analog chords echoing through the open valley",
+                "Slow down the pulse and breathe in the stillness",
+                "Shadows lengthen as the desert turns to gold"
             )
         ),
         Track(
             id = 103L,
-            title = "Midnight Harbour",
-            artist = "K. Solberg",
-            album = "Tidal Nocturnes",
-            albumId = 2L,
-            durationMs = 262_000L,
+            title = "Emerald Static",
+            artist = "Vespera",
+            album = "Glasshouse Echoes",
+            albumId = 3L,
+            durationMs = 206_000L,
             contentUri = null,
             artUri = null,
-            paletteKey = "cobalt",
-            codecLabel = "FLAC 24-bit",
+            paletteKey = "sage",
+            codecLabel = "24-BIT / 96 kHz LOSSLESS",
             isLossless = true,
             lyrics = listOf(
-                "Harbour beacons blink on cobalt water",
-                "Distant foghorn answers the breakwater",
-                "Low cello hums beneath the pier",
-                "Night tide pulls the horizon closer"
+                "Morning mist gathers beneath the iron dome",
+                "Prism light splits through emerald leaves",
+                "Soft percussion like rain on conservatory glass",
+                "Every breath blooms in slow harmonic waves",
+                "Let the green silence carry the melody home"
             )
         ),
         Track(
             id = 104L,
-            title = "Silver Swell",
-            artist = "K. Solberg",
-            album = "Tidal Nocturnes",
-            albumId = 2L,
-            durationMs = 215_000L,
+            title = "Velvet Eclipse",
+            artist = "Mira Solis",
+            album = "Obsidian Halo",
+            albumId = 4L,
+            durationMs = 242_000L,
             contentUri = null,
             artUri = null,
-            paletteKey = "cobalt",
-            codecLabel = "AAC 320 kbps",
-            isLossless = false,
+            paletteKey = "terracotta",
+            codecLabel = "DOLBY ATMOS · LOSSLESS",
+            isLossless = true,
             lyrics = listOf(
-                "Cold spray rising on the outer buoy",
-                "Moonlight folds across the dark swell"
+                "Silk and shadow folding beneath a silver ring",
+                "Sub-bass rising through the quiet atmosphere",
+                "Violet corona burning at the edge of night",
+                "Zero gravity inside the velvet frequency",
+                "Watch the eclipse turn darkness into sound"
             )
         ),
         Track(
             id = 105L,
-            title = "Glasshouse Morning",
-            artist = "Eucalyptus Trio",
-            album = "Glasshouse Studies",
-            albumId = 3L,
-            durationMs = 248_000L,
+            title = "Afterglow Transit",
+            artist = "Sora Takahashi",
+            album = "Rain Over Shibuya",
+            albumId = 1L,
+            durationMs = 198_000L,
             contentUri = null,
             artUri = null,
-            paletteKey = "sage",
-            codecLabel = "FLAC 24-bit",
+            paletteKey = "cobalt",
+            codecLabel = "FLAC 24-BIT",
             isLossless = true,
             lyrics = listOf(
-                "Condensation beads on iron mullions",
-                "Ferns uncurl in pale botanical green",
-                "Brush snare whispers like garden rain"
+                "Last train gliding over wet steel rails",
+                "Reflections blur into long crimson lines",
+                "Headphones on while the platform disappears",
+                "Everything slows to sixty beats a minute"
             )
         ),
         Track(
             id = 106L,
-            title = "Linen & Stone",
-            artist = "Eucalyptus Trio",
-            album = "Glasshouse Studies",
-            albumId = 3L,
-            durationMs = 187_000L,
-            contentUri = null,
-            artUri = null,
-            paletteKey = "sage",
-            codecLabel = "FLAC 16-bit",
-            isLossless = true,
-            lyrics = listOf(
-                "Quiet footsteps on the conservatory tile",
-                "Acoustic guitar rings in humid air"
-            )
-        ),
-        Track(
-            id = 107L,
-            title = "Tape Loop 04",
-            artist = "Studio Noma",
-            album = "Amber Reel",
-            albumId = 4L,
-            durationMs = 274_000L,
-            contentUri = null,
-            artUri = null,
-            paletteKey = "amber",
-            codecLabel = "FLAC 24-bit",
-            isLossless = true,
-            lyrics = listOf(
-                "Analog hiss warms the quarter-inch splice",
-                "Golden Rhodes chords bloom in slow motion",
-                "Tape wheels turn past midnight"
-            )
-        ),
-        Track(
-            id = 108L,
-            title = "Sodium Streetlight",
-            artist = "Studio Noma",
-            album = "Amber Reel",
-            albumId = 4L,
-            durationMs = 203_000L,
+            title = "Dune Reverie",
+            artist = "Kaelen Vance",
+            album = "Monolith & Sand",
+            albumId = 2L,
+            durationMs = 231_000L,
             contentUri = null,
             artUri = null,
             paletteKey = "amber",
             codecLabel = "AAC 320 kbps",
             isLossless = false,
             lyrics = listOf(
-                "Amber reflections on wet asphalt",
-                "Late tram rattles past the corner cafe"
+                "Warm tape hiss under twilight skies",
+                "Footprints fade before the stars arrive",
+                "Drift into the quiet amber horizon"
             )
         )
     )
