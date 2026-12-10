@@ -355,16 +355,6 @@ fun CadenceRoot(
                                 onOpenSettings = { showSettings = true },
                                 onRequestPermission = onRequestAudioPermission,
                                 onDownloadTrack = viewModel::downloadTrack,
-                            onGoToArtist = { track ->
-                                collapsePlayer()
-                                activeAlbumDetailId = null
-                                viewModel.openArtistForTrack(track)
-                            },
-                            onGoToAlbum = { track ->
-                                collapsePlayer()
-                                activeAlbumDetailId = null
-                                viewModel.openAlbumForTrack(track)
-                            },
                                 onOpenYtCollection = viewModel::openYtCollection,
                                 onRefreshYouTube = viewModel::refreshYouTubeHome,
                             )
@@ -575,6 +565,16 @@ fun CadenceRoot(
                             onNectarReturnToPhone = viewModel::nectarReturnToPhone,
                             onNectarRescan = viewModel::nectarRescan,
                             onNectarManualConnect = viewModel::nectarManualConnect,
+                            onGoToArtist = { track ->
+                                collapsePlayer()
+                                activeAlbumDetailId = null
+                                viewModel.openArtistForTrack(track)
+                            },
+                            onGoToAlbum = { track ->
+                                collapsePlayer()
+                                activeAlbumDetailId = null
+                                viewModel.openAlbumForTrack(track)
+                            },
                             shown = settled,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
