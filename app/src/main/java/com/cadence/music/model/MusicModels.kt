@@ -79,7 +79,6 @@ data class YtCollection(
 )
 
 @Immutable
-@Immutable
 data class YtCollectionDetail(
     val browseId: String,
     val title: String,
