@@ -1,14 +1,15 @@
 package com.cadence.music.ui
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -34,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.dp
@@ -158,7 +161,7 @@ fun CadenceRoot(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = surfaceBg
+        color = Color.Black
     ) {
         if (isExpandedWidth) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -202,71 +205,95 @@ fun CadenceRoot(
                 }
             }
         } else {
+            val morphSpring = spring<Float>(dampingRatio = 0.86f, stiffness = 360f)
+            val bgScale by animateFloatAsState(
+                targetValue = if (showNowPlaying) 0.93f else 1f,
+                animationSpec = morphSpring,
+                label = "bgScale"
+            )
+            val bgAlpha by animateFloatAsState(
+                targetValue = if (showNowPlaying) 0.45f else 1f,
+                animationSpec = morphSpring,
+                label = "bgAlpha"
+            )
+            val bgCorner by animateDpAsState(
+                targetValue = if (showNowPlaying) 28.dp else 0.dp,
+                animationSpec = spring(dampingRatio = 0.86f, stiffness = 360f),
+                label = "bgCorner"
+            )
+
             SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
                 val sharedScope = this
                 Box(modifier = Modifier.fillMaxSize()) {
-                    AnimatedContent(
-                        targetState = showNowPlaying,
-                        transitionSpec = {
-                            if (targetState) {
-                                (slideInVertically(motion.defaultSpatial()) { it / 3 } + fadeIn(motion.fastEffects())) togetherWith
-                                    fadeOut(motion.fastEffects())
-                            } else {
-                                fadeIn(motion.fastEffects()) togetherWith
-                                    (slideOutVertically(motion.defaultSpatial()) { it / 2 } + fadeOut(motion.fastEffects()))
+                    // Permanently mounted NavDisplay (never remounted when Now Playing opens!)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = bgScale
+                                scaleY = bgScale
+                                alpha = bgAlpha
+                                clip = bgCorner > 0.dp
+                                shape = RoundedCornerShape(bgCorner)
                             }
-                        },
-                        label = "nowPlayingMorph"
-                    ) { isNowPlaying ->
-                        if (!isNowPlaying) {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                NavDisplay(
-                                    entries = navState.toDecoratedEntries(entryProvider),
-                                    onBack = navigator::goBack,
-                                    modifier = Modifier.fillMaxSize()
-                                )
+                    ) {
+                        NavDisplay(
+                            entries = navState.toDecoratedEntries(entryProvider),
+                            onBack = navigator::goBack,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
 
-                                AnimatedVisibility(
-                                    visible = !imeVisible,
-                                    enter = slideInVertically(motion.fastSpatial()) { it } + fadeIn(motion.fastEffects()),
-                                    exit = slideOutVertically(motion.fastSpatial()) { it } + fadeOut(motion.fastEffects()),
-                                    modifier = Modifier.align(Alignment.BottomCenter)
-                                ) {
-                                    CadenceBottomDock(
-                                        dockStyle = uiState.preferences.dockStyle,
-                                        currentRoute = navState.topLevelRoute,
-                                        track = uiState.currentTrack,
-                                        isPlaying = uiState.isPlaying,
-                                        progress = uiState.progress,
-                                        isScrollMorphed = isScrollMorphed,
-                                        onSelectRoute = { route -> navigator.navigate(route) },
-                                        onToggleMorph = { isScrollMorphed = !isScrollMorphed },
-                                        onTogglePlayPause = viewModel::togglePlayPause,
-                                        onSkipNext = viewModel::skipNext,
-                                        onSkipPrevious = viewModel::skipPrevious,
-                                        onOpenNowPlaying = { showNowPlaying = true },
-                                        sharedTransitionScope = sharedScope,
-                                        animatedVisibilityScope = this@AnimatedContent
-                                    )
-                                }
-                            }
-                        } else {
-                            NowPlayingSheet(
-                                uiState = uiState,
-                                isTabletop = isTabletop,
-                                onDismiss = { showNowPlaying = false },
-                                onTogglePlayPause = viewModel::togglePlayPause,
-                                onSkipNext = viewModel::skipNext,
-                                onSkipPrevious = viewModel::skipPrevious,
-                                onSeek = viewModel::seekTo,
-                                onToggleFavorite = viewModel::toggleFavorite,
-                                onToggleShuffle = viewModel::toggleShuffle,
-                                onCycleRepeat = viewModel::cycleRepeatMode,
-                                onPlayTrack = viewModel::playTrack,
-                                sharedTransitionScope = sharedScope,
-                                animatedVisibilityScope = this@AnimatedContent
-                            )
-                        }
+                    // Floating 3-island dock (participates in sharedElement morph when visible)
+                    AnimatedVisibility(
+                        visible = !imeVisible && !showNowPlaying,
+                        enter = fadeIn(motion.fastEffects()),
+                        exit = fadeOut(motion.fastEffects()),
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    ) {
+                        CadenceBottomDock(
+                            dockStyle = uiState.preferences.dockStyle,
+                            currentRoute = navState.topLevelRoute,
+                            track = uiState.currentTrack,
+                            isPlaying = uiState.isPlaying,
+                            progress = uiState.progress,
+                            isScrollMorphed = isScrollMorphed,
+                            onSelectRoute = { route -> navigator.navigate(route) },
+                            onToggleMorph = { isScrollMorphed = !isScrollMorphed },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onOpenNowPlaying = { showNowPlaying = true },
+                            sharedTransitionScope = sharedScope,
+                            animatedVisibilityScope = this
+                        )
+                    }
+
+                    // Full-screen Now Playing overlay (silky spring morph + shared artwork/title)
+                    AnimatedVisibility(
+                        visible = showNowPlaying,
+                        enter = slideInVertically(
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 360f)
+                        ) { it / 6 } + fadeIn(spring(stiffness = 500f)),
+                        exit = slideOutVertically(
+                            animationSpec = spring(dampingRatio = 0.90f, stiffness = 380f)
+                        ) { it / 5 } + fadeOut(spring(stiffness = 520f))
+                    ) {
+                        NowPlayingSheet(
+                            uiState = uiState,
+                            isTabletop = isTabletop,
+                            onDismiss = { showNowPlaying = false },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onSeek = viewModel::seekTo,
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onToggleShuffle = viewModel::toggleShuffle,
+                            onCycleRepeat = viewModel::cycleRepeatMode,
+                            onPlayTrack = viewModel::playTrack,
+                            sharedTransitionScope = sharedScope,
+                            animatedVisibilityScope = this
+                        )
                     }
 
                     PunchHoleOverlay(
