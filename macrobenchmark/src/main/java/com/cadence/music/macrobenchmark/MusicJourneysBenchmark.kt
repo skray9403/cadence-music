@@ -71,13 +71,23 @@ class MusicJourneysBenchmark {
         val width = device.displayWidth
         val height = device.displayHeight
 
-        repeat(3) {
+        repeat(3) { idx ->
             val miniPlayer = device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
             miniPlayer.click()
-            val sheet = device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
+            device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
             device.waitForIdle()
 
-            sheet.drag(Point(width / 2, (height * 0.85f).toInt()), 2_400)
+            if (idx < 2) {
+                device.swipe(
+                    width / 2,
+                    (height * 0.25f).toInt(),
+                    width / 2,
+                    (height * 0.90f).toInt(),
+                    20,
+                )
+            } else {
+                device.pressBack()
+            }
             device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
             device.waitForIdle()
         }

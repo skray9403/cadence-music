@@ -21,6 +21,15 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../app/debug.keystore")
+            storePassword = "cadencedebug"
+            keyAlias = "cadencedebug"
+            keyPassword = "cadencedebug"
+        }
+    }
+
     buildTypes {
         create("benchmark") {
             isDebuggable = false

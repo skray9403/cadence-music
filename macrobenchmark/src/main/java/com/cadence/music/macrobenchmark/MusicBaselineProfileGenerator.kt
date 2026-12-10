@@ -45,10 +45,7 @@ class MusicBaselineProfileGenerator {
         lyrics.fling(Direction.DOWN)
         device.waitForIdle()
 
-        sheet.drag(
-            Point(device.displayWidth / 2, (device.displayHeight * 0.85f).toInt()),
-            2_400,
-        )
+        device.pressBack()
         device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
     }
 }
