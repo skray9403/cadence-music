@@ -70,6 +70,8 @@ fun SettingsScreen(
     onYouTubeSignIn: (String) -> Unit,
     onYouTubeSignOut: () -> Unit,
     onRequestUsbPermission: () -> Unit = {},
+    dspConfig: CadenceDspConfig = CadenceDspConfig(),
+    onUpdateDspConfig: (CadenceDspConfig) -> Unit = {},
 ) {
     val prefs = uiState.preferences
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }

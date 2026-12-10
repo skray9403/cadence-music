@@ -34,6 +34,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -81,6 +82,7 @@ fun CadenceRoot(
     isTabletop: Boolean,
     onRequestAudioPermission: () -> Unit,
 ) {
+    val dspConfig by CadenceDspStore.config.collectAsStateWithLifecycle()
     val navState = rememberCadenceNavigationState(startRoute = LibraryRoute)
     val navigator = remember(navState) { CadenceNavigator(navState) }
 
