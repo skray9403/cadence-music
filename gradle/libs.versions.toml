@@ -19,10 +19,10 @@ coroutines = "1.10.2"
 glimmer = "1.0.0-alpha21"
 projected = "1.0.0-alpha13"
 profileinstaller = "1.4.1"
-benchmarkMacro = "1.3.4"
-testExtJunit = "1.2.1"
-uiautomator = "2.3.0"
-testRunner = "1.6.2"
+benchmarkMacro = "1.5.0"
+testExtJunit = "1.3.0"
+uiautomator = "2.4.0"
+testRunner = "1.7.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
