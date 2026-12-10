@@ -27,8 +27,14 @@ import com.cadence.music.model.PunchHoleMode
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.ThemePreference
 import com.cadence.music.model.Track
+import com.cadence.music.model.YtCollection
+import com.cadence.music.model.YtShelf
+import com.cadence.music.nectar.IncomingHandoff
+import com.cadence.music.nectar.NectarLinkManager
+import com.cadence.music.nectar.NectarPeer
 import com.enes.innertube.InnerTube
 import com.enes.innertube.hiResThumbnail
+import com.enes.innertube.models.CollectionItem
 import com.enes.innertube.models.SongItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -54,6 +60,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lyricsJob: Job? = null
     private var radioJob: Job? = null
 
+    private val nectarLinkManager = NectarLinkManager(
+        context = application.applicationContext,
+        scope = viewModelScope,
+        onIncomingHandoff = ::handleIncomingNectarHandoff,
+        onIncomingCommand = ::handleIncomingNectarCommand,
+    )
+
     init {
         val initialTracks = MediaStoreScanner.sampleTracks()
         val downloaded = CadenceDownloadManager.loadDownloadedTracks(application.applicationContext)
@@ -74,25 +87,98 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         connectMediaController()
         startProgressTicker()
         loadYouTubeMusicHome()
+        nectarLinkManager.start()
+        viewModelScope.launch {
+            nectarLinkManager.state.collect { nlState ->
+                _uiState.update { it.copy(nectarLink = nlState) }
+            }
+        }
+    }
+
+    fun refreshYouTubeHome() {
+        loadYouTubeMusicHome()
     }
 
     private fun loadYouTubeMusicHome() {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingYtHome = true) }
-            val picks = withContext(Dispatchers.IO) {
-                runCatching {
-                    InnerTube.home(maxPages = 1)
-                        .flatMap { shelf -> shelf.items.filterIsInstance<SongItem>() }
+            val (shelves, allSongs, allCollections) = withContext(Dispatchers.IO) {
+                val homeShelves = runCatching { InnerTube.home(maxPages = 2) }.getOrDefault(emptyList())
+                val exploreShelves = runCatching { InnerTube.explore() }.getOrDefault(emptyList())
+                val chartShelves = runCatching { InnerTube.charts() }.getOrDefault(emptyList())
+
+                val merged = (homeShelves + exploreShelves + chartShelves)
+                    .filter { it.items.isNotEmpty() }
+                    .distinctBy { it.title.lowercase() }
+
+                val mappedShelves = merged.mapNotNull { shelf ->
+                    val songs = shelf.items.filterIsInstance<SongItem>()
                         .distinctBy { it.id }
                         .take(18)
                         .map { it.toCadenceTrack() }
-                }.getOrDefault(emptyList())
+                    val cols = shelf.items.filterIsInstance<CollectionItem>()
+                        .distinctBy { it.browseId }
+                        .take(14)
+                        .map { it.toYtCollection() }
+                    if (songs.isEmpty() && cols.isEmpty()) null
+                    else YtShelf(
+                        title = shelf.title.ifBlank { "Recommended" },
+                        tracks = songs,
+                        collections = cols,
+                    )
+                }.take(8)
+
+                val songsFlat = mappedShelves.flatMap { it.tracks }.distinctBy { it.ytVideoId ?: it.id }
+                val colsFlat = mappedShelves.flatMap { it.collections }.distinctBy { it.browseId }
+                Triple(mappedShelves, songsFlat, colsFlat)
             }
-            _uiState.update {
-                it.copy(
-                    ytHomeTracks = picks,
+
+            _uiState.update { state ->
+                val mergedLibrary = if (state.isUsingSampleLibrary && allSongs.isNotEmpty()) {
+                    (state.downloadedTracks + allSongs).distinctBy { it.ytVideoId ?: it.id }
+                } else {
+                    state.tracks
+                }
+                val nextCurrent = if (state.isUsingSampleLibrary && state.currentTrack?.ytVideoId == null && allSongs.isNotEmpty()) {
+                    allSongs.first()
+                } else {
+                    state.currentTrack
+                }
+                state.copy(
+                    tracks = mergedLibrary,
+                    albums = buildAlbums(mergedLibrary),
+                    currentTrack = nextCurrent,
+                    durationMs = nextCurrent?.durationMs ?: state.durationMs,
+                    ytHomeTracks = allSongs.take(24),
+                    ytHomeShelves = shelves,
+                    ytRecommendedTracks = if (state.ytRecommendedTracks.isEmpty()) allSongs.take(18) else state.ytRecommendedTracks,
+                    ytAlbums = allCollections,
                     isLoadingYtHome = false,
                 )
+            }
+        }
+    }
+
+    fun openYtCollection(browseId: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingYtBrowse = true) }
+            val tracks = withContext(Dispatchers.IO) {
+                runCatching {
+                    val page = InnerTube.browse(browseId)
+                    val direct = page.songs.map { it.toCadenceTrack() }
+                    if (direct.isNotEmpty()) direct
+                    else page.shelves.flatMap { it.items.filterIsInstance<SongItem>() }
+                        .distinctBy { it.id }
+                        .map { it.toCadenceTrack() }
+                }.getOrDefault(emptyList())
+            }
+            _uiState.update { it.copy(isLoadingYtBrowse = false) }
+            if (tracks.isNotEmpty()) {
+                _uiState.update { it.copy(ytQueue = tracks, ytRecommendedTracks = tracks) }
+                playTrack(tracks.first())
+            } else {
+                Toast.makeText(ctx, "No playable songs in this collection", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -375,8 +461,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }.getOrDefault(emptyList())
             }
             if (radioTracks.isNotEmpty()) {
-                val merged = (listOf(track) + radioTracks.filter { it.ytVideoId != videoId })
-                _uiState.update { it.copy(ytQueue = merged) }
+                val filtered = radioTracks.filter { it.ytVideoId != videoId }
+                val merged = listOf(track) + filtered
+                _uiState.update {
+                    it.copy(
+                        ytQueue = merged,
+                        ytRecommendedTracks = filtered.take(18),
+                    )
+                }
             }
         }
     }
@@ -389,6 +481,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         val nextPlaying = !_uiState.value.isPlaying
         _uiState.update { it.copy(isPlaying = nextPlaying) }
+        if (_uiState.value.nectarLink.activePeer != null) {
+            nectarLinkManager.sendRemoteCommand(if (nextPlaying) "play" else "pause")
+            return
+        }
         if (current.contentUri != null) {
             if (nextPlaying) controller?.play() else controller?.pause()
         }
@@ -450,6 +546,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val dur = _uiState.value.durationMs.coerceAtLeast(1L)
         val targetMs = (fraction.coerceIn(0f, 1f) * dur).toLong()
         _uiState.update { it.copy(positionMs = targetMs) }
+        if (_uiState.value.nectarLink.activePeer != null) {
+            nectarLinkManager.sendRemoteCommand("seek", targetMs)
+            return
+        }
         if (_uiState.value.currentTrack?.contentUri != null) {
             controller?.seekTo(targetMs)
         }
@@ -494,6 +594,92 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setMotionPreset(preset: MotionPreset) { viewModelScope.launch { prefsRepo.setMotionPreset(preset) } }
     fun setThemePreference(theme: ThemePreference) { viewModelScope.launch { prefsRepo.setThemePreference(theme) } }
     fun setDynamicColor(enabled: Boolean) { viewModelScope.launch { prefsRepo.setDynamicColor(enabled) } }
+    fun setNowPlayingBlurStrength(strength: Float) { viewModelScope.launch { prefsRepo.setNowPlayingBlurStrength(strength) } }
+
+    fun nectarSelectPeer(peer: NectarPeer) {
+        val state = _uiState.value
+        nectarLinkManager.handoffToPeer(
+            peer = peer,
+            currentTrack = state.currentTrack,
+            positionMs = state.positionMs,
+            isPlaying = state.isPlaying,
+            queue = state.upNextTracks,
+            onHandoffAccepted = {
+                controller?.pause()
+            },
+        )
+    }
+
+    fun nectarReturnToPhone() {
+        nectarLinkManager.returnToPhone {
+            controller?.play()
+            _uiState.update { it.copy(isPlaying = true) }
+        }
+    }
+
+    fun nectarRescan() {
+        nectarLinkManager.rescan()
+    }
+
+    fun nectarManualConnect(hostPort: String) {
+        val peer = nectarLinkManager.addManualPeer(hostPort) ?: return
+        nectarSelectPeer(peer)
+    }
+
+    private fun handleIncomingNectarHandoff(handoff: IncomingHandoff) {
+        viewModelScope.launch {
+            val target = handoff.queue.firstOrNull { it.ytVideoId == handoff.activeVideoId }
+                ?: handoff.queue.firstOrNull()
+                ?: Track(
+                    id = handoff.activeVideoId.hashCode().toLong() and 0x7FFFFFFFL or 0x40000000L,
+                    title = "NectarLink Stream",
+                    artist = handoff.controllerName,
+                    album = "NectarLink",
+                    albumId = 0L,
+                    durationMs = 210_000L,
+                    contentUri = CadencePlaybackService.ytPlaceholderUri(handoff.activeVideoId),
+                    artUri = null,
+                    paletteKey = "cobalt",
+                    codecLabel = "NectarLink",
+                    isLossless = false,
+                    ytVideoId = handoff.activeVideoId,
+                )
+            if (handoff.queue.isNotEmpty()) {
+                _uiState.update { it.copy(ytQueue = handoff.queue) }
+            }
+            playTrack(target)
+            if (handoff.positionMs > 0L) {
+                delay(400L)
+                controller?.seekTo(handoff.positionMs)
+                _uiState.update { it.copy(positionMs = handoff.positionMs) }
+            }
+            if (!handoff.isPlaying) {
+                controller?.pause()
+                _uiState.update { it.copy(isPlaying = false) }
+            }
+        }
+    }
+
+    private fun handleIncomingNectarCommand(action: String, positionMs: Long?) {
+        viewModelScope.launch {
+            when (action) {
+                "play" -> {
+                    controller?.play()
+                    _uiState.update { it.copy(isPlaying = true) }
+                }
+                "pause" -> {
+                    controller?.pause()
+                    _uiState.update { it.copy(isPlaying = false) }
+                }
+                "next" -> skipNext()
+                "previous" -> skipPrevious()
+                "seek" -> positionMs?.let { pos ->
+                    controller?.seekTo(pos)
+                    _uiState.update { it.copy(positionMs = pos) }
+                }
+            }
+        }
+    }
 
     private fun buildAlbums(tracks: List<Track>): List<Album> =
         tracks.groupBy { it.albumId }.map { (albumId, items) ->
@@ -509,6 +695,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
     override fun onCleared() {
+        nectarLinkManager.stop()
         controller?.release()
         controller = null
         super.onCleared()
@@ -545,3 +732,12 @@ private fun parseDurationMs(text: String?): Long {
         else -> 0L
     }
 }
+
+
+private fun CollectionItem.toYtCollection(): YtCollection = YtCollection(
+    browseId = browseId,
+    title = title,
+    subtitle = subtitle.orEmpty().ifBlank { type.name.lowercase().replaceFirstChar { it.uppercase() } },
+    artUri = thumbnailUrl?.let { hiResThumbnail(it, 544) },
+    type = type.name,
+)

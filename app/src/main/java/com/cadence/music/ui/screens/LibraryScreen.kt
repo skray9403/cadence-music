@@ -36,8 +36,10 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -82,6 +84,8 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onRequestPermission: () -> Unit,
     onDownloadTrack: (Track) -> Unit = {},
+    onOpenYtCollection: (String) -> Unit = {},
+    onRefreshYouTube: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
@@ -121,30 +125,59 @@ fun LibraryScreen(
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                IconButton(onClick = onOpenSettings) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Settings",
-                        tint = AppleCrimson
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) {
+                        CircularProgressIndicator(
+                            color = AppleCrimson,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp).padding(end = 4.dp)
+                        )
+                    } else {
+                        IconButton(onClick = onRefreshYouTube) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh YouTube Music",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    IconButton(onClick = onOpenSettings) {
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = "Settings",
+                            tint = AppleCrimson
+                        )
+                    }
                 }
             }
         }
 
-        if (uiState.ytHomeTracks.isNotEmpty()) {
-            item(key = "yt_music_shelf") {
+        if (uiState.ytRecommendedTracks.isNotEmpty()) {
+            item(key = "yt_recommended_shelf") {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
-                    Text(
-                        text = "YouTube Music",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Recommended For You",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "YouTube Music",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppleCrimson
+                        )
+                    }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(uiState.ytHomeTracks, key = { "yt-home-${it.ytVideoId ?: it.id}" }) { ytTrack ->
+                        items(uiState.ytRecommendedTracks, key = { "yt-rec-${it.ytVideoId ?: it.id}" }) { ytTrack ->
                             Column(
                                 modifier = Modifier
                                     .width(136.dp)
@@ -167,6 +200,86 @@ fun LibraryScreen(
                                 )
                                 Text(
                                     text = ytTrack.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        uiState.ytHomeShelves.take(5).forEachIndexed { shelfIdx, shelf ->
+            item(key = "yt_shelf_${shelfIdx}_${shelf.title}") {
+                Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                    Text(
+                        text = shelf.title,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }) { ytTrack ->
+                            Column(
+                                modifier = Modifier
+                                    .width(136.dp)
+                                    .clickable { onPlayTrack(ytTrack) }
+                            ) {
+                                ArtworkThumb(
+                                    artUri = ytTrack.artUri,
+                                    paletteKey = ytTrack.paletteKey,
+                                    contentDescription = ytTrack.title,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(136.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = ytTrack.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (uiState.currentTrack?.id == ytTrack.id) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = ytTrack.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }) { col ->
+                            Column(
+                                modifier = Modifier
+                                    .width(146.dp)
+                                    .clickable { onOpenYtCollection(col.browseId) }
+                            ) {
+                                ArtworkThumb(
+                                    artUri = col.artUri,
+                                    paletteKey = "cobalt",
+                                    contentDescription = col.title,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.size(146.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = col.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = col.subtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

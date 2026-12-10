@@ -136,6 +136,8 @@ import com.cadence.music.lyrics.SyncedLyricLine
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
+import com.cadence.music.nectar.NectarLinkSheet
+import com.cadence.music.nectar.NectarPeer
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.PearArtworkPalette
 import com.cadence.music.ui.components.PearBlurredImage
@@ -174,6 +176,10 @@ fun NowPlayingSheet(
     onResetLyricsEdits: () -> Unit = {},
     onExportLyrics: () -> Unit = {},
     onDownloadTrack: (Track) -> Unit = {},
+    onNectarSelectPeer: (NectarPeer) -> Unit = {},
+    onNectarReturnToPhone: () -> Unit = {},
+    onNectarRescan: () -> Unit = {},
+    onNectarManualConnect: (String) -> Unit = {},
     containerModifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
     shown: Boolean = true,
@@ -186,6 +192,7 @@ fun NowPlayingSheet(
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
+    var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
@@ -234,6 +241,7 @@ fun NowPlayingSheet(
                 paletteKey = current.paletteKey,
                 palette = palette,
                 sharp = mode == PanelMode.Artwork,
+                blurStrength = uiState.preferences.nowPlayingBlurStrength,
                 artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
             )
 
@@ -388,7 +396,11 @@ fun NowPlayingSheet(
                     ) {
                         mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
                     }
-                    OutputButton()
+                    OutputButton(
+                        active = uiState.nectarLink.activePeer != null,
+                        accent = topColor,
+                        onClick = { showNectarLinkSheet = true },
+                    )
                     ToggleIcon(
                         icon = Icons.AutoMirrored.Rounded.QueueMusic,
                         description = "Playing Next",
@@ -399,6 +411,26 @@ fun NowPlayingSheet(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
+            }
+
+            if (showNectarLinkSheet) {
+                NectarLinkSheet(
+                    state = uiState.nectarLink,
+                    onDismiss = { showNectarLinkSheet = false },
+                    onSelectPeer = { peer ->
+                        onNectarSelectPeer(peer)
+                        showNectarLinkSheet = false
+                    },
+                    onReturnToPhone = {
+                        onNectarReturnToPhone()
+                        showNectarLinkSheet = false
+                    },
+                    onRescan = onNectarRescan,
+                    onManualConnect = { hostPort ->
+                        onNectarManualConnect(hostPort)
+                        showNectarLinkSheet = false
+                    },
+                )
             }
 
             val editLine = uiState.lyricsDoc?.lines?.getOrNull(editingLineIndex)
@@ -594,16 +626,18 @@ private fun FullBleedArtwork(
     paletteKey: String,
     palette: PearArtworkPalette,
     sharp: Boolean,
+    blurStrength: Float,
     artModifier: Modifier,
 ) {
     val sharpAlpha by animateFloatAsState(if (sharp) 1f else 0f, tween(420), label = "sharp")
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
-    val backdrop = remember(data) {
+    val quantizedBlur = (blurStrength * 1000f).roundToInt() / 1000f
+    val backdrop = remember(data, quantizedBlur) {
         ImageRequest.Builder(context)
             .data(data)
             .size(544)
-            .transformations(ProgressiveArtTransformation(CoverAspect))
+            .transformations(ProgressiveArtTransformation(CoverAspect, blurFraction = quantizedBlur))
             .build()
     }
 
@@ -1077,18 +1111,18 @@ private fun VolumeRow() {
 }
 
 @Composable
-private fun OutputButton() {
-    val context = LocalContext.current
+private fun OutputButton(
+    active: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
     ToggleIcon(
         icon = Icons.Rounded.Cast,
-        description = "Audio Output",
-        active = false,
-        accent = Color.White,
-    ) {
-        runCatching {
-            context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
+        description = "NectarLink Streaming",
+        active = active,
+        accent = accent,
+        onClick = onClick,
+    )
 }
 
 @Composable

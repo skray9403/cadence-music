@@ -2,6 +2,7 @@ package com.cadence.music.model
 
 import androidx.compose.runtime.Immutable
 import com.cadence.music.lyrics.LyricsDocument
+import com.cadence.music.nectar.NectarLinkUiState
 
 enum class DockStyle(
     val title: String,
@@ -70,7 +71,8 @@ data class CadencePreferences(
     val punchHoleMode: PunchHoleMode = PunchHoleMode.HALO_RING,
     val motionPreset: MotionPreset = MotionPreset.EXPRESSIVE,
     val themePreference: ThemePreference = ThemePreference.DARK,
-    val dynamicColor: Boolean = false
+    val dynamicColor: Boolean = false,
+    val nowPlayingBlurStrength: Float = 0.085f
 )
 
 @Immutable
@@ -111,6 +113,22 @@ data class Album(
 )
 
 @Immutable
+data class YtCollection(
+    val browseId: String,
+    val title: String,
+    val subtitle: String,
+    val artUri: String?,
+    val type: String,
+)
+
+@Immutable
+data class YtShelf(
+    val title: String,
+    val tracks: List<Track> = emptyList(),
+    val collections: List<YtCollection> = emptyList(),
+)
+
+@Immutable
 data class PlayerUiState(
     val tracks: List<Track> = emptyList(),
     val albums: List<Album> = emptyList(),
@@ -131,6 +149,11 @@ data class PlayerUiState(
     val ytQueue: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
     val isLoadingYtHome: Boolean = false,
+    val ytHomeShelves: List<YtShelf> = emptyList(),
+    val ytRecommendedTracks: List<Track> = emptyList(),
+    val ytAlbums: List<YtCollection> = emptyList(),
+    val isLoadingYtBrowse: Boolean = false,
+    val nectarLink: NectarLinkUiState = NectarLinkUiState(),
     val lyricsDoc: LyricsDocument? = null,
     val isLoadingLyrics: Boolean = false,
     val showPronunciation: Boolean = true,

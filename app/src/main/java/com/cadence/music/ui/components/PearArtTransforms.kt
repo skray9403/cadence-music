@@ -44,11 +44,14 @@ import kotlin.math.roundToInt
  */
 class ProgressiveArtTransformation(
     private val coverAspect: Float,
+    private val blurFraction: Float = 0.085f,
     private val width: Int = 360,
     private val heightRatio: Float = 2.3f,
 ) : Transformation() {
 
-    override val cacheKey: String = "pear-progressive-art-v6-$coverAspect-$width-$heightRatio"
+    private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
+
+    override val cacheKey: String = "pear-progressive-art-v7-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -98,7 +101,7 @@ class ProgressiveArtTransformation(
             }
         }
 
-        val maxR = w * 0.085f
+        val maxR = w * clampedBlur
         val radius = IntArray(h) { y ->
             val f = y.toFloat() / coverH
             val early = smooth((f - 0.84f) / 0.16f) * 0.12f

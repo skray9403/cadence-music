@@ -24,9 +24,12 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -56,7 +59,8 @@ fun SettingsScreen(
     onSelectPunchHoleMode: (PunchHoleMode) -> Unit,
     onSelectMotionPreset: (MotionPreset) -> Unit,
     onSelectThemePreference: (ThemePreference) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit
+    onToggleDynamicColor: (Boolean) -> Unit,
+    onSelectBlurStrength: (Float) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -91,6 +95,51 @@ fun SettingsScreen(
                         "Switch bottom dock and punch-hole live",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        item(key = "blurControl") {
+            val pct = (preferences.nowPlayingBlurStrength * 100f).roundToInt()
+            val pxApprox = (360f * preferences.nowPlayingBlurStrength).roundToInt()
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Now Playing Blur Radius",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "$pct% (~${pxApprox}px behind controls)",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onSelectBlurStrength(0.085f) }) {
+                            Text("Reset")
+                        }
+                    }
+                    Slider(
+                        value = preferences.nowPlayingBlurStrength.coerceIn(0.02f, 0.22f),
+                        onValueChange = { onSelectBlurStrength(it) },
+                        valueRange = 0.02f..0.22f,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

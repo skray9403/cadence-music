@@ -114,6 +114,8 @@ fun CadenceRoot(
                     onOpenSettings = { navigator.navigate(SettingsRoute) },
                     onRequestPermission = onRequestAudioPermission,
                     onDownloadTrack = viewModel::downloadTrack,
+                    onOpenYtCollection = viewModel::openYtCollection,
+                    onRefreshYouTube = viewModel::refreshYouTubeHome,
                 )
             }
         }
@@ -121,9 +123,11 @@ fun CadenceRoot(
             OpaqueRouteContainer(surfaceBg) {
                 AlbumsScreen(
                     albums = uiState.albums,
+                    ytAlbums = uiState.ytAlbums,
                     scrollConnection = scrollConnection,
                     bottomInsetPadding = bottomDockClearance,
                     onSelectAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },
+                    onOpenYtCollection = viewModel::openYtCollection,
                 )
             }
         }
@@ -161,6 +165,7 @@ fun CadenceRoot(
                     onSelectMotionPreset = viewModel::setMotionPreset,
                     onSelectThemePreference = viewModel::setThemePreference,
                     onToggleDynamicColor = viewModel::setDynamicColor,
+                    onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,
                 )
             }
         }
@@ -214,6 +219,10 @@ fun CadenceRoot(
                         onResetLyricsEdits = viewModel::resetLyricsEdits,
                         onExportLyrics = viewModel::exportCurrentLyrics,
                         onDownloadTrack = viewModel::downloadTrack,
+                        onNectarSelectPeer = viewModel::nectarSelectPeer,
+                        onNectarReturnToPhone = viewModel::nectarReturnToPhone,
+                        onNectarRescan = viewModel::nectarRescan,
+                        onNectarManualConnect = viewModel::nectarManualConnect,
                     )
                 }
             }
@@ -290,6 +299,10 @@ fun CadenceRoot(
                                 onResetLyricsEdits = viewModel::resetLyricsEdits,
                                 onExportLyrics = viewModel::exportCurrentLyrics,
                                 onDownloadTrack = viewModel::downloadTrack,
+                                onNectarSelectPeer = viewModel::nectarSelectPeer,
+                                onNectarReturnToPhone = viewModel::nectarReturnToPhone,
+                                onNectarRescan = viewModel::nectarRescan,
+                                onNectarManualConnect = viewModel::nectarManualConnect,
                                 containerModifier = container,
                                 artModifier = art,
                                 shown = this@AnimatedContent.transition.targetState == EnterExitState.Visible,

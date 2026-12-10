@@ -39,14 +39,17 @@ import androidx.compose.ui.unit.dp
 import com.cadence.music.model.Album
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
+import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
 
 @Composable
 fun AlbumsScreen(
     albums: List<Album>,
+    ytAlbums: List<YtCollection> = emptyList(),
     scrollConnection: NestedScrollConnection,
     bottomInsetPadding: Dp,
-    onSelectAlbum: (Long) -> Unit
+    onSelectAlbum: (Long) -> Unit,
+    onOpenYtCollection: (String) -> Unit = {},
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 156.dp),
@@ -70,10 +73,47 @@ fun AlbumsScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${albums.size} collections",
+                    text = "${ytAlbums.size + albums.size} collections · YouTube Music & Library",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (ytAlbums.isNotEmpty()) {
+            items(ytAlbums, key = { "yt-${it.browseId}" }, contentType = { "yt_album" }) { col ->
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .clickable { onOpenYtCollection(col.browseId) }
+                        .padding(10.dp)
+                ) {
+                    ArtworkThumb(
+                        artUri = col.artUri,
+                        paletteKey = "cobalt",
+                        contentDescription = col.title,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = col.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = col.subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
 
