@@ -234,8 +234,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         ytAccountName = info.name,
-                        ytAccountHandle = info.handle ?: info.email,
-                        ytAccountAvatar = info.avatarUrl,
+                        ytAccountHandle = info.handle,
+                        ytAccountAvatar = info.photoUrl,
                     )
                 }
             }
