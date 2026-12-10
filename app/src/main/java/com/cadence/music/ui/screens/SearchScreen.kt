@@ -24,11 +24,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -60,6 +63,7 @@ fun SearchScreen(
     bottomInsetPadding: Dp,
     onQueryChange: (String) -> Unit,
     onPlayTrack: (Track) -> Unit,
+    onDownloadTrack: (Track) -> Unit = {},
 ) {
     val query = uiState.searchQuery
     val localResults = remember(uiState.tracks, query) {
@@ -220,6 +224,9 @@ fun SearchScreen(
                     SearchTrackRow(
                         track = track,
                         isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
                         onClick = { onPlayTrack(track) },
                     )
                 }
@@ -242,6 +249,9 @@ fun SearchScreen(
                     SearchTrackRow(
                         track = track,
                         isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
                         onClick = { onPlayTrack(track) },
                     )
                 }
@@ -273,6 +283,9 @@ fun SearchScreen(
                     SearchTrackRow(
                         track = track,
                         isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
                         onClick = { onPlayTrack(track) },
                     )
                 }
@@ -285,6 +298,9 @@ fun SearchScreen(
 private fun SearchTrackRow(
     track: Track,
     isActive: Boolean,
+    isDownloaded: Boolean = false,
+    downloadProgress: Float? = null,
+    onDownload: () -> Unit = {},
     onClick: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
@@ -355,8 +371,53 @@ private fun SearchTrackRow(
                     color = Color.White.copy(alpha = 0.45f),
                 )
             }
+            if (track.ytVideoId != null) {
+                Spacer(Modifier.width(4.dp))
+                when {
+                    downloadProgress != null -> {
+                        Box(
+                            modifier = Modifier.size(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                progress = { downloadProgress.coerceIn(0f, 1f) },
+                                color = SearchAppleRed,
+                                trackColor = Color.White.copy(alpha = 0.16f),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    isDownloaded -> {
+                        Box(
+                            modifier = Modifier.size(32.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.DownloadDone,
+                                contentDescription = "Downloaded",
+                                tint = Color(0xFF30D158),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    else -> {
+                        IconButton(
+                            onClick = onDownload,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Download,
+                                contentDescription = "Download offline",
+                                tint = Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+            }
             if (isActive) {
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(4.dp))
                 Icon(
                     Icons.Rounded.PlayArrow,
                     contentDescription = null,

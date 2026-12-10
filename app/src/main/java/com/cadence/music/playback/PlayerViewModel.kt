@@ -3,6 +3,7 @@ package com.cadence.music.playback
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
+import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.MediaItem
@@ -12,6 +13,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
+import com.cadence.music.download.CadenceDownloadManager
+import com.cadence.music.lyrics.LyricsDocument
+import com.cadence.music.lyrics.LyricsRepository
+import com.cadence.music.lyrics.LyricsRomanizer
+import com.cadence.music.lyrics.SyncedLyricLine
 import com.cadence.music.model.Album
 import com.cadence.music.model.DockStyle
 import com.cadence.music.model.LibraryFilter
@@ -22,7 +28,6 @@ import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.ThemePreference
 import com.cadence.music.model.Track
 import com.enes.innertube.InnerTube
-import com.enes.innertube.LrcLib
 import com.enes.innertube.hiResThumbnail
 import com.enes.innertube.models.SongItem
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +56,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         val initialTracks = MediaStoreScanner.sampleTracks()
+        val downloaded = CadenceDownloadManager.loadDownloadedTracks(application.applicationContext)
         _uiState.update {
             it.copy(
                 tracks = initialTracks,
@@ -58,10 +64,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 favoriteIds = setOf(101L, 103L, 105L),
                 currentTrack = initialTracks.firstOrNull(),
                 durationMs = initialTracks.firstOrNull()?.durationMs ?: 0L,
-                isUsingSampleLibrary = true
+                isUsingSampleLibrary = true,
+                downloadedTracks = downloaded,
             )
         }
 
+        initialTracks.firstOrNull()?.let { resolveLyricsForTrack(it) }
         observePreferences()
         connectMediaController()
         startProgressTicker()
@@ -174,26 +182,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playTrack(track: Track) {
+        val ctx = getApplication<Application>()
+        val offlineFile = track.ytVideoId?.let { CadenceDownloadManager.localFileFor(ctx, it) }
+        val resolvedTrack = if (offlineFile != null) {
+            track.copy(
+                contentUri = Uri.fromFile(offlineFile).toString(),
+                codecLabel = "Offline",
+            )
+        } else {
+            track
+        }
+
         _uiState.update {
             it.copy(
-                currentTrack = track,
+                currentTrack = resolvedTrack,
                 positionMs = 0L,
-                durationMs = track.durationMs,
-                isPlaying = true
+                durationMs = resolvedTrack.durationMs,
+                isPlaying = true,
+                lyricsDoc = null,
             )
         }
-        val uri = track.contentUri
+        val uri = resolvedTrack.contentUri
         val mediaController = controller
         if (uri != null && mediaController != null) {
             val item = MediaItem.Builder()
-                .setMediaId(track.ytVideoId ?: track.id.toString())
+                .setMediaId(resolvedTrack.ytVideoId ?: resolvedTrack.id.toString())
                 .setUri(Uri.parse(uri))
                 .setMediaMetadata(
                     MediaMetadata.Builder()
-                        .setTitle(track.title)
-                        .setArtist(track.artist)
-                        .setAlbumTitle(track.album)
-                        .setArtworkUri(track.artUri?.let(Uri::parse))
+                        .setTitle(resolvedTrack.title)
+                        .setArtist(resolvedTrack.artist)
+                        .setAlbumTitle(resolvedTrack.album)
+                        .setArtworkUri(resolvedTrack.artUri?.let(Uri::parse))
                         .build()
                 )
                 .build()
@@ -204,41 +224,141 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             mediaController?.pause()
         }
 
-        // If this is a YouTube Music track, fetch real synced lyrics + Up Next radio queue!
-        val videoId = track.ytVideoId
+        resolveLyricsForTrack(resolvedTrack)
+        val videoId = resolvedTrack.ytVideoId
         if (videoId != null) {
-            fetchYouTubeLyrics(track, videoId)
-            fetchYouTubeRadio(track, videoId)
+            fetchYouTubeRadio(resolvedTrack, videoId)
         }
     }
 
-    private fun fetchYouTubeLyrics(track: Track, videoId: String) {
+    private fun resolveLyricsForTrack(track: Track) {
         lyricsJob?.cancel()
         lyricsJob = viewModelScope.launch {
-            val fetched = withContext(Dispatchers.IO) {
-                val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
-                runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
-                    ?: runCatching { InnerTube.lyrics(videoId) }.getOrNull()
-            } ?: return@launch
-
-            val syncedPairs = fetched.synced?.map { it.timeMs to it.text }.orEmpty()
-            val plainLines = when {
-                syncedPairs.isNotEmpty() -> syncedPairs.map { it.second }
-                !fetched.plain.isNullOrBlank() -> fetched.plain.orEmpty().lines().filter { it.isNotBlank() }
-                else -> emptyList()
-            }
-            if (plainLines.isNotEmpty()) {
-                _uiState.update { state ->
-                    if (state.currentTrack?.ytVideoId == videoId) {
-                        state.copy(
-                            currentTrack = state.currentTrack.copy(
-                                lyrics = plainLines,
-                                syncedLyrics = syncedPairs,
-                            )
-                        )
-                    } else state
+            _uiState.update { it.copy(isLoadingLyrics = true) }
+            val doc = LyricsRepository.resolveLyrics(getApplication(), track)
+            _uiState.update { state ->
+                if (state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId) {
+                    state.copy(lyricsDoc = doc, isLoadingLyrics = false)
+                } else {
+                    state.copy(isLoadingLyrics = false)
                 }
             }
+        }
+    }
+
+    fun togglePronunciation() {
+        _uiState.update { it.copy(showPronunciation = !it.showPronunciation) }
+    }
+
+    fun nudgeLyricsOffset(deltaMs: Long) {
+        val state = _uiState.value
+        val track = state.currentTrack ?: return
+        val doc = state.lyricsDoc ?: return
+        val updated = doc.copy(offsetMs = (doc.offsetMs + deltaMs).coerceIn(-30_000L, 30_000L))
+        LyricsRepository.saveOverride(getApplication(), track, updated)
+        _uiState.update { it.copy(lyricsDoc = updated) }
+    }
+
+    fun editLyricLine(
+        index: Int,
+        newText: String,
+        deltaStartMs: Long,
+        insertInterludeAfter: Boolean,
+    ) {
+        val state = _uiState.value
+        val track = state.currentTrack ?: return
+        val doc = state.lyricsDoc ?: return
+        if (index !in doc.lines.indices) return
+
+        val mutable = doc.lines.toMutableList()
+        val old = mutable[index]
+        val newStart = (old.startMs + deltaStartMs).coerceAtLeast(0L)
+        val newEnd = (old.endMs + deltaStartMs).coerceAtLeast(newStart + 400L)
+        val trimmed = newText.trim().ifEmpty { "• • •" }
+        mutable[index] = old.copy(
+            startMs = newStart,
+            endMs = newEnd,
+            text = trimmed,
+            words = emptyList(),
+            romanization = LyricsRomanizer.romanizeIfNonLatin(trimmed),
+        )
+        if (insertInterludeAfter) {
+            val interStart = newEnd
+            val interEnd = (mutable.getOrNull(index + 1)?.startMs ?: (interStart + 4000L))
+                .coerceAtLeast(interStart + 1000L)
+            mutable.add(
+                index + 1,
+                SyncedLyricLine(
+                    startMs = interStart,
+                    endMs = interEnd,
+                    text = "• • •",
+                    romanization = null,
+                ),
+            )
+        }
+        val updated = doc.copy(lines = mutable, source = "Edited", isWordSynced = false)
+        LyricsRepository.saveOverride(getApplication(), track, updated)
+        _uiState.update { it.copy(lyricsDoc = updated) }
+    }
+
+    fun resetLyricsEdits() {
+        val track = _uiState.value.currentTrack ?: return
+        LyricsRepository.clearOverride(getApplication(), track)
+        resolveLyricsForTrack(track)
+    }
+
+    fun exportCurrentLyrics() {
+        val state = _uiState.value
+        val track = state.currentTrack ?: return
+        val doc = state.lyricsDoc ?: return
+        viewModelScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                LyricsRepository.exportLrcToMusicFolder(track, doc)
+            }
+            val msg = if (file != null) "Saved ${file.name} to Music/Cadence" else "Failed to export .lrc"
+            Toast.makeText(getApplication(), msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun downloadTrack(track: Track) {
+        val videoId = track.ytVideoId ?: return
+        val ctx = getApplication<Application>()
+        if (_uiState.value.downloadProgress.containsKey(videoId)) return
+        if (videoId in _uiState.value.downloadedVideoIds) {
+            deleteDownload(videoId)
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(downloadProgress = it.downloadProgress + (videoId to 0.02f)) }
+            val result = CadenceDownloadManager.downloadTrack(ctx, track) { pct ->
+                _uiState.update { it.copy(downloadProgress = it.downloadProgress + (videoId to pct)) }
+            }
+            val refreshed = withContext(Dispatchers.IO) {
+                CadenceDownloadManager.loadDownloadedTracks(ctx)
+            }
+            _uiState.update {
+                it.copy(
+                    downloadProgress = it.downloadProgress - videoId,
+                    downloadedTracks = refreshed,
+                )
+            }
+            val msg = if (result != null) "Downloaded ${track.title}" else "Download failed"
+            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun deleteDownload(videoId: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                CadenceDownloadManager.deleteDownload(ctx, videoId)
+            }
+            val refreshed = withContext(Dispatchers.IO) {
+                CadenceDownloadManager.loadDownloadedTracks(ctx)
+            }
+            _uiState.update { it.copy(downloadedTracks = refreshed) }
+            Toast.makeText(ctx, "Removed offline download", Toast.LENGTH_SHORT).show()
         }
     }
 

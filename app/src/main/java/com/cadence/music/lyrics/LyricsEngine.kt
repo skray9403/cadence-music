@@ -1,0 +1,439 @@
+package com.cadence.music.lyrics
+
+import android.content.Context
+import android.icu.text.Transliterator
+import android.os.Build
+import android.os.Environment
+import com.cadence.music.model.Track
+import com.enes.innertube.InnerTube
+import com.enes.innertube.LrcLib
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.Collections
+
+@Serializable
+data class WordTiming(
+    val text: String,
+    val startMs: Long,
+    val endMs: Long,
+)
+
+@Serializable
+data class SyncedLyricLine(
+    val startMs: Long,
+    val endMs: Long,
+    val text: String,
+    val words: List<WordTiming> = emptyList(),
+    val romanization: String? = null,
+)
+
+@Serializable
+data class LyricsDocument(
+    val lines: List<SyncedLyricLine>,
+    val source: String,
+    val offsetMs: Long = 0L,
+    val isWordSynced: Boolean = false,
+)
+
+object LyricsRomanizer {
+    private val transliterator by lazy {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            runCatching { Transliterator.getInstance("Any-Latin; Latin-ASCII") }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    fun romanizeIfNonLatin(text: String): String? {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed == "• • •") return null
+        val hasNonLatin = trimmed.any { ch ->
+            ch.code > 0x024F && !ch.isWhitespace() && ch !in "—–•'\".,!?()[]"
+        }
+        if (!hasNonLatin) return null
+        val t = transliterator ?: return null
+        val out = runCatching { t.transliterate(trimmed) }.getOrNull()?.trim() ?: return null
+        return out.takeIf { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
+    }
+}
+
+object LrcParser {
+    private val LINE_TAG = Regex("""\[(\d{1,3}):(\d{2})(?:[:.](\d{1,3}))?]""")
+    private val WORD_TAG = Regex("""<(\d{1,3}):(\d{2})(?:[:.](\d{1,3}))?>""")
+    private val OFFSET_TAG = Regex("""(?i)\[offset\s*:\s*([+-]?\d+)\s*]""")
+    private val META_TAG = Regex("""^\[[a-zA-Z]{2,12}\s*:.*]$""")
+
+    fun parse(raw: String, source: String, defaultDurationMs: Long = 240_000L): LyricsDocument? {
+        if (raw.isBlank()) return null
+        var fileOffsetMs = 0L
+        val rawEntries = mutableListOf<Triple<Long, String, List<WordTiming>>>()
+
+        for (rawLine in raw.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            OFFSET_TAG.find(line)?.let { m ->
+                fileOffsetMs = m.groupValues[1].toLongOrNull() ?: 0L
+                continue
+            }
+            val tags = LINE_TAG.findAll(line).toList()
+            if (tags.isEmpty()) {
+                if (META_TAG.matches(line)) continue
+                continue
+            }
+            val lastEnd = tags.last().range.last + 1
+            val body = line.substring(lastEnd).trim()
+            val words = parseEnhancedWords(body)
+            val cleanText = if (words.isNotEmpty()) {
+                words.joinToString("") { it.text }.trim()
+            } else {
+                WORD_TAG.replace(body, "").trim()
+            }
+
+            for (tag in tags) {
+                val ms = toMs(tag.groupValues[1], tag.groupValues[2], tag.groupValues[3])
+                rawEntries += Triple(ms, cleanText, words)
+            }
+        }
+
+        if (rawEntries.isEmpty()) {
+            val plain = raw.lines().map { it.trim() }.filter { it.isNotEmpty() }
+            if (plain.isEmpty()) return null
+            val step = (defaultDurationMs / plain.size.coerceAtLeast(1)).coerceAtLeast(1500L)
+            val lines = plain.mapIndexed { idx, txt ->
+                SyncedLyricLine(
+                    startMs = idx * step,
+                    endMs = (idx + 1) * step,
+                    text = txt,
+                    romanization = LyricsRomanizer.romanizeIfNonLatin(txt),
+                )
+            }
+            return LyricsDocument(lines = lines, source = source, offsetMs = 0L, isWordSynced = false)
+        }
+
+        val sorted = rawEntries.sortedBy { it.first }
+        var hasWordSync = false
+        val finalLines = sorted.mapIndexed { idx, (start, text, words) ->
+            val nextStart = sorted.getOrNull(idx + 1)?.first ?: (start + 4500L)
+            val end = nextStart.coerceAtLeast(start + 600L)
+            val normalizedWords = if (words.isNotEmpty()) {
+                hasWordSync = true
+                words.mapIndexed { wIdx, w ->
+                    val wEnd = words.getOrNull(wIdx + 1)?.startMs ?: end
+                    w.copy(endMs = wEnd.coerceAtLeast(w.startMs + 80L))
+                }
+            } else emptyList()
+
+            SyncedLyricLine(
+                startMs = start,
+                endMs = end,
+                text = text.ifBlank { "• • •" },
+                words = normalizedWords,
+                romanization = LyricsRomanizer.romanizeIfNonLatin(text),
+            )
+        }
+
+        return LyricsDocument(
+            lines = finalLines,
+            source = source,
+            offsetMs = fileOffsetMs,
+            isWordSynced = hasWordSync,
+        )
+    }
+
+    private fun parseEnhancedWords(body: String): List<WordTiming> {
+        val matches = WORD_TAG.findAll(body).toList()
+        if (matches.isEmpty()) return emptyList()
+        val result = mutableListOf<WordTiming>()
+        for (i in matches.indices) {
+            val m = matches[i]
+            val start = toMs(m.groupValues[1], m.groupValues[2], m.groupValues[3])
+            val textStart = m.range.last + 1
+            val textEnd = matches.getOrNull(i + 1)?.range?.first ?: body.length
+            val chunk = body.substring(textStart, textEnd)
+            if (chunk.isNotEmpty()) {
+                result += WordTiming(text = chunk, startMs = start, endMs = start + 300L)
+            }
+        }
+        return result
+    }
+
+    private fun toMs(minStr: String, secStr: String, fracStr: String): Long {
+        val min = minStr.toLongOrNull() ?: 0L
+        val sec = secStr.toLongOrNull() ?: 0L
+        val frac = when (fracStr.length) {
+            0 -> 0L
+            1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
+            2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
+            else -> fracStr.take(3).toLongOrNull() ?: 0L
+        }
+        return min * 60_000L + sec * 1000L + frac
+    }
+
+    fun exportLrc(doc: LyricsDocument, title: String, artist: String): String {
+        val sb = StringBuilder()
+        sb.appendLine("[ti:$title]")
+        sb.appendLine("[ar:$artist]")
+        if (doc.offsetMs != 0L) {
+            sb.appendLine("[offset:${doc.offsetMs}]")
+        }
+        for (line in doc.lines) {
+            sb.append(formatTag(line.startMs, '[', ']'))
+            if (line.words.isNotEmpty()) {
+                for (w in line.words) {
+                    sb.append(formatTag(w.startMs, '<', '>'))
+                    sb.append(w.text)
+                }
+                sb.appendLine()
+            } else {
+                sb.appendLine(line.text)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun formatTag(ms: Long, open: Char, close: Char): String {
+        val safe = ms.coerceAtLeast(0L)
+        val min = safe / 60_000L
+        val sec = (safe % 60_000L) / 1000L
+        val cs = (safe % 1000L) / 10L
+        return "%c%02d:%02d.%02d%c".format(open, min, sec, cs, close)
+    }
+}
+
+object LyricsRepository {
+    private const val PREFS_NAME = "cadence_lyrics_overrides"
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    private val lruCache: MutableMap<String, LyricsDocument> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, LyricsDocument>(64, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LyricsDocument>?): Boolean =
+                size > 128
+        },
+    )
+
+    private fun trackKey(track: Track): String =
+        track.ytVideoId ?: "${track.artist.lowercase().trim()}::${track.title.lowercase().trim()}"
+
+    fun loadOverride(context: Context, track: Track): LyricsDocument? {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(trackKey(track), null) ?: return null
+        return runCatching { json.decodeFromString<LyricsDocument>(raw) }.getOrNull()
+    }
+
+    fun saveOverride(context: Context, track: Track, doc: LyricsDocument) {
+        val key = trackKey(track)
+        val saved = doc.copy(source = if (doc.source == "Edited") "Edited" else "${doc.source} (Edited)")
+        lruCache[key] = saved
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(key, json.encodeToString(saved))
+            .apply()
+    }
+
+    fun clearOverride(context: Context, track: Track) {
+        val key = trackKey(track)
+        lruCache.remove(key)
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(key)
+            .apply()
+    }
+
+    suspend fun resolveLyrics(context: Context, track: Track): LyricsDocument? = withContext(Dispatchers.IO) {
+        val key = trackKey(track)
+
+        // 1. User-saved edits / timing offset override
+        loadOverride(context, track)?.let {
+            lruCache[key] = it
+            return@withContext it
+        }
+
+        // 2. In-memory LRU hit
+        lruCache[key]?.let { return@withContext it }
+
+        // 3. Local .lrc file auto-matcher
+        findLocalLrc(track)?.let { localDoc ->
+            lruCache[key] = localDoc
+            return@withContext localDoc
+        }
+
+        // 4. NetEase YRC / LRC (supports true word-by-word timestamps on many tracks)
+        fetchNetEaseLyrics(track)?.let { neDoc ->
+            lruCache[key] = neDoc
+            return@withContext neDoc
+        }
+
+        // 5. LRCLIB synced / plain
+        val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+        val lrcLib = runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
+        if (lrcLib != null) {
+            val synced = lrcLib.synced
+            val doc = if (!synced.isNullOrEmpty()) {
+                val lines = synced.mapIndexed { idx, l ->
+                    val nextMs = synced.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
+                    SyncedLyricLine(
+                        startMs = l.timeMs,
+                        endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
+                        text = l.text.ifBlank { "• • •" },
+                        romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
+                    )
+                }
+                LyricsDocument(lines = lines, source = "LRCLIB")
+            } else if (!lrcLib.plain.isNullOrBlank()) {
+                LrcParser.parse(lrcLib.plain.orEmpty(), "LRCLIB", track.durationMs)
+            } else null
+
+            if (doc != null) {
+                lruCache[key] = doc
+                return@withContext doc
+            }
+        }
+
+        // 6. YouTube Music InnerTube fallback
+        val videoId = track.ytVideoId
+        if (videoId != null) {
+            val yt = runCatching { InnerTube.lyrics(videoId) }.getOrNull()
+            if (yt != null && !yt.plain.isNullOrBlank()) {
+                LrcParser.parse(yt.plain.orEmpty(), "YT Music", track.durationMs)?.let { ytDoc ->
+                    lruCache[key] = ytDoc
+                    return@withContext ytDoc
+                }
+            }
+        }
+
+        // 7. Embedded sample track lyrics
+        if (track.lyrics.isNotEmpty()) {
+            val step = (track.durationMs.coerceAtLeast(30_000L) / track.lyrics.size).coerceAtLeast(1500L)
+            val lines = track.lyrics.mapIndexed { idx, txt ->
+                SyncedLyricLine(
+                    startMs = idx * step,
+                    endMs = (idx + 1) * step,
+                    text = txt,
+                    romanization = LyricsRomanizer.romanizeIfNonLatin(txt),
+                )
+            }
+            return@withContext LyricsDocument(lines = lines, source = "Embedded")
+        }
+
+        null
+    }
+
+    private fun findLocalLrc(track: Track): LyricsDocument? {
+        val dirs = listOfNotNull(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Lyrics"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Cadence"),
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+        ).filter { it.exists() && it.isDirectory }
+
+        val cleanTitle = sanitize(track.title)
+        val cleanArtist = sanitize(track.artist)
+        val candidates = listOf(
+            "$cleanArtist - $cleanTitle.lrc",
+            "$cleanTitle - $cleanArtist.lrc",
+            "$cleanTitle.lrc",
+        )
+
+        for (dir in dirs) {
+            for (name in candidates) {
+                val f = File(dir, name)
+                if (f.exists() && f.isFile && f.canRead()) {
+                    val content = runCatching { f.readText() }.getOrNull() ?: continue
+                    LrcParser.parse(content, "Local LRC", track.durationMs)?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun fetchNetEaseLyrics(track: Track): LyricsDocument? = runCatching {
+        val q = URLEncoder.encode("${track.title} ${track.artist}", "UTF-8")
+        val searchUrl = URL("https://music.163.com/api/search/get/web?s=$q&type=1&limit=3")
+        val searchConn = (searchUrl.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 4000
+            readTimeout = 4000
+            setRequestProperty("Referer", "https://music.163.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+        }
+        val searchBody = searchConn.inputStream.bufferedReader().use { it.readText() }
+        val root = json.parseToJsonElement(searchBody).jsonObject
+        val songs = root["result"]?.jsonObject?.get("songs")?.jsonArray ?: return null
+        val songId = songs.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content ?: return null
+
+        val lrcUrl = URL("https://music.163.com/api/song/lyric?id=$songId&lv=1&kv=1&tv=-1&yv=1")
+        val lrcConn = (lrcUrl.openConnection() as HttpURLConnection).apply {
+            connectTimeout = 4000
+            readTimeout = 4000
+            setRequestProperty("Referer", "https://music.163.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0")
+        }
+        val lrcBody = lrcConn.inputStream.bufferedReader().use { it.readText() }
+        val lrcJson = json.parseToJsonElement(lrcBody).jsonObject
+
+        // Prefer YRC (word-by-word) if present
+        val yrcRaw = lrcJson["yrc"]?.jsonObject?.get("lyric")?.jsonPrimitive?.content
+        if (!yrcRaw.isNullOrBlank()) {
+            parseNetEaseYrc(yrcRaw)?.let { return it }
+        }
+        val lrcRaw = lrcJson["lrc"]?.jsonObject?.get("lyric")?.jsonPrimitive?.content
+        if (!lrcRaw.isNullOrBlank()) {
+            return LrcParser.parse(lrcRaw, "NetEase", track.durationMs)
+        }
+        null
+    }.getOrNull()
+
+    private val YRC_LINE = Regex("""^\[(\d+),(\d+)](.+)$""")
+    private val YRC_WORD = Regex("""\((\d+),(\d+),\d+\)([^(]*)""")
+
+    private fun parseNetEaseYrc(raw: String): LyricsDocument? {
+        val lines = mutableListOf<SyncedLyricLine>()
+        for (rawLine in raw.lines()) {
+            val m = YRC_LINE.find(rawLine.trim()) ?: continue
+            val start = m.groupValues[1].toLongOrNull() ?: continue
+            val dur = m.groupValues[2].toLongOrNull() ?: 3000L
+            val body = m.groupValues[3]
+            val words = YRC_WORD.findAll(body).mapNotNull { wm ->
+                val ws = wm.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val wd = wm.groupValues[2].toLongOrNull() ?: 250L
+                val wt = wm.groupValues[3]
+                if (wt.isEmpty()) null else WordTiming(text = wt, startMs = ws, endMs = ws + wd)
+            }.toList()
+            if (words.isEmpty()) continue
+            val fullText = words.joinToString("") { it.text }.trim()
+            if (fullText.isEmpty()) continue
+            lines += SyncedLyricLine(
+                startMs = start,
+                endMs = start + dur,
+                text = fullText,
+                words = words,
+                romanization = LyricsRomanizer.romanizeIfNonLatin(fullText),
+            )
+        }
+        if (lines.isEmpty()) return null
+        return LyricsDocument(lines = lines, source = "NetEase Word", isWordSynced = true)
+    }
+
+    fun exportLrcToMusicFolder(track: Track, doc: LyricsDocument): File? = runCatching {
+        val dir = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+            "Cadence",
+        ).apply { mkdirs() }
+        val file = File(dir, "${sanitize(track.artist)} - ${sanitize(track.title)}.lrc")
+        file.writeText(LrcParser.exportLrc(doc, track.title, track.artist))
+        file
+    }.getOrNull()
+
+    private fun sanitize(input: String): String =
+        input.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+}

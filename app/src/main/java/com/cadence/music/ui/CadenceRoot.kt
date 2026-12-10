@@ -113,6 +113,7 @@ fun CadenceRoot(
                     onOpenAlbums = { navigator.navigate(AlbumsRoute) },
                     onOpenSettings = { navigator.navigate(SettingsRoute) },
                     onRequestPermission = onRequestAudioPermission,
+                    onDownloadTrack = viewModel::downloadTrack,
                 )
             }
         }
@@ -145,6 +146,7 @@ fun CadenceRoot(
                     bottomInsetPadding = bottomDockClearance,
                     onQueryChange = viewModel::setSearchQuery,
                     onPlayTrack = viewModel::playTrack,
+                    onDownloadTrack = viewModel::downloadTrack,
                 )
             }
         }
@@ -206,6 +208,12 @@ fun CadenceRoot(
                         onToggleShuffle = viewModel::toggleShuffle,
                         onCycleRepeat = viewModel::cycleRepeatMode,
                         onPlayTrack = viewModel::playTrack,
+                        onTogglePronunciation = viewModel::togglePronunciation,
+                        onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
+                        onEditLyricLine = viewModel::editLyricLine,
+                        onResetLyricsEdits = viewModel::resetLyricsEdits,
+                        onExportLyrics = viewModel::exportCurrentLyrics,
+                        onDownloadTrack = viewModel::downloadTrack,
                     )
                 }
             }
@@ -276,6 +284,12 @@ fun CadenceRoot(
                                 onToggleShuffle = viewModel::toggleShuffle,
                                 onCycleRepeat = viewModel::cycleRepeatMode,
                                 onPlayTrack = viewModel::playTrack,
+                                onTogglePronunciation = viewModel::togglePronunciation,
+                                onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
+                                onEditLyricLine = viewModel::editLyricLine,
+                                onResetLyricsEdits = viewModel::resetLyricsEdits,
+                                onExportLyrics = viewModel::exportCurrentLyrics,
+                                onDownloadTrack = viewModel::downloadTrack,
                                 containerModifier = container,
                                 artModifier = art,
                                 shown = this@AnimatedContent.transition.targetState == EnterExitState.Visible,

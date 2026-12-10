@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -79,7 +80,8 @@ fun LibraryScreen(
     onShuffleAll: () -> Unit,
     onOpenAlbums: () -> Unit,
     onOpenSettings: () -> Unit,
-    onRequestPermission: () -> Unit
+    onRequestPermission: () -> Unit,
+    onDownloadTrack: (Track) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
@@ -165,6 +167,77 @@ fun LibraryScreen(
                                 )
                                 Text(
                                     text = ytTrack.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.downloadedTracks.isNotEmpty()) {
+            item(key = "downloaded_shelf") {
+                Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DownloadDone,
+                                contentDescription = null,
+                                tint = Color(0xFF30D158),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Downloaded",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Text(
+                            text = "${uiState.downloadedTracks.size} offline",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(uiState.downloadedTracks, key = { "dl-${it.ytVideoId ?: it.id}" }) { dlTrack ->
+                            Column(
+                                modifier = Modifier
+                                    .width(136.dp)
+                                    .clickable { onPlayTrack(dlTrack) }
+                            ) {
+                                ArtworkThumb(
+                                    artUri = dlTrack.artUri,
+                                    paletteKey = dlTrack.paletteKey,
+                                    contentDescription = dlTrack.title,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(136.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = dlTrack.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (uiState.currentTrack?.id == dlTrack.id) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = dlTrack.artist,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

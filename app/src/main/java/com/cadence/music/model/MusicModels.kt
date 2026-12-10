@@ -1,6 +1,7 @@
 package com.cadence.music.model
 
 import androidx.compose.runtime.Immutable
+import com.cadence.music.lyrics.LyricsDocument
 
 enum class DockStyle(
     val title: String,
@@ -130,16 +131,29 @@ data class PlayerUiState(
     val ytQueue: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
     val isLoadingYtHome: Boolean = false,
+    val lyricsDoc: LyricsDocument? = null,
+    val isLoadingLyrics: Boolean = false,
+    val showPronunciation: Boolean = true,
+    val downloadedTracks: List<Track> = emptyList(),
+    val downloadProgress: Map<String, Float> = emptyMap(),
     val preferences: CadencePreferences = CadencePreferences()
 ) {
+    val downloadedVideoIds: Set<String>
+        get() = downloadedTracks.mapNotNull { it.ytVideoId }.toSet()
+
     val progress: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
     val activeLyricIndex: Int
         get() {
+            val doc = lyricsDoc
+            if (doc != null && doc.lines.isNotEmpty()) {
+                val adj = (positionMs - doc.offsetMs).coerceAtLeast(0L)
+                return doc.lines.indexOfLast { it.startMs <= adj + 300L }.coerceAtLeast(0)
+            }
             val track = currentTrack ?: return -1
             if (track.syncedLyrics.isNotEmpty()) {
-                return track.syncedLyrics.indexOfLast { it.first <= positionMs + 300 }.coerceAtLeast(0)
+                return track.syncedLyrics.indexOfLast { it.first <= positionMs + 300L }.coerceAtLeast(0)
             }
             if (track.lyrics.isEmpty()) return -1
             return ((progress * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
@@ -147,6 +161,11 @@ data class PlayerUiState(
 
     val activeLyricLine: String
         get() {
+            val doc = lyricsDoc
+            if (doc != null && doc.lines.isNotEmpty()) {
+                val idx = activeLyricIndex
+                return doc.lines.getOrNull(idx)?.text ?: currentTrack?.codecLabel.orEmpty()
+            }
             val track = currentTrack ?: return ""
             if (track.syncedLyrics.isNotEmpty()) {
                 val idx = activeLyricIndex
