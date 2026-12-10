@@ -658,21 +658,68 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         searchJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.length < 2) {
-            _uiState.update { it.copy(ytSearchResults = emptyList(), isSearchingYt = false) }
+            _uiState.update {
+                it.copy(
+                    ytSearchResults = emptyList(),
+                    ytSearchArtists = emptyList(),
+                    ytSearchAlbums = emptyList(),
+                    isSearchingYt = false,
+                )
+            }
             return
         }
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearchingYt = true) }
-            delay(350L)
-            val results = withContext(Dispatchers.IO) {
+            delay(320L)
+            val bundle = withContext(Dispatchers.IO) {
                 runCatching {
-                    InnerTube.searchSongs(trimmed)
-                        .distinctBy { it.id }
-                        .take(20)
-                        .map { it.toCadenceTrack() }
-                }.getOrDefault(emptyList())
+                    val res = InnerTube.search(trimmed)
+                    val songs = buildList {
+                        res.topSong?.let { add(it) }
+                        addAll(res.songs)
+                    }.distinctBy { it.id }.take(20).map { it.toCadenceTrack() }
+
+                    val artists = buildList {
+                        res.topCollection?.takeIf { it.type.name == "ARTIST" }?.let { add(it) }
+                        addAll(res.artists)
+                    }.distinctBy { it.browseId }.take(10).map {
+                        YtCollection(
+                            browseId = it.browseId,
+                            title = it.title,
+                            subtitle = it.subtitle ?: "Artist",
+                            artUri = it.thumbnailUrl,
+                            type = "ARTIST",
+                        )
+                    }
+
+                    val albums = buildList {
+                        res.topCollection?.takeIf { it.type.name == "ALBUM" }?.let { add(it) }
+                        addAll(res.albums)
+                    }.distinctBy { it.browseId }.take(12).map {
+                        YtCollection(
+                            browseId = it.browseId,
+                            title = it.title,
+                            subtitle = it.subtitle ?: "Album",
+                            artUri = it.thumbnailUrl,
+                            type = "ALBUM",
+                        )
+                    }
+                    Triple(songs, artists, albums)
+                }.getOrElse {
+                    val fallbackSongs = runCatching {
+                        InnerTube.searchSongs(trimmed).distinctBy { it.id }.take(20).map { it.toCadenceTrack() }
+                    }.getOrDefault(emptyList())
+                    Triple(fallbackSongs, emptyList(), emptyList())
+                }
             }
-            _uiState.update { it.copy(ytSearchResults = results, isSearchingYt = false) }
+            _uiState.update {
+                it.copy(
+                    ytSearchResults = bundle.first,
+                    ytSearchArtists = bundle.second,
+                    ytSearchAlbums = bundle.third,
+                    isSearchingYt = false,
+                )
+            }
         }
     }
 

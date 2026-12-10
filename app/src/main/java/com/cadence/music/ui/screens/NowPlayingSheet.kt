@@ -24,6 +24,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -160,6 +161,11 @@ import com.cadence.music.ui.components.PearBlurredImage
 import com.cadence.music.ui.components.ProgressiveArtTransformation
 import com.cadence.music.ui.components.editorialCoverRes
 import com.cadence.music.ui.components.rememberPearArtworkPalette
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.lerp
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import com.cadence.music.ui.theme.tactilePress
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -278,15 +284,19 @@ fun NowPlayingSheet(
                     .navigationBarsPadding()
                     .padding(horizontal = 30.dp),
             ) {
-                Box(
-                    Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(top = 6.dp)
-                        .size(width = 40.dp, height = 5.dp)
-                        .clip(CircleShape)
-                        .background(palette.tint.copy(alpha = 0.55f))
-                        .clickable { onDismiss() },
-                )
+                // Top drag handle intentionally removed (Apple Music full-bleed top edge; swipe down anywhere to dismiss)
+                var lyricsControlsVisible by remember { mutableStateOf(true) }
+                var lyricsTouchTick by remember { mutableLongStateOf(0L) }
+                LaunchedEffect(mode, uiState.isPlaying, lyricsTouchTick) {
+                    if (mode == PanelMode.Lyrics && uiState.isPlaying) {
+                        lyricsControlsVisible = true
+                        delay(4200L)
+                        lyricsControlsVisible = false
+                    } else {
+                        lyricsControlsVisible = true
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
 
                 AnimatedContent(
                     targetState = mode,
@@ -315,22 +325,22 @@ fun NowPlayingSheet(
                                 }
                                 "$codec · $path"
                             }
-                            Box {
-                                TitleRow(
-                                    track = current,
-                                    isFavorite = isFavorite,
-                                    dlProgress = dlProgress,
-                                    isDownloaded = isDownloaded,
-                                    onFavorite = { onToggleFavorite(current.id) },
-                                    onDownload = { onDownloadTrack(current) },
-                                    onMore = { showMoreMenu = true },
-                                )
-                                DropdownMenu(
-                                    expanded = showMoreMenu,
-                                    onDismissRequest = { showMoreMenu = false },
-                                    containerColor = Color(0xFF1E1E24),
-                                    shape = RoundedCornerShape(20.dp),
-                                ) {
+                            TitleRow(
+                                track = current,
+                                isFavorite = isFavorite,
+                                dlProgress = dlProgress,
+                                isDownloaded = isDownloaded,
+                                onFavorite = { onToggleFavorite(current.id) },
+                                onDownload = { onDownloadTrack(current) },
+                                onMore = { showMoreMenu = true },
+                                moreMenuContent = {
+                                    val menuBg = lerp(palette.bottom, Color(0xFF1A1A22), 0.42f).copy(alpha = 0.94f)
+                                    DropdownMenu(
+                                        expanded = showMoreMenu,
+                                        onDismissRequest = { showMoreMenu = false },
+                                        containerColor = menuBg,
+                                        shape = RoundedCornerShape(22.dp),
+                                    ) {
                                     DropdownMenuItem(
                                         text = {
                                             Column {
@@ -391,44 +401,71 @@ fun NowPlayingSheet(
                                             context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
                                         },
                                     )
-                                }
-                            }
+                                    }
+                                },
+                            )
                         }
 
                         PanelMode.Lyrics -> Column(Modifier.fillMaxSize()) {
+                            var showLyricsMenu by remember { mutableStateOf(false) }
+                            val doc = uiState.lyricsDoc
                             CompactHeader(
                                 track = current,
                                 isFavorite = isFavorite,
                                 onFavorite = { onToggleFavorite(current.id) },
                                 artModifier = headerArt,
                             ) {
-                                CircleButton(
-                                    icon = Icons.Rounded.Translate,
-                                    description = "Pronunciation",
-                                    modifier = Modifier.graphicsLayer {
-                                        alpha = if (uiState.showPronunciation) 1f else 0.55f
-                                    },
-                                    onClick = onTogglePronunciation,
-                                )
+                                Box {
+                                    CircleButton(
+                                        icon = Icons.Rounded.MoreHoriz,
+                                        description = "Lyrics options",
+                                        onClick = {
+                                            lyricsTouchTick++
+                                            showLyricsMenu = true
+                                        },
+                                    )
+                                    val menuBg = lerp(palette.bottom, Color(0xFF1A1A22), 0.42f).copy(alpha = 0.94f)
+                                    DropdownMenu(
+                                        expanded = showLyricsMenu,
+                                        onDismissRequest = { showLyricsMenu = false },
+                                        containerColor = menuBg,
+                                        shape = RoundedCornerShape(22.dp),
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (uiState.showPronunciation) "Hide pronunciation" else "Show pronunciation", color = Color.White) },
+                                            leadingIcon = { Icon(Icons.Rounded.Translate, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                            onClick = {
+                                                onTogglePronunciation()
+                                                showLyricsMenu = false
+                                            },
+                                        )
+                                        if (doc != null) {
+                                            DropdownMenuItem(
+                                                text = { Text("Sync earlier (−0.25s)", color = Color.White) },
+                                                onClick = { onNudgeLyricsOffset(-250L) },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Sync later (+0.25s)", color = Color.White) },
+                                                onClick = { onNudgeLyricsOffset(250L) },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Export LRC", color = Color.White) },
+                                                onClick = {
+                                                    onExportLyrics()
+                                                    showLyricsMenu = false
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Reset timing", color = Color.White) },
+                                                onClick = {
+                                                    onResetLyricsEdits()
+                                                    showLyricsMenu = false
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
                                 Spacer(Modifier.width(10.dp))
-                                CircleButton(
-                                    icon = if (lyricsFull) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
-                                    description = if (lyricsFull) "Exit Full Screen" else "Full Screen",
-                                    onClick = { lyricsFull = !lyricsFull },
-                                )
-                                Spacer(Modifier.width(10.dp))
-                            }
-
-                            val doc = uiState.lyricsDoc
-                            if (doc != null) {
-                                LyricsSourcePillRow(
-                                    doc = doc,
-                                    expanded = showLyricsTools,
-                                    onToggleExpand = { showLyricsTools = !showLyricsTools },
-                                    onNudgeOffset = onNudgeLyricsOffset,
-                                    onExport = onExportLyrics,
-                                    onReset = onResetLyricsEdits,
-                                )
                             }
 
                             LyricsPanel(
@@ -440,8 +477,18 @@ fun NowPlayingSheet(
                                 positionMs = uiState.positionMs,
                                 durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
                                 isPlaying = uiState.isPlaying,
-                                onSeek = onSeek,
-                                onLongPressLine = { idx -> editingLineIndex = idx },
+                                onSeek = { frac ->
+                                    lyricsTouchTick++
+                                    onSeek(frac)
+                                },
+                                onTapBackground = {
+                                    lyricsControlsVisible = !lyricsControlsVisible
+                                    if (lyricsControlsVisible) lyricsTouchTick++
+                                },
+                                onLongPressLine = { idx ->
+                                    lyricsTouchTick++
+                                    editingLineIndex = idx
+                                },
                             )
                         }
 
@@ -482,17 +529,21 @@ fun NowPlayingSheet(
                     }
                 }
 
+                val showBottomDeck = mode != PanelMode.Lyrics || lyricsControlsVisible
                 AnimatedVisibility(
-                    visible = !(mode == PanelMode.Lyrics && lyricsFull),
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+                    visible = showBottomDeck,
+                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
+                    exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
                 ) {
                     Column {
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(26.dp))
                         Scrubber(
                             positionMs = uiState.positionMs,
                             durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
-                            onSeek = onSeek,
+                            onSeek = {
+                                lyricsTouchTick++
+                                onSeek(it)
+                            },
                             badge = buildString {
                                 append(
                                     when {
@@ -514,26 +565,30 @@ fun NowPlayingSheet(
                                 )
                             },
                         )
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(26.dp))
                         Transport(
                             isPlaying = uiState.isPlaying,
-                            onPrevious = onSkipPrevious,
-                            onToggle = onTogglePlayPause,
-                            onNext = onSkipNext,
+                            onPrevious = {
+                                lyricsTouchTick++
+                                onSkipPrevious()
+                            },
+                            onToggle = {
+                                lyricsTouchTick++
+                                onTogglePlayPause()
+                            },
+                            onNext = {
+                                lyricsTouchTick++
+                                onSkipNext()
+                            },
                         )
-                        Spacer(Modifier.height(22.dp))
-                        VolumeRow()
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 30.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                        Spacer(Modifier.height(30.dp))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                     val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
                     val lyricsActive = mode == PanelMode.Lyrics
                     val nectarActive = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null
@@ -581,10 +636,13 @@ fun NowPlayingSheet(
                         accent = topColor,
                         modifier = Modifier.weight(wQueue),
                     ) {
+                        lyricsTouchTick++
                         mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
                     }
+                        }
+                        Spacer(Modifier.height(22.dp))
+                    }
                 }
-                Spacer(Modifier.height(8.dp))
             }
 
             val editLine = uiState.lyricsDoc?.lines?.getOrNull(editingLineIndex)
@@ -819,14 +877,26 @@ private fun FullBleedArtwork(
                     drawRect(
                         Brush.verticalGradient(
                             0f to Color.Black,
-                            0.58f to Color.Black,
-                            0.72f to Color.Black.copy(alpha = 0.55f),
-                            0.82f to Color.Black.copy(alpha = 0.12f),
-                            0.88f to Color.Transparent,
+                            0.54f to Color.Black,
+                            0.70f to Color.Black.copy(alpha = 0.52f),
+                            0.82f to Color.Black.copy(alpha = 0.10f),
+                            0.89f to Color.Transparent,
                             1f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
                     )
+                    if (motionPosterUrl.isNullOrBlank()) {
+                        // Keep center of non-motion / wide artwork sharp while softly feathering sides into diffused backdrop
+                        drawRect(
+                            Brush.horizontalGradient(
+                                0f to Color.Transparent,
+                                0.08f to Color.Black,
+                                0.92f to Color.Black,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    }
                 },
         ) {
             AsyncImage(
@@ -898,6 +968,7 @@ private fun TitleRow(
     onFavorite: () -> Unit,
     onDownload: () -> Unit,
     onMore: () -> Unit,
+    moreMenuContent: @Composable () -> Unit = {},
 ) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -958,11 +1029,14 @@ private fun TitleRow(
             onClick = onFavorite,
         )
         Spacer(Modifier.width(10.dp))
-        CircleButton(
-            icon = Icons.Rounded.MoreHoriz,
-            description = "More",
-            onClick = onMore,
-        )
+        Box {
+            CircleButton(
+                icon = Icons.Rounded.MoreHoriz,
+                description = "More",
+                onClick = onMore,
+            )
+            moreMenuContent()
+        }
     }
 }
 
@@ -1030,6 +1104,7 @@ private fun CircleButton(
 ) {
     Box(
         modifier
+            .tactilePress(0.90f)
             .size(40.dp)
             .clip(CircleShape)
             .background(Color.White.copy(alpha = 0.16f))
@@ -1429,9 +1504,9 @@ private fun ToggleIcon(
 
 private val LyricStyle = TextStyle(
     fontWeight = FontWeight.Bold,
-    fontSize = 30.sp,
-    lineHeight = 37.sp,
-    letterSpacing = (-0.6).sp,
+    fontSize = 32.sp,
+    lineHeight = 38.sp,
+    letterSpacing = (-0.65).sp,
 )
 
 private val RomanizationStyle = TextStyle(
@@ -1453,6 +1528,7 @@ private fun LyricsPanel(
     durationMs: Long,
     isPlaying: Boolean,
     onSeek: (Float) -> Unit,
+    onTapBackground: () -> Unit = {},
     onLongPressLine: (Int) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -1539,34 +1615,62 @@ private fun LyricsPanel(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
-            .fadingEdges(),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 280.dp),
+            .fadingEdges()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onTapBackground,
+            ),
+        contentPadding = PaddingValues(top = 24.dp, bottom = 320.dp),
     ) {
         itemsIndexed(resolvedLines, key = { i, l -> "$i-${l.startMs}" }) { i, line ->
             val isActive = i == active
+            val distance = abs(i - active)
+            val isManualScrolling = dragged || userPausedFollow
+            val targetBlurDp = when {
+                isManualScrolling || isActive -> 0.dp
+                distance == 1 -> 1.6.dp
+                distance == 2 -> 3.2.dp
+                else -> 5.2.dp
+            }
+            val blurRadius by animateDpAsState(
+                targetValue = targetBlurDp,
+                animationSpec = spring(dampingRatio = 0.95f, stiffness = 280f),
+                label = "lblur",
+            )
             val alpha by animateFloatAsState(
                 when {
                     isActive -> 1f
-                    i < active -> 0.32f
-                    else -> 0.45f
+                    isManualScrolling -> 0.68f
+                    i < active -> 0.30f
+                    distance == 1 -> 0.44f
+                    else -> 0.34f
                 },
-                tween(350),
+                tween(320),
                 label = "la",
             )
             val scale by animateFloatAsState(
-                if (isActive) 1f else 0.95f,
-                spring(stiffness = Spring.StiffnessLow),
+                if (isActive) 1.0f else 0.96f,
+                spring(dampingRatio = 0.78f, stiffness = 240f),
                 label = "ls",
+            )
+            val liftY by animateFloatAsState(
+                if (isActive) -3f else 0f,
+                spring(dampingRatio = 0.76f, stiffness = 220f),
+                label = "ly",
             )
 
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .tactilePress(0.98f)
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
+                        translationY = liftY
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     }
+                    .then(if (blurRadius > 0.1.dp) Modifier.blur(blurRadius) else Modifier)
                     .combinedClickable(
                         onClick = {
                             val targetMs = (line.startMs + offsetMs).coerceAtLeast(0L)
@@ -1579,7 +1683,7 @@ private fun LyricsPanel(
                             }
                         },
                     )
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 14.dp),
             ) {
                 val displayAnnotated = when {
                     isActive && line.words.isNotEmpty() && (isPlaying || positionMs > 0L) ->
@@ -1831,7 +1935,10 @@ private fun MotionPosterLayer(
     }
 
     val exoPlayer = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(buildUponParameters().setForceHighestSupportedBitrate(true))
+        }
+        ExoPlayer.Builder(context).setTrackSelector(trackSelector).build().apply {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true

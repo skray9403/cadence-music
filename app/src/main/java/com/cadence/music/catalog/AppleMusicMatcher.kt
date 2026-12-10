@@ -94,6 +94,17 @@ object AppleMusicMatcher {
                 }
             }
 
+            // Prefer standard studio album over Deluxe/Special/Expanded/Live/Remix editions unless queried
+            val albLower = albName.lowercase()
+            val rawLower = track.title.lowercase()
+            val editionTags = listOf("deluxe", "expanded", "anniversary", "special edition", "super deluxe", "bonus", "tour edition", "live", "remix")
+            for (tag in editionTags) {
+                if ((albLower.contains(tag) || tl.contains(tag)) && !rawLower.contains(tag)) {
+                    score -= 18
+                    break
+                }
+            }
+
             if (score > bestScore) {
                 bestScore = score
                 val rawArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }

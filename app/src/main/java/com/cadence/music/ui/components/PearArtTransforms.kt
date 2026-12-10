@@ -51,7 +51,7 @@ class ProgressiveArtTransformation(
 
     private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
 
-    override val cacheKey: String = "pixel-frosted-art-v9-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
+    override val cacheKey: String = "apple-diffused-field-v10-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -104,59 +104,74 @@ class ProgressiveArtTransformation(
         val matteG = (((sumG / n).toInt() * 0.48f) + 12f).roundToInt().coerceIn(14, 92)
         val matteB = (((sumB / n).toInt() * 0.48f) + 14f).roundToInt().coerceIn(16, 96)
 
-        val r = IntArray(w * h)
-        val g = IntArray(w * h)
-        val b = IntArray(w * h)
-        // Mirror smoothly from 0.86f of coverH so mirrored content sits fully in the blurred zone
-        val pivot = (coverH * 0.86f).roundToInt()
-        for (y in 0 until h) {
-            val sy = when {
-                y < pivot -> y
-                else -> (2 * pivot - 1 - y).coerceIn(0, coverH - 1)
-            }
-            val so = sy * w
-            val o = y * w
-            for (x in 0 until w) {
-                val c = coverPx[so + x]
-                r[o + x] = (c shr 16) and 0xFF
-                g[o + x] = (c shr 8) and 0xFF
-                b[o + x] = c and 0xFF
-            }
-        }
-
-        // Start frosted blur well ABOVE the song title (0.58f -> 0.86f) so title & controls sit 100% in creamy blur
-        val maxR = w * (clampedBlur * 1.35f).coerceAtMost(0.32f)
-        val radius = IntArray(h) { y ->
-            val f = y.toFloat() / coverH
-            val ramp = smooth((f - 0.56f) / 0.34f).pow(1.25f)
-            (maxR * ramp).roundToInt()
-        }
-
-        // 4 passes -> smooth Gaussian-grade Pixel frosted matte with zero per-frame GPU cost
-        repeat(4) {
-            for (ch2 in arrayOf(r, g, b)) {
-                blurRows(ch2, w, h, radius)
-                blurColumns(ch2, w, h, radius)
+        // True shape-free Apple-style diffused color field:
+        // 1) Downscale cover to 24x24 so zero faces/edges survive
+        // 2) Diffuse the 24x24 field with 3 box-blur passes
+        // 3) Bilinear-upscale across the full backdrop height for creamy luminous color pockets
+        val tinyW = 24
+        val tinyH = 24
+        val tiny = Bitmap.createScaledBitmap(crop, tinyW, tinyH, true)
+        val tinyPx = IntArray(tinyW * tinyH)
+        tiny.getPixels(tinyPx, 0, tinyW, 0, 0, tinyW, tinyH)
+        val tr = IntArray(tinyW * tinyH) { (tinyPx[it] shr 16) and 0xFF }
+        val tg = IntArray(tinyW * tinyH) { (tinyPx[it] shr 8) and 0xFF }
+        val tb = IntArray(tinyW * tinyH) { tinyPx[it] and 0xFF }
+        val tinyRad = IntArray(tinyH) { 4 }
+        repeat(3) {
+            for (ch2 in arrayOf(tr, tg, tb)) {
+                blurRows(ch2, tinyW, tinyH, tinyRad)
+                blurColumns(ch2, tinyW, tinyH, tinyRad)
             }
         }
+        for (i in tinyPx.indices) {
+            tinyPx[i] = (0xFF shl 24) or (tr[i] shl 16) or (tg[i] shl 8) or tb[i]
+        }
+        val fieldSmall = Bitmap.createBitmap(tinyPx, tinyW, tinyH, Bitmap.Config.ARGB_8888)
+        val fieldFull = Bitmap.createScaledBitmap(fieldSmall, w, h, true)
+        val fieldPx = IntArray(w * h)
+        fieldFull.getPixels(fieldPx, 0, w, 0, 0, w, h)
 
         val out = IntArray(w * h)
         for (y in 0 until h) {
             val f = y.toFloat() / coverH
-            // Subtle frosted veil + slight chroma lift so color pockets stay lush behind controls
-            val veil = smooth((f - 0.50f) / 0.46f) * 0.28f
-            val inv = 1f - veil
-            val boost = 1f + smooth((f - 0.52f) / 0.45f) * 0.16f
+            // S-curve transition from crisp cover (above 0.52) into 100% shape-free color field (by 0.84)
+            val fieldMix = smooth((f - 0.52f) / 0.32f)
+            val veil = smooth((f - 0.54f) / 0.44f) * 0.22f
+            val boost = 1f + smooth((f - 0.52f) / 0.42f) * 0.20f
             val o = y * w
             for (x in 0 until w) {
                 val i = o + x
-                val avg = (r[i] + g[i] + b[i]) / 3f
-                val cr = (avg + (r[i] - avg) * boost).coerceIn(0f, 255f)
-                val cg = (avg + (g[i] - avg) * boost).coerceIn(0f, 255f)
-                val cb = (avg + (b[i] - avg) * boost).coerceIn(0f, 255f)
-                val rr = (cr * inv + matteR * veil).roundToInt().coerceIn(0, 255)
-                val gg = (cg * inv + matteG * veil).roundToInt().coerceIn(0, 255)
-                val bb = (cb * inv + matteB * veil).roundToInt().coerceIn(0, 255)
+                val fc = fieldPx[i]
+                val fr = (fc shr 16) and 0xFF
+                val fg = (fc shr 8) and 0xFF
+                val fb = fc and 0xFF
+
+                val baseR: Float
+                val baseG: Float
+                val baseB: Float
+                if (y < coverH && fieldMix < 0.999f) {
+                    val cc = coverPx[i]
+                    val cr0 = (cc shr 16) and 0xFF
+                    val cg0 = (cc shr 8) and 0xFF
+                    val cb0 = cc and 0xFF
+                    val invM = 1f - fieldMix
+                    baseR = cr0 * invM + fr * fieldMix
+                    baseG = cg0 * invM + fg * fieldMix
+                    baseB = cb0 * invM + fb * fieldMix
+                } else {
+                    baseR = fr.toFloat()
+                    baseG = fg.toFloat()
+                    baseB = fb.toFloat()
+                }
+
+                val avg = (baseR + baseG + baseB) / 3f
+                val cr = (avg + (baseR - avg) * boost).coerceIn(0f, 255f)
+                val cg = (avg + (baseG - avg) * boost).coerceIn(0f, 255f)
+                val cb = (avg + (baseB - avg) * boost).coerceIn(0f, 255f)
+                val invV = 1f - veil
+                val rr = (cr * invV + matteR * veil).roundToInt().coerceIn(0, 255)
+                val gg = (cg * invV + matteG * veil).roundToInt().coerceIn(0, 255)
+                val bb = (cb * invV + matteB * veil).roundToInt().coerceIn(0, 255)
                 out[i] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
             }
         }

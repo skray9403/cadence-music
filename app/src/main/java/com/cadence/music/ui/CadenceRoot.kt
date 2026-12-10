@@ -1,16 +1,14 @@
-@file:OptIn(ExperimentalSharedTransitionApi::class)
-
 package com.cadence.music.ui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
+import android.os.Build
+import android.view.RoundedCorner
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -25,7 +23,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRail
@@ -34,28 +33,37 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import android.os.Build
-import android.view.RoundedCorner
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
-import com.cadence.music.model.PlayerUiState
 import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.model.PlayerUiState
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.components.CadenceBottomDock
 import com.cadence.music.ui.navigation.AlbumDetailRoute
@@ -72,6 +80,33 @@ import com.cadence.music.ui.screens.LibraryScreen
 import com.cadence.music.ui.screens.NowPlayingSheet
 import com.cadence.music.ui.screens.SearchScreen
 import com.cadence.music.ui.screens.SettingsScreen
+import com.cadence.music.ui.theme.LocalCadenceMotion
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+/**
+ * Syncotube-style clip-morphing shape: keeps NowPlayingSheet laid out at full viewport size
+ * (zero squishing/reflow) while smoothly interpolating the clip outline from the miniplayer's
+ * measured screen Rect to full screen.
+ */
+private class PlayerSheetClipShape(
+    private val collapsedRect: Rect,
+    private val collapsedCornerPx: Float,
+    private val expandedCornerPx: Float,
+    private val progress: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val p = progress.coerceIn(0f, 1f)
+        if (p >= 0.999f) return Outline.Rectangle(Rect(Offset.Zero, size))
+        val rect = lerp(collapsedRect, Rect(Offset.Zero, size), p)
+        val r = collapsedCornerPx + (expandedCornerPx - collapsedCornerPx) * p
+        return Outline.Rounded(RoundRect(rect, CornerRadius(r, r)))
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -85,8 +120,28 @@ fun CadenceRoot(
     val dspConfig by CadenceDspStore.config.collectAsStateWithLifecycle()
     val navState = rememberCadenceNavigationState(startRoute = LibraryRoute)
     val navigator = remember(navState) { CadenceNavigator(navState) }
+    val scope = rememberCoroutineScope()
+    val motion = LocalCadenceMotion.current
 
-    var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    var activeAlbumDetailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
+    val sheetProgress = remember { Animatable(0f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = 0.92f, stiffness = 360f) }
+    var miniBounds by remember { mutableStateOf(Rect.Zero) }
+
+    fun expandPlayer() {
+        isSearchActive = false
+        scope.launch { sheetProgress.animateTo(1f, sheetSpring) }
+    }
+
+    fun collapsePlayer() {
+        scope.launch { sheetProgress.animateTo(0f, sheetSpring) }
+    }
+
     val imeVisible = WindowInsets.isImeVisible
 
     val scrollConnection = remember {
@@ -100,10 +155,10 @@ fun CadenceRoot(
     val bottomDockClearance = when {
         isExpandedWidth -> 24.dp
         imeVisible -> 16.dp
-        else -> navInset + 96.dp
+        else -> navInset + 140.dp
     }
 
-    val surfaceBg = MaterialTheme.colorScheme.surface
+    val surfaceBg = Color.Black
 
     val entryProvider = entryProvider {
         entry<LibraryRoute> {
@@ -157,6 +212,8 @@ fun CadenceRoot(
                     onQueryChange = viewModel::setSearchQuery,
                     onPlayTrack = viewModel::playTrack,
                     onDownloadTrack = viewModel::downloadTrack,
+                    onOpenYtCollection = viewModel::openYtCollection,
+                    onSelectLocalAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },
                 )
             }
         }
@@ -181,7 +238,7 @@ fun CadenceRoot(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = surfaceBg,
+        color = Color.Black,
     ) {
         if (isExpandedWidth) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -207,7 +264,7 @@ fun CadenceRoot(
                     modifier = Modifier
                         .width(360.dp)
                         .fillMaxHeight()
-                        .background(surfaceBg),
+                        .background(Color.Black),
                 ) {
                     NowPlayingSheet(
                         uiState = uiState,
@@ -236,113 +293,262 @@ fun CadenceRoot(
             }
         } else {
             val hasSong = uiState.currentTrack != null
-            SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.fillMaxSize().background(surfaceBg)) {
-                    // Permanently mounted NavDisplay (never remounted when Now Playing opens)
-                    NavDisplay(
-                        entries = navState.toDecoratedEntries(entryProvider),
-                        onBack = navigator::goBack,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+            val expand = sheetProgress.value.coerceIn(0f, 1f)
+            val isPlayerVisible = hasSong && expand > 0.005f
 
-                    // Pear Music scroll-edge dissolves under status bar and behind bottom chrome
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(statusInset + 22.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(surfaceBg, surfaceBg.copy(alpha = 0.85f), Color.Transparent),
-                                ),
-                            ),
-                    )
+            val view = LocalView.current
+            val density = LocalDensity.current
+            val deviceCornerPx = remember(view, density) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    (view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0).toFloat()
+                        .takeIf { it > 0f } ?: with(density) { 40.dp.toPx() }
+                } else {
+                    with(density) { 32.dp.toPx() }
+                }
+            }
+            val miniCornerPx = with(density) { 30.dp.toPx() }
+            val dragSpanPx = with(density) { 460.dp.toPx() }
+
+            // Predictive Back peels the full-screen player straight back into the miniplayer pill!
+            PredictiveBackHandler(enabled = hasSong && expand > 0.25f) { backFlow ->
+                try {
+                    backFlow.collect { event ->
+                        sheetProgress.snapTo((1f - event.progress * 0.88f).coerceIn(0f, 1f))
+                    }
+                    sheetProgress.animateTo(0f, sheetSpring)
+                } catch (_: CancellationException) {
+                    sheetProgress.animateTo(1f, sheetSpring)
+                }
+            }
+
+            BackHandler(enabled = (isSearchActive || activeAlbumDetailId != null || showSettings) && expand <= 0.25f) {
+                when {
+                    showSettings -> showSettings = false
+                    activeAlbumDetailId != null -> activeAlbumDetailId = null
+                    isSearchActive -> isSearchActive = false
+                }
+            }
+
+            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && expand <= 0.01f,
+                ) { page ->
+                    when (page) {
+                        0 -> OpaqueRouteContainer(surfaceBg) {
+                            LibraryScreen(
+                                uiState = uiState,
+                                reselectEvents = navigator.reselectEvents,
+                                scrollConnection = scrollConnection,
+                                bottomInsetPadding = bottomDockClearance,
+                                onSelectFilter = viewModel::setFilter,
+                                onPlayTrack = viewModel::playTrack,
+                                onShuffleAll = viewModel::shuffleAll,
+                                onOpenAlbums = {
+                                    scope.launch { pagerState.animateScrollToPage(1, animationSpec = motion.defaultSpatial()) }
+                                },
+                                onOpenSettings = { showSettings = true },
+                                onRequestPermission = onRequestAudioPermission,
+                                onDownloadTrack = viewModel::downloadTrack,
+                                onOpenYtCollection = viewModel::openYtCollection,
+                                onRefreshYouTube = viewModel::refreshYouTubeHome,
+                            )
+                        }
+                        else -> OpaqueRouteContainer(surfaceBg) {
+                            AlbumsScreen(
+                                albums = uiState.albums,
+                                ytAlbums = uiState.ytAlbums,
+                                scrollConnection = scrollConnection,
+                                bottomInsetPadding = bottomDockClearance,
+                                onSelectAlbum = { albumId -> activeAlbumDetailId = albumId },
+                                onOpenYtCollection = viewModel::openYtCollection,
+                            )
+                        }
+                    }
+                }
+
+                // Layer 1: Secondary overlays (Search, Album Detail, Settings)
+                AnimatedVisibility(
+                    visible = isSearchActive,
+                    enter = fadeIn(motion.fastEffects()),
+                    exit = fadeOut(motion.fastEffects()),
+                ) {
+                    OpaqueRouteContainer(surfaceBg) {
+                        SearchScreen(
+                            uiState = uiState,
+                            scrollConnection = scrollConnection,
+                            bottomInsetPadding = bottomDockClearance,
+                            onQueryChange = viewModel::setSearchQuery,
+                            onPlayTrack = { track ->
+                                viewModel.playTrack(track)
+                                // Restore miniplayer bar automatically when a song is tapped
+                                isSearchActive = false
+                            },
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onOpenYtCollection = { browseId ->
+                                viewModel.openYtCollection(browseId)
+                                isSearchActive = false
+                            },
+                            onSelectLocalAlbum = { albumId ->
+                                isSearchActive = false
+                                activeAlbumDetailId = albumId
+                            },
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = activeAlbumDetailId != null,
+                    enter = fadeIn(motion.fastEffects()),
+                    exit = fadeOut(motion.fastEffects()),
+                ) {
+                    activeAlbumDetailId?.let { albId ->
+                        OpaqueRouteContainer(surfaceBg) {
+                            AlbumDetailScreen(
+                                albumId = albId,
+                                uiState = uiState,
+                                bottomInsetPadding = bottomDockClearance,
+                                onBack = { activeAlbumDetailId = null },
+                                onPlayTrack = viewModel::playTrack,
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = showSettings,
+                    enter = fadeIn(motion.fastEffects()),
+                    exit = fadeOut(motion.fastEffects()),
+                ) {
+                    OpaqueRouteContainer(surfaceBg) {
+                        SettingsScreen(
+                            uiState = uiState,
+                            bottomInsetPadding = bottomDockClearance,
+                            onBack = { showSettings = false },
+                            onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,
+                            onToggleAppleMusicCrossMatch = viewModel::setAppleMusicCrossMatch,
+                            onToggleUsbDirectAudio = viewModel::setUsbDirectAudio,
+                            onYouTubeSignIn = viewModel::signInYouTube,
+                            onYouTubeSignOut = viewModel::signOutYouTube,
+                            onRequestUsbPermission = viewModel::requestUsbDacPermission,
+                            dspConfig = dspConfig,
+                            onUpdateDspConfig = viewModel::updateDspConfig,
+                        )
+                    }
+                }
+
+                // Subtle bottom dissolve behind the floating dock (never over the top status bar when Now Playing opens)
+                if (expand < 0.5f) {
                     Box(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
                             .height(navInset + 110.dp)
+                            .graphicsLayer { alpha = (1f - expand * 2f).coerceIn(0f, 1f) }
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, surfaceBg.copy(alpha = 0.35f), surfaceBg.copy(alpha = 0.60f)),
+                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.60f)),
                                 ),
                             ),
                     )
+                }
 
-                    // Exact Pear Music AnimatedContent morph: MiniPlayer pill <-> Full-screen Now Playing
-                    AnimatedContent(
-                        targetState = showNowPlaying && hasSong,
-                        modifier = Modifier.fillMaxSize(),
-                        transitionSpec = { fadeIn(tween(260)) togetherWith fadeOut(tween(260)) },
-                        label = "pearNowPlaying",
-                    ) { open ->
-                        val boundsSpec = spring<Rect>(dampingRatio = 0.86f, stiffness = 360f)
-                        val view = LocalView.current
-                        val density = LocalDensity.current
-                        val deviceCornerDp = remember(view, density) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val r = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
-                                if (r > 0) with(density) { r.toDp() } else 44.dp
-                            } else 36.dp
-                        }
-                        val container = Modifier.sharedBounds(
-                            rememberSharedContentState("np-container"),
-                            animatedVisibilityScope = this@AnimatedContent,
-                            boundsTransform = { _, _ -> boundsSpec },
-                            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(deviceCornerDp)),
-                        )
-                        val art = Modifier.sharedElement(
-                            rememberSharedContentState("np-art"),
-                            animatedVisibilityScope = this@AnimatedContent,
-                            boundsTransform = { _, _ -> boundsSpec },
-                        )
+                // Layer 2: Floating 2-Tab Dock + MiniPlayer + Bottom Morphing M3E Search Bar
+                val miniAlpha = (1f - expand * 2.8f).coerceIn(0f, 1f)
+                if (!showSettings && activeAlbumDetailId == null && expand < 0.6f) {
+                    CadenceBottomDock(
+                        pagerPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                        track = uiState.currentTrack,
+                        isPlaying = uiState.isPlaying,
+                        progress = uiState.progress,
+                        isSearchActive = isSearchActive,
+                        searchQuery = uiState.searchQuery,
+                        isSearchingYt = uiState.isSearchingYt,
+                        onSelectPage = { idx ->
+                            scope.launch { pagerState.animateScrollToPage(idx, animationSpec = motion.defaultSpatial()) }
+                        },
+                        onOpenSearch = { isSearchActive = true },
+                        onCloseSearch = { isSearchActive = false },
+                        onSearchQueryChange = viewModel::setSearchQuery,
+                        onTogglePlayPause = viewModel::togglePlayPause,
+                        onSkipNext = viewModel::skipNext,
+                        onSkipPrevious = viewModel::skipPrevious,
+                        onOpenNowPlaying = { expandPlayer() },
+                        onMiniBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniBounds = rect },
+                        onDragExpandDelta = { dy ->
+                            scope.launch {
+                                val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
+                                sheetProgress.snapTo(next)
+                            }
+                        },
+                        onDragExpandEnd = { velocityUp ->
+                            scope.launch {
+                                val target = when {
+                                    velocityUp > 300f -> 1f
+                                    velocityUp < -300f -> 0f
+                                    sheetProgress.value > 0.28f -> 1f
+                                    else -> 0f
+                                }
+                                sheetProgress.animateTo(target, sheetSpring)
+                            }
+                        },
+                        miniAlpha = miniAlpha,
+                        modifier = Modifier.graphicsLayer {
+                            translationY = expand * with(density) { 48.dp.toPx() }
+                            alpha = (1f - expand * 2.2f).coerceIn(0f, 1f)
+                        },
+                    )
+                }
 
-                        if (open) {
-                            NowPlayingSheet(
-                                uiState = uiState,
-                                isTabletop = isTabletop,
-                                onDismiss = { showNowPlaying = false },
-                                onTogglePlayPause = viewModel::togglePlayPause,
-                                onSkipNext = viewModel::skipNext,
-                                onSkipPrevious = viewModel::skipPrevious,
-                                onSeek = viewModel::seekTo,
-                                onToggleFavorite = viewModel::toggleFavorite,
-                                onToggleShuffle = viewModel::toggleShuffle,
-                                onCycleRepeat = viewModel::cycleRepeatMode,
-                                onPlayTrack = viewModel::playTrack,
-                                onTogglePronunciation = viewModel::togglePronunciation,
-                                onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
-                                onEditLyricLine = viewModel::editLyricLine,
-                                onResetLyricsEdits = viewModel::resetLyricsEdits,
-                                onExportLyrics = viewModel::exportCurrentLyrics,
-                                onDownloadTrack = viewModel::downloadTrack,
-                                onNectarSelectPeer = viewModel::nectarSelectPeer,
-                                onNectarReturnToPhone = viewModel::nectarReturnToPhone,
-                                onNectarRescan = viewModel::nectarRescan,
-                                onNectarManualConnect = viewModel::nectarManualConnect,
-                                containerModifier = container,
-                                artModifier = art,
-                                shown = this@AnimatedContent.transition.targetState == EnterExitState.Visible,
-                            )
-                        } else if (!imeVisible) {
-                            CadenceBottomDock(
-                                currentRoute = navState.topLevelRoute,
-                                track = uiState.currentTrack,
-                                isPlaying = uiState.isPlaying,
-                                progress = uiState.progress,
-                                isScrollMorphed = false,
-                                onSelectRoute = { route -> navigator.navigate(route) },
-                                onToggleMorph = {},
-                                onTogglePlayPause = viewModel::togglePlayPause,
-                                onSkipNext = viewModel::skipNext,
-                                onSkipPrevious = viewModel::skipPrevious,
-                                onOpenNowPlaying = { showNowPlaying = true },
-                                miniModifier = container,
-                                miniArtModifier = art,
-                            )
-                        }
+                // Layer 3: Full-Viewport NowPlayingSheet clipped cleanly from MiniPlayer Rect (Syncotube pattern — zero squishing!)
+                if (isPlayerVisible) {
+                    val fullAlpha = ((expand - 0.16f) / 0.54f).coerceIn(0f, 1f)
+                    val collapsedRect = if (miniBounds.width > 0f) {
+                        miniBounds
+                    } else {
+                        Rect(48f, 1800f, 1032f, 1960f)
                     }
-
-
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                shape = PlayerSheetClipShape(
+                                    collapsedRect = collapsedRect,
+                                    collapsedCornerPx = miniCornerPx,
+                                    expandedCornerPx = if (expand > 0.98f) 0f else deviceCornerPx,
+                                    progress = expand,
+                                )
+                                clip = true
+                                alpha = fullAlpha
+                            },
+                    ) {
+                        NowPlayingSheet(
+                            uiState = uiState,
+                            isTabletop = isTabletop,
+                            onDismiss = { collapsePlayer() },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onSeek = viewModel::seekTo,
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onToggleShuffle = viewModel::toggleShuffle,
+                            onCycleRepeat = viewModel::cycleRepeatMode,
+                            onPlayTrack = viewModel::playTrack,
+                            onTogglePronunciation = viewModel::togglePronunciation,
+                            onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
+                            onEditLyricLine = viewModel::editLyricLine,
+                            onResetLyricsEdits = viewModel::resetLyricsEdits,
+                            onExportLyrics = viewModel::exportCurrentLyrics,
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onNectarSelectPeer = viewModel::nectarSelectPeer,
+                            onNectarReturnToPhone = viewModel::nectarReturnToPhone,
+                            onNectarRescan = viewModel::nectarRescan,
+                            onNectarManualConnect = viewModel::nectarManualConnect,
+                            shown = expand > 0.9f,
+                        )
+                    }
                 }
             }
         }
