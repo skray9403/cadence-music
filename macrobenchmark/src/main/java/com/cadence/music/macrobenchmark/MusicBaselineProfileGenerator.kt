@@ -1,5 +1,6 @@
 package com.cadence.music.macrobenchmark
 
+import android.content.Intent
 import android.graphics.Point
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,7 +21,12 @@ class MusicBaselineProfileGenerator {
         includeInStartupProfile = true,
     ) {
         pressHome()
-        startActivityAndWait()
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+            setClassName(BenchmarkTargets.PACKAGE_NAME, "${BenchmarkTargets.PACKAGE_NAME}.MainActivity")
+            putExtra("cadence.benchmark.seed_500", true)
+        }
+        startActivityAndWait(intent)
 
         val playlist = device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
         playlist.setGestureMargin(device.displayWidth / 5)

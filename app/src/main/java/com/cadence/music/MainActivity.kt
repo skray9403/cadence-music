@@ -50,6 +50,9 @@ class MainActivity : ComponentActivity() {
         val permission = requiredAudioPermission()
         val hasPerm = ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
         viewModel.onPermissionResult(hasPerm)
+        if (intent?.getBooleanExtra("cadence.benchmark.seed_500", false) == true) {
+            viewModel.seedBenchmarkCatalog()
+        }
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

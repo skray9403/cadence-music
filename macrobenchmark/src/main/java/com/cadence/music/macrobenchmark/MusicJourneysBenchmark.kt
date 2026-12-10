@@ -1,5 +1,6 @@
 package com.cadence.music.macrobenchmark
 
+import android.content.Intent
 import android.graphics.Point
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
@@ -22,6 +23,12 @@ class MusicJourneysBenchmark {
         baselineProfileMode = BaselineProfileMode.UseIfAvailable,
     )
 
+    private fun seededIntent(): Intent = Intent(Intent.ACTION_MAIN).apply {
+        addCategory(Intent.CATEGORY_LAUNCHER)
+        setClassName(BenchmarkTargets.PACKAGE_NAME, "${BenchmarkTargets.PACKAGE_NAME}.MainActivity")
+        putExtra("cadence.benchmark.seed_500", true)
+    }
+
     @Test
     fun playlistFling() = benchmarkRule.measureRepeated(
         packageName = BenchmarkTargets.PACKAGE_NAME,
@@ -31,7 +38,7 @@ class MusicJourneysBenchmark {
         startupMode = StartupMode.WARM,
         setupBlock = {
             pressHome()
-            startActivityAndWait()
+            startActivityAndWait(seededIntent())
             device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
         },
     ) {
@@ -57,7 +64,7 @@ class MusicJourneysBenchmark {
         startupMode = StartupMode.WARM,
         setupBlock = {
             pressHome()
-            startActivityAndWait()
+            startActivityAndWait(seededIntent())
             device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
         },
     ) {
@@ -85,7 +92,7 @@ class MusicJourneysBenchmark {
         startupMode = StartupMode.WARM,
         setupBlock = {
             pressHome()
-            startActivityAndWait()
+            startActivityAndWait(seededIntent())
 
             device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER).click()
             device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
