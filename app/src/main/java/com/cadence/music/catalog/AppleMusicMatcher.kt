@@ -42,6 +42,8 @@ object AppleMusicMatcher {
     // Matches Apple Music HLS animated artwork URLs inside music.apple.com album pages
     private val tallM3u8Regex = Regex("""https://mvod\.itunes\.apple\.com/[^"'\s\\]+?\.m3u8""")
     private val editorialTallRegex = Regex(""""motionDetailTall"\s*:\s*\{[^}]*?"video"\s*:\s*"([^"]+\.m3u8)"""")
+    private val ogImageRegex = Regex("""<meta\s+property="og:image"\s+content="([^"]+)"""")
+    private val artistHeroImgRegex = Regex("""https://is\d-ssl\.mzstatic\.com/image/thumb/[^"'\s\\]+?(?:\.jpg|\.png|\.webp)""")
     private val editorialSquareRegex = Regex(""""motion(?:DetailSquare|SquareVideo1x1)"\s*:\s*\{[^}]*?"video"\s*:\s*"([^"]+\.m3u8)"""")
 
     fun cleanTitle(raw: String): String = raw
@@ -152,26 +154,35 @@ object AppleMusicMatcher {
         collectionCache.get(key)?.let { return@withContext it }
 
         val entity = if (isArtist) "musicArtist" else "album"
-        val query = if (isArtist) cleanName else "$cleanName ${subtitle.substringBefore("·").substringBefore("•").trim()}".trim()
+        val cleanSub = subtitle.substringBefore("·").substringBefore("•").trim()
+        val query = if (isArtist) cleanName else "$cleanName $cleanSub".trim()
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=$entity&limit=5"
+        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=$entity&limit=6"
         val body = httpGet(url) ?: return@withContext null
         val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull() ?: return@withContext null
         if (results.length() == 0) return@withContext null
 
         var bestItem: JSONObject? = null
-        var bestScore = -1
+        var bestScore = 0
+        val targetLow = cleanName.lowercase()
+        val subLow = cleanSub.lowercase()
         for (i in 0 until results.length()) {
             val item = results.optJSONObject(i) ?: continue
             val itemName = if (isArtist) item.optString("artistName") else item.optString("collectionName")
+            val itemArtist = item.optString("artistName").lowercase()
             val low = itemName.lowercase()
-            val target = cleanName.lowercase()
             var score = when {
-                low == target -> 60
-                low.contains(target) || target.contains(low) -> 35
-                else -> 5
+                low == targetLow -> 65
+                low.startsWith(targetLow) || targetLow.startsWith(low) -> 45
+                low.contains(targetLow) || targetLow.contains(low) -> 28
+                else -> 0
             }
-            if (!isArtist && (low.contains("deluxe") || low.contains("expanded")) && !target.contains("deluxe")) {
+            if (!isArtist && subLow.isNotBlank() && !subLow.contains("album") && !subLow.contains("single") && !subLow.contains("ep")) {
+                if (itemArtist == subLow) score += 35
+                else if (itemArtist.contains(subLow) || subLow.contains(itemArtist)) score += 20
+                else score -= 35
+            }
+            if (!isArtist && (low.contains("deluxe") || low.contains("expanded")) && !targetLow.contains("deluxe")) {
                 score -= 10
             }
             if (score > bestScore) {
@@ -179,17 +190,41 @@ object AppleMusicMatcher {
                 bestItem = item
             }
         }
-        val item = bestItem ?: return@withContext null
+        // Require a strong confident match so unrelated albums never replace real covers!
+        val minScore = if (isArtist) 55 else 60
+        val item = bestItem?.takeIf { bestScore >= minScore } ?: return@withContext null
         val pageUrl = if (isArtist) {
             item.optString("artistLinkUrl").takeIf { it.isNotBlank() }
         } else {
             item.optString("collectionViewUrl").takeIf { it.isNotBlank() }
         }
         val rawArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }
-        val hiResArt = rawArt?.replace("100x100bb", "1200x1200bb")?.replace("100x100", "1200x1200")
+        var hiResArt = rawArt?.replace("100x100bb", "1200x1200bb")?.replace("100x100", "1200x1200")
         val genre = item.optString("primaryGenreName").takeIf { it.isNotBlank() }
         val year = item.optString("releaseDate").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-        val motionUrl = pageUrl?.let { fetchMotionPosterM3u8(it) }
+
+        var motionUrl: String? = null
+        if (!pageUrl.isNullOrBlank()) {
+            val cleanPageUrl = pageUrl.substringBefore("?")
+            val html = httpGet(cleanPageUrl, acceptHtml = true)
+            if (html != null) {
+                val foundMotion = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
+                    ?: editorialSquareRegex.find(html)?.groupValues?.getOrNull(1)
+                    ?: tallM3u8Regex.findAll(html).map { it.value }
+                        .firstOrNull { it.contains("3x4", ignoreCase = true) || it.contains("tall", ignoreCase = true) }
+                    ?: tallM3u8Regex.find(html)?.value
+                motionUrl = foundMotion?.replace("\\/", "/")?.replace("\\u002F", "/")
+
+                // For Artists, iTunes Search API omits artworkUrl100; scrape Apple Music's curated editorial portrait!
+                if (isArtist && hiResArt.isNullOrBlank()) {
+                    val ogImg = ogImageRegex.find(html)?.groupValues?.getOrNull(1)
+                        ?.takeIf { it.contains("mzstatic.com") }
+                        ?: artistHeroImgRegex.findAll(html).map { it.value }
+                            .firstOrNull { it.contains("Features", ignoreCase = true) || it.contains("AMCArtist", ignoreCase = true) || it.contains("Music", ignoreCase = true) }
+                    hiResArt = ogImg?.replace(Regex("""/\d+x\d+[a-z]*\.(jpg|png|webp)"""), "/1200x1200cc.$1")
+                }
+            }
+        }
 
         val result = AppleCollectionMatch(
             artworkUrl = hiResArt,

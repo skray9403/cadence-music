@@ -232,29 +232,32 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (detail != null) {
                 _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = detail) }
-                // Asynchronously fetch Apple Music Motion Poster + hi-res art for Album/Artist hero
-                launch {
-                    val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
-                    val match = AppleMusicMatcher.matchCollection(
-                        title = detail.title,
-                        subtitle = detail.subtitle,
-                        isArtist = isArtist,
-                    )
-                    if (match != null && (match.motionPosterUrl != null || match.artworkUrl != null)) {
-                        _uiState.update { state ->
-                            val cur = state.activeYtCollection
-                            if (cur != null && cur.browseId == detail.browseId) {
-                                val enrichedMeta = cur.meta ?: listOfNotNull(match.genre, match.releaseYear)
-                                    .takeIf { it.isNotEmpty() }?.joinToString(" · ")
-                                state.copy(
-                                    activeYtCollection = cur.copy(
-                                        artUri = match.artworkUrl ?: cur.artUri,
-                                        motionPosterUrl = match.motionPosterUrl,
-                                        meta = enrichedMeta,
-                                    ),
-                                )
-                            } else {
-                                state
+                // Only enrich ALBUM and ARTIST with Apple Music curated portraits & Motion Posters (NEVER PLAYLIST!)
+                val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
+                val isPlaylist = detail.type.equals("PLAYLIST", ignoreCase = true)
+                if (!isPlaylist) {
+                    launch {
+                        val match = AppleMusicMatcher.matchCollection(
+                            title = detail.title,
+                            subtitle = detail.subtitle,
+                            isArtist = isArtist,
+                        )
+                        if (match != null && (match.motionPosterUrl != null || match.artworkUrl != null)) {
+                            _uiState.update { state ->
+                                val cur = state.activeYtCollection
+                                if (cur != null && cur.browseId == detail.browseId) {
+                                    val enrichedMeta = cur.meta ?: listOfNotNull(match.genre, match.releaseYear)
+                                        .takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                                    state.copy(
+                                        activeYtCollection = cur.copy(
+                                            upgradedArtUri = match.artworkUrl,
+                                            motionPosterUrl = match.motionPosterUrl,
+                                            meta = enrichedMeta,
+                                        ),
+                                    )
+                                } else {
+                                    state
+                                }
                             }
                         }
                     }

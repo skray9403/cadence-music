@@ -8,6 +8,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
+import com.cadence.music.ui.theme.PredictiveBackContainer
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -323,14 +326,7 @@ fun CadenceRoot(
             }
 
             val hasYtDetail = uiState.activeYtCollection != null
-            BackHandler(enabled = (isSearchActive || activeAlbumDetailId != null || showSettings || hasYtDetail) && expand <= 0.25f) {
-                when {
-                    showSettings -> showSettings = false
-                    isSearchActive -> isSearchActive = false
-                    hasYtDetail -> viewModel.closeYtCollection()
-                    activeAlbumDetailId != null -> activeAlbumDetailId = null
-                }
-            }
+
 
             Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
@@ -372,96 +368,116 @@ fun CadenceRoot(
                     }
                 }
 
-                // Layer 1: Detail overlays (Album Detail, YouTube Artist/Album/Playlist Detail)
+                // Layer 1: Detail overlays with snappy M3E spatial transitions + 1:1 Predictive Back peel
                 AnimatedVisibility(
                     visible = activeAlbumDetailId != null,
-                    enter = fadeIn(motion.fastEffects()),
-                    exit = fadeOut(motion.fastEffects()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
                     activeAlbumDetailId?.let { albId ->
-                        OpaqueRouteContainer(surfaceBg) {
-                            AlbumDetailScreen(
-                                albumId = albId,
-                                uiState = uiState,
-                                bottomInsetPadding = bottomDockClearance,
-                                onBack = { activeAlbumDetailId = null },
-                                onPlayTrack = viewModel::playTrack,
-                            )
+                        PredictiveBackContainer(
+                            enabled = !isSearchActive && !showSettings && expand <= 0.25f,
+                            onBack = { activeAlbumDetailId = null },
+                        ) {
+                            OpaqueRouteContainer(surfaceBg) {
+                                AlbumDetailScreen(
+                                    albumId = albId,
+                                    uiState = uiState,
+                                    bottomInsetPadding = bottomDockClearance,
+                                    onBack = { activeAlbumDetailId = null },
+                                    onPlayTrack = viewModel::playTrack,
+                                )
+                            }
                         }
                     }
                 }
 
                 AnimatedVisibility(
                     visible = hasYtDetail,
-                    enter = fadeIn(motion.fastEffects()),
-                    exit = fadeOut(motion.fastEffects()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
                     uiState.activeYtCollection?.let { detail ->
+                        PredictiveBackContainer(
+                            enabled = !isSearchActive && !showSettings && expand <= 0.25f,
+                            onBack = viewModel::closeYtCollection,
+                        ) {
+                            OpaqueRouteContainer(surfaceBg) {
+                                YtCollectionDetailScreen(
+                                    detail = detail,
+                                    isLoading = uiState.isLoadingYtBrowse,
+                                    activeTrackId = uiState.currentTrack?.id,
+                                    bottomInsetPadding = bottomDockClearance,
+                                    onBack = viewModel::closeYtCollection,
+                                    onPlayTracks = viewModel::playFromYtCollection,
+                                    onOpenSubCollection = viewModel::openYtCollection,
+                                    onDownloadTrack = viewModel::downloadTrack,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Search always renders ABOVE detail overlays with 1:1 Predictive Back
+                AnimatedVisibility(
+                    visible = isSearchActive,
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
+                ) {
+                    PredictiveBackContainer(
+                        enabled = !showSettings && expand <= 0.25f,
+                        onBack = { isSearchActive = false },
+                    ) {
                         OpaqueRouteContainer(surfaceBg) {
-                            YtCollectionDetailScreen(
-                                detail = detail,
-                                isLoading = uiState.isLoadingYtBrowse,
-                                activeTrackId = uiState.currentTrack?.id,
+                            SearchScreen(
+                                uiState = uiState,
+                                scrollConnection = scrollConnection,
                                 bottomInsetPadding = bottomDockClearance,
-                                onBack = viewModel::closeYtCollection,
-                                onPlayTracks = viewModel::playFromYtCollection,
-                                onOpenSubCollection = viewModel::openYtCollection,
+                                onQueryChange = viewModel::setSearchQuery,
+                                onPlayTrack = { track ->
+                                    viewModel.playTrack(track)
+                                    isSearchActive = false
+                                },
                                 onDownloadTrack = viewModel::downloadTrack,
+                                onOpenYtCollection = { browseId ->
+                                    activeAlbumDetailId = null
+                                    viewModel.openYtCollection(browseId)
+                                    isSearchActive = false
+                                },
+                                onSelectLocalAlbum = { albumId ->
+                                    viewModel.closeYtCollection()
+                                    isSearchActive = false
+                                    activeAlbumDetailId = albumId
+                                },
                             )
                         }
                     }
                 }
 
-                // Search always renders ABOVE detail overlays so searching from an Album/Artist page works immediately!
-                AnimatedVisibility(
-                    visible = isSearchActive,
-                    enter = fadeIn(motion.fastEffects()),
-                    exit = fadeOut(motion.fastEffects()),
-                ) {
-                    OpaqueRouteContainer(surfaceBg) {
-                        SearchScreen(
-                            uiState = uiState,
-                            scrollConnection = scrollConnection,
-                            bottomInsetPadding = bottomDockClearance,
-                            onQueryChange = viewModel::setSearchQuery,
-                            onPlayTrack = { track ->
-                                viewModel.playTrack(track)
-                                isSearchActive = false
-                            },
-                            onDownloadTrack = viewModel::downloadTrack,
-                            onOpenYtCollection = { browseId ->
-                                activeAlbumDetailId = null
-                                viewModel.openYtCollection(browseId)
-                                isSearchActive = false
-                            },
-                            onSelectLocalAlbum = { albumId ->
-                                viewModel.closeYtCollection()
-                                isSearchActive = false
-                                activeAlbumDetailId = albumId
-                            },
-                        )
-                    }
-                }
-
                 AnimatedVisibility(
                     visible = showSettings,
-                    enter = fadeIn(motion.fastEffects()),
-                    exit = fadeOut(motion.fastEffects()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
-                    OpaqueRouteContainer(surfaceBg) {
-                        SettingsScreen(
-                            uiState = uiState,
-                            bottomInsetPadding = bottomDockClearance,
-                            onBack = { showSettings = false },
-                            onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,
-                            onToggleAppleMusicCrossMatch = viewModel::setAppleMusicCrossMatch,
-                            onToggleUsbDirectAudio = viewModel::setUsbDirectAudio,
-                            onYouTubeSignIn = viewModel::signInYouTube,
-                            onYouTubeSignOut = viewModel::signOutYouTube,
-                            onRequestUsbPermission = viewModel::requestUsbDacPermission,
-                            dspConfig = dspConfig,
-                            onUpdateDspConfig = viewModel::updateDspConfig,
-                        )
+                    PredictiveBackContainer(
+                        enabled = expand <= 0.25f,
+                        onBack = { showSettings = false },
+                    ) {
+                        OpaqueRouteContainer(surfaceBg) {
+                            SettingsScreen(
+                                uiState = uiState,
+                                bottomInsetPadding = bottomDockClearance,
+                                onBack = { showSettings = false },
+                                onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,
+                                onToggleAppleMusicCrossMatch = viewModel::setAppleMusicCrossMatch,
+                                onToggleUsbDirectAudio = viewModel::setUsbDirectAudio,
+                                onYouTubeSignIn = viewModel::signInYouTube,
+                                onYouTubeSignOut = viewModel::signOutYouTube,
+                                onRequestUsbPermission = viewModel::requestUsbDacPermission,
+                                dspConfig = dspConfig,
+                                onUpdateDspConfig = viewModel::updateDspConfig,
+                            )
+                        }
                     }
                 }
 
