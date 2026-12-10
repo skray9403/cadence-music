@@ -91,7 +91,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         observePreferences()
         connectMediaController()
         startProgressTicker()
-        nectarLinkManager.start()
+        // Deferred: NectarLink NSD starts on demand when user opens NectarLink (avoids Android 17 NsdPickerActivity on cold start)
         usbAudioController.start(enabled = true)
         viewModelScope.launch {
             nectarLinkManager.state.collect { nlState ->
@@ -900,12 +900,59 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun nectarRescan() {
+        nectarLinkManager.start()
         nectarLinkManager.rescan()
     }
 
     fun nectarManualConnect(hostPort: String) {
+        nectarLinkManager.start()
         val peer = nectarLinkManager.addManualPeer(hostPort) ?: return
         nectarSelectPeer(peer)
+    }
+
+    fun seedBenchmarkCatalog() {
+        if (_uiState.value.tracks.size >= 500) return
+        val palettes = listOf("terracotta", "cobalt", "amber", "sage")
+        val seededTracks = List(520) { i ->
+            val albumIdx = i / 12
+            com.cadence.music.model.Track(
+                id = 900_000L + i,
+                title = "Benchmark Track ${i + 1}",
+                artist = "Artist ${(albumIdx % 25) + 1}",
+                album = "Album ${albumIdx + 1}",
+                albumId = 800_000L + albumIdx,
+                durationMs = 215_000L,
+                contentUri = null,
+                artUri = null,
+                paletteKey = palettes[albumIdx % palettes.size],
+                codecLabel = "FLAC · 24-bit",
+                isLossless = true,
+            )
+        }
+        val seededLyrics = LyricsDocument(
+            lines = List(80) { idx ->
+                SyncedLyricLine(
+                    startMs = idx * 2_500L,
+                    endMs = (idx + 1) * 2_500L,
+                    text = "Synced lyric line ${idx + 1} for benchmark scrolling verification",
+                )
+            },
+            isSynced = true,
+            source = "Benchmark",
+        )
+        _uiState.update {
+            it.copy(
+                tracks = seededTracks,
+                albums = buildAlbums(seededTracks),
+                currentTrack = seededTracks.first(),
+                isPlaying = true,
+                durationMs = 215_000L,
+                positionMs = 12_500L,
+                lyricsDoc = seededLyrics,
+                isScanning = false,
+                isLoadingYtHome = false,
+            )
+        }
     }
 
     private fun handleIncomingNectarHandoff(handoff: IncomingHandoff) {
