@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -54,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,15 +66,9 @@ import com.cadence.music.ui.navigation.AlbumsRoute
 import com.cadence.music.ui.navigation.CADENCE_TOP_LEVEL_DESTINATIONS
 import com.cadence.music.ui.navigation.LibraryRoute
 import com.cadence.music.ui.navigation.SearchRoute
+import com.cadence.music.ui.theme.AppleCrimson
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Pear Music / Apple Music 3-island bottom dock with:
- * 1. Context-aware left circle (shows Albums when in Library, Library when in Albums/Search).
- * 2. Press-and-hold on the left circle expands the 2-layer stacked floating bars (miniplayer above,
- *    full 3-tab bar below) and lets you drag continuously across tabs; lifting commits & collapses.
- * 3. Smooth SharedTransitionLayout sharedElement morph from center pill into Now Playing.
- */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun CadenceBottomDock(
@@ -95,6 +89,7 @@ fun CadenceBottomDock(
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val currentRouteState by rememberUpdatedState(currentRoute)
     val onSelectRouteState by rememberUpdatedState(onSelectRoute)
 
@@ -103,14 +98,14 @@ fun CadenceBottomDock(
     var dockWidthPx by remember { mutableFloatStateOf(900f) }
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
-    val islandFill = MaterialTheme.colorScheme.surfaceContainer
-    val flatEdge = Color(0xFF26262C)
-    val accent = MaterialTheme.colorScheme.primary
-    val onSurface = MaterialTheme.colorScheme.onSurface
+    val leftZoneWidthPx = with(density) { 64.dp.toPx() }
+    val islandFill = Color(0xFF1A1A1E)
+    val flatEdge = Color(0xFF2A2A30)
+    val accent = AppleCrimson
+    val onSurface = Color.White
     val destinations = CADENCE_TOP_LEVEL_DESTINATIONS
 
-    // Context-aware left circle: shows the quick-switch destination opposite your current tab
-    val leftQuickRoute: NavKey = if (currentRoute == LibraryRoute) AlbumsRoute else LibraryRoute
+    // Context-aware left circle: shows Albums while in Library, Library while in Albums/Search
     val leftQuickIcon = if (currentRoute == LibraryRoute) Icons.Rounded.Album else Icons.Rounded.LibraryMusic
     val leftQuickLabel = if (currentRoute == LibraryRoute) "Albums" else "Library"
     val isSearchActive = currentRoute == SearchRoute
@@ -119,16 +114,15 @@ fun CadenceBottomDock(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp)
-            .onSizeChanged { dockWidthPx = it.width.toFloat().coerceAtLeast(1f) },
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // LAYER 1 (Top): When holding & scrubbing tabs, miniplayer pill lifts cleanly above the tab bar
+        // LAYER 1 (Top): Lifted miniplayer pill while holding & scrubbing tabs
         AnimatedVisibility(
             visible = isScrubbingTabs,
-            enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 480f)) + fadeIn(),
-            exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 520f)) + fadeOut()
+            enter = expandVertically(spring(dampingRatio = 0.84f, stiffness = 460f)) + fadeIn(),
+            exit = shrinkVertically(spring(dampingRatio = 0.90f, stiffness = 520f)) + fadeOut()
         ) {
             Box(
                 modifier = Modifier
@@ -142,7 +136,7 @@ fun CadenceBottomDock(
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 8.dp, end = 12.dp),
+                        .padding(start = 8.dp, end = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
@@ -175,14 +169,71 @@ fun CadenceBottomDock(
             }
         }
 
-        // LAYER 2 (Bottom): Either the normal 3-island row OR the expanded 3-tab scrub bar while holding
+        // LAYER 2 (Bottom): PERSISTENT Box owns pointerInput so hold-and-drag NEVER unmounts or cancels!
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp)
+                .onSizeChanged { dockWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(leftZoneWidthPx) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        // Only intercept gestures starting on the left circle island
+                        if (down.position.x > leftZoneWidthPx) return@awaitEachGesture
+                        val downId = down.id
+                        down.consume()
+
+                        // Wait 200ms to distinguish quick tap vs hold-and-drag scrub
+                        val releasedEarly = withTimeoutOrNull(200L) {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == downId } ?: break
+                                change.consume()
+                                if (!change.pressed) {
+                                    return@withTimeoutOrNull true
+                                }
+                            }
+                            false
+                        }
+
+                        if (releasedEarly == true) {
+                            val target = if (currentRouteState == LibraryRoute) AlbumsRoute else LibraryRoute
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectRouteState(target)
+                            return@awaitEachGesture
+                        }
+
+                        // Hold triggered -> expand 2-layer stacked bars and track finger continuously!
+                        val startIdx = destinations.indexOfFirst { it.route == currentRouteState }.coerceAtLeast(0)
+                        hoveredTabIndex = startIdx
+                        isScrubbingTabs = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == downId } ?: break
+                                val xInDock = change.position.x.coerceIn(0f, dockWidthPx)
+                                val tabIdx = ((xInDock / dockWidthPx) * destinations.size)
+                                    .toInt()
+                                    .coerceIn(0, destinations.lastIndex)
+                                if (tabIdx != hoveredTabIndex) {
+                                    hoveredTabIndex = tabIdx
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                change.consume()
+                                if (!change.pressed) break
+                            }
+                            val chosen = destinations[hoveredTabIndex].route
+                            onSelectRouteState(chosen)
+                        } finally {
+                            isScrubbingTabs = false
+                        }
+                    }
+                }
         ) {
             if (isScrubbingTabs) {
-                // Expanded floating 3-tab capsule (scrub-highlighted while finger is held down)
+                // Expanded floating 3-tab capsule while holding & dragging
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
@@ -202,7 +253,7 @@ fun CadenceBottomDock(
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(24.dp))
                                 .background(
-                                    if (isHovered) accent.copy(alpha = 0.20f) else Color.Transparent
+                                    if (isHovered) accent.copy(alpha = 0.22f) else Color.Transparent
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -232,70 +283,14 @@ fun CadenceBottomDock(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left Island: Tap to quick-toggle alternate tab; HOLD & DRAG to scrub all tabs!
+                    // Left Island (visual only — persistent outer Box handles tap + hold-drag!)
                     Box(
                         modifier = Modifier
                             .size(58.dp)
                             .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                             .clip(CircleShape)
                             .background(islandFill)
-                            .border(0.75.dp, flatEdge, CircleShape)
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    val downId = down.id
-                                    var enteredScrub = false
-
-                                    // Wait briefly (220ms) to distinguish quick tap vs press-and-hold scrub
-                                    val releasedEarly = withTimeoutOrNull(220L) {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            val change = event.changes.firstOrNull { it.id == downId } ?: break
-                                            if (!change.pressed) {
-                                                change.consume()
-                                                return@withTimeoutOrNull true
-                                            }
-                                        }
-                                        false
-                                    }
-
-                                    if (releasedEarly == true) {
-                                        // Quick tap: jump directly to the context-aware alternate tab
-                                        val target = if (currentRouteState == LibraryRoute) AlbumsRoute else LibraryRoute
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectRouteState(target)
-                                        return@awaitEachGesture
-                                    }
-
-                                    // Long-press triggered: expand 2-layer stacked bars and track finger drag!
-                                    enteredScrub = true
-                                    val startIdx = destinations.indexOfFirst { it.route == currentRouteState }.coerceAtLeast(0)
-                                    hoveredTabIndex = startIdx
-                                    isScrubbingTabs = true
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-
-                                    while (true) {
-                                        val event = awaitPointerEvent()
-                                        val change = event.changes.firstOrNull { it.id == downId } ?: break
-                                        val xInDock = change.position.x.coerceIn(0f, dockWidthPx)
-                                        val tabIdx = ((xInDock / dockWidthPx) * destinations.size)
-                                            .toInt()
-                                            .coerceIn(0, destinations.lastIndex)
-                                        if (tabIdx != hoveredTabIndex) {
-                                            hoveredTabIndex = tabIdx
-                                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                        change.consume()
-                                        if (!change.pressed) break
-                                    }
-
-                                    if (enteredScrub) {
-                                        val chosen = destinations[hoveredTabIndex].route
-                                        isScrubbingTabs = false
-                                        onSelectRouteState(chosen)
-                                    }
-                                }
-                            },
+                            .border(0.75.dp, flatEdge, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -306,7 +301,7 @@ fun CadenceBottomDock(
                         )
                     }
 
-                    // Center Island: Single-row Solid Miniplayer Pill
+                    // Center Island: Solid Miniplayer Pill
                     Box(
                         modifier = Modifier
                             .weight(1f)

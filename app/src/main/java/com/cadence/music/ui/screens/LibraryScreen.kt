@@ -65,6 +65,7 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.navigation.LibraryRoute
+import com.cadence.music.ui.theme.AppleCrimson
 import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
@@ -122,7 +123,7 @@ fun LibraryScreen(
                     Icon(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = "Settings",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = AppleCrimson
                     )
                 }
             }
@@ -146,7 +147,7 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Rounded.FolderOpen,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = AppleCrimson,
                             modifier = Modifier.size(22.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -328,7 +329,7 @@ private fun LibraryCategoryRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = AppleCrimson,
                 modifier = Modifier.size(24.dp)
             )
             Text(
@@ -337,7 +338,7 @@ private fun LibraryCategoryRow(
                     fontSize = 18.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                 ),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (isSelected) AppleCrimson else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             if (trailingCount != null) {
@@ -404,7 +405,7 @@ fun TrackListRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                color = if (isCurrent) AppleCrimson else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

@@ -1,6 +1,7 @@
 package com.cadence.music.ui.screens
 
-import android.os.Build
+import android.content.Context
+import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -25,7 +26,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,12 +43,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
@@ -72,19 +75,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -98,9 +101,7 @@ import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.AgslFluidNowPlayingBackdrop
 import com.cadence.music.ui.components.ArtworkThumb
-import com.cadence.music.ui.components.editorialAuraColors
 import com.cadence.music.ui.theme.LocalCadenceMotion
-import kotlin.math.abs
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -124,20 +125,20 @@ fun NowPlayingSheet(
     val isFavorite = track.id in uiState.favoriteIds
     val motion = LocalCadenceMotion.current
     val haptics = LocalHapticFeedback.current
+    val context = LocalContext.current
+
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    var volumeFraction by remember {
+        val cur = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+        val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1).toFloat()
+        mutableFloatStateOf((cur / max).coerceIn(0f, 1f))
+    }
 
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
-
-    val (accentAura, _) = editorialAuraColors(track.paletteKey)
-    val coverScale by animateFloatAsState(
-        targetValue = if (uiState.isPlaying) 1.0f else 0.85f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "coverScale"
-    )
 
     val dismissScale = (1f - (dragOffset / 2400f)).coerceIn(0.92f, 1f)
     val dismissCorner = (dragOffset / 18f).coerceIn(0f, 32f).dp
@@ -167,11 +168,70 @@ fun NowPlayingSheet(
                 }
             }
     ) {
-        // Real 120fps AGSL swirling album-color fluid mesh
+        // Real 120fps AGSL swirling album-color fluid mesh behind lower deck & lyrics
         AgslFluidNowPlayingBackdrop(
             paletteKey = track.paletteKey,
             isPlaying = uiState.isPlaying
         )
+
+        // FULL-BLEED EDGE-TO-EDGE TOP ARTWORK (Pear Music 1000131260.png signature!)
+        if (!showLyrics) {
+            val sharedMod = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                with(sharedTransitionScope) {
+                    Modifier.sharedElement(
+                        sharedContentState = rememberSharedContentState(key = "art_${track.id}"),
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        boundsTransform = { _, _ ->
+                            spring(dampingRatio = 0.86f, stiffness = 360f)
+                        }
+                    )
+                }
+            } else {
+                Modifier
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.58f)
+                    .align(Alignment.TopCenter)
+                    .then(sharedMod)
+            ) {
+                ArtworkThumb(
+                    artUri = track.artUri,
+                    paletteKey = track.paletteKey,
+                    contentDescription = track.title,
+                    shape = RectangleShape,
+                    showHairlineBorder = false,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            // Smooth edge-to-edge bottom dissolve directly into the AGSL mesh!
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.0f to Color.Black,
+                                    0.64f to Color.Black,
+                                    1.0f to Color.Transparent
+                                ),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
+                )
+                // Subtle top status-bar legibility scrim
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent)
+                            )
+                        )
+                )
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -181,11 +241,11 @@ fun NowPlayingSheet(
                 .padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Bare centered grabber only (matching Apple Music & Pear Music)
+            // Bare centered grabber
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 10.dp)
+                    .padding(top = 8.dp, bottom = 8.dp)
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center
             ) {
@@ -194,11 +254,10 @@ fun NowPlayingSheet(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.34f))
+                        .background(Color.White.copy(alpha = 0.42f))
                 )
             }
 
-            // Main content switches cleanly between Full-Screen Player and Full-Screen Lyrics Takeover
             AnimatedContent(
                 targetState = showLyrics,
                 transitionSpec = {
@@ -210,64 +269,14 @@ fun NowPlayingSheet(
                 label = "playerVsLyricsMode"
             ) { isLyricsMode ->
                 if (!isLyricsMode) {
-                    // === FULL-SCREEN PLAYER MODE ===
+                    // === FULL-BLEED PEAR MUSIC PLAYER MODE ===
                     Column(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        verticalArrangement = Arrangement.Bottom
                     ) {
-                        // Large centered artwork with shared-element morph + Play/Pause physical scale
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val artShape = RoundedCornerShape(16.dp)
-                            val sharedMod = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-                                with(sharedTransitionScope) {
-                                    Modifier.sharedElement(
-                                        sharedContentState = rememberSharedContentState(key = "art_${track.id}"),
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                        boundsTransform = { _, _ ->
-                                            spring(dampingRatio = 0.86f, stiffness = 360f)
-                                        }
-                                    )
-                                }
-                            } else {
-                                Modifier
-                            }
+                        Spacer(modifier = Modifier.weight(1f))
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.94f)
-                                    .aspectRatio(1f)
-                                    .graphicsLayer {
-                                        scaleX = coverScale
-                                        scaleY = coverScale
-                                    }
-                                    .then(sharedMod)
-                                    .shadow(
-                                        elevation = if (uiState.isPlaying) 32.dp else 10.dp,
-                                        shape = artShape,
-                                        ambientColor = accentAura,
-                                        spotColor = Color.Black
-                                    )
-                                    .clip(artShape)
-                            ) {
-                                ArtworkThumb(
-                                    artUri = track.artUri,
-                                    paletteKey = track.paletteKey,
-                                    contentDescription = track.title,
-                                    shape = artShape,
-                                    showHairlineBorder = false,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // Inline Title/Artist + Favorite & More circular buttons (Apple/Pear style)
+                        // Inline Title/Artist + Favorite & More circles
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -290,7 +299,7 @@ fun NowPlayingSheet(
                                 Text(
                                     text = track.title,
                                     style = MaterialTheme.typography.headlineMedium.copy(
-                                        fontSize = 22.sp,
+                                        fontSize = 23.sp,
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = Color.White,
@@ -302,7 +311,7 @@ fun NowPlayingSheet(
                                 Text(
                                     text = track.artist,
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp),
-                                    color = Color.White.copy(alpha = 0.66f),
+                                    color = Color.White.copy(alpha = 0.72f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -321,7 +330,7 @@ fun NowPlayingSheet(
                                     Icon(
                                         imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
                                         contentDescription = "Favorite",
-                                        tint = if (isFavorite) Color.White else Color.White.copy(alpha = 0.86f),
+                                        tint = Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
@@ -335,27 +344,27 @@ fun NowPlayingSheet(
                             ) {
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
-                                        imageVector = Icons.Rounded.MoreVert,
+                                        imageVector = Icons.Rounded.MoreHoriz,
                                         contentDescription = "More & Queue",
-                                        tint = Color.White.copy(alpha = 0.86f),
+                                        tint = Color.White,
                                         modifier = Modifier.size(19.dp)
                                     )
                                 }
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        // Knobless flat expanding Apple/Pear scrubber
+                        // Truly knobless flat capsule scrubber (zero white dot at 0:00!)
                         AppleFlatScrubber(
                             progress = uiState.progress,
                             onSeek = onSeek,
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(5.dp))
 
-                        // Timecodes with centered codec badge right between them (Pear Music signature)
+                        // Elapsed · Centered Codec Pill · Remaining
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -364,7 +373,7 @@ fun NowPlayingSheet(
                             Text(
                                 text = formatMillis(uiState.positionMs),
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                color = Color.White.copy(alpha = 0.56f)
+                                color = Color.White.copy(alpha = 0.60f)
                             )
 
                             Surface(
@@ -394,13 +403,13 @@ fun NowPlayingSheet(
                             Text(
                                 text = "-${formatMillis(remaining)}",
                                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
-                                color = Color.White.copy(alpha = 0.56f)
+                                color = Color.White.copy(alpha = 0.60f)
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(26.dp))
+                        Spacer(modifier = Modifier.height(22.dp))
 
-                        // Pure borderless 3-icon Apple/Pear transport row (no giant circle!)
+                        // Pure borderless 3-icon transport row
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -454,12 +463,46 @@ fun NowPlayingSheet(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(22.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        // Real hardware-wired Volume Bar (matching Pear Music 1000131260.png!)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeDown,
+                                contentDescription = "Volume down",
+                                tint = Color.White.copy(alpha = 0.52f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            AppleFlatScrubber(
+                                progress = volumeFraction,
+                                onSeek = { frac ->
+                                    volumeFraction = frac
+                                    val max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                                    audioManager.setStreamVolume(
+                                        AudioManager.STREAM_MUSIC,
+                                        (frac * max).toInt().coerceIn(0, max),
+                                        0
+                                    )
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                                contentDescription = "Volume up",
+                                tint = Color.White.copy(alpha = 0.52f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(12.dp))
                     }
                 } else {
-                    // === FULL-SCREEN LYRICS TAKEOVER MODE (Apple Music & Pear Music style) ===
+                    // === FULL-SCREEN PEAR MUSIC LYRICS MODE (1000131263.png) ===
                     Column(modifier = Modifier.fillMaxSize()) {
-                        // Compact Top Mini-Header (48dp cover + title/artist + quick actions)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -530,11 +573,11 @@ fun NowPlayingSheet(
                             }
                         }
 
-                        // Full-height Kinetic Lyrics with edge fades, graduated blur & word progression
                         KineticLyricsPanel(
                             lyrics = track.lyrics,
                             activeIndex = uiState.activeLyricIndex,
                             progress = uiState.progress,
+                            isPlaying = uiState.isPlaying,
                             onTapLine = { index ->
                                 if (track.lyrics.isNotEmpty()) {
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -549,11 +592,11 @@ fun NowPlayingSheet(
                 }
             }
 
-            // Minimal 3-Icon Footer (Lyrics · Output · Up Next) — no chunky pills!
+            // Minimal 3-Icon Footer (Lyrics · Output · Up Next)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 14.dp),
+                    .padding(top = 4.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -577,9 +620,7 @@ fun NowPlayingSheet(
                 }
 
                 IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    },
+                    onClick = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                     modifier = Modifier.size(44.dp)
                 ) {
                     Icon(
@@ -611,7 +652,6 @@ fun NowPlayingSheet(
             }
         }
 
-        // Up Next Queue Sheet (with Shuffle & Repeat controls tucked cleanly in its header)
         if (showQueue) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
             ModalBottomSheet(
@@ -705,14 +745,14 @@ private fun AppleFlatScrubber(
     var dragFraction by remember { mutableFloatStateOf(progress) }
     val displayFraction = if (isDragging) dragFraction else progress.coerceIn(0f, 1f)
     val barHeight by animateDpAsState(
-        targetValue = if (isDragging) 11.dp else 6.dp,
+        targetValue = if (isDragging) 10.dp else 5.dp,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "scrubberHeight"
     )
 
     Box(
         modifier = modifier
-            .height(28.dp)
+            .height(26.dp)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     val frac = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
@@ -748,12 +788,14 @@ private fun AppleFlatScrubber(
                 size = size,
                 cornerRadius = radius
             )
-            val fillWidth = (size.width * displayFraction).coerceAtLeast(size.height)
-            drawRoundRect(
-                color = Color.White.copy(alpha = if (isDragging) 1f else 0.86f),
-                size = Size(fillWidth.coerceAtMost(size.width), size.height),
-                cornerRadius = radius
-            )
+            if (displayFraction > 0.005f) {
+                val fillWidth = (size.width * displayFraction).coerceIn(size.height, size.width)
+                drawRoundRect(
+                    color = Color.White.copy(alpha = if (isDragging) 1f else 0.86f),
+                    size = Size(fillWidth, size.height),
+                    cornerRadius = radius
+                )
+            }
         }
     }
 }
@@ -763,6 +805,7 @@ private fun KineticLyricsPanel(
     lyrics: List<String>,
     activeIndex: Int,
     progress: Float,
+    isPlaying: Boolean,
     onTapLine: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -784,9 +827,8 @@ private fun KineticLyricsPanel(
         return
     }
 
-    // Compute progress within the current line for Pear-style word highlight progression
     val lineFloat = progress.coerceIn(0f, 0.999f) * lyrics.size
-    val withinLineFrac = (lineFloat - lineFloat.toInt()).coerceIn(0.15f, 1f)
+    val withinLineFrac = if (isPlaying) (lineFloat - lineFloat.toInt()).coerceIn(0.15f, 1f) else 1f
 
     LazyColumn(
         state = listState,
@@ -797,30 +839,23 @@ private fun KineticLyricsPanel(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.12f to Color.Black,
-                        0.84f to Color.Black,
+                        0.10f to Color.Black,
+                        0.86f to Color.Black,
                         1f to Color.Transparent
                     ),
                     blendMode = BlendMode.DstIn
                 )
             },
-        contentPadding = PaddingValues(top = 36.dp, bottom = 72.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
+        contentPadding = PaddingValues(top = 28.dp, bottom = 72.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
         itemsIndexed(lyrics) { index, line ->
             val isActive = index == activeIndex
-            val distance = abs(index - activeIndex).coerceAtMost(4)
             val scale by animateFloatAsState(
-                targetValue = if (isActive) 1.02f else 0.96f,
+                targetValue = if (isActive) 1.01f else 0.98f,
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "lyricScale_$index"
             )
-            // Graduated Apple Music blur: further lines blur slightly softer
-            val blurMod = if (!isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Modifier.blur((1.2f + distance * 0.65f).dp)
-            } else {
-                Modifier
-            }
 
             if (isActive) {
                 val words = remember(line) { line.split(" ") }
@@ -829,7 +864,7 @@ private fun KineticLyricsPanel(
                     words.forEachIndexed { wIdx, word ->
                         withStyle(
                             SpanStyle(
-                                color = if (wIdx < litCount) Color.White else Color.White.copy(alpha = 0.45f)
+                                color = if (wIdx < litCount) Color.White else Color.White.copy(alpha = 0.44f)
                             )
                         ) {
                             append(word)
@@ -840,8 +875,8 @@ private fun KineticLyricsPanel(
                 Text(
                     text = styled,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 28.sp,
-                        lineHeight = 35.sp,
+                        fontSize = 27.sp,
+                        lineHeight = 34.sp,
                         fontWeight = FontWeight.ExtraBold
                     ),
                     modifier = Modifier
@@ -853,6 +888,7 @@ private fun KineticLyricsPanel(
                         .clickable { onTapLine(index) }
                 )
             } else {
+                // Crisp, readable Pear-style inactive lines (no muddy blur)
                 Text(
                     text = line,
                     style = MaterialTheme.typography.headlineMedium.copy(
@@ -860,14 +896,13 @@ private fun KineticLyricsPanel(
                         lineHeight = 33.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Color.White.copy(alpha = (0.42f - distance * 0.06f).coerceAtLeast(0.18f)),
+                    color = Color.White.copy(alpha = 0.36f),
                     modifier = Modifier
                         .fillMaxWidth()
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
                         }
-                        .then(blurMod)
                         .clickable { onTapLine(index) }
                 )
             }
