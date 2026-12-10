@@ -166,6 +166,22 @@ import androidx.compose.ui.graphics.lerp
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.cadence.music.ui.theme.tactilePress
 import kotlin.math.abs
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.SpeakerGroup
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -205,6 +221,8 @@ fun NowPlayingSheet(
     containerModifier: Modifier = Modifier,
     artModifier: Modifier = Modifier,
     shown: Boolean = true,
+    onDragCollapseDelta: (Float) -> Unit = {},
+    onDragCollapseEnd: (Float) -> Unit = {},
 ) {
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
@@ -214,16 +232,6 @@ fun NowPlayingSheet(
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
-
-    val scope = rememberCoroutineScope()
-    val offsetY = remember { Animatable(0f) }
-    val dismissPx = with(LocalDensity.current) { 150.dp.toPx() }
-
-    LaunchedEffect(shown) {
-        if (shown && offsetY.value != 0f) {
-            offsetY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 380f))
-        }
-    }
 
     ForceLightSystemBars()
     BackHandler {
@@ -235,37 +243,41 @@ fun NowPlayingSheet(
     val dlProgress = videoId?.let { uiState.downloadProgress[it] }
     val isDownloaded = videoId != null && videoId in uiState.downloadedVideoIds
 
-    val rootView = LocalView.current
-    val density = LocalDensity.current
-    val deviceCornerDp = remember(rootView, density) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = rootView.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
-            if (r > 0) with(density) { r.toDp() } else 44.dp
-        } else 36.dp
-    }
-
     CompositionLocalProvider(LocalTint provides palette.tint) {
         Box(
             containerModifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    translationY = offsetY.value
-                    val dragging = offsetY.value > 1f
-                    shape = if (dragging) RoundedCornerShape(deviceCornerDp) else RoundedCornerShape(0.dp)
-                    clip = dragging
-                }
                 .background(palette.bottom)
-                .pointerInput(Unit) { detectTapGestures { } }
-                .draggable(
-                    orientation = Orientation.Vertical,
-                    state = rememberDraggableState { delta ->
-                        scope.launch { offsetY.snapTo((offsetY.value + delta).coerceAtLeast(0f)) }
-                    },
-                    onDragStopped = { velocity ->
-                        if (offsetY.value > dismissPx || velocity > 1800f) onDismiss()
-                        else offsetY.animateTo(0f, spring(dampingRatio = 0.85f))
-                    },
-                ),
+                .pointerInput(mode) {
+                    if (mode != PanelMode.Artwork) return@pointerInput
+                    val velocityTracker = VelocityTracker()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        velocityTracker.resetTracking()
+                        var isVerticalDown = false
+                        val drag = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                            if (abs(overSlop.y) > abs(overSlop.x) && overSlop.y > 0f) {
+                                isVerticalDown = true
+                                velocityTracker.addPointerInputChange(change)
+                                change.consume()
+                                onDragCollapseDelta(overSlop.y)
+                            }
+                        } ?: return@awaitEachGesture
+                        if (!isVerticalDown) return@awaitEachGesture
+                        try {
+                            verticalDrag(drag.id) { change ->
+                                velocityTracker.addPointerInputChange(change)
+                                onDragCollapseDelta(change.positionChange().y)
+                                change.consume()
+                            }
+                        } finally {
+                            // Always settle cleanly to 0 or 1 even if gesture is interrupted!
+                            val velocityUp = -velocityTracker.calculateVelocity().y
+                            velocityTracker.resetTracking()
+                            onDragCollapseEnd(velocityUp)
+                        }
+                    }
+                },
         ) {
             FullBleedArtwork(
                 artUri = current.artUri,
@@ -282,7 +294,7 @@ fun NowPlayingSheet(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 30.dp),
+                    .padding(horizontal = 24.dp),
             ) {
                 // Top drag handle intentionally removed (Apple Music full-bleed top edge; swipe down anywhere to dismiss)
                 var lyricsControlsVisible by remember { mutableStateOf(true) }
@@ -382,7 +394,7 @@ fun NowPlayingSheet(
                                     if (current.ytVideoId != null) {
                                         DropdownMenuItem(
                                             text = { Text(if (isDownloaded) "Downloaded Offline" else "Download Track", color = Color.White) },
-                                            leadingIcon = { Icon(if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                            leadingIcon = { Icon(if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline, null, tint = Color.White.copy(alpha = 0.85f)) },
                                             onClick = {
                                                 showMoreMenu = false
                                                 onDownloadTrack(current)
@@ -536,7 +548,7 @@ fun NowPlayingSheet(
                     exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
                 ) {
                     Column {
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(16.dp))
                         Scrubber(
                             positionMs = uiState.positionMs,
                             durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
@@ -565,7 +577,7 @@ fun NowPlayingSheet(
                                 )
                             },
                         )
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(42.dp))
                         Transport(
                             isPlaying = uiState.isPlaying,
                             onPrevious = {
@@ -581,12 +593,10 @@ fun NowPlayingSheet(
                                 onSkipNext()
                             },
                         )
-                        Spacer(Modifier.height(30.dp))
+                        Spacer(Modifier.height(42.dp))
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                     val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
@@ -621,7 +631,7 @@ fun NowPlayingSheet(
                         mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
                     }
                     ToggleIcon(
-                        icon = Icons.Rounded.Cast,
+                        icon = Icons.Rounded.SpeakerGroup,
                         description = "NectarLink Streaming",
                         active = nectarActive,
                         accent = topColor,
@@ -640,7 +650,7 @@ fun NowPlayingSheet(
                         mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
                     }
                         }
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(28.dp))
                     }
                 }
             }
@@ -947,9 +957,9 @@ private fun FullBleedArtwork(
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0f to palette.bottom.copy(alpha = 0.50f),
-                                0.5f to palette.bottom.copy(alpha = 0.60f),
-                                1f to palette.bottom.copy(alpha = 0.85f),
+                                0f to palette.bottom.copy(alpha = 0.24f),
+                                0.5f to palette.bottom.copy(alpha = 0.30f),
+                                1f to palette.bottom.copy(alpha = 0.46f),
                             ),
                         ),
                 )
@@ -976,8 +986,8 @@ private fun TitleRow(
                 track.title,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 22.sp,
-                    lineHeight = 27.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
                     letterSpacing = (-0.45).sp,
                 ),
                 color = Color.White,
@@ -988,8 +998,8 @@ private fun TitleRow(
                 track.artist,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontWeight = FontWeight.Normal,
-                    fontSize = 22.sp,
-                    lineHeight = 27.sp,
+                    fontSize = 20.sp,
+                    lineHeight = 25.sp,
                     letterSpacing = (-0.45).sp,
                 ),
                 color = LocalTint.current,
@@ -1016,7 +1026,7 @@ private fun TitleRow(
                 }
             } else {
                 CircleButton(
-                    icon = if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download,
+                    icon = if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline,
                     description = if (isDownloaded) "Downloaded" else "Download",
                     onClick = onDownload,
                 )
@@ -1024,7 +1034,7 @@ private fun TitleRow(
             Spacer(Modifier.width(10.dp))
         }
         CircleButton(
-            icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             description = "Favorite",
             onClick = onFavorite,
         )
@@ -1088,7 +1098,7 @@ private fun CompactHeader(
         Spacer(Modifier.width(12.dp))
         extra()
         CircleButton(
-            icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             description = "Favorite",
             onClick = onFavorite,
         )
@@ -1104,14 +1114,14 @@ private fun CircleButton(
 ) {
     Box(
         modifier
-            .tactilePress(0.90f)
-            .size(40.dp)
+            .tactilePress(0.88f)
+            .size(34.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.16f))
+            .background(Color.White.copy(alpha = 0.15f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, tint = Color.White, modifier = Modifier.size(22.dp))
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -1262,7 +1272,7 @@ private fun Transport(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SideTransportCircle(
-            icon = Icons.Rounded.FastRewind,
+            icon = Icons.Rounded.SkipPrevious,
             description = "Previous",
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1277,7 +1287,7 @@ private fun Transport(
             },
         )
         SideTransportCircle(
-            icon = Icons.Rounded.FastForward,
+            icon = Icons.Rounded.SkipNext,
             description = "Next",
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1311,7 +1321,7 @@ private fun SideTransportCircle(
     )
     Box(
         Modifier
-            .size(62.dp)
+            .size(56.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(radius))
             .background(bg)
@@ -1460,7 +1470,7 @@ private fun ToggleIcon(
     )
     val bg by animateColorAsState(
         when {
-            active -> Color.White.copy(alpha = 0.90f)
+            active -> Color.White.copy(alpha = 0.28f)
             pressed -> Color.White.copy(alpha = 0.22f)
             dimmed -> Color.White.copy(alpha = 0.06f)
             else -> Color.White.copy(alpha = 0.13f)
@@ -1470,7 +1480,7 @@ private fun ToggleIcon(
     )
     val tint by animateColorAsState(
         when {
-            active -> accent
+            active -> Color.White
             dimmed -> LocalTint.current.copy(alpha = 0.34f)
             else -> Color.White.copy(alpha = 0.92f)
         },
@@ -1479,7 +1489,7 @@ private fun ToggleIcon(
     )
     Box(
         modifier
-            .height(50.dp)
+            .height(42.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -1911,49 +1921,27 @@ private fun MotionPosterLayer(
 ) {
     val context = LocalContext.current
     var videoReady by remember(url) { mutableStateOf(false) }
-    val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(380), label = "motionAlpha")
-
-    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
-    var videoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
-
-    fun applyCenterCrop(tv: TextureView, vs: VideoSize) {
-        val vw = tv.width.toFloat()
-        val vh = tv.height.toFloat()
-        val w = vs.width.toFloat()
-        val h = vs.height.toFloat()
-        if (vw <= 0f || vh <= 0f || w <= 0f || h <= 0f) return
-        val scale = maxOf(vw / w, vh / h)
-        val sx = (w * scale) / vw
-        val sy = (h * scale) / vh
-        val dx = (vw - w * scale) * 0.5f
-        val dy = (vh - h * scale) * 0.25f
-        val m = Matrix().apply {
-            setScale(sx, sy, 0f, 0f)
-            postTranslate(dx, dy)
-        }
-        tv.setTransform(m)
-    }
+    val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(340), label = "motionAlpha")
 
     val exoPlayer = remember(url) {
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(buildUponParameters().setForceHighestSupportedBitrate(true))
         }
-        ExoPlayer.Builder(context).setTrackSelector(trackSelector).build().apply {
-            volume = 0f
-            repeatMode = Player.REPEAT_MODE_ONE
-            playWhenReady = true
-            setMediaItem(MediaItem.fromUri(url))
-            addListener(object : Player.Listener {
-                override fun onRenderedFirstFrame() {
-                    videoReady = true
-                }
-                override fun onVideoSizeChanged(size: VideoSize) {
-                    videoSize = size
-                    textureViewRef?.let { applyCenterCrop(it, size) }
-                }
-            })
-            prepare()
-        }
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = true
+                setMediaItem(MediaItem.fromUri(url))
+                addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        videoReady = true
+                    }
+                })
+                prepare()
+            }
     }
 
     DisposableEffect(exoPlayer) {
@@ -1964,12 +1952,17 @@ private fun MotionPosterLayer(
 
     AndroidView(
         factory = { ctx ->
-            TextureView(ctx).also { tv ->
-                textureViewRef = tv
-                tv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                    applyCenterCrop(tv, videoSize)
-                }
-                exoPlayer.setVideoTextureView(tv)
+            PlayerView(ctx).apply {
+                useController = false
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setKeepContentOnPlayerReset(true)
+                player = exoPlayer
+            }
+        },
+        update = { view ->
+            if (view.player !== exoPlayer) {
+                view.player = exoPlayer
             }
         },
         modifier = modifier.graphicsLayer { alpha = videoAlpha },
