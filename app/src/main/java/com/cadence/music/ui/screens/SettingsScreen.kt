@@ -88,7 +88,7 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.surface),
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomInsetPadding + 20.dp,
@@ -108,7 +108,7 @@ fun SettingsScreen(
                 FilledTonalIconButton(
                     onClick = onBack,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = SettingsCardBg,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = Color.White,
                     ),
                 ) {
@@ -133,7 +133,7 @@ fun SettingsScreen(
         item(key = "ytAccount") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -231,7 +231,7 @@ fun SettingsScreen(
             val pxApprox = (360f * prefs.nowPlayingBlurStrength).roundToInt()
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -280,7 +280,7 @@ fun SettingsScreen(
         item(key = "appleCrossMatch") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -359,7 +359,7 @@ fun SettingsScreen(
             }
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(

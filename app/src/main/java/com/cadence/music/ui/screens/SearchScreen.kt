@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -49,11 +53,13 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
+import com.cadence.music.ui.theme.m3eSegmentedItemShape
 import com.cadence.music.ui.theme.tactilePress
 
 private val SearchChipBg = Color(0xFF1C1C1E)
 private val SearchDivider = Color.White.copy(alpha = 0.08f)
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchScreen(
     uiState: PlayerUiState,
@@ -82,18 +88,27 @@ fun SearchScreen(
         }.take(8)
     }
 
-    val quickQueries = remember {
-        listOf("Taylor Swift", "Arijit Singh", "The Weeknd", "Gracie Abrams", "AR Rahman", "Daft Punk")
+    val quickQueries = remember(uiState.ytHomeTracks, uiState.tracks) {
+        val dynamic = (uiState.ytHomeTracks + uiState.tracks)
+            .map { it.artist.substringBefore(",").substringBefore("&").substringBefore("·").trim() }
+            .filter { it.length in 2..28 && !it.equals("Unknown Artist", ignoreCase = true) }
+            .distinct()
+            .take(6)
+        dynamic.ifEmpty { listOf("Arijit Singh", "AR Rahman", "Pritam", "Shreya Ghoshal", "Sonu Nigam") }
     }
 
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.surface),
+    ) {
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
             .nestedScroll(scrollConnection)
             .statusBarsPadding()
             .imePadding(),
-        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 84.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 92.dp),
     ) {
         item(key = "header") {
             Text(
@@ -119,7 +134,7 @@ fun SearchScreen(
                             Modifier
                                 .tactilePress(0.93f)
                                 .clip(CircleShape)
-                                .background(SearchChipBg)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .clickable { onQueryChange(chip) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
@@ -144,10 +159,9 @@ fun SearchScreen(
                             .padding(vertical = 28.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(
+                        LoadingIndicator(
                             color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(36.dp),
                         )
                     }
                 }
@@ -164,15 +178,26 @@ fun SearchScreen(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                 }
-                items(uiState.ytHomeTracks, key = { "pick-${it.ytVideoId ?: it.id}" }) { track ->
-                    SearchTrackRow(
-                        track = track,
-                        isActive = uiState.currentTrack?.id == track.id,
-                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
-                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
-                        onDownload = { onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
-                    )
+                itemsIndexed(
+                    uiState.ytHomeTracks,
+                    key = { _, it -> "pick-${it.ytVideoId ?: it.id}" },
+                ) { idx, track ->
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 1.5.dp)
+                            .clip(m3eSegmentedItemShape(idx, uiState.ytHomeTracks.size))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                    ) {
+                        SearchTrackRow(
+                            track = track,
+                            isActive = uiState.currentTrack?.id == track.id,
+                            isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                            downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                            onDownload = { onDownloadTrack(track) },
+                            onClick = { onPlayTrack(track) },
+                            showDivider = false,
+                        )
+                    }
                 }
             }
         } else {
@@ -298,6 +323,23 @@ fun SearchScreen(
             }
         }
     }
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(bottomInsetPadding + 88.dp)
+                .imePadding()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.Transparent,
+                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            MaterialTheme.colorScheme.surface,
+                        )
+                    )
+                ),
+        )
+    }
 }
 
 @Composable
@@ -359,7 +401,7 @@ private fun SearchAlbumCard(
         ArtworkThumb(
             artUri = artUri,
             paletteKey = paletteKey,
-            contentDescription = title,
+            contentDescription = null,
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.size(124.dp),
         )
@@ -392,6 +434,7 @@ private fun SearchTrackRow(
     downloadProgress: Float? = null,
     onDownload: () -> Unit = {},
     onClick: () -> Unit,
+    showDivider: Boolean = true,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -405,7 +448,7 @@ private fun SearchTrackRow(
             ArtworkThumb(
                 artUri = track.artUri,
                 paletteKey = track.paletteKey,
-                contentDescription = track.title,
+                contentDescription = null,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.size(50.dp),
             )
@@ -497,10 +540,12 @@ private fun SearchTrackRow(
                 )
             }
         }
-        HorizontalDivider(
-            modifier = Modifier.padding(start = 82.dp, end = 20.dp),
-            thickness = 0.5.dp,
-            color = SearchDivider,
-        )
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 82.dp, end = 20.dp),
+                thickness = 0.5.dp,
+                color = SearchDivider,
+            )
+        }
     }
 }

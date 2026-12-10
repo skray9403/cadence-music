@@ -3,7 +3,9 @@ package com.cadence.music.ui.theme
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -41,11 +43,11 @@ private val FallbackDarkColorScheme: ColorScheme = darkColorScheme(
 )
 
 val CadenceShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(16.dp),
     large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(30.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 val CadenceTypography = Typography(
@@ -59,6 +61,7 @@ val CadenceTypography = Typography(
     labelSmall = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum"),
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CadenceTheme(
     content: @Composable () -> Unit,
@@ -74,8 +77,9 @@ fun CadenceTheme(
         FallbackDarkColorScheme
     }
     ProvideCadenceMotion {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = baseScheme,
+            motionScheme = MotionScheme.expressive(),
             shapes = CadenceShapes,
             typography = CadenceTypography,
             content = content,

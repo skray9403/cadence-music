@@ -38,6 +38,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
@@ -167,11 +170,12 @@ fun M3eMorphButton(
             active -> activeContainerColor
             else -> containerColor
         },
-        animationSpec = tween(120),
+        animationSpec = motion.fastEffects(),
         label = "m3eBg",
     )
     Box(
         modifier = modifier
+            .semantics { role = Role.Button }
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -231,11 +235,11 @@ fun PredictiveBackContainer(
         }
     }
 
-    val p = progress.value
     Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
+                val p = progress.value
                 if (p > 0.001f) {
                     val s = 1f - p * 0.09f
                     scaleX = s
@@ -246,5 +250,25 @@ fun PredictiveBackContainer(
                 }
             },
         content = content,
+    )
+}
+
+/**
+ * Material 3 Expressive segmented list item shape: larger outer corners on first/last items,
+ * tight inner corners between adjacent items (zero runtime animation cost).
+ */
+fun m3eSegmentedItemShape(
+    index: Int,
+    count: Int,
+    outer: Dp = 20.dp,
+    inner: Dp = 6.dp,
+): RoundedCornerShape {
+    val top = if (index == 0) outer else inner
+    val bottom = if (index >= count - 1) outer else inner
+    return RoundedCornerShape(
+        topStart = top,
+        topEnd = top,
+        bottomStart = bottom,
+        bottomEnd = bottom,
     )
 }

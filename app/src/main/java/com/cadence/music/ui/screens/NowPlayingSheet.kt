@@ -126,6 +126,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
@@ -573,10 +574,13 @@ fun NowPlayingSheet(
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
                     exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
                 ) {
+                    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+                    val transportGap = if (screenHeightDp < 740) 20.dp else 30.dp
+                    val utilityGap = if (screenHeightDp < 740) 22.dp else 34.dp
                     Column {
-                        Spacer(Modifier.height(18.dp))
+                        Spacer(Modifier.height(16.dp))
                         Scrubber(
-                            positionMs = uiState.positionMs,
+                            positionProvider = { uiState.positionMs },
                             durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
                             onSeek = {
                                 lyricsTouchTick++
@@ -603,7 +607,7 @@ fun NowPlayingSheet(
                                 )
                             },
                         )
-                        Spacer(Modifier.height(56.dp))
+                        Spacer(Modifier.height(transportGap))
                         Transport(
                             isPlaying = uiState.isPlaying,
                             onPrevious = {
@@ -619,7 +623,7 @@ fun NowPlayingSheet(
                                 onSkipNext()
                             },
                         )
-                        Spacer(Modifier.height(58.dp))
+                        Spacer(Modifier.height(utilityGap))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceAround,
@@ -1139,26 +1143,34 @@ private fun CircleButton(
     onClick: () -> Unit,
 ) {
     Box(
-        modifier
+        modifier = modifier
+            .size(48.dp)
             .tactilePress(0.88f)
-            .size(34.dp)
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = 0.15f))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, tint = Color.White, modifier = Modifier.size(18.dp))
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.15f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, description, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
     }
 }
 
 @Composable
 private fun Scrubber(
-    positionMs: Long,
+    positionProvider: () -> Long,
     durationMs: Long,
     onSeek: (Float) -> Unit,
     badge: String? = null,
 ) {
     var preview by remember { mutableStateOf<Float?>(null) }
+    val positionMs = positionProvider()
     val duration = durationMs.coerceAtLeast(1L)
     val currentFraction = (positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     val shownFraction = preview ?: currentFraction
@@ -1211,7 +1223,7 @@ private fun Scrubber(
             }
         }
         Text(
-            if (durationMs > 0) "-" + formatMs((duration - shownMs).coerceAtLeast(0L)) else "--:--",
+            if (durationMs > 1000L) "-" + formatMs((duration - shownMs).coerceAtLeast(0L)) else "--:--",
             style = timeStyle,
             color = Dim,
             modifier = Modifier.align(Alignment.CenterEnd),
@@ -1479,7 +1491,7 @@ private fun ToggleIcon(
         pressedContainerColor = Color.White.copy(alpha = 0.30f),
         activeContainerColor = Color.White.copy(alpha = 0.26f),
         pressedScale = 0.88f,
-        modifier = modifier.size(40.dp),
+        modifier = modifier.size(48.dp),
     ) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(20.dp))
     }

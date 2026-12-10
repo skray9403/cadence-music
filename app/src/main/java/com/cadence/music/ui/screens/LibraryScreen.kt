@@ -187,7 +187,7 @@ fun LibraryScreen(
                                 ArtworkThumb(
                                     artUri = ytTrack.artUri,
                                     paletteKey = ytTrack.paletteKey,
-                                    contentDescription = ytTrack.title,
+                                    contentDescription = null,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.size(136.dp)
                                 )
@@ -237,7 +237,7 @@ fun LibraryScreen(
                                 ArtworkThumb(
                                     artUri = ytTrack.artUri,
                                     paletteKey = ytTrack.paletteKey,
-                                    contentDescription = ytTrack.title,
+                                    contentDescription = null,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.size(136.dp)
                                 )
@@ -267,7 +267,7 @@ fun LibraryScreen(
                                 ArtworkThumb(
                                     artUri = col.artUri,
                                     paletteKey = "cobalt",
-                                    contentDescription = col.title,
+                                    contentDescription = null,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.size(146.dp)
                                 )
@@ -338,7 +338,7 @@ fun LibraryScreen(
                                 ArtworkThumb(
                                     artUri = dlTrack.artUri,
                                     paletteKey = dlTrack.paletteKey,
-                                    contentDescription = dlTrack.title,
+                                    contentDescription = null,
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.size(136.dp)
                                 )
@@ -472,7 +472,7 @@ fun LibraryScreen(
                             ArtworkThumb(
                                 artUri = track.artUri,
                                 paletteKey = track.paletteKey,
-                                contentDescription = track.album,
+                                contentDescription = null,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.size(168.dp)
                             )
