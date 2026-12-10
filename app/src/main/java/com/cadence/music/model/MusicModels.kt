@@ -88,6 +88,7 @@ data class YtCollectionDetail(
     val type: String,
     val tracks: List<Track> = emptyList(),
     val albums: List<YtCollection> = emptyList(),
+    val motionPosterUrl: String? = null,
 )
 
 @Immutable

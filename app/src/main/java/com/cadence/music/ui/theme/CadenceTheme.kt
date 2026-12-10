@@ -16,42 +16,36 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val AppleCrimson = Color(0xFFFF2D55)
-
-private val ExpressiveDarkFallbackScheme: ColorScheme = darkColorScheme(
-    primary = Color(0xFFA8C7FA),
-    onPrimary = Color(0xFF062E6F),
-    primaryContainer = Color(0xFF0842A0),
-    onPrimaryContainer = Color(0xFFD3E3FD),
-    secondary = Color(0xFFC2E7FF),
-    onSecondary = Color(0xFF003355),
-    secondaryContainer = Color(0xFF004A77),
-    onSecondaryContainer = Color(0xFFC2E7FF),
-    tertiary = Color(0xFFE4B7F3),
-    onTertiary = Color(0xFF441F53),
-    tertiaryContainer = Color(0xFF5D366C),
-    onTertiaryContainer = Color(0xFFF6D9FF),
-    background = Color(0xFF111318),
-    onBackground = Color(0xFFE2E2E9),
-    surface = Color(0xFF111318),
-    onSurface = Color(0xFFE2E2E9),
-    surfaceVariant = Color(0xFF44474F),
-    onSurfaceVariant = Color(0xFFC4C6D0),
-    outline = Color(0xFF8E9099),
-    outlineVariant = Color(0xFF44474F),
-    surfaceContainerLowest = Color(0xFF0C0E13),
-    surfaceContainerLow = Color(0xFF191C22),
-    surfaceContainer = Color(0xFF1E2128),
-    surfaceContainerHigh = Color(0xFF282B33),
-    surfaceContainerHighest = Color(0xFF33363E),
+private val FallbackDarkColorScheme: ColorScheme = darkColorScheme(
+    primary = Color(0xFFD0BCFF),
+    onPrimary = Color(0xFF381E72),
+    primaryContainer = Color(0xFF4F378B),
+    onPrimaryContainer = Color(0xFFEADDFF),
+    secondary = Color(0xFFCCC2DC),
+    onSecondary = Color(0xFF332D41),
+    secondaryContainer = Color(0xFF4A4458),
+    onSecondaryContainer = Color(0xFFE8DEF8),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFFFFFFF),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFFA0A0A8),
+    outline = Color(0xFF2C2C32),
+    outlineVariant = Color(0xFF222226),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF141416),
+    surfaceContainer = Color(0xFF1A1A1E),
+    surfaceContainerHigh = Color(0xFF222227),
+    surfaceContainerHighest = Color(0xFF2C2C32),
 )
 
 val CadenceShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(20.dp),
-    large = RoundedCornerShape(26.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(30.dp),
 )
 
 val CadenceTypography = Typography(
@@ -70,14 +64,18 @@ fun CadenceTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val colorScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        dynamicDarkColorScheme(context)
+    val baseScheme = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        dynamicDarkColorScheme(context).copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF000000),
+            surfaceContainerLowest = Color(0xFF000000),
+        )
     } else {
-        ExpressiveDarkFallbackScheme
+        FallbackDarkColorScheme
     }
     ProvideCadenceMotion {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = baseScheme,
             shapes = CadenceShapes,
             typography = CadenceTypography,
             content = content,

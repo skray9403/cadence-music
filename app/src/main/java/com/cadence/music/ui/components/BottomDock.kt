@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
@@ -101,7 +102,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val PearAppleRed = Color(0xFFFF2D55)
 private val PearChromeBg = Color(0xFF1C1C1E)
 private val PearLensBg = Color(0xFF2E2E32)
 
@@ -177,7 +177,7 @@ fun CadenceBottomDock(
                     query = searchQuery,
                     isSearching = isSearchingYt,
                     backgroundColor = hazyDockBg,
-                    accentColor = lerp(palette.tint, PearAppleRed, 0.5f),
+                    accentColor = lerp(palette.tint, MaterialTheme.colorScheme.primary, 0.5f),
                     onQueryChange = onSearchQueryChange,
                     onClose = onCloseSearch,
                 )
@@ -206,7 +206,7 @@ fun CadenceBottomDock(
                         Icon(
                             imageVector = nextTab.icon,
                             contentDescription = nextTab.label,
-                            tint = PearAppleRed,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -294,7 +294,7 @@ fun CadenceBottomDock(
                         Row(Modifier.fillMaxSize()) {
                             BAR_TABS.forEachIndexed { idx, tab ->
                                 val closeness = (1f - abs(clampedPos - idx)).coerceIn(0f, 1f)
-                                val tint = lerp(Color.White.copy(alpha = 0.72f), PearAppleRed, closeness)
+                                val tint = lerp(Color.White.copy(alpha = 0.72f), MaterialTheme.colorScheme.primary, closeness)
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
@@ -381,13 +381,23 @@ private fun BottomHazySearchBar(
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Search,
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.72f),
-            modifier = Modifier.size(22.dp),
-        )
-        Spacer(Modifier.width(12.dp))
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .tactilePress(0.88f)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.10f))
+                .clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ArrowBack,
+                contentDescription = "Close search",
+                tint = Color.White.copy(alpha = 0.9f),
+                modifier = Modifier.size(19.dp),
+            )
+        }
+        Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
@@ -417,11 +427,10 @@ private fun BottomHazySearchBar(
                 strokeWidth = 2.dp,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(10.dp))
         } else if (query.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(30.dp)
                     .tactilePress(0.88f)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.14f))
@@ -432,26 +441,9 @@ private fun BottomHazySearchBar(
                     Icons.Rounded.Close,
                     contentDescription = "Clear",
                     tint = Color.White,
-                    modifier = Modifier.size(15.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
-            Spacer(Modifier.width(8.dp))
-        }
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .tactilePress(0.88f)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.Close,
-                contentDescription = "Close search",
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(18.dp),
-            )
         }
     }
 }

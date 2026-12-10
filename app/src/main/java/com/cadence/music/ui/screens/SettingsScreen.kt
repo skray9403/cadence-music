@@ -55,6 +55,7 @@ import com.cadence.music.auth.YouTubeLoginDialog
 import com.cadence.music.model.PlayerUiState
 import kotlin.math.roundToInt
 
+private val SettingsCardBg = Color(0xFF16161A)
 private val ActiveGreen = Color(0xFF30D158)
 
 @Composable
@@ -87,7 +88,7 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(Color.Black),
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomInsetPadding + 20.dp,
@@ -107,7 +108,7 @@ fun SettingsScreen(
                 FilledTonalIconButton(
                     onClick = onBack,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = SettingsCardBg,
                         contentColor = Color.White,
                     ),
                 ) {
@@ -132,7 +133,7 @@ fun SettingsScreen(
         item(key = "ytAccount") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = SettingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -212,7 +213,7 @@ fun SettingsScreen(
                             onClick = { showLoginDialog = true },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                contentColor = Color.White,
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -230,7 +231,7 @@ fun SettingsScreen(
             val pxApprox = (360f * prefs.nowPlayingBlurStrength).roundToInt()
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = SettingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -279,7 +280,7 @@ fun SettingsScreen(
         item(key = "appleCrossMatch") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = SettingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -318,7 +319,7 @@ fun SettingsScreen(
                         checked = prefs.appleMusicCrossMatch,
                         onCheckedChange = onToggleAppleMusicCrossMatch,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedThumbColor = Color.White,
                             checkedTrackColor = MaterialTheme.colorScheme.primary,
                             uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
                             uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
@@ -358,7 +359,7 @@ fun SettingsScreen(
             }
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = SettingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -401,7 +402,7 @@ fun SettingsScreen(
                             checked = prefs.usbDirectAudio,
                             onCheckedChange = onToggleUsbDirectAudio,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedThumbColor = Color.White,
                                 checkedTrackColor = MaterialTheme.colorScheme.primary,
                                 uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
                                 uncheckedTrackColor = Color.White.copy(alpha = 0.16f),

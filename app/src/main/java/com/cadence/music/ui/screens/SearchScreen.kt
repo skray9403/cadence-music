@@ -51,7 +51,6 @@ import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.theme.tactilePress
 
-private val SearchAppleRed = Color(0xFFFF2D55)
 private val SearchChipBg = Color(0xFF1C1C1E)
 private val SearchDivider = Color.White.copy(alpha = 0.08f)
 
@@ -146,7 +145,7 @@ fun SearchScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
-                            color = SearchAppleRed,
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(22.dp),
                         )
@@ -419,7 +418,7 @@ private fun SearchTrackRow(
                         fontSize = 16.sp,
                         letterSpacing = (-0.25).sp,
                     ),
-                    color = if (isActive) SearchAppleRed else Color.White,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -453,7 +452,7 @@ private fun SearchTrackRow(
                         ) {
                             CircularProgressIndicator(
                                 progress = { downloadProgress.coerceIn(0f, 1f) },
-                                color = SearchAppleRed,
+                                color = MaterialTheme.colorScheme.primary,
                                 trackColor = Color.White.copy(alpha = 0.16f),
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp),
@@ -493,7 +492,7 @@ private fun SearchTrackRow(
                 Icon(
                     Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = SearchAppleRed,
+                    tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(18.dp),
                 )
             }
