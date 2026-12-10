@@ -425,7 +425,7 @@ private fun PearMiniPlayer(
         Row(
             Modifier.graphicsLayer {
                 translationX = swipe.value
-                alpha = 1f - (abs(swipe.value) / size.width.coerceAtLeast(1)).coerceIn(0f, 0.7f)
+                alpha = 1f - (abs(swipe.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.7f)
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
