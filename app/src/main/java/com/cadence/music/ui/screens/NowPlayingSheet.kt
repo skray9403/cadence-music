@@ -167,6 +167,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.cadence.music.ui.theme.tactilePress
+import com.cadence.music.ui.theme.M3eMorphButton
+import com.cadence.music.R
+import android.view.LayoutInflater
 import kotlin.math.abs
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -598,7 +601,7 @@ fun NowPlayingSheet(
                                 )
                             },
                         )
-                        Spacer(Modifier.height(42.dp))
+                        Spacer(Modifier.height(46.dp))
                         Transport(
                             isPlaying = uiState.isPlaying,
                             onPrevious = {
@@ -614,77 +617,42 @@ fun NowPlayingSheet(
                                 onSkipNext()
                             },
                         )
-                        Spacer(Modifier.height(34.dp))
-                        var pressedBottomIdx by remember { mutableIntStateOf(-1) }
+                        Spacer(Modifier.height(44.dp))
                         Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 10.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                    val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
-                    val lyricsActive = mode == PanelMode.Lyrics
-                    val nectarActive = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null
-                    val queueActive = mode == PanelMode.Queue
-                    val focusIdx = when {
-                        pressedBottomIdx >= 0 -> pressedBottomIdx
-                        lyricsActive -> 0
-                        nectarActive -> 1
-                        queueActive -> 2
-                        else -> -1
-                    }
-                    val morphSpring = spring<Float>(dampingRatio = 0.66f, stiffness = 380f)
-                    val wLyrics by animateFloatAsState(
-                        when (focusIdx) { 0 -> 1.65f; -1 -> 1f; else -> 0.72f },
-                        morphSpring,
-                        label = "wLyrics",
-                    )
-                    val wNectar by animateFloatAsState(
-                        when (focusIdx) { 1 -> 1.65f; -1 -> 1f; else -> 0.72f },
-                        morphSpring,
-                        label = "wNectar",
-                    )
-                    val wQueue by animateFloatAsState(
-                        when (focusIdx) { 2 -> 1.65f; -1 -> 1f; else -> 0.72f },
-                        morphSpring,
-                        label = "wQueue",
-                    )
+                            val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
+                            val lyricsActive = mode == PanelMode.Lyrics
+                            val nectarActive = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null
+                            val queueActive = mode == PanelMode.Queue
 
-                    ToggleIcon(
-                        icon = Icons.Rounded.FormatQuote,
-                        description = "Lyrics",
-                        active = lyricsActive,
-                        pressed = pressedBottomIdx == 0,
-                        dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
-                        modifier = Modifier.weight(wLyrics),
-                        onPressChange = { pr -> pressedBottomIdx = if (pr) 0 else -1 },
-                    ) {
-                        mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
-                    }
-                    ToggleIcon(
-                        icon = Icons.Rounded.SpeakerGroup,
-                        description = "NectarLink Streaming",
-                        active = nectarActive,
-                        pressed = pressedBottomIdx == 1,
-                        modifier = Modifier.weight(wNectar),
-                        onPressChange = { pr -> pressedBottomIdx = if (pr) 1 else -1 },
-                    ) {
-                        mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
-                    }
-                    ToggleIcon(
-                        icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                        description = "Playing Next",
-                        active = queueActive,
-                        pressed = pressedBottomIdx == 2,
-                        modifier = Modifier.weight(wQueue),
-                        onPressChange = { pr -> pressedBottomIdx = if (pr) 2 else -1 },
-                    ) {
-                        lyricsTouchTick++
-                        mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
-                    }
+                            ToggleIcon(
+                                icon = Icons.Rounded.FormatQuote,
+                                description = "Lyrics",
+                                active = lyricsActive,
+                                dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
+                            ) {
+                                mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
+                            }
+                            ToggleIcon(
+                                icon = Icons.Rounded.SpeakerGroup,
+                                description = "NectarLink Streaming",
+                                active = nectarActive,
+                            ) {
+                                mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
+                            }
+                            ToggleIcon(
+                                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                description = "Playing Next",
+                                active = queueActive,
+                            ) {
+                                lyricsTouchTick++
+                                mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
+                            }
                         }
-                        Spacer(Modifier.height(22.dp))
+                        Spacer(Modifier.height(14.dp))
                     }
                 }
             }
@@ -980,7 +948,8 @@ private fun FullBleedArtwork(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Transparent,
+                        0f to Color.Black.copy(alpha = 0.24f),
+                        0.11f to Color.Transparent,
                         0.45f to Color.Transparent,
                         0.64f to Color.Black.copy(alpha = dim * 0.6f),
                         1f to Color.Black.copy(alpha = dim),
@@ -1484,61 +1453,31 @@ private fun ToggleIcon(
     icon: ImageVector,
     description: String,
     active: Boolean,
-    pressed: Boolean = false,
     dimmed: Boolean = false,
-    modifier: Modifier = Modifier,
-    onPressChange: (Boolean) -> Unit = {},
     onClick: () -> Unit,
 ) {
-    val corner by animateDpAsState(
-        when {
-            pressed -> 14.dp
-            active -> 22.dp
-            else -> 16.dp
-        },
-        spring(dampingRatio = 0.70f, stiffness = 380f),
-        label = "tc",
-    )
-    val bg by animateColorAsState(
-        when {
-            pressed -> Color.White.copy(alpha = 0.30f)
-            active -> Color.White.copy(alpha = 0.26f)
-            dimmed -> Color.White.copy(alpha = 0.06f)
-            else -> Color.White.copy(alpha = 0.11f)
-        },
-        tween(160),
-        label = "tbg",
-    )
     val tint by animateColorAsState(
         when {
-            active || pressed -> Color.White
+            active -> Color.White
             dimmed -> LocalTint.current.copy(alpha = 0.36f)
-            else -> Color.White.copy(alpha = 0.90f)
+            else -> Color.White.copy(alpha = 0.88f)
         },
-        tween(160),
+        tween(150),
         label = "ttint",
     )
-    Box(
-        modifier
-            .height(44.dp)
-            .clip(RoundedCornerShape(corner))
-            .background(bg)
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        onPressChange(true)
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            onPressChange(false)
-                        }
-                    },
-                    onTap = { onClick() },
-                )
-            },
-        contentAlignment = Alignment.Center,
+    M3eMorphButton(
+        onClick = onClick,
+        active = active,
+        restCorner = 20.dp,
+        pressedCorner = 10.dp,
+        activeCorner = 11.dp,
+        containerColor = if (dimmed) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.12f),
+        pressedContainerColor = Color.White.copy(alpha = 0.30f),
+        activeContainerColor = Color.White.copy(alpha = 0.26f),
+        pressedScale = 0.88f,
+        modifier = Modifier.size(40.dp),
     ) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(22.dp))
+        Icon(icon, description, tint = tint, modifier = Modifier.size(20.dp))
     }
 }
 
@@ -1982,7 +1921,7 @@ internal fun MotionPosterLayer(
 
     AndroidView(
         factory = { ctx ->
-            PlayerView(ctx).apply {
+            (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
