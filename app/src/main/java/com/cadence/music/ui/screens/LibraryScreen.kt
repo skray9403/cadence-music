@@ -137,8 +137,7 @@ fun LibraryScreen(
                         .padding(horizontal = 20.dp, vertical = 6.dp),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surfaceContainer,
-                    border = BorderStroke(0.75.dp, dividerColor)
-                ) {
+                                    ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,

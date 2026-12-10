@@ -26,10 +26,10 @@ import com.cadence.music.ui.theme.LocalCadenceMotion
 private const val FLUID_MESH_AGSL = """
 uniform float2 uResolution;
 uniform float uTime;
-uniform half4 uColor1;
-uniform half4 uColor2;
-uniform half4 uColor3;
-uniform half4 uBase;
+layout(color) uniform half4 uColor1;
+layout(color) uniform half4 uColor2;
+layout(color) uniform half4 uColor3;
+layout(color) uniform half4 uBase;
 
 half4 main(float2 fragCoord) {
     float2 uv = fragCoord / max(uResolution, float2(1.0));
@@ -48,9 +48,8 @@ half4 main(float2 fragCoord) {
     col = mix(col, uColor2.rgb, clamp(d2 * 0.74, 0.0, 0.80));
     col = mix(col, uColor3.rgb, clamp(d3 * 0.58, 0.0, 0.65));
 
-    // Gentle vertical vignette so controls stay razor-sharp
     float vig = smoothstep(0.0, 0.95, uv.y);
-    col *= mix(1.0, 0.52, vig);
+    col *= mix(1.0, 0.50, vig);
     return half4(col, 1.0);
 }
 """
@@ -85,17 +84,31 @@ fun AgslFluidNowPlayingBackdrop(
         label = "uTime"
     )
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val shader = remember { RuntimeShader(FLUID_MESH_AGSL) }
+    val shader = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { RuntimeShader(FLUID_MESH_AGSL) }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val brush = remember(shader) { ShaderBrush(shader) }
         Canvas(modifier = modifier.fillMaxSize()) {
-            shader.setFloatUniform("uResolution", size.width, size.height)
-            shader.setFloatUniform("uTime", if (isPlaying) time else time * 0.15f)
-            shader.setColorUniform("uColor1", android.graphics.Color.valueOf(c1.red, c1.green, c1.blue, 1f))
-            shader.setColorUniform("uColor2", android.graphics.Color.valueOf(c2.red, c2.green, c2.blue, 1f))
-            shader.setColorUniform("uColor3", android.graphics.Color.valueOf(c3.red, c3.green, c3.blue, 1f))
-            shader.setColorUniform("uBase", android.graphics.Color.valueOf(0.03f, 0.03f, 0.04f, 1f))
-            drawRect(brush = brush)
+            val ok = runCatching {
+                shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+                shader.setFloatUniform("uTime", if (isPlaying) time else time * 0.15f)
+                shader.setColorUniform("uColor1", android.graphics.Color.valueOf(c1.red, c1.green, c1.blue, 1f))
+                shader.setColorUniform("uColor2", android.graphics.Color.valueOf(c2.red, c2.green, c2.blue, 1f))
+                shader.setColorUniform("uColor3", android.graphics.Color.valueOf(c3.red, c3.green, c3.blue, 1f))
+                shader.setColorUniform("uBase", android.graphics.Color.valueOf(0.03f, 0.03f, 0.04f, 1f))
+                drawRect(brush = brush)
+            }.isSuccess
+            if (!ok) {
+                drawRect(
+                    brush = Brush.verticalGradient(listOf(c1.copy(alpha = 0.7f), c2.copy(alpha = 0.5f), Color(0xFF060609)))
+                )
+            }
         }
     } else {
         Box(

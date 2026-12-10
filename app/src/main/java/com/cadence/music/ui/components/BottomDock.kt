@@ -78,13 +78,7 @@ fun CadenceBottomDock(
     var dragAccumulated by remember { mutableFloatStateOf(0f) }
 
     val islandFill = MaterialTheme.colorScheme.surfaceContainer
-    val metallicRim = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.24f),
-            Color.White.copy(alpha = 0.10f),
-            Color.White.copy(alpha = 0.16f)
-        )
-    )
+    val flatEdge = Color(0xFF26262C)
     val accent = MaterialTheme.colorScheme.primary
     val onSurface = MaterialTheme.colorScheme.onSurface
     val isSearchActive = currentRoute == SearchRoute
@@ -105,7 +99,7 @@ fun CadenceBottomDock(
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
                 .background(islandFill)
-                .border(1.dp, metallicRim, CircleShape)
+                .border(0.75.dp, flatEdge, CircleShape)
                 .clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelectRoute(LibraryRoute)
@@ -128,23 +122,24 @@ fun CadenceBottomDock(
                 .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
                 .background(islandFill)
-                .border(1.dp, metallicRim, CircleShape)
+                .border(0.75.dp, flatEdge, CircleShape)
+                .clickable(onClick = onOpenNowPlaying)
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
-                            if (dragAccumulated < -44f) {
+                            if (dragAccumulated < -56f) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSkipNext()
-                            } else if (dragAccumulated > 44f) {
+                            } else if (dragAccumulated > 56f) {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onSkipPrevious()
                             }
                             dragAccumulated = 0f
                         },
+                        onDragCancel = { dragAccumulated = 0f },
                         onHorizontalDrag = { _, dragAmount -> dragAccumulated += dragAmount }
                     )
                 }
-                .clickable(onClick = onOpenNowPlaying)
         ) {
             Row(
                 modifier = Modifier
@@ -171,7 +166,7 @@ fun CadenceBottomDock(
                     paletteKey = track?.paletteKey ?: "cobalt",
                     contentDescription = track?.title,
                     shape = CircleShape,
-                    showHairlineBorder = true,
+                    showHairlineBorder = false,
                     modifier = artMod
                 )
 
@@ -224,7 +219,7 @@ fun CadenceBottomDock(
                 .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
                 .background(islandFill)
-                .border(1.dp, metallicRim, CircleShape)
+                .border(0.75.dp, flatEdge, CircleShape)
                 .clickable {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onSelectRoute(SearchRoute)

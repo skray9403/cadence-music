@@ -1,6 +1,7 @@
 package com.cadence.music.ui.screens
 
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -105,6 +106,7 @@ fun NowPlayingSheet(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
+    BackHandler(enabled = true) { onDismiss() }
     val track = uiState.currentTrack ?: return
     val isFavorite = track.id in uiState.favoriteIds
     val motion = LocalCadenceMotion.current
@@ -235,8 +237,7 @@ fun NowPlayingSheet(
                                     spotColor = Color.Black
                                 )
                                 .clip(artShape)
-                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), artShape)
-                                .clickable { showLyrics = true }
+                                                                .clickable { showLyrics = true }
                         ) {
                             ArtworkThumb(
                                 artUri = track.artUri,
@@ -297,7 +298,7 @@ fun NowPlayingSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(6.dp),
-                    color = Color.White.copy(alpha = 0.12f)
+                    color = Color(0xFF1E1E24)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
@@ -441,7 +442,7 @@ fun NowPlayingSheet(
                 Surface(
                     onClick = { showLyrics = !showLyrics },
                     shape = CircleShape,
-                    color = if (showLyrics) Color.White else Color.White.copy(alpha = 0.14f)
+                    color = if (showLyrics) Color.White else Color(0xFF1E1E24)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -465,7 +466,7 @@ fun NowPlayingSheet(
                 Surface(
                     onClick = { showQueue = true },
                     shape = CircleShape,
-                    color = if (showQueue) Color.White else Color.White.copy(alpha = 0.14f)
+                    color = if (showQueue) Color.White else Color(0xFF1E1E24)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),

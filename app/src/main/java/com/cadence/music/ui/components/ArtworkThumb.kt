@@ -91,7 +91,7 @@ fun ArtworkThumb(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(14.dp),
-    showHairlineBorder: Boolean = true
+    showHairlineBorder: Boolean = false
 ) {
     val fallbackRes = editorialCoverRes(paletteKey)
     val borderMod = if (showHairlineBorder) {

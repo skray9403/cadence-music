@@ -105,10 +105,10 @@ fun SearchScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f),
-                        unfocusedContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        focusedBorderColor = Color.Transparent,
+                        unfocusedBorderColor = Color.Transparent
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -142,8 +142,7 @@ fun SearchScreen(
                                             .weight(1f)
                                             .height(84.dp),
                                         shape = shape,
-                                        border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
-                                        onClick = { onQueryChange(queryHint) }
+                                                                                onClick = { onQueryChange(queryHint) }
                                     ) {
                                         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                                             ArtworkThumb(
