@@ -28,6 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import com.cadence.music.model.YtCollectionDetail
+import com.cadence.music.catalog.AppleMusicMatcher
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -158,55 +164,49 @@ fun AlbumDetailScreen(
     uiState: PlayerUiState,
     bottomInsetPadding: Dp,
     onBack: () -> Unit,
-    onPlayTrack: (Track) -> Unit
+    onPlayTrack: (Track) -> Unit,
 ) {
     val album = remember(albumId, uiState.albums) { uiState.albums.firstOrNull { it.id == albumId } }
     val albumTracks = remember(albumId, uiState.tracks) { uiState.tracks.filter { it.albumId == albumId } }
+    var motionUrl by remember(albumId) { mutableStateOf<String?>(null) }
+    var hiResArt by remember(albumId) { mutableStateOf<String?>(null) }
+    var metaLine by remember(albumId) { mutableStateOf<String?>(null) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(
-            top = 12.dp,
-            bottom = bottomInsetPadding,
-            start = 16.dp,
-            end = 16.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        item(key = "albumHero", contentType = "header") {
-            Column(modifier = Modifier.statusBarsPadding().padding(top = 14.dp, bottom = 8.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    FilledTonalIconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                    }
-                    Column {
-                        Text(
-                            text = album?.title ?: "Album",
-                            style = MaterialTheme.typography.headlineMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = album?.artist.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
-        items(albumTracks, key = { it.id }, contentType = { "track" }) { track ->
-            val active = track.id == uiState.currentTrack?.id
-            TrackRow(
-                track = track,
-                isActive = active,
-                isPlaying = active && uiState.isPlaying,
-                onClick = { onPlayTrack(track) }
-            )
+    LaunchedEffect(album?.title, album?.artist) {
+        val title = album?.title ?: return@LaunchedEffect
+        val match = AppleMusicMatcher.matchCollection(
+            title = title,
+            subtitle = album.artist,
+            isArtist = false,
+        )
+        if (match != null) {
+            motionUrl = match.motionPosterUrl
+            hiResArt = match.artworkUrl
+            metaLine = listOfNotNull(match.genre, match.releaseYear)
+                .takeIf { it.isNotEmpty() }?.joinToString(" · ")
         }
     }
+
+    val detail = remember(album, albumTracks, motionUrl, hiResArt, metaLine) {
+        YtCollectionDetail(
+            browseId = "local_$albumId",
+            title = album?.title ?: "Album",
+            subtitle = album?.artist.orEmpty(),
+            meta = metaLine,
+            artUri = hiResArt ?: album?.artUri ?: albumTracks.firstOrNull()?.artUri,
+            type = "ALBUM",
+            tracks = albumTracks,
+            motionPosterUrl = motionUrl,
+        )
+    }
+
+    YtCollectionDetailScreen(
+        detail = detail,
+        isLoading = false,
+        activeTrackId = uiState.currentTrack?.id,
+        bottomInsetPadding = bottomInsetPadding,
+        onBack = onBack,
+        onPlayTracks = { _, startTrack -> onPlayTrack(startTrack) },
+        onOpenSubCollection = {},
+    )
 }

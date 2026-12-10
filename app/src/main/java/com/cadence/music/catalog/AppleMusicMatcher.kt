@@ -20,7 +20,15 @@ data class AppleMusicMatch(
     val motionPosterUrl: String? = null,
 )
 
+data class AppleCollectionMatch(
+    val artworkUrl: String?,
+    val motionPosterUrl: String?,
+    val genre: String? = null,
+    val releaseYear: String? = null,
+)
+
 object AppleMusicMatcher {
+    private val collectionCache = LruCache<String, AppleCollectionMatch>(128)
     private val cache = LruCache<String, AppleMusicMatch>(256)
     private val motionCache = LruCache<String, String>(128)
     private const val NO_MOTION = "__NONE__"
@@ -130,6 +138,67 @@ object AppleMusicMatcher {
         } else {
             null
         }
+    }
+
+
+    suspend fun matchCollection(
+        title: String,
+        subtitle: String = "",
+        isArtist: Boolean = false,
+    ): AppleCollectionMatch? = withContext(Dispatchers.IO) {
+        val cleanName = cleanTitle(title)
+        if (cleanName.isBlank()) return@withContext null
+        val key = "${if (isArtist) "artist" else "album"}|${cleanName.lowercase()}|${subtitle.lowercase()}"
+        collectionCache.get(key)?.let { return@withContext it }
+
+        val entity = if (isArtist) "musicArtist" else "album"
+        val query = if (isArtist) cleanName else "$cleanName ${subtitle.substringBefore("·").substringBefore("•").trim()}".trim()
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=$entity&limit=5"
+        val body = httpGet(url) ?: return@withContext null
+        val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull() ?: return@withContext null
+        if (results.length() == 0) return@withContext null
+
+        var bestItem: JSONObject? = null
+        var bestScore = -1
+        for (i in 0 until results.length()) {
+            val item = results.optJSONObject(i) ?: continue
+            val itemName = if (isArtist) item.optString("artistName") else item.optString("collectionName")
+            val low = itemName.lowercase()
+            val target = cleanName.lowercase()
+            var score = when {
+                low == target -> 60
+                low.contains(target) || target.contains(low) -> 35
+                else -> 5
+            }
+            if (!isArtist && (low.contains("deluxe") || low.contains("expanded")) && !target.contains("deluxe")) {
+                score -= 10
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestItem = item
+            }
+        }
+        val item = bestItem ?: return@withContext null
+        val pageUrl = if (isArtist) {
+            item.optString("artistLinkUrl").takeIf { it.isNotBlank() }
+        } else {
+            item.optString("collectionViewUrl").takeIf { it.isNotBlank() }
+        }
+        val rawArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }
+        val hiResArt = rawArt?.replace("100x100bb", "1200x1200bb")?.replace("100x100", "1200x1200")
+        val genre = item.optString("primaryGenreName").takeIf { it.isNotBlank() }
+        val year = item.optString("releaseDate").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+        val motionUrl = pageUrl?.let { fetchMotionPosterM3u8(it) }
+
+        val result = AppleCollectionMatch(
+            artworkUrl = hiResArt,
+            motionPosterUrl = motionUrl,
+            genre = genre,
+            releaseYear = year,
+        )
+        collectionCache.put(key, result)
+        result
     }
 
     private fun fetchMotionPosterM3u8(albumUrl: String): String? {

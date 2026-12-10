@@ -232,9 +232,73 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (detail != null) {
                 _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = detail) }
+                // Asynchronously fetch Apple Music Motion Poster + hi-res art for Album/Artist hero
+                launch {
+                    val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
+                    val match = AppleMusicMatcher.matchCollection(
+                        title = detail.title,
+                        subtitle = detail.subtitle,
+                        isArtist = isArtist,
+                    )
+                    if (match != null && (match.motionPosterUrl != null || match.artworkUrl != null)) {
+                        _uiState.update { state ->
+                            val cur = state.activeYtCollection
+                            if (cur != null && cur.browseId == detail.browseId) {
+                                val enrichedMeta = cur.meta ?: listOfNotNull(match.genre, match.releaseYear)
+                                    .takeIf { it.isNotEmpty() }?.joinToString(" · ")
+                                state.copy(
+                                    activeYtCollection = cur.copy(
+                                        artUri = match.artworkUrl ?: cur.artUri,
+                                        motionPosterUrl = match.motionPosterUrl,
+                                        meta = enrichedMeta,
+                                    ),
+                                )
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
             } else {
                 _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = null) }
                 Toast.makeText(ctx, "Couldn't load page", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun openArtistForTrack(track: Track) {
+        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty()
+        if (primaryArtist.isBlank() || primaryArtist.equals("YouTube Music", ignoreCase = true)) return
+        viewModelScope.launch {
+            val browseId = withContext(Dispatchers.IO) {
+                runCatching {
+                    val res = InnerTube.search(primaryArtist)
+                    res.topCollection?.takeIf { it.type.name == "ARTIST" }?.browseId
+                        ?: res.artists.firstOrNull()?.browseId
+                }.getOrNull()
+            }
+            if (!browseId.isNullOrBlank()) {
+                openYtCollection(browseId)
+            }
+        }
+    }
+
+    fun openAlbumForTrack(track: Track) {
+        val albumName = track.album.trim()
+        if (albumName.isBlank() || albumName.equals("YouTube Music", ignoreCase = true)) return
+        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty()
+        viewModelScope.launch {
+            val browseId = withContext(Dispatchers.IO) {
+                runCatching {
+                    val res = InnerTube.search("$albumName $primaryArtist".trim())
+                    res.topCollection?.takeIf { it.type.name == "ALBUM" }?.browseId
+                        ?: res.albums.firstOrNull()?.browseId
+                }.getOrNull()
+            }
+            if (!browseId.isNullOrBlank()) {
+                openYtCollection(browseId)
             }
         }
     }
@@ -927,7 +991,7 @@ private fun SongItem.toCadenceTrack(): Track {
         artist = artists.ifBlank { "YouTube Music" },
         album = album ?: "YouTube Music",
         albumId = (albumId ?: id).hashCode().toLong(),
-        durationMs = if (durMs > 0L) durMs else 210_000L,
+        durationMs = durMs,
         contentUri = CadencePlaybackService.ytPlaceholderUri(id),
         artUri = thumbnailUrl?.let { hiResThumbnail(it, 544) },
         paletteKey = "cobalt",

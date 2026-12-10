@@ -49,7 +49,6 @@ import androidx.compose.ui.unit.sp
 
 private val CardSurface = Color.White.copy(alpha = 0.11f)
 private val ActiveSurface = Color.White.copy(alpha = 0.20f)
-private val AccentCrimson = Color(0xFFFF2D55)
 private val ActiveGreen = Color(0xFF30D158)
 
 @Composable
@@ -91,7 +90,7 @@ fun NectarLinkInlinePanel(
                         )
                         if (state.isScanning) {
                             CircularProgressIndicator(
-                                color = AccentCrimson,
+                                color = MaterialTheme.colorScheme.primary,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -123,7 +122,7 @@ fun NectarLinkInlinePanel(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(AccentCrimson.copy(alpha = 0.24f))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
                         .clickable { onReturnToPhone() }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -158,7 +157,7 @@ fun NectarLinkInlinePanel(
                 Text(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
-                    color = AccentCrimson,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -238,7 +237,7 @@ fun NectarLinkInlinePanel(
                     }
                     when {
                         isTransferring -> CircularProgressIndicator(
-                            color = AccentCrimson,
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp),
                         )
@@ -281,14 +280,14 @@ fun NectarLinkInlinePanel(
                             color = Color.White,
                             fontSize = 14.sp,
                         ),
-                        cursorBrush = SolidColor(AccentCrimson),
+                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(AccentCrimson)
+                        .background(MaterialTheme.colorScheme.primary)
                         .clickable {
                             if (manualHostPort.isNotBlank()) {
                                 onManualConnect(manualHostPort)

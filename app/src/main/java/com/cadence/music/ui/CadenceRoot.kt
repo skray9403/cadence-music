@@ -326,9 +326,9 @@ fun CadenceRoot(
             BackHandler(enabled = (isSearchActive || activeAlbumDetailId != null || showSettings || hasYtDetail) && expand <= 0.25f) {
                 when {
                     showSettings -> showSettings = false
+                    isSearchActive -> isSearchActive = false
                     hasYtDetail -> viewModel.closeYtCollection()
                     activeAlbumDetailId != null -> activeAlbumDetailId = null
-                    isSearchActive -> isSearchActive = false
                 }
             }
 
@@ -355,6 +355,16 @@ fun CadenceRoot(
                                 onOpenSettings = { showSettings = true },
                                 onRequestPermission = onRequestAudioPermission,
                                 onDownloadTrack = viewModel::downloadTrack,
+                            onGoToArtist = { track ->
+                                collapsePlayer()
+                                activeAlbumDetailId = null
+                                viewModel.openArtistForTrack(track)
+                            },
+                            onGoToAlbum = { track ->
+                                collapsePlayer()
+                                activeAlbumDetailId = null
+                                viewModel.openAlbumForTrack(track)
+                            },
                                 onOpenYtCollection = viewModel::openYtCollection,
                                 onRefreshYouTube = viewModel::refreshYouTubeHome,
                             )
@@ -372,36 +382,7 @@ fun CadenceRoot(
                     }
                 }
 
-                // Layer 1: Secondary overlays (Search, Album Detail, Settings)
-                AnimatedVisibility(
-                    visible = isSearchActive,
-                    enter = fadeIn(motion.fastEffects()),
-                    exit = fadeOut(motion.fastEffects()),
-                ) {
-                    OpaqueRouteContainer(surfaceBg) {
-                        SearchScreen(
-                            uiState = uiState,
-                            scrollConnection = scrollConnection,
-                            bottomInsetPadding = bottomDockClearance,
-                            onQueryChange = viewModel::setSearchQuery,
-                            onPlayTrack = { track ->
-                                viewModel.playTrack(track)
-                                // Restore miniplayer bar automatically when a song is tapped
-                                isSearchActive = false
-                            },
-                            onDownloadTrack = viewModel::downloadTrack,
-                            onOpenYtCollection = { browseId ->
-                                viewModel.openYtCollection(browseId)
-                                isSearchActive = false
-                            },
-                            onSelectLocalAlbum = { albumId ->
-                                isSearchActive = false
-                                activeAlbumDetailId = albumId
-                            },
-                        )
-                    }
-                }
-
+                // Layer 1: Detail overlays (Album Detail, YouTube Artist/Album/Playlist Detail)
                 AnimatedVisibility(
                     visible = activeAlbumDetailId != null,
                     enter = fadeIn(motion.fastEffects()),
@@ -435,8 +416,40 @@ fun CadenceRoot(
                                 onBack = viewModel::closeYtCollection,
                                 onPlayTracks = viewModel::playFromYtCollection,
                                 onOpenSubCollection = viewModel::openYtCollection,
+                                onDownloadTrack = viewModel::downloadTrack,
                             )
                         }
+                    }
+                }
+
+                // Search always renders ABOVE detail overlays so searching from an Album/Artist page works immediately!
+                AnimatedVisibility(
+                    visible = isSearchActive,
+                    enter = fadeIn(motion.fastEffects()),
+                    exit = fadeOut(motion.fastEffects()),
+                ) {
+                    OpaqueRouteContainer(surfaceBg) {
+                        SearchScreen(
+                            uiState = uiState,
+                            scrollConnection = scrollConnection,
+                            bottomInsetPadding = bottomDockClearance,
+                            onQueryChange = viewModel::setSearchQuery,
+                            onPlayTrack = { track ->
+                                viewModel.playTrack(track)
+                                isSearchActive = false
+                            },
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onOpenYtCollection = { browseId ->
+                                activeAlbumDetailId = null
+                                viewModel.openYtCollection(browseId)
+                                isSearchActive = false
+                            },
+                            onSelectLocalAlbum = { albumId ->
+                                viewModel.closeYtCollection()
+                                isSearchActive = false
+                                activeAlbumDetailId = albumId
+                            },
+                        )
                     }
                 }
 
