@@ -49,6 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.cadence.music.audio.dsp.CadenceDspConfig
+import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.ui.theme.AppleCrimson
@@ -324,6 +326,15 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        // Cadence DSP Engine (64-bit Biquad, ISO 226, BS2B, Clarity & AutoEQ)
+        item(key = "dspRack") {
+            DspRackCard(
+                config = dspConfig,
+                isUsbBitPerfectActive = uiState.usbAudio.isBitPerfectActive,
+                onUpdate = onUpdateDspConfig,
+            )
         }
 
         // Direct USB Audio (UAC & Bit-Perfect DAC)

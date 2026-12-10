@@ -13,6 +13,8 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.cadence.music.audio.UsbAudioController
+import com.cadence.music.audio.dsp.CadenceDspConfig
+import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
@@ -61,6 +63,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var appleMatchJob: Job? = null
     private var localTracks: List<Track> = emptyList()
     private var lastAppliedCookie: String? = null
+    private var dspRestored = false
 
     private val usbAudioController = UsbAudioController(application.applicationContext)
 
@@ -96,6 +99,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch {
             usbAudioController.state.collect { usbState ->
+                CadenceDspStore.setUsbBitPerfectActive(usbState.isBitPerfectActive)
                 _uiState.update { it.copy(usbAudio = usbState) }
             }
         }
@@ -205,6 +209,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             prefsRepo.preferencesFlow.collect { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
                 usbAudioController.setDirectEnabled(prefs.usbDirectAudio)
+                if (!dspRestored && prefs.dspConfigJson.isNotBlank()) {
+                    dspRestored = true
+                    CadenceDspStore.deserialize(prefs.dspConfigJson)?.let { CadenceDspStore.update(it) }
+                }
                 if (lastAppliedCookie != prefs.ytCookie) {
                     lastAppliedCookie = prefs.ytCookie
                     InnerTube.cookie = prefs.ytCookie.ifBlank { null }
@@ -680,6 +688,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setUsbDirectAudio(enabled: Boolean) {
         usbAudioController.setDirectEnabled(enabled)
         viewModelScope.launch { prefsRepo.setUsbDirectAudio(enabled) }
+    }
+
+    fun updateDspConfig(config: CadenceDspConfig) {
+        CadenceDspStore.update(config)
+        viewModelScope.launch {
+            prefsRepo.setDspConfigJson(CadenceDspStore.serialize(config))
+        }
     }
 
     fun requestUsbDacPermission() {

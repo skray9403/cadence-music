@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.model.PlayerUiState
+import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.components.CadenceBottomDock
 import com.cadence.music.ui.navigation.AlbumDetailRoute
@@ -169,6 +170,8 @@ fun CadenceRoot(
                     onYouTubeSignIn = viewModel::signInYouTube,
                     onYouTubeSignOut = viewModel::signOutYouTube,
                     onRequestUsbPermission = viewModel::requestUsbDacPermission,
+                    dspConfig = dspConfig,
+                    onUpdateDspConfig = viewModel::updateDspConfig,
                 )
             }
         }

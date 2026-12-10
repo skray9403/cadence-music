@@ -28,6 +28,7 @@ data class CadencePreferences(
     val appleMusicCrossMatch: Boolean = true,
     val usbDirectAudio: Boolean = true,
     val ytCookie: String = "",
+    val dspConfigJson: String = "",
 )
 
 @Immutable

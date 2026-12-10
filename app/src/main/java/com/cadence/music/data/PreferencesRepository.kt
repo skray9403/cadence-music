@@ -23,6 +23,7 @@ class PreferencesRepository(private val context: Context) {
         val APPLE_MUSIC_CROSS_MATCH = booleanPreferencesKey("apple_music_cross_match")
         val USB_DIRECT_AUDIO = booleanPreferencesKey("usb_direct_audio")
         val YT_COOKIE = stringPreferencesKey("yt_cookie")
+        val DSP_CONFIG_JSON = stringPreferencesKey("dsp_config_json")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -31,6 +32,7 @@ class PreferencesRepository(private val context: Context) {
             appleMusicCrossMatch = prefs[Keys.APPLE_MUSIC_CROSS_MATCH] ?: true,
             usbDirectAudio = prefs[Keys.USB_DIRECT_AUDIO] ?: true,
             ytCookie = prefs[Keys.YT_COOKIE].orEmpty(),
+            dspConfigJson = prefs[Keys.DSP_CONFIG_JSON].orEmpty(),
         )
     }
 
@@ -48,5 +50,9 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setYtCookie(cookie: String) {
         context.cadenceDataStore.edit { it[Keys.YT_COOKIE] = cookie }
+    }
+
+    suspend fun setDspConfigJson(json: String) {
+        context.cadenceDataStore.edit { it[Keys.DSP_CONFIG_JSON] = json }
     }
 }
