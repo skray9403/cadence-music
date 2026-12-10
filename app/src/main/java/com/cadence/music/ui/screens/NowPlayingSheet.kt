@@ -1471,7 +1471,6 @@ private fun ToggleIcon(
     )
     M3eMorphButton(
         onClick = onClick,
-        modifier = modifier,
         active = active,
         restCorner = 20.dp,
         pressedCorner = 10.dp,
@@ -1480,7 +1479,7 @@ private fun ToggleIcon(
         pressedContainerColor = Color.White.copy(alpha = 0.30f),
         activeContainerColor = Color.White.copy(alpha = 0.26f),
         pressedScale = 0.88f,
-        modifier = Modifier.size(40.dp),
+        modifier = modifier.size(40.dp),
     ) {
         Icon(icon, description, tint = tint, modifier = Modifier.size(20.dp))
     }
