@@ -21,6 +21,12 @@ import com.cadence.music.model.PunchHoleMode
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.ThemePreference
 import com.cadence.music.model.Track
+import com.enes.innertube.InnerTube
+import com.enes.innertube.LrcLib
+import com.enes.innertube.hiResThumbnail
+import com.enes.innertube.models.SongItem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -38,6 +45,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var controller: MediaController? = null
+    private var searchJob: Job? = null
+    private var lyricsJob: Job? = null
+    private var radioJob: Job? = null
 
     init {
         val initialTracks = MediaStoreScanner.sampleTracks()
@@ -55,6 +65,28 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         observePreferences()
         connectMediaController()
         startProgressTicker()
+        loadYouTubeMusicHome()
+    }
+
+    private fun loadYouTubeMusicHome() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingYtHome = true) }
+            val picks = withContext(Dispatchers.IO) {
+                runCatching {
+                    InnerTube.home(maxPages = 1)
+                        .flatMap { shelf -> shelf.items.filterIsInstance<SongItem>() }
+                        .distinctBy { it.id }
+                        .take(18)
+                        .map { it.toCadenceTrack() }
+                }.getOrDefault(emptyList())
+            }
+            _uiState.update {
+                it.copy(
+                    ytHomeTracks = picks,
+                    isLoadingYtHome = false,
+                )
+            }
+        }
     }
 
     private fun observePreferences() {
@@ -97,8 +129,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val state = _uiState.value
                 val track = state.currentTrack ?: continue
                 if (track.contentUri != null && controller != null) {
-                    val pos = controller?.currentPosition ?: state.positionMs
-                    val dur = (controller?.duration ?: track.durationMs).coerceAtLeast(1L)
+                    val pos = (controller?.currentPosition ?: state.positionMs).coerceAtLeast(0L)
+                    val rawDur = controller?.duration ?: -1L
+                    val dur = if (rawDur > 0L) rawDur else track.durationMs.coerceAtLeast(1L)
                     _uiState.update { it.copy(positionMs = pos, durationMs = dur) }
                 } else if (state.isPlaying) {
                     val nextPos = state.positionMs + 250L
@@ -126,9 +159,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     it.copy(
                         tracks = scanned,
                         albums = buildAlbums(scanned),
-                        currentTrack = it.currentTrack?.takeIf { cur -> scanned.any { s -> s.id == cur.id } }
-                            ?: scanned.first(),
-                        durationMs = scanned.first().durationMs,
+                        currentTrack = it.currentTrack?.takeIf { cur ->
+                            cur.ytVideoId != null || scanned.any { s -> s.id == cur.id }
+                        } ?: scanned.first(),
+                        durationMs = it.currentTrack?.durationMs ?: scanned.first().durationMs,
                         isUsingSampleLibrary = false,
                         isScanning = false
                     )
@@ -152,7 +186,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val mediaController = controller
         if (uri != null && mediaController != null) {
             val item = MediaItem.Builder()
-                .setMediaId(track.id.toString())
+                .setMediaId(track.ytVideoId ?: track.id.toString())
                 .setUri(Uri.parse(uri))
                 .setMediaMetadata(
                     MediaMetadata.Builder()
@@ -168,6 +202,62 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             mediaController.play()
         } else {
             mediaController?.pause()
+        }
+
+        // If this is a YouTube Music track, fetch real synced lyrics + Up Next radio queue!
+        val videoId = track.ytVideoId
+        if (videoId != null) {
+            fetchYouTubeLyrics(track, videoId)
+            fetchYouTubeRadio(track, videoId)
+        }
+    }
+
+    private fun fetchYouTubeLyrics(track: Track, videoId: String) {
+        lyricsJob?.cancel()
+        lyricsJob = viewModelScope.launch {
+            val fetched = withContext(Dispatchers.IO) {
+                val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+                runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
+                    ?: runCatching { InnerTube.lyrics(videoId) }.getOrNull()
+            } ?: return@launch
+
+            val syncedPairs = fetched.synced?.map { it.timeMs to it.text }.orEmpty()
+            val plainLines = when {
+                syncedPairs.isNotEmpty() -> syncedPairs.map { it.second }
+                !fetched.plain.isNullOrBlank() -> fetched.plain.orEmpty().lines().filter { it.isNotBlank() }
+                else -> emptyList()
+            }
+            if (plainLines.isNotEmpty()) {
+                _uiState.update { state ->
+                    if (state.currentTrack?.ytVideoId == videoId) {
+                        state.copy(
+                            currentTrack = state.currentTrack.copy(
+                                lyrics = plainLines,
+                                syncedLyrics = syncedPairs,
+                            )
+                        )
+                    } else state
+                }
+            }
+        }
+    }
+
+    private fun fetchYouTubeRadio(track: Track, videoId: String) {
+        if (_uiState.value.ytQueue.any { it.ytVideoId == videoId }) return
+        radioJob?.cancel()
+        radioJob = viewModelScope.launch {
+            val radioTracks = withContext(Dispatchers.IO) {
+                runCatching {
+                    InnerTube.radio(videoId)
+                        .distinctBy { it.id }
+                        .take(20)
+                        .map { it.toCadenceTrack() }
+                }.getOrDefault(emptyList())
+            }
+            if (radioTracks.isNotEmpty()) {
+                val merged = (listOf(track) + radioTracks.filter { it.ytVideoId != videoId })
+                _uiState.update { it.copy(ytQueue = merged) }
+            }
         }
     }
 
@@ -186,18 +276,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun skipNext() {
         val state = _uiState.value
-        val list = state.tracks
+        val cur = state.currentTrack
+        val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
         if (list.isEmpty()) return
-        if (state.repeatMode == RepeatMode.ONE && state.currentTrack != null) {
-            playTrack(state.currentTrack)
+        if (state.repeatMode == RepeatMode.ONE && cur != null) {
+            playTrack(cur)
             return
         }
         if (state.isShuffleEnabled && list.size > 1) {
-            val candidates = list.filter { it.id != state.currentTrack?.id }
+            val candidates = list.filter { it.id != cur?.id }
             playTrack(candidates.random())
             return
         }
-        val curIdx = list.indexOfFirst { it.id == state.currentTrack?.id }
+        val curIdx = list.indexOfFirst { it.id == cur?.id }
         playTrack(list[(curIdx + 1).mod(list.size)])
     }
 
@@ -217,13 +308,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipPrevious() {
-        val list = _uiState.value.tracks
+        val state = _uiState.value
+        val cur = state.currentTrack
+        val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
         if (list.isEmpty()) return
-        if (_uiState.value.positionMs > 3_500L) {
+        if (state.positionMs > 3_500L) {
             seekTo(0f)
             return
         }
-        val curIdx = list.indexOfFirst { it.id == _uiState.value.currentTrack?.id }
+        val curIdx = list.indexOfFirst { it.id == cur?.id }
         playTrack(list[(curIdx - 1).mod(list.size)])
     }
 
@@ -248,6 +341,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setSearchQuery(query: String) {
         _uiState.update { it.copy(searchQuery = query) }
+        searchJob?.cancel()
+        val trimmed = query.trim()
+        if (trimmed.length < 2) {
+            _uiState.update { it.copy(ytSearchResults = emptyList(), isSearchingYt = false) }
+            return
+        }
+        searchJob = viewModelScope.launch {
+            _uiState.update { it.copy(isSearchingYt = true) }
+            delay(350L)
+            val results = withContext(Dispatchers.IO) {
+                runCatching {
+                    InnerTube.searchSongs(trimmed)
+                        .distinctBy { it.id }
+                        .take(20)
+                        .map { it.toCadenceTrack() }
+                }.getOrDefault(emptyList())
+            }
+            _uiState.update { it.copy(ytSearchResults = results, isSearchingYt = false) }
+        }
     }
 
     fun toggleFavorite(trackId: Long) {
@@ -280,5 +392,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller?.release()
         controller = null
         super.onCleared()
+    }
+}
+
+private fun SongItem.toCadenceTrack(): Track {
+    val durMs = parseDurationMs(durationText)
+    val numericId = id.hashCode().toLong() and 0x7FFFFFFFL or 0x40000000L
+    return Track(
+        id = numericId,
+        title = title,
+        artist = artists.ifBlank { "YouTube Music" },
+        album = album ?: "YouTube Music",
+        albumId = (albumId ?: id).hashCode().toLong(),
+        durationMs = if (durMs > 0L) durMs else 210_000L,
+        contentUri = CadencePlaybackService.ytPlaceholderUri(id),
+        artUri = thumbnailUrl?.let { hiResThumbnail(it, 544) },
+        paletteKey = "cobalt",
+        codecLabel = "YT Music",
+        isLossless = true,
+        lyrics = emptyList(),
+        ytVideoId = id,
+        syncedLyrics = emptyList(),
+    )
+}
+
+private fun parseDurationMs(text: String?): Long {
+    if (text.isNullOrBlank()) return 0L
+    val parts = text.trim().split(":").mapNotNull { it.toLongOrNull() }
+    return when (parts.size) {
+        2 -> (parts[0] * 60L + parts[1]) * 1000L
+        3 -> (parts[0] * 3600L + parts[1] * 60L + parts[2]) * 1000L
+        else -> 0L
     }
 }

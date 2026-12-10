@@ -262,6 +262,7 @@ fun NowPlayingSheet(
                             }
                             LyricsPanel(
                                 lines = current.lyrics,
+                                syncedLines = current.syncedLyrics,
                                 positionMs = uiState.positionMs,
                                 durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
                                 isPlaying = uiState.isPlaying,
@@ -869,12 +870,13 @@ private val LyricStyle = TextStyle(
 @Composable
 private fun LyricsPanel(
     lines: List<String>,
+    syncedLines: List<Pair<Long, String>>,
     positionMs: Long,
     durationMs: Long,
     isPlaying: Boolean,
     onSeek: (Float) -> Unit,
 ) {
-    if (lines.isEmpty()) {
+    if (lines.isEmpty() && syncedLines.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 "Lyrics aren't available for this song.",
@@ -887,8 +889,9 @@ private fun LyricsPanel(
 
     val safeDuration = durationMs.coerceAtLeast(1L)
     val stepMs = (safeDuration / lines.size.coerceAtLeast(1)).coerceAtLeast(1000L)
-    val timedLines = remember(lines, safeDuration) {
-        lines.mapIndexed { idx, text -> (idx * stepMs) to text }
+    val timedLines = remember(lines, syncedLines, safeDuration) {
+        if (syncedLines.isNotEmpty()) syncedLines
+        else lines.mapIndexed { idx, text -> (idx * stepMs) to text }
     }
 
     var smoothPos by remember { mutableLongStateOf(positionMs) }

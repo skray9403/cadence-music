@@ -1,6 +1,5 @@
 package com.cadence.music.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,34 +13,45 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
+
+private val SearchAppleRed = Color(0xFFFF2D55)
+private val SearchFieldBg = Color(0xFF1C1C1E)
+private val SearchDivider = Color(0xFF222226)
 
 @Composable
 fun SearchScreen(
@@ -49,154 +59,316 @@ fun SearchScreen(
     scrollConnection: NestedScrollConnection,
     bottomInsetPadding: Dp,
     onQueryChange: (String) -> Unit,
-    onPlayTrack: (Track) -> Unit
+    onPlayTrack: (Track) -> Unit,
 ) {
-    val results = remember(uiState.tracks, uiState.searchQuery) { uiState.searchResults }
-    val activePalette = uiState.currentTrack?.paletteKey ?: "cobalt"
-    val moods = remember {
-        listOf(
-            Triple("Late Night", "cobalt", "Nocturne"),
-            Triple("Focus", "amber", "Amber"),
-            Triple("Ambient", "sage", "Emerald"),
-            Triple("Electronic", "terracotta", "Velvet")
-        )
+    val query = uiState.searchQuery
+    val localResults = remember(uiState.tracks, query) {
+        if (query.isBlank()) emptyList() else uiState.searchResults
+    }
+    val quickQueries = remember {
+        listOf("Arijit Singh", "Metro Boomin", "The Weeknd", "Daft Punk", "AR Rahman", "Lofi")
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .nestedScroll(scrollConnection)
-                .statusBarsPadding()
-                .imePadding(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = bottomInsetPadding),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            item(key = "search_header") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    Text(
-                        text = "EXPLORE COLLECTION",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Search",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-
-            item(key = "search_input") {
-                OutlinedTextField(
-                    value = uiState.searchQuery,
-                    onValueChange = onQueryChange,
-                    placeholder = { Text("Artists, songs, or albums") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                    trailingIcon = {
-                        if (uiState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onQueryChange("") }) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Clear search")
-                            }
-                        }
-                    },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .nestedScroll(scrollConnection)
+            .statusBarsPadding()
+            .imePadding(),
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 24.dp),
+    ) {
+        item(key = "header") {
+            Column(Modifier.padding(horizontal = 20.dp)) {
+                Text(
+                    "Search",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 34.sp,
+                        letterSpacing = (-0.8).sp,
                     ),
+                    color = Color.White,
+                )
+                Spacer(Modifier.height(12.dp))
+                // Solid dark Apple/Pear search bar (zero glass borders)
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 8.dp)
-                )
-            }
-
-            if (uiState.searchQuery.isBlank()) {
-                item(key = "moods_title") {
-                    Text(
-                        text = "Browse Moods",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp)
+                        .height(46.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SearchFieldBg)
+                        .padding(horizontal = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.size(20.dp),
                     )
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(
+                                "YouTube Music & Library",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp),
+                                color = Color.White.copy(alpha = 0.45f),
+                            )
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = onQueryChange,
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                color = Color.White,
+                                fontSize = 16.sp,
+                            ),
+                            cursorBrush = SolidColor(SearchAppleRed),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (uiState.isSearchingYt) {
+                        CircularProgressIndicator(
+                            color = SearchAppleRed,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else if (query.isNotEmpty()) {
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.18f))
+                                .clickable { onQueryChange("") },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = Color.White,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
                 }
-                item(key = "moods_grid") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        moods.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                pair.forEach { (label, palette, queryHint) ->
-                                    val shape = RoundedCornerShape(16.dp)
-                                    Surface(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .height(84.dp),
-                                        shape = shape,
-                                                                                onClick = { onQueryChange(queryHint) }
-                                    ) {
-                                        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-                                            ArtworkThumb(
-                                                artUri = null,
-                                                paletteKey = palette,
-                                                contentDescription = label,
-                                                shape = shape,
-                                                showHairlineBorder = false,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .background(
-                                                        Brush.verticalGradient(
-                                                            listOf(Color(0x44000000), Color(0xBB050508))
-                                                        )
-                                                    )
-                                            )
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                color = Color.White,
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomStart)
-                                                    .padding(12.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+            }
+        }
+
+        if (query.isBlank()) {
+            item(key = "quick-chips") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(quickQueries) { chip ->
+                        Box(
+                            Modifier
+                                .clip(CircleShape)
+                                .background(SearchFieldBg)
+                                .clickable { onQueryChange(chip) }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                chip,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = Color.White.copy(alpha = 0.88f),
+                            )
                         }
                     }
                 }
             }
 
-            item(key = "results_title") {
-                Text(
-                    text = if (uiState.searchQuery.isBlank()) "All Songs (${results.size})" else "Results (${results.size})",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp)
-                )
+            if (uiState.isLoadingYtHome && uiState.ytHomeTracks.isEmpty()) {
+                item(key = "yt-loading") {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = SearchAppleRed,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            "Loading YouTube Music picks…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.6f),
+                        )
+                    }
+                }
+            } else if (uiState.ytHomeTracks.isNotEmpty()) {
+                item(key = "yt-picks-title") {
+                    Text(
+                        "YouTube Music Picks",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 20.sp,
+                            letterSpacing = (-0.4).sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+                items(uiState.ytHomeTracks, key = { "pick-${it.ytVideoId ?: it.id}" }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+        } else {
+            if (uiState.ytSearchResults.isNotEmpty()) {
+                item(key = "yt-results-header") {
+                    Text(
+                        "YouTube Music",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            letterSpacing = (-0.3).sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+                    )
+                }
+                items(uiState.ytSearchResults, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            } else if (!uiState.isSearchingYt && query.trim().length >= 2) {
+                item(key = "yt-empty") {
+                    Text(
+                        "No YouTube Music results for \"$query\"",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+                    )
+                }
             }
 
-            items(results, key = { "sr_${it.id}" }) { track ->
-                val isCurrent = track.id == uiState.currentTrack?.id
-                TrackListRow(
-                    track = track,
-                    isCurrent = isCurrent,
-                    isPlaying = isCurrent && uiState.isPlaying,
-                    onClick = { onPlayTrack(track) }
+            if (localResults.isNotEmpty()) {
+                item(key = "local-results-header") {
+                    Text(
+                        "In Your Library",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp,
+                            letterSpacing = (-0.3).sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                    )
+                }
+                items(localResults, key = { "local-${it.id}" }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchTrackRow(
+    track: Track,
+    isActive: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArtworkThumb(
+                artUri = track.artUri,
+                paletteKey = track.paletteKey,
+                contentDescription = track.title,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.size(50.dp),
+            )
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                        letterSpacing = (-0.25).sp,
+                    ),
+                    color = if (isActive) SearchAppleRed else Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (track.ytVideoId != null) {
+                        Box(
+                            Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(SearchAppleRed.copy(alpha = 0.18f))
+                                .padding(horizontal = 5.dp, vertical = 1.dp),
+                        ) {
+                            Text(
+                                "YT",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = SearchAppleRed,
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        track.artist,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                        color = Color.White.copy(alpha = 0.6f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (track.formattedDuration.isNotEmpty()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    track.formattedDuration,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 12.sp,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = Color.White.copy(alpha = 0.45f),
+                )
+            }
+            if (isActive) {
+                Spacer(Modifier.width(6.dp))
+                Icon(
+                    Icons.Rounded.PlayArrow,
+                    contentDescription = null,
+                    tint = SearchAppleRed,
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = 82.dp, end = 20.dp),
+            thickness = 0.5.dp,
+            color = SearchDivider,
+        )
     }
 }

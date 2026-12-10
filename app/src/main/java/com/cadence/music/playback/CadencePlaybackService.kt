@@ -1,17 +1,33 @@
 package com.cadence.music.playback
 
 import android.content.Intent
+import android.util.Log
+import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.enes.innertube.InnerTube
+import com.enes.innertube.models.StreamInfo
+import kotlinx.coroutines.runBlocking
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 
 class CadencePlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
+    private val streamCache = ConcurrentHashMap<String, StreamInfo>()
 
+    @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         val audioAttributes = AudioAttributes.Builder()
@@ -19,12 +35,42 @@ class CadencePlaybackService : MediaSessionService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+
+        val resolvingHttpFactory = ResolvingDataSource.Factory(httpFactory) { spec ->
+            resolveYouTubeStream(spec)
+        }
+
+        val dataSourceFactory = DefaultDataSource.Factory(this, resolvingHttpFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
 
         mediaSession = MediaSession.Builder(this, player).build()
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun resolveYouTubeStream(spec: DataSpec): DataSpec {
+        if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
+        val videoId = spec.uri.getQueryParameter("v") ?: return spec
+        val now = System.currentTimeMillis()
+        val stream = streamCache[videoId]?.takeIf { it.expiresAtMs > now }
+            ?: runBlocking { InnerTube.resolveStream(videoId) }?.also {
+                streamCache[videoId] = it
+                Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
+            }
+            ?: throw IOException("Could not resolve YouTube Music stream for $videoId")
+
+        return spec
+            .withUri(stream.url.toUri())
+            .withAdditionalHeaders(mapOf("User-Agent" to stream.userAgent))
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? {
@@ -45,5 +91,11 @@ class CadencePlaybackService : MediaSessionService() {
             mediaSession = null
         }
         super.onDestroy()
+    }
+
+    companion object {
+        private const val TAG = "CadenceYT"
+        const val YT_PLACEHOLDER_HOST = "music.youtube.com"
+        fun ytPlaceholderUri(videoId: String): String = "https://$YT_PLACEHOLDER_HOST/watch?v=$videoId"
     }
 }

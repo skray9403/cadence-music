@@ -129,6 +129,54 @@ fun LibraryScreen(
             }
         }
 
+        if (uiState.ytHomeTracks.isNotEmpty()) {
+            item(key = "yt_music_shelf") {
+                Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                    Text(
+                        text = "YouTube Music",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        items(uiState.ytHomeTracks, key = { "yt-home-${it.ytVideoId ?: it.id}" }) { ytTrack ->
+                            Column(
+                                modifier = Modifier
+                                    .width(136.dp)
+                                    .clickable { onPlayTrack(ytTrack) }
+                            ) {
+                                ArtworkThumb(
+                                    artUri = ytTrack.artUri,
+                                    paletteKey = ytTrack.paletteKey,
+                                    contentDescription = ytTrack.title,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.size(136.dp)
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = ytTrack.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (uiState.currentTrack?.id == ytTrack.id) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = ytTrack.artist,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (!uiState.hasAudioPermission) {
             item(key = "permission_banner") {
                 Surface(

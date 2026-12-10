@@ -85,10 +85,13 @@ data class Track(
     val paletteKey: String = "terracotta",
     val codecLabel: String = "FLAC 24-bit",
     val isLossless: Boolean = true,
-    val lyrics: List<String> = emptyList()
+    val lyrics: List<String> = emptyList(),
+    val ytVideoId: String? = null,
+    val syncedLyrics: List<Pair<Long, String>> = emptyList(),
 ) {
     val formattedDuration: String
         get() {
+            if (durationMs <= 0L) return ""
             val totalSeconds = (durationMs / 1000L).coerceAtLeast(0L)
             val minutes = totalSeconds / 60L
             val seconds = totalSeconds % 60L
@@ -122,6 +125,11 @@ data class PlayerUiState(
     val isUsingSampleLibrary: Boolean = true,
     val hasAudioPermission: Boolean = false,
     val isScanning: Boolean = false,
+    val ytHomeTracks: List<Track> = emptyList(),
+    val ytSearchResults: List<Track> = emptyList(),
+    val ytQueue: List<Track> = emptyList(),
+    val isSearchingYt: Boolean = false,
+    val isLoadingYtHome: Boolean = false,
     val preferences: CadencePreferences = CadencePreferences()
 ) {
     val progress: Float
@@ -130,6 +138,9 @@ data class PlayerUiState(
     val activeLyricIndex: Int
         get() {
             val track = currentTrack ?: return -1
+            if (track.syncedLyrics.isNotEmpty()) {
+                return track.syncedLyrics.indexOfLast { it.first <= positionMs + 300 }.coerceAtLeast(0)
+            }
             if (track.lyrics.isEmpty()) return -1
             return ((progress * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
         }
@@ -137,6 +148,10 @@ data class PlayerUiState(
     val activeLyricLine: String
         get() {
             val track = currentTrack ?: return ""
+            if (track.syncedLyrics.isNotEmpty()) {
+                val idx = activeLyricIndex
+                return track.syncedLyrics.getOrNull(idx)?.second ?: track.codecLabel
+            }
             val idx = activeLyricIndex
             if (idx < 0) return track.codecLabel
             return track.lyrics[idx]
@@ -162,6 +177,10 @@ data class PlayerUiState(
 
     val upNextTracks: List<Track>
         get() {
+            if (currentTrack?.ytVideoId != null && ytQueue.isNotEmpty()) {
+                val curIdx = ytQueue.indexOfFirst { it.ytVideoId == currentTrack.ytVideoId }
+                return if (curIdx >= 0) ytQueue.drop(curIdx + 1) else ytQueue
+            }
             if (tracks.isEmpty()) return emptyList()
             val curIdx = tracks.indexOfFirst { it.id == currentTrack?.id }
             if (curIdx < 0) return tracks
