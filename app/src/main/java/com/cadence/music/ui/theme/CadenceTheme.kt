@@ -22,159 +22,45 @@ import androidx.compose.ui.unit.sp
 import com.cadence.music.model.MotionPreset
 import com.cadence.music.model.ThemePreference
 
-private fun paletteLightScheme(key: String): ColorScheme = when (key) {
-    "cobalt" -> lightColorScheme(
-        primary = Color(0xFFE11D48),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFFD9E2),
-        onPrimaryContainer = Color(0xFF3E0016),
-        secondary = Color(0xFF1E3A8A),
-        onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFDBEAFE),
-        onSecondaryContainer = Color(0xFF0F172A),
-        tertiary = Color(0xFF6366F1),
-        surface = Color(0xFFF6F3EC),
-        onSurface = Color(0xFF161310),
-        surfaceVariant = Color(0xFFEAE4D9),
-        onSurfaceVariant = Color(0xFF575049),
-        surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFF1EDE4),
-        surfaceContainer = Color(0xFFEBE6DC),
-        surfaceContainerHigh = Color(0xFFE4DED3),
-        surfaceContainerHighest = Color(0xFFDCD6C9)
-    )
-    "sage" -> lightColorScheme(
-        primary = Color(0xFF059669),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFD1FAE5),
-        onPrimaryContainer = Color(0xFF022C22),
-        secondary = Color(0xFF065F46),
-        onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFA7F3D0),
-        onSecondaryContainer = Color(0xFF064E3B),
-        tertiary = Color(0xFF0D9488),
-        surface = Color(0xFFF6F3EC),
-        onSurface = Color(0xFF161310),
-        surfaceVariant = Color(0xFFE6E4DC),
-        onSurfaceVariant = Color(0xFF51554D),
-        surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFF1EDE4),
-        surfaceContainer = Color(0xFFEBE6DC),
-        surfaceContainerHigh = Color(0xFFE4DED3),
-        surfaceContainerHighest = Color(0xFFDCD6C9)
-    )
-    "amber" -> lightColorScheme(
-        primary = Color(0xFFD97706),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFEF3C7),
-        onPrimaryContainer = Color(0xFF451A03),
-        secondary = Color(0xFFB45309),
-        onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFFDE68A),
-        onSecondaryContainer = Color(0xFF451A03),
-        tertiary = Color(0xFF92400E),
-        surface = Color(0xFFF6F3EC),
-        onSurface = Color(0xFF161310),
-        surfaceVariant = Color(0xFFEDE4D7),
-        onSurfaceVariant = Color(0xFF5A4E42),
-        surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFF1EDE4),
-        surfaceContainer = Color(0xFFEBE6DC),
-        surfaceContainerHigh = Color(0xFFE4DED3),
-        surfaceContainerHighest = Color(0xFFDCD6C9)
-    )
-    else -> lightColorScheme(
-        primary = Color(0xFFC026D3),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFFAE8FF),
-        onPrimaryContainer = Color(0xFF4A044E),
-        secondary = Color(0xFF6D28D9),
-        onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFEDE9FE),
-        onSecondaryContainer = Color(0xFF2E1065),
-        tertiary = Color(0xFF7C3AED),
-        surface = Color(0xFFF6F3EC),
-        onSurface = Color(0xFF161310),
-        surfaceVariant = Color(0xFFEBE3EB),
-        onSurfaceVariant = Color(0xFF594E59),
-        surfaceContainerLowest = Color(0xFFFFFFFF),
-        surfaceContainerLow = Color(0xFFF1EDE4),
-        surfaceContainer = Color(0xFFEBE6DC),
-        surfaceContainerHigh = Color(0xFFE4DED3),
-        surfaceContainerHighest = Color(0xFFDCD6C9)
-    )
-}
+val AppleCrimson = Color(0xFFFF2D55)
 
-private fun paletteDarkScheme(key: String): ColorScheme = when (key) {
-    "cobalt" -> darkColorScheme(
-        primary = Color(0xFFFF375F),
-        onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFF4C0D1F),
-        onPrimaryContainer = Color(0xFFFFD9E2),
-        secondary = Color(0xFF60A5FA),
-        secondaryContainer = Color(0xFF1E293B),
-        onSecondaryContainer = Color(0xFFDBEAFE),
-        surface = Color(0xFF050507),
-        onSurface = Color(0xFFFFFFFF),
-        onSurfaceVariant = Color(0xFFA1A1AA),
-        surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = Color(0xFF0D0D12),
-        surfaceContainer = Color(0xFF14141B),
-        surfaceContainerHigh = Color(0xFF1C1C26),
-        surfaceContainerHighest = Color(0xFF262633)
-    )
-    "sage" -> darkColorScheme(
-        primary = Color(0xFF10B981),
-        onPrimary = Color(0xFF022C22),
-        primaryContainer = Color(0xFF064E3B),
-        onPrimaryContainer = Color(0xFFD1FAE5),
-        secondary = Color(0xFF34D399),
-        secondaryContainer = Color(0xFF122822),
-        onSecondaryContainer = Color(0xFFA7F3D0),
-        surface = Color(0xFF050507),
-        onSurface = Color(0xFFFFFFFF),
-        onSurfaceVariant = Color(0xFFA1A1AA),
-        surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = Color(0xFF0D110F),
-        surfaceContainer = Color(0xFF131917),
-        surfaceContainerHigh = Color(0xFF1B2421),
-        surfaceContainerHighest = Color(0xFF25302C)
-    )
-    "amber" -> darkColorScheme(
-        primary = Color(0xFFF59E0B),
-        onPrimary = Color(0xFF1F1200),
-        primaryContainer = Color(0xFF451A03),
-        onPrimaryContainer = Color(0xFFFEF3C7),
-        secondary = Color(0xFFFBBF24),
-        secondaryContainer = Color(0xFF291D11),
-        onSecondaryContainer = Color(0xFFFDE68A),
-        surface = Color(0xFF050507),
-        onSurface = Color(0xFFFFFFFF),
-        onSurfaceVariant = Color(0xFFA8A29E),
-        surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = Color(0xFF110E0B),
-        surfaceContainer = Color(0xFF191511),
-        surfaceContainerHigh = Color(0xFF241E18),
-        surfaceContainerHighest = Color(0xFF302820)
-    )
-    else -> darkColorScheme(
-        primary = Color(0xFFE879F9),
-        onPrimary = Color(0xFF2E0536),
-        primaryContainer = Color(0xFF4A044E),
-        onPrimaryContainer = Color(0xFFFAE8FF),
-        secondary = Color(0xFFA78BFA),
-        secondaryContainer = Color(0xFF231836),
-        onSecondaryContainer = Color(0xFFEDE9FE),
-        surface = Color(0xFF050507),
-        onSurface = Color(0xFFFFFFFF),
-        onSurfaceVariant = Color(0xFFA1A1AA),
-        surfaceContainerLowest = Color(0xFF000000),
-        surfaceContainerLow = Color(0xFF100C14),
-        surfaceContainer = Color(0xFF17121E),
-        surfaceContainerHigh = Color(0xFF211A2B),
-        surfaceContainerHighest = Color(0xFF2C2338)
-    )
-}
+private fun solidEditorialDarkScheme(): ColorScheme = darkColorScheme(
+    primary = AppleCrimson,
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFF3A0C18),
+    onPrimaryContainer = Color(0xFFFFD9E2),
+    secondary = Color(0xFFFF6B81),
+    secondaryContainer = Color(0xFF24161A),
+    onSecondaryContainer = Color(0xFFFFD9E2),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFF8E8E93),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF111114),
+    surfaceContainer = Color(0xFF18181C),
+    surfaceContainerHigh = Color(0xFF222227),
+    surfaceContainerHighest = Color(0xFF2C2C32)
+)
+
+private fun solidEditorialLightScheme(): ColorScheme = lightColorScheme(
+    primary = Color(0xFFFA233B),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFD9DE),
+    onPrimaryContainer = Color(0xFF3E000E),
+    secondary = Color(0xFF6B575B),
+    secondaryContainer = Color(0xFFF4E4E7),
+    onSecondaryContainer = Color(0xFF26181B),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0D0D0F),
+    surfaceVariant = Color(0xFFF2F2F7),
+    onSurfaceVariant = Color(0xFF6E6E73),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F7FA),
+    surfaceContainer = Color(0xFFF2F2F7),
+    surfaceContainerHigh = Color(0xFFE5E5EA),
+    surfaceContainerHighest = Color(0xFFD1D1D6)
+)
 
 val CadenceShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
@@ -185,14 +71,14 @@ val CadenceShapes = Shapes(
 )
 
 val CadenceTypography = Typography(
-    displaySmall = TextStyle(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp),
-    headlineMedium = TextStyle(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp),
+    displaySmall = TextStyle(fontSize = 34.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp),
+    headlineMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp),
     titleLarge = TextStyle(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp),
-    titleMedium = TextStyle(fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
-    bodyMedium = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
-    bodySmall = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
+    titleMedium = TextStyle(fontSize = 15.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.15).sp),
+    bodyMedium = TextStyle(fontSize = 14.5.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal),
+    bodySmall = TextStyle(fontSize = 12.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal),
     labelMedium = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum"),
-    labelSmall = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp, fontFeatureSettings = "tnum")
+    labelSmall = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, fontFeatureSettings = "tnum")
 )
 
 @Composable
@@ -214,8 +100,8 @@ fun CadenceTheme(
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        isDark -> paletteDarkScheme(paletteKey)
-        else -> paletteLightScheme(paletteKey)
+        isDark -> solidEditorialDarkScheme()
+        else -> solidEditorialLightScheme()
     }
 
     ProvideCadenceMotion(preset = motionPreset) {
@@ -223,8 +109,6 @@ fun CadenceTheme(
         val effectsSpec = motion.defaultEffects<Color>()
         val animatedScheme = targetScheme.copy(
             primary = animateColorAsState(targetScheme.primary, effectsSpec, label = "primary").value,
-            primaryContainer = animateColorAsState(targetScheme.primaryContainer, effectsSpec, label = "primaryCont").value,
-            secondaryContainer = animateColorAsState(targetScheme.secondaryContainer, effectsSpec, label = "secCont").value,
             surface = animateColorAsState(targetScheme.surface, effectsSpec, label = "surface").value,
             surfaceContainer = animateColorAsState(targetScheme.surfaceContainer, effectsSpec, label = "surfaceCont").value
         )

@@ -42,7 +42,6 @@ import androidx.compose.ui.unit.dp
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
-import com.cadence.music.ui.components.LivingAuraBackdrop
 
 @Composable
 fun SearchScreen(
@@ -63,9 +62,8 @@ fun SearchScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        LivingAuraBackdrop(paletteKey = activePalette)
-
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
@@ -147,7 +145,7 @@ fun SearchScreen(
                                         border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.16f)),
                                         onClick = { onQueryChange(queryHint) }
                                     ) {
-                                        Box(modifier = Modifier.fillMaxSize()) {
+                                        Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
                                             ArtworkThumb(
                                                 artUri = null,
                                                 paletteKey = palette,

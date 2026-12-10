@@ -2,14 +2,15 @@ package com.cadence.music.ui.screens
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -66,16 +67,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -83,13 +82,13 @@ import androidx.compose.ui.unit.sp
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
+import com.cadence.music.ui.components.AgslFluidNowPlayingBackdrop
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.WavyScrubber
 import com.cadence.music.ui.components.editorialAuraColors
-import com.cadence.music.ui.components.editorialCoverRes
 import com.cadence.music.ui.theme.LocalCadenceMotion
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun NowPlayingSheet(
     uiState: PlayerUiState,
@@ -102,17 +101,20 @@ fun NowPlayingSheet(
     onToggleFavorite: (Long) -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
-    onPlayTrack: (Track) -> Unit
+    onPlayTrack: (Track) -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null
 ) {
     val track = uiState.currentTrack ?: return
     val isFavorite = track.id in uiState.favoriteIds
     val motion = LocalCadenceMotion.current
+    val haptics = LocalHapticFeedback.current
 
     var showLyrics by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
     var dragOffset by remember { mutableFloatStateOf(0f) }
 
-    val (aura1, aura2) = editorialAuraColors(track.paletteKey)
+    val (accentAura, _) = editorialAuraColors(track.paletteKey)
     val coverScale by animateFloatAsState(
         targetValue = if (uiState.isPlaying) 1.0f else 0.86f,
         animationSpec = spring(
@@ -125,53 +127,24 @@ fun NowPlayingSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF07070A))
+            .graphicsLayer { translationY = dragOffset.coerceAtLeast(0f) * 0.45f }
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragEnd = {
                         if (dragOffset > 110f) onDismiss()
                         dragOffset = 0f
                     },
+                    onDragCancel = { dragOffset = 0f },
                     onVerticalDrag = { _, dragAmount ->
-                        if (dragAmount > 0f) dragOffset += dragAmount
+                        dragOffset = (dragOffset + dragAmount).coerceAtLeast(0f)
                     }
                 )
             }
     ) {
-        // Full-bleed blurred album artwork backdrop
-        val blurMod = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Modifier.blur(54.dp, BlurredEdgeTreatment.Unbounded)
-        } else {
-            Modifier
-        }
-        Image(
-            painter = painterResource(id = editorialCoverRes(track.paletteKey)),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    scaleX = 1.25f
-                    scaleY = 1.25f
-                    alpha = 0.58f
-                }
-                .then(blurMod)
-        )
-
-        // Rich atmospheric color scrim
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            aura1.copy(alpha = 0.24f),
-                            Color(0x8806060A),
-                            aura2.copy(alpha = 0.20f),
-                            Color(0xEB050508)
-                        )
-                    )
-                )
+        // Real 120fps AGSL swirling album-color fluid mesh (Now Playing & Lyrics only)
+        AgslFluidNowPlayingBackdrop(
+            paletteKey = track.paletteKey,
+            isPlaying = uiState.isPlaying
         )
 
         Column(
@@ -182,57 +155,46 @@ fun NowPlayingSheet(
                 .padding(horizontal = 24.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top controls bar
+            // Top bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    onClick = onDismiss,
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.12f),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = "Collapse",
-                            tint = Color.White,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = "Collapse",
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(28.dp)
+                    )
                 }
 
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
+                        .width(42.dp)
                         .height(4.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.34f))
+                        .background(Color.White.copy(alpha = 0.36f))
                         .clickable(onClick = onDismiss)
                 )
 
-                Surface(
-                    onClick = { onToggleFavorite(track.id) },
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.12f),
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Favorite",
-                            tint = if (isFavorite) aura1 else Color.White,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
+                IconButton(onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleFavorite(track.id)
+                }) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Favorite",
+                        tint = if (isFavorite) Color(0xFFFF2D55) else Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(23.dp)
+                    )
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Center Stage: Physical-scale Artwork OR Kinetic Synced Lyrics
+            // Center Stage: Physical-scale Artwork (with sharedElement) OR Kinetic Synced Lyrics
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -245,23 +207,35 @@ fun NowPlayingSheet(
                     label = "artLyricsToggle"
                 ) { lyricsVisible ->
                     if (!lyricsVisible) {
-                        val artShape = RoundedCornerShape(22.dp)
+                        val artShape = RoundedCornerShape(18.dp)
+                        val sharedMod = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                            with(sharedTransitionScope) {
+                                Modifier.sharedElement(
+                                    sharedContentState = rememberSharedContentState(key = "art_${track.id}"),
+                                    animatedVisibilityScope = animatedVisibilityScope
+                                )
+                            }
+                        } else {
+                            Modifier
+                        }
+
                         Box(
                             modifier = Modifier
-                                .fillMaxWidth(0.90f)
+                                .fillMaxWidth(0.92f)
                                 .aspectRatio(1f)
                                 .graphicsLayer {
                                     scaleX = coverScale
                                     scaleY = coverScale
                                 }
+                                .then(sharedMod)
                                 .shadow(
-                                    elevation = if (uiState.isPlaying) 32.dp else 12.dp,
+                                    elevation = if (uiState.isPlaying) 34.dp else 10.dp,
                                     shape = artShape,
-                                    ambientColor = aura1,
+                                    ambientColor = accentAura,
                                     spotColor = Color.Black
                                 )
                                 .clip(artShape)
-                                .border(0.8.dp, Color.White.copy(alpha = 0.18f), artShape)
+                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), artShape)
                                 .clickable { showLyrics = true }
                         ) {
                             ArtworkThumb(
@@ -279,6 +253,7 @@ fun NowPlayingSheet(
                             activeIndex = uiState.activeLyricIndex,
                             onTapLine = { index ->
                                 if (track.lyrics.isNotEmpty()) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSeek(index.toFloat() / track.lyrics.size.toFloat())
                                 }
                             },
@@ -288,28 +263,40 @@ fun NowPlayingSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            // Track Title & Artist
+            // Track Title (with sharedBounds) & Artist
             Column(modifier = Modifier.fillMaxWidth()) {
+                val titleShared = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
+                    with(sharedTransitionScope) {
+                        Modifier.sharedBounds(
+                            sharedContentState = rememberSharedContentState(key = "title_${track.id}"),
+                            animatedVisibilityScope = animatedVisibilityScope
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+
                 Text(
                     text = track.title,
                     style = MaterialTheme.typography.headlineMedium.copy(fontSize = 24.sp),
                     color = Color.White,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = titleShared
                 )
-                Spacer(modifier = Modifier.height(3.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = "${track.artist} — ${track.album}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.5.sp),
                     color = Color.White.copy(alpha = 0.72f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = Color.White.copy(alpha = 0.12f)
                 ) {
                     Row(
@@ -334,7 +321,7 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Tactile Wavy Scrubber + Timecodes
+            // Tactile Scrubber + Timecodes
             WavyScrubber(
                 progressProvider = { uiState.progress },
                 isPlaying = uiState.isPlaying,
@@ -368,24 +355,36 @@ fun NowPlayingSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(onClick = onToggleShuffle) {
+                IconButton(onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleShuffle()
+                }) {
                     Icon(
                         imageVector = Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
-                        tint = if (uiState.isShuffleEnabled) aura1 else Color.White.copy(alpha = 0.54f),
+                        tint = if (uiState.isShuffleEnabled) Color.White else Color.White.copy(alpha = 0.45f),
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                IconButton(onClick = onSkipPrevious, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSkipPrevious()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous",
                         tint = Color.White,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
                 Surface(
-                    onClick = onTogglePlayPause,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onTogglePlayPause()
+                    },
                     shape = CircleShape,
                     color = Color.White,
                     modifier = Modifier.size(68.dp)
@@ -394,20 +393,29 @@ fun NowPlayingSheet(
                         Icon(
                             imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                            tint = Color(0xFF09090D),
-                            modifier = Modifier.size(34.dp)
+                            tint = Color(0xFF0A0A0D),
+                            modifier = Modifier.size(36.dp)
                         )
                     }
                 }
-                IconButton(onClick = onSkipNext, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onSkipNext()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next",
                         tint = Color.White,
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(36.dp)
                     )
                 }
-                IconButton(onClick = onCycleRepeat) {
+                IconButton(onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCycleRepeat()
+                }) {
                     val icon = if (uiState.repeatMode == RepeatMode.ONE) {
                         Icons.Rounded.RepeatOne
                     } else {
@@ -416,7 +424,7 @@ fun NowPlayingSheet(
                     Icon(
                         imageVector = icon,
                         contentDescription = "Repeat",
-                        tint = if (uiState.repeatMode != RepeatMode.OFF) aura1 else Color.White.copy(alpha = 0.54f),
+                        tint = if (uiState.repeatMode != RepeatMode.OFF) Color.White else Color.White.copy(alpha = 0.45f),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -424,7 +432,7 @@ fun NowPlayingSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Bottom Glass Utility Pills (Lyrics / Up Next)
+            // Bottom Utility Bar (Lyrics / Up Next)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
@@ -433,7 +441,7 @@ fun NowPlayingSheet(
                 Surface(
                     onClick = { showLyrics = !showLyrics },
                     shape = CircleShape,
-                    color = if (showLyrics) Color.White else Color.White.copy(alpha = 0.12f)
+                    color = if (showLyrics) Color.White else Color.White.copy(alpha = 0.14f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -443,13 +451,13 @@ fun NowPlayingSheet(
                         Icon(
                             imageVector = Icons.Rounded.Lyrics,
                             contentDescription = null,
-                            tint = if (showLyrics) Color(0xFF09090D) else Color.White,
+                            tint = if (showLyrics) Color(0xFF0A0A0D) else Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Lyrics",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (showLyrics) Color(0xFF09090D) else Color.White
+                            color = if (showLyrics) Color(0xFF0A0A0D) else Color.White
                         )
                     }
                 }
@@ -457,7 +465,7 @@ fun NowPlayingSheet(
                 Surface(
                     onClick = { showQueue = true },
                     shape = CircleShape,
-                    color = if (showQueue) Color.White else Color.White.copy(alpha = 0.12f)
+                    color = if (showQueue) Color.White else Color.White.copy(alpha = 0.14f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
@@ -467,13 +475,13 @@ fun NowPlayingSheet(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = null,
-                            tint = if (showQueue) Color(0xFF09090D) else Color.White,
+                            tint = if (showQueue) Color(0xFF0A0A0D) else Color.White,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Up Next",
                             style = MaterialTheme.typography.labelMedium,
-                            color = if (showQueue) Color(0xFF09090D) else Color.White
+                            color = if (showQueue) Color(0xFF0A0A0D) else Color.White
                         )
                     }
                 }
@@ -485,7 +493,7 @@ fun NowPlayingSheet(
             ModalBottomSheet(
                 onDismissRequest = { showQueue = false },
                 sheetState = sheetState,
-                containerColor = Color(0xFF14141B),
+                containerColor = Color(0xFF141418),
                 contentColor = Color.White
             ) {
                 Column(
@@ -500,8 +508,7 @@ fun NowPlayingSheet(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
                     )
                     LazyColumn(
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        contentPadding = PaddingValues(vertical = 4.dp)
                     ) {
                         items(uiState.upNextTracks, key = { "q_${it.id}" }) { queued ->
                             TrackListRow(
@@ -559,20 +566,26 @@ private fun KineticLyricsPanel(
                 animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "lyricScale_$index"
             )
+            val blurMod = if (!isActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Modifier.blur(1.5.dp)
+            } else {
+                Modifier
+            }
             Text(
                 text = line,
                 style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 24.sp,
-                    lineHeight = 31.sp,
-                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.SemiBold
+                    fontSize = 25.sp,
+                    lineHeight = 32.sp,
+                    fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold
                 ),
-                color = Color.White.copy(alpha = if (isActive) 1f else 0.34f),
+                color = Color.White.copy(alpha = if (isActive) 1f else 0.36f),
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
                     }
+                    .then(blurMod)
                     .clickable { onTapLine(index) }
             )
         }
