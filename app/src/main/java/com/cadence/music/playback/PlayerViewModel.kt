@@ -933,6 +933,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             lines = List(80) { idx ->
                 SyncedLyricLine(
                     startMs = idx * 2_500L,
+                    endMs = (idx + 1) * 2_500L,
                     text = "Synced lyric line ${idx + 1} for benchmark scrolling verification",
                 )
             },
