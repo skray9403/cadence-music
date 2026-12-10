@@ -53,10 +53,10 @@ import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
 import com.cadence.music.model.PlayerUiState
-import com.cadence.music.ui.theme.AppleCrimson
+import com.cadence.music.ui.theme.MaterialTheme.colorScheme.primary
 import kotlin.math.roundToInt
 
-private val SettingsCardBg = Color(0xFF16161A)
+private val MaterialTheme.colorScheme.surfaceContainerLow = Color(0xFF16161A)
 private val ActiveGreen = Color(0xFF30D158)
 
 @Composable
@@ -89,7 +89,7 @@ fun SettingsScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(MaterialTheme.colorScheme.surface),
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomInsetPadding + 20.dp,
@@ -109,7 +109,7 @@ fun SettingsScreen(
                 FilledTonalIconButton(
                     onClick = onBack,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = SettingsCardBg,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = Color.White,
                     ),
                 ) {
@@ -134,7 +134,7 @@ fun SettingsScreen(
         item(key = "ytAccount") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -162,13 +162,13 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(AppleCrimson.copy(alpha = 0.16f)),
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.AccountCircle,
                                     contentDescription = null,
-                                    tint = AppleCrimson,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(26.dp),
                                 )
                             }
@@ -206,15 +206,15 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.End,
                         ) {
                             TextButton(onClick = onYouTubeSignOut) {
-                                Text("Sign Out", color = AppleCrimson)
+                                Text("Sign Out", color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     } else {
                         Button(
                             onClick = { showLoginDialog = true },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AppleCrimson,
-                                contentColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -232,7 +232,7 @@ fun SettingsScreen(
             val pxApprox = (360f * prefs.nowPlayingBlurStrength).roundToInt()
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -259,7 +259,7 @@ fun SettingsScreen(
                             )
                         }
                         TextButton(onClick = { onSelectBlurStrength(0.085f) }) {
-                            Text("Reset", color = AppleCrimson)
+                            Text("Reset", color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     Slider(
@@ -268,7 +268,7 @@ fun SettingsScreen(
                         valueRange = 0.02f..0.22f,
                         colors = SliderDefaults.colors(
                             thumbColor = Color.White,
-                            activeTrackColor = AppleCrimson,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
                             inactiveTrackColor = Color.White.copy(alpha = 0.18f),
                         ),
                         modifier = Modifier.fillMaxWidth(),
@@ -281,7 +281,7 @@ fun SettingsScreen(
         item(key = "appleCrossMatch") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -298,7 +298,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Rounded.Album,
                             contentDescription = null,
-                            tint = AppleCrimson,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp),
                         )
                         Spacer(Modifier.width(12.dp))
@@ -320,8 +320,8 @@ fun SettingsScreen(
                         checked = prefs.appleMusicCrossMatch,
                         onCheckedChange = onToggleAppleMusicCrossMatch,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = AppleCrimson,
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
                             uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
                             uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
                         ),
@@ -360,7 +360,7 @@ fun SettingsScreen(
             }
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = SettingsCardBg,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -403,8 +403,8 @@ fun SettingsScreen(
                             checked = prefs.usbDirectAudio,
                             onCheckedChange = onToggleUsbDirectAudio,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
-                                checkedTrackColor = AppleCrimson,
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
                                 uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
                                 uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
                             ),

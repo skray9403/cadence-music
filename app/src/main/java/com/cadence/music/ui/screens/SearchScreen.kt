@@ -76,7 +76,7 @@ fun SearchScreen(
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(MaterialTheme.colorScheme.surface)
             .nestedScroll(scrollConnection)
             .statusBarsPadding()
             .imePadding(),

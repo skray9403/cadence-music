@@ -103,7 +103,7 @@ fun CadenceRoot(
         else -> navInset + 96.dp
     }
 
-    val surfaceBg = Color.Black
+    val surfaceBg = MaterialTheme.colorScheme.surface
 
     val entryProvider = entryProvider {
         entry<LibraryRoute> {
@@ -181,7 +181,7 @@ fun CadenceRoot(
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color.Black,
+        color = surfaceBg,
     ) {
         if (isExpandedWidth) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -207,7 +207,7 @@ fun CadenceRoot(
                     modifier = Modifier
                         .width(360.dp)
                         .fillMaxHeight()
-                        .background(Color.Black),
+                        .background(surfaceBg),
                 ) {
                     NowPlayingSheet(
                         uiState = uiState,
@@ -237,7 +237,7 @@ fun CadenceRoot(
         } else {
             val hasSong = uiState.currentTrack != null
             SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+                Box(modifier = Modifier.fillMaxSize().background(surfaceBg)) {
                     // Permanently mounted NavDisplay (never remounted when Now Playing opens)
                     NavDisplay(
                         entries = navState.toDecoratedEntries(entryProvider),
@@ -252,7 +252,7 @@ fun CadenceRoot(
                             .height(statusInset + 22.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent),
+                                    listOf(surfaceBg, surfaceBg.copy(alpha = 0.85f), Color.Transparent),
                                 ),
                             ),
                     )
@@ -263,7 +263,7 @@ fun CadenceRoot(
                             .height(navInset + 110.dp)
                             .background(
                                 Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.60f)),
+                                    listOf(Color.Transparent, surfaceBg.copy(alpha = 0.35f), surfaceBg.copy(alpha = 0.60f)),
                                 ),
                             ),
                     )

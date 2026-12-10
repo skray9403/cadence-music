@@ -68,7 +68,7 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.navigation.LibraryRoute
-import com.cadence.music.ui.theme.AppleCrimson
+import com.cadence.music.ui.theme.MaterialTheme.colorScheme.primary
 import kotlinx.coroutines.flow.SharedFlow
 
 @Composable
@@ -128,7 +128,7 @@ fun LibraryScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) {
                         CircularProgressIndicator(
-                            color = AppleCrimson,
+                            color = MaterialTheme.colorScheme.primary,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(18.dp).padding(end = 4.dp)
                         )
@@ -145,7 +145,7 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Settings",
-                            tint = AppleCrimson
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -170,7 +170,7 @@ fun LibraryScreen(
                         Text(
                             text = "YouTube Music",
                             style = MaterialTheme.typography.labelSmall,
-                            color = AppleCrimson
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                     LazyRow(
@@ -194,7 +194,7 @@ fun LibraryScreen(
                                 Text(
                                     text = ytTrack.title,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (uiState.currentTrack?.id == ytTrack.id) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                                    color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -244,7 +244,7 @@ fun LibraryScreen(
                                 Text(
                                     text = ytTrack.title,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (uiState.currentTrack?.id == ytTrack.id) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                                    color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -345,7 +345,7 @@ fun LibraryScreen(
                                 Text(
                                     text = dlTrack.title,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = if (uiState.currentTrack?.id == dlTrack.id) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                                    color = if (uiState.currentTrack?.id == dlTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -381,7 +381,7 @@ fun LibraryScreen(
                         Icon(
                             imageVector = Icons.Rounded.FolderOpen,
                             contentDescription = null,
-                            tint = AppleCrimson,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(22.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
@@ -563,7 +563,7 @@ private fun LibraryCategoryRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = AppleCrimson,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(24.dp)
             )
             Text(
@@ -572,7 +572,7 @@ private fun LibraryCategoryRow(
                     fontSize = 18.sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                 ),
-                color = if (isSelected) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
             if (trailingCount != null) {
@@ -639,7 +639,7 @@ fun TrackListRow(
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) AppleCrimson else MaterialTheme.colorScheme.onSurface,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

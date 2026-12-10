@@ -83,9 +83,9 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val PearAppleRed = Color(0xFFFF2D55)
-private val PearChromeBg = Color(0xFF1C1C1E)
-private val PearLensBg = Color(0xFF2E2E32)
+private val MaterialTheme.colorScheme.primary = Color(0xFFFF2D55)
+private val MaterialTheme.colorScheme.surfaceContainerHigh = Color(0xFF1C1C1E)
+private val MaterialTheme.colorScheme.secondaryContainer = Color(0xFF2E2E32)
 
 private val BarHeight = 66.dp
 private val CompactHeight = 56.dp
@@ -223,7 +223,7 @@ fun CadenceBottomDock(
                             clip = false,
                         )
                         .clip(CircleShape)
-                        .background(PearChromeBg)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .pointerInput(count, itemPx, expandedTabPx) {
                             awaitEachGesture {
                                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -269,7 +269,7 @@ fun CadenceBottomDock(
                                 Icon(
                                     imageVector = quickTargetTab.icon,
                                     contentDescription = quickTargetTab.label,
-                                    tint = PearAppleRed,
+                                    tint = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.size(26.dp),
                                 )
                             }
@@ -291,7 +291,7 @@ fun CadenceBottomDock(
                                             scaleY = 1f + 0.22f * lift
                                         }
                                         .clip(CircleShape)
-                                        .background(PearLensBg),
+                                        .background(MaterialTheme.colorScheme.secondaryContainer),
                                 )
 
                                 Row(Modifier.fillMaxSize()) {
@@ -299,7 +299,7 @@ fun CadenceBottomDock(
                                         val itemCenter = (i + 0.5f) * slotPx
                                         val closeness = (1f - abs(center - itemCenter) / slotPx).coerceIn(0f, 1f)
                                         val selected = if (isScrubbing) i == hoveredIdx else currentRoute == tab.route
-                                        val tint = if (selected) PearAppleRed else Color.White.copy(alpha = 0.85f)
+                                        val tint = if (selected) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f)
                                         val magnify = 1f + 0.24f * lift * closeness
 
                                         Column(
@@ -344,14 +344,14 @@ fun CadenceBottomDock(
                             spotColor = Color.Black.copy(alpha = 0.55f),
                         )
                         .clip(CircleShape)
-                        .background(PearChromeBg)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .clickable { onSelectRoute(SearchRoute) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = "Search",
-                        tint = if (currentRoute == SearchRoute) PearAppleRed else Color.White,
+                        tint = if (currentRoute == SearchRoute) MaterialTheme.colorScheme.primary else Color.White,
                         modifier = Modifier.size(27.dp),
                     )
                 }
@@ -385,7 +385,7 @@ private fun PearMiniPlayer(
                 spotColor = Color.Black.copy(alpha = 0.55f),
             )
             .clip(CircleShape)
-            .background(PearChromeBg)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onExpand)
             .pointerInput(Unit) {
                 detectVerticalDragGestures { _, dragAmount ->
