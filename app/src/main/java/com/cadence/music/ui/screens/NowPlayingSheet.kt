@@ -3,7 +3,9 @@ package com.cadence.music.ui.screens
 import android.app.Activity
 import android.content.Intent
 import android.media.AudioManager
+import android.graphics.Matrix
 import android.provider.Settings
+import android.view.SurfaceTexture
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -73,10 +75,16 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -142,6 +150,8 @@ import android.view.TextureView
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.VideoSize
+import com.cadence.music.audio.dsp.CadenceDspStore
 import androidx.media3.exoplayer.ExoPlayer
 import com.cadence.music.nectar.NectarLinkInlinePanel
 import com.cadence.music.nectar.NectarPeer
@@ -289,15 +299,101 @@ fun NowPlayingSheet(
                     when (panel) {
                         PanelMode.Artwork -> Column(Modifier.fillMaxSize()) {
                             Spacer(Modifier.weight(1f))
-                            TitleRow(
-                                track = current,
-                                isFavorite = isFavorite,
-                                dlProgress = dlProgress,
-                                isDownloaded = isDownloaded,
-                                onFavorite = { onToggleFavorite(current.id) },
-                                onDownload = { onDownloadTrack(current) },
-                                onMore = { mode = PanelMode.Queue },
-                            )
+                            val context = LocalContext.current
+                            val dspCfg = remember { CadenceDspStore.current() }
+                            var showMoreMenu by remember { mutableStateOf(false) }
+                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg) {
+                                val codec = when {
+                                    current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
+                                    current.ytVideoId != null -> "Opus 160k"
+                                    else -> current.codecLabel.ifBlank { "AAC" }
+                                }
+                                val path = when {
+                                    uiState.usbAudio.isBitPerfectActive -> "Bit-Perfect USB"
+                                    uiState.usbAudio.uacExclusiveClaimed -> "Direct UAC"
+                                    dspCfg.enabled -> "DSP Active"
+                                    else -> "Direct"
+                                }
+                                "$codec · $path"
+                            }
+                            Box {
+                                TitleRow(
+                                    track = current,
+                                    isFavorite = isFavorite,
+                                    dlProgress = dlProgress,
+                                    isDownloaded = isDownloaded,
+                                    onFavorite = { onToggleFavorite(current.id) },
+                                    onDownload = { onDownloadTrack(current) },
+                                    onMore = { showMoreMenu = true },
+                                )
+                                DropdownMenu(
+                                    expanded = showMoreMenu,
+                                    onDismissRequest = { showMoreMenu = false },
+                                    containerColor = Color(0xFF1E1E24),
+                                    shape = RoundedCornerShape(20.dp),
+                                ) {
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(audioPathLabel, color = Color.White, fontWeight = FontWeight.SemiBold)
+                                                Text(
+                                                    uiState.usbAudio.connectedDeviceName ?: "Phone / Bluetooth Output",
+                                                    color = Color.White.copy(alpha = 0.6f),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                )
+                                            }
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Usb, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = { showMoreMenu = false },
+                                    )
+                                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+                                    DropdownMenuItem(
+                                        text = {
+                                            val active = CadenceDspStore.current().enabled
+                                            Text(if (active) "Disable Cadence DSP" else "Enable Clarity DSP", color = Color.White)
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = {
+                                            val cur = CadenceDspStore.current()
+                                            CadenceDspStore.update(
+                                                if (cur.enabled) cur.copy(enabled = false)
+                                                else cur.copy(enabled = true, clarityEnabled = true, crossfeedEnabled = true)
+                                            )
+                                            showMoreMenu = false
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Playing Next Queue", color = Color.White) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            mode = PanelMode.Queue
+                                        },
+                                    )
+                                    if (current.ytVideoId != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (isDownloaded) "Downloaded Offline" else "Download Track", color = Color.White) },
+                                            leadingIcon = { Icon(if (isDownloaded) Icons.Rounded.DownloadDone else Icons.Rounded.Download, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                            onClick = {
+                                                showMoreMenu = false
+                                                onDownloadTrack(current)
+                                            },
+                                        )
+                                    }
+                                    DropdownMenuItem(
+                                        text = { Text("Share Track", color = Color.White) },
+                                        leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
+                                            }
+                                            context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
+                                        },
+                                    )
+                                }
+                            }
                         }
 
                         PanelMode.Lyrics -> Column(Modifier.fillMaxSize()) {
@@ -398,7 +494,26 @@ fun NowPlayingSheet(
                             positionMs = uiState.positionMs,
                             durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
                             onSeek = onSeek,
-                            badge = if (current.isLossless) current.codecLabel.ifBlank { "Lossless" } else null,
+                            badge = buildString {
+                                append(
+                                    when {
+                                        current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
+                                        current.ytVideoId != null -> "Opus 160k"
+                                        else -> current.codecLabel.ifBlank { "AAC" }
+                                    }
+                                )
+                                append(" · ")
+                                val dspOn = CadenceDspStore.current().enabled
+                                val autoBypass = dspOn && CadenceDspStore.current().bypassOnBitPerfectUsb && uiState.usbAudio.isBitPerfectActive
+                                append(
+                                    when {
+                                        uiState.usbAudio.isBitPerfectActive -> "Bit-Perfect USB"
+                                        uiState.usbAudio.uacExclusiveClaimed -> "Direct UAC"
+                                        dspOn && !autoBypass -> "DSP"
+                                        else -> "Direct"
+                                    }
+                                )
+                            },
                         )
                         Spacer(Modifier.height(18.dp))
                         Transport(
@@ -417,31 +532,55 @@ fun NowPlayingSheet(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 30.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
+                    val lyricsActive = mode == PanelMode.Lyrics
+                    val nectarActive = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null
+                    val queueActive = mode == PanelMode.Queue
+                    val anyActive = lyricsActive || nectarActive || queueActive
+                    val wLyrics by animateFloatAsState(
+                        if (lyricsActive) 1.48f else if (anyActive) 0.82f else 1f,
+                        spring(dampingRatio = 0.72f, stiffness = 360f),
+                        label = "wLyrics",
+                    )
+                    val wNectar by animateFloatAsState(
+                        if (nectarActive) 1.48f else if (anyActive) 0.82f else 1f,
+                        spring(dampingRatio = 0.72f, stiffness = 360f),
+                        label = "wNectar",
+                    )
+                    val wQueue by animateFloatAsState(
+                        if (queueActive) 1.48f else if (anyActive) 0.82f else 1f,
+                        spring(dampingRatio = 0.72f, stiffness = 360f),
+                        label = "wQueue",
+                    )
+
                     ToggleIcon(
                         icon = Icons.Rounded.FormatQuote,
                         description = "Lyrics",
-                        active = mode == PanelMode.Lyrics,
+                        active = lyricsActive,
                         accent = topColor,
                         dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
+                        modifier = Modifier.weight(wLyrics),
                     ) {
                         mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
                     }
-                    OutputButton(
-                        active = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null,
+                    ToggleIcon(
+                        icon = Icons.Rounded.Cast,
+                        description = "NectarLink Streaming",
+                        active = nectarActive,
                         accent = topColor,
-                        onClick = {
-                            mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
-                        },
-                    )
+                        modifier = Modifier.weight(wNectar),
+                    ) {
+                        mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
+                    }
                     ToggleIcon(
                         icon = Icons.AutoMirrored.Rounded.QueueMusic,
                         description = "Playing Next",
-                        active = mode == PanelMode.Queue,
+                        active = queueActive,
                         accent = topColor,
+                        modifier = Modifier.weight(wQueue),
                     ) {
                         mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
                     }
@@ -706,15 +845,15 @@ private fun FullBleedArtwork(
         }
 
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
-        val dim = 0.18f + 0.50f * bright
+        val dim = 0.12f + 0.34f * bright
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.56f to Color.Black.copy(alpha = dim * 0.7f),
+                        0.45f to Color.Transparent,
+                        0.64f to Color.Black.copy(alpha = dim * 0.6f),
                         1f to Color.Black.copy(alpha = dim),
                     ),
                 )
@@ -1040,39 +1179,127 @@ private fun Transport(
     onToggle: () -> Unit,
     onNext: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TransportButton(Icons.Rounded.FastRewind, "Previous", 54.dp, onPrevious)
-        TransportButton(
-            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-            if (isPlaying) "Pause" else "Play",
-            74.dp,
-            onToggle,
+        SideTransportCircle(
+            icon = Icons.Rounded.FastRewind,
+            description = "Previous",
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onPrevious()
+            },
         )
-        TransportButton(Icons.Rounded.FastForward, "Next", 54.dp, onNext)
+        PlayPauseSquircle(
+            isPlaying = isPlaying,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onToggle()
+            },
+        )
+        SideTransportCircle(
+            icon = Icons.Rounded.FastForward,
+            description = "Next",
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onNext()
+            },
+        )
     }
 }
 
 @Composable
-private fun TransportButton(
+private fun SideTransportCircle(
     icon: ImageVector,
     description: String,
-    size: Dp,
     onClick: () -> Unit,
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pressed) 0.82f else 1f, label = "tp")
+    val scale by animateFloatAsState(
+        if (pressed) 0.88f else 1f,
+        spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "sideScale",
+    )
+    val radius by animateDpAsState(
+        if (pressed) 20.dp else 31.dp,
+        spring(dampingRatio = 0.72f, stiffness = 420f),
+        label = "sideRad",
+    )
     val bg by animateColorAsState(
-        if (pressed) Color.White.copy(alpha = 0.12f) else Color.Transparent,
-        label = "tpbg",
+        if (pressed) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.13f),
+        tween(160),
+        label = "sideBg",
     )
     Box(
         Modifier
-            .size(size + 26.dp)
-            .clip(CircleShape)
+            .size(62.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(radius))
+            .background(bg)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onTap = { onClick() },
+                )
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(30.dp))
+    }
+}
+
+@Composable
+private fun PlayPauseSquircle(
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val width by animateDpAsState(
+        when {
+            pressed -> 96.dp
+            isPlaying -> 106.dp
+            else -> 72.dp
+        },
+        spring(dampingRatio = 0.68f, stiffness = 380f),
+        label = "ppW",
+    )
+    val radius by animateDpAsState(
+        when {
+            pressed -> 24.dp
+            isPlaying -> 20.dp
+            else -> 36.dp
+        },
+        spring(dampingRatio = 0.7f, stiffness = 380f),
+        label = "ppR",
+    )
+    val scale by animateFloatAsState(
+        if (pressed) 0.92f else 1f,
+        spring(dampingRatio = 0.65f, stiffness = 500f),
+        label = "ppS",
+    )
+    val bg by animateColorAsState(
+        when {
+            pressed -> Color.White.copy(alpha = 0.34f)
+            isPlaying -> Color.White.copy(alpha = 0.24f)
+            else -> Color.White.copy(alpha = 0.18f)
+        },
+        tween(180),
+        label = "ppBg",
+    )
+    Box(
+        Modifier
+            .size(width = width, height = 62.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .clip(RoundedCornerShape(radius))
             .background(bg)
             .pointerInput(Unit) {
                 detectTapGestures(
@@ -1087,12 +1314,10 @@ private fun TransportButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            icon,
-            description,
+            if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+            if (isPlaying) "Pause" else "Play",
             tint = Color.White,
-            modifier = Modifier
-                .size(size)
-                .graphicsLayer { scaleX = scale; scaleY = scale },
+            modifier = Modifier.size(36.dp),
         )
     }
 }
@@ -1135,50 +1360,71 @@ private fun VolumeRow() {
 }
 
 @Composable
-private fun OutputButton(
-    active: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-) {
-    ToggleIcon(
-        icon = Icons.Rounded.Cast,
-        description = "NectarLink Streaming",
-        active = active,
-        accent = accent,
-        onClick = onClick,
-    )
-}
-
-@Composable
 private fun ToggleIcon(
     icon: ImageVector,
     description: String,
     active: Boolean,
     accent: Color,
     dimmed: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    var pressed by remember { mutableStateOf(false) }
+    val corner by animateDpAsState(
+        when {
+            pressed -> 24.dp
+            active -> 24.dp
+            else -> 16.dp
+        },
+        spring(dampingRatio = 0.74f, stiffness = 380f),
+        label = "tc",
+    )
+    val scale by animateFloatAsState(
+        if (pressed) 0.94f else 1f,
+        spring(dampingRatio = 0.65f, stiffness = 480f),
+        label = "ts",
+    )
     val bg by animateColorAsState(
-        if (active) Color.White.copy(alpha = 0.92f) else Color.Transparent,
+        when {
+            active -> Color.White.copy(alpha = 0.90f)
+            pressed -> Color.White.copy(alpha = 0.22f)
+            dimmed -> Color.White.copy(alpha = 0.06f)
+            else -> Color.White.copy(alpha = 0.13f)
+        },
+        tween(180),
         label = "tbg",
     )
     val tint by animateColorAsState(
         when {
             active -> accent
-            dimmed -> LocalTint.current.copy(alpha = 0.30f)
-            else -> LocalTint.current.copy(alpha = 0.90f)
+            dimmed -> LocalTint.current.copy(alpha = 0.34f)
+            else -> Color.White.copy(alpha = 0.92f)
         },
+        tween(180),
         label = "ttint",
     )
     Box(
-        Modifier
-            .size(50.dp)
-            .clip(CircleShape)
+        modifier
+            .height(50.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clip(RoundedCornerShape(corner))
             .background(bg)
-            .clickable(onClick = onClick),
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        tryAwaitRelease()
+                        pressed = false
+                    },
+                    onTap = { onClick() },
+                )
+            },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(27.dp))
+        Icon(icon, description, tint = tint, modifier = Modifier.size(26.dp))
     }
 }
 
@@ -1269,12 +1515,24 @@ private fun LyricsPanel(
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     var lastUserScroll by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(dragged) { if (dragged) lastUserScroll = System.currentTimeMillis() }
+        var userPausedFollow by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) {
+        if (dragged) {
+            lastUserScroll = System.currentTimeMillis()
+            userPausedFollow = true
+        }
+    }
+    LaunchedEffect(lastUserScroll) {
+        if (userPausedFollow) {
+            delay(4000)
+            userPausedFollow = false
+        }
+    }
 
-    LaunchedEffect(active) {
-        if (System.currentTimeMillis() - lastUserScroll > 3000) {
+    LaunchedEffect(active, userPausedFollow) {
+        if (!userPausedFollow && System.currentTimeMillis() - lastUserScroll > 3500) {
             val viewport = listState.layoutInfo.viewportSize.height
-            listState.animateScrollToItem(active, scrollOffset = -(viewport * 0.22f).toInt())
+            listState.animateScrollToItem(active, scrollOffset = -(viewport * 0.28f).toInt())
         }
     }
 
@@ -1552,6 +1810,27 @@ private fun MotionPosterLayer(
     var videoReady by remember(url) { mutableStateOf(false) }
     val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(380), label = "motionAlpha")
 
+    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
+    var videoSize by remember { mutableStateOf(VideoSize.UNKNOWN) }
+
+    fun applyCenterCrop(tv: TextureView, vs: VideoSize) {
+        val vw = tv.width.toFloat()
+        val vh = tv.height.toFloat()
+        val w = vs.width.toFloat()
+        val h = vs.height.toFloat()
+        if (vw <= 0f || vh <= 0f || w <= 0f || h <= 0f) return
+        val scale = maxOf(vw / w, vh / h)
+        val sx = (w * scale) / vw
+        val sy = (h * scale) / vh
+        val dx = (vw - w * scale) * 0.5f
+        val dy = (vh - h * scale) * 0.25f
+        val m = Matrix().apply {
+            setScale(sx, sy, 0f, 0f)
+            postTranslate(dx, dy)
+        }
+        tv.setTransform(m)
+    }
+
     val exoPlayer = remember(url) {
         ExoPlayer.Builder(context).build().apply {
             volume = 0f
@@ -1561,6 +1840,10 @@ private fun MotionPosterLayer(
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {
                     videoReady = true
+                }
+                override fun onVideoSizeChanged(size: VideoSize) {
+                    videoSize = size
+                    textureViewRef?.let { applyCenterCrop(it, size) }
                 }
             })
             prepare()
@@ -1576,6 +1859,10 @@ private fun MotionPosterLayer(
     AndroidView(
         factory = { ctx ->
             TextureView(ctx).also { tv ->
+                textureViewRef = tv
+                tv.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    applyCenterCrop(tv, videoSize)
+                }
                 exoPlayer.setVideoTextureView(tv)
             }
         },

@@ -51,7 +51,7 @@ class ProgressiveArtTransformation(
 
     private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
 
-    override val cacheKey: String = "pixel-frosted-art-v8-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
+    override val cacheKey: String = "pixel-frosted-art-v9-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -99,10 +99,10 @@ class ProgressiveArtTransformation(
             }
         }
         val n = count.coerceAtLeast(1L)
-        // Calm deep frosted surface tint (like Android 16/17 Pixel launcher scrim)
-        val matteR = (((sumR / n).toInt() * 0.28f) + 18f).roundToInt().coerceIn(14, 58)
-        val matteG = (((sumG / n).toInt() * 0.28f) + 20f).roundToInt().coerceIn(16, 62)
-        val matteB = (((sumB / n).toInt() * 0.28f) + 22f).roundToInt().coerceIn(18, 66)
+        // Luminous artwork-matched frosted tint (keeps rich color pockets instead of flat dark grey)
+        val matteR = (((sumR / n).toInt() * 0.48f) + 12f).roundToInt().coerceIn(14, 92)
+        val matteG = (((sumG / n).toInt() * 0.48f) + 12f).roundToInt().coerceIn(14, 92)
+        val matteB = (((sumB / n).toInt() * 0.48f) + 14f).roundToInt().coerceIn(16, 96)
 
         val r = IntArray(w * h)
         val g = IntArray(w * h)
@@ -143,15 +143,20 @@ class ProgressiveArtTransformation(
         val out = IntArray(w * h)
         for (y in 0 until h) {
             val f = y.toFloat() / coverH
-            // Feathered matte frost veil starting smoothly above title, deepening behind controls
-            val veil = smooth((f - 0.54f) / 0.42f) * 0.58f
+            // Subtle frosted veil + slight chroma lift so color pockets stay lush behind controls
+            val veil = smooth((f - 0.50f) / 0.46f) * 0.28f
             val inv = 1f - veil
+            val boost = 1f + smooth((f - 0.52f) / 0.45f) * 0.16f
             val o = y * w
             for (x in 0 until w) {
                 val i = o + x
-                val rr = (r[i] * inv + matteR * veil).roundToInt().coerceIn(0, 255)
-                val gg = (g[i] * inv + matteG * veil).roundToInt().coerceIn(0, 255)
-                val bb = (b[i] * inv + matteB * veil).roundToInt().coerceIn(0, 255)
+                val avg = (r[i] + g[i] + b[i]) / 3f
+                val cr = (avg + (r[i] - avg) * boost).coerceIn(0f, 255f)
+                val cg = (avg + (g[i] - avg) * boost).coerceIn(0f, 255f)
+                val cb = (avg + (b[i] - avg) * boost).coerceIn(0f, 255f)
+                val rr = (cr * inv + matteR * veil).roundToInt().coerceIn(0, 255)
+                val gg = (cg * inv + matteG * veil).roundToInt().coerceIn(0, 255)
+                val bb = (cb * inv + matteB * veil).roundToInt().coerceIn(0, 255)
                 out[i] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
             }
         }
