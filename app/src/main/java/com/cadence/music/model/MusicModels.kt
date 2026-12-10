@@ -48,7 +48,6 @@ data class Track(
     val ytVideoId: String? = null,
     val syncedLyrics: List<Pair<Long, String>> = emptyList(),
     val motionPosterUrl: String? = null,
-    val upgradedArtUri: String? = null,
 ) {
     val formattedDuration: String
         get() {
@@ -90,6 +89,7 @@ data class YtCollectionDetail(
     val tracks: List<Track> = emptyList(),
     val albums: List<YtCollection> = emptyList(),
     val motionPosterUrl: String? = null,
+    val upgradedArtUri: String? = null,
 )
 
 @Immutable
