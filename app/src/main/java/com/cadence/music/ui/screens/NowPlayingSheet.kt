@@ -5,7 +5,6 @@ import android.content.Intent
 import android.media.AudioManager
 import android.graphics.Matrix
 import android.provider.Settings
-import android.view.SurfaceTexture
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
