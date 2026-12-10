@@ -136,7 +136,14 @@ import com.cadence.music.lyrics.SyncedLyricLine
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
-import com.cadence.music.nectar.NectarLinkSheet
+import android.os.Build
+import android.view.RoundedCorner
+import android.view.TextureView
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
+import com.cadence.music.nectar.NectarLinkInlinePanel
 import com.cadence.music.nectar.NectarPeer
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.PearArtworkPalette
@@ -153,7 +160,7 @@ private val LocalTint = compositionLocalOf { Color.White }
 private val Dim: Color
     @Composable get() = LocalTint.current.copy(alpha = 0.62f)
 
-private enum class PanelMode { Artwork, Lyrics, Queue }
+private enum class PanelMode { Artwork, Lyrics, Queue, NectarLink }
 
 private const val CoverAspect = 0.76f
 
@@ -192,7 +199,6 @@ fun NowPlayingSheet(
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
-    var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val offsetY = remember { Animatable(0f) }
@@ -214,14 +220,24 @@ fun NowPlayingSheet(
     val dlProgress = videoId?.let { uiState.downloadProgress[it] }
     val isDownloaded = videoId != null && videoId in uiState.downloadedVideoIds
 
+    val rootView = LocalView.current
+    val density = LocalDensity.current
+    val deviceCornerDp = remember(rootView, density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = rootView.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+            if (r > 0) with(density) { r.toDp() } else 44.dp
+        } else 36.dp
+    }
+
     CompositionLocalProvider(LocalTint provides palette.tint) {
         Box(
             containerModifier
                 .fillMaxSize()
                 .graphicsLayer {
                     translationY = offsetY.value
-                    shape = RoundedCornerShape(if (offsetY.value > 1f) 32.dp else 0.dp)
-                    clip = true
+                    val dragging = offsetY.value > 1f
+                    shape = if (dragging) RoundedCornerShape(deviceCornerDp) else RoundedCornerShape(0.dp)
+                    clip = dragging
                 }
                 .background(palette.bottom)
                 .pointerInput(Unit) { detectTapGestures { } }
@@ -238,6 +254,7 @@ fun NowPlayingSheet(
         ) {
             FullBleedArtwork(
                 artUri = current.artUri,
+                motionPosterUrl = current.motionPosterUrl,
                 paletteKey = current.paletteKey,
                 palette = palette,
                 sharp = mode == PanelMode.Artwork,
@@ -395,11 +412,29 @@ fun NowPlayingSheet(
                         dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
                     ) {
                         mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
+
+                        PanelMode.NectarLink -> Column(Modifier.fillMaxSize()) {
+                            CompactHeader(
+                                track = current,
+                                isFavorite = isFavorite,
+                                onFavorite = { onToggleFavorite(current.id) },
+                            )
+                            NectarLinkInlinePanel(
+                                state = uiState.nectarLink,
+                                onSelectPeer = onNectarSelectPeer,
+                                onReturnToPhone = onNectarReturnToPhone,
+                                onRescan = onNectarRescan,
+                                onManualConnect = onNectarManualConnect,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                     OutputButton(
-                        active = uiState.nectarLink.activePeer != null,
+                        active = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null,
                         accent = topColor,
-                        onClick = { showNectarLinkSheet = true },
+                        onClick = {
+                            mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
+                        },
                     )
                     ToggleIcon(
                         icon = Icons.AutoMirrored.Rounded.QueueMusic,
@@ -411,26 +446,6 @@ fun NowPlayingSheet(
                     }
                 }
                 Spacer(Modifier.height(8.dp))
-            }
-
-            if (showNectarLinkSheet) {
-                NectarLinkSheet(
-                    state = uiState.nectarLink,
-                    onDismiss = { showNectarLinkSheet = false },
-                    onSelectPeer = { peer ->
-                        onNectarSelectPeer(peer)
-                        showNectarLinkSheet = false
-                    },
-                    onReturnToPhone = {
-                        onNectarReturnToPhone()
-                        showNectarLinkSheet = false
-                    },
-                    onRescan = onNectarRescan,
-                    onManualConnect = { hostPort ->
-                        onNectarManualConnect(hostPort)
-                        showNectarLinkSheet = false
-                    },
-                )
             }
 
             val editLine = uiState.lyricsDoc?.lines?.getOrNull(editingLineIndex)
@@ -623,6 +638,7 @@ private fun LyricsLineEditorDialog(
 @Composable
 private fun FullBleedArtwork(
     artUri: String?,
+    motionPosterUrl: String?,
     paletteKey: String,
     palette: PearArtworkPalette,
     sharp: Boolean,
@@ -664,9 +680,10 @@ private fun FullBleedArtwork(
                     drawRect(
                         Brush.verticalGradient(
                             0f to Color.Black,
-                            0.82f to Color.Black,
-                            0.90f to Color.Black.copy(alpha = 0.65f),
-                            0.96f to Color.Black.copy(alpha = 0.20f),
+                            0.58f to Color.Black,
+                            0.72f to Color.Black.copy(alpha = 0.55f),
+                            0.82f to Color.Black.copy(alpha = 0.12f),
+                            0.88f to Color.Transparent,
                             1f to Color.Transparent,
                         ),
                         blendMode = BlendMode.DstIn,
@@ -679,6 +696,12 @@ private fun FullBleedArtwork(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+            if (!motionPosterUrl.isNullOrBlank() && sharp) {
+                MotionPosterLayer(
+                    url = motionPosterUrl,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
@@ -1241,7 +1264,7 @@ private fun LyricsPanel(
         }
     }
 
-    val active = resolvedLines.indexOfLast { it.startMs <= adjustedPos + 300L }.coerceAtLeast(0)
+    val active = resolvedLines.indexOfLast { it.startMs <= smoothPos + 250L }.coerceAtLeast(0)
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     var lastUserScroll by remember { mutableLongStateOf(0L) }
@@ -1516,4 +1539,45 @@ private fun ForceLightSystemBars() {
             controller?.isAppearanceLightNavigationBars = false
         }
     }
+}
+
+
+@Composable
+private fun MotionPosterLayer(
+    url: String,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var videoReady by remember(url) { mutableStateOf(false) }
+    val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(380), label = "motionAlpha")
+
+    val exoPlayer = remember(url) {
+        ExoPlayer.Builder(context).build().apply {
+            volume = 0f
+            repeatMode = Player.REPEAT_MODE_ONE
+            playWhenReady = true
+            setMediaItem(MediaItem.fromUri(url))
+            addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    videoReady = true
+                }
+            })
+            prepare()
+        }
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose {
+            runCatching { exoPlayer.release() }
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            TextureView(ctx).also { tv ->
+                exoPlayer.setVideoTextureView(tv)
+            }
+        },
+        modifier = modifier.graphicsLayer { alpha = videoAlpha },
+    )
 }

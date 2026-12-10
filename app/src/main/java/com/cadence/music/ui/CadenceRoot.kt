@@ -39,7 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import android.os.Build
+import android.view.RoundedCorner
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -50,10 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.model.PlayerUiState
-import com.cadence.music.model.PunchHoleMode
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.components.CadenceBottomDock
-import com.cadence.music.ui.components.PunchHoleOverlay
 import com.cadence.music.ui.navigation.AlbumDetailRoute
 import com.cadence.music.ui.navigation.AlbumsRoute
 import com.cadence.music.ui.navigation.CADENCE_TOP_LEVEL_DESTINATIONS
@@ -166,6 +168,7 @@ fun CadenceRoot(
                     onToggleUsbDirectAudio = viewModel::setUsbDirectAudio,
                     onYouTubeSignIn = viewModel::signInYouTube,
                     onYouTubeSignOut = viewModel::signOutYouTube,
+                    onRequestUsbPermission = viewModel::requestUsbDacPermission,
                 )
             }
         }
@@ -268,11 +271,19 @@ fun CadenceRoot(
                         label = "pearNowPlaying",
                     ) { open ->
                         val boundsSpec = spring<Rect>(dampingRatio = 0.86f, stiffness = 360f)
+                        val view = LocalView.current
+                        val density = LocalDensity.current
+                        val deviceCornerDp = remember(view, density) {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val r = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+                                if (r > 0) with(density) { r.toDp() } else 44.dp
+                            } else 36.dp
+                        }
                         val container = Modifier.sharedBounds(
                             rememberSharedContentState("np-container"),
                             animatedVisibilityScope = this@AnimatedContent,
                             boundsTransform = { _, _ -> boundsSpec },
-                            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(30.dp)),
+                            clipInOverlayDuringTransition = OverlayClip(RoundedCornerShape(deviceCornerDp)),
                         )
                         val art = Modifier.sharedElement(
                             rememberSharedContentState("np-art"),
@@ -326,15 +337,7 @@ fun CadenceRoot(
                         }
                     }
 
-                    PunchHoleOverlay(
-                        mode = PunchHoleMode.HALO_RING,
-                        track = uiState.currentTrack,
-                        isPlaying = uiState.isPlaying,
-                        progress = uiState.progress,
-                        lyricLine = uiState.activeLyricLine,
-                        onTogglePlayPause = viewModel::togglePlayPause,
-                        onOpenNowPlaying = { showNowPlaying = true },
-                    )
+
                 }
             }
         }

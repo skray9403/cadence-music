@@ -7,14 +7,14 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -27,13 +27,10 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,51 +47,29 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val SheetSurface = Color(0xFF121214)
-private val CardSurface = Color(0xFF1C1C20)
-private val ActiveSurface = Color(0xFF232329)
+private val CardSurface = Color.White.copy(alpha = 0.11f)
+private val ActiveSurface = Color.White.copy(alpha = 0.20f)
 private val AccentCrimson = Color(0xFFFF2D55)
 private val ActiveGreen = Color(0xFF30D158)
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun NectarLinkSheet(
+fun NectarLinkInlinePanel(
     state: NectarLinkUiState,
-    onDismiss: () -> Unit,
     onSelectPeer: (NectarPeer) -> Unit,
     onReturnToPhone: () -> Unit,
     onRescan: () -> Unit,
     onManualConnect: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var manualHostPort by remember { mutableStateOf("") }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = SheetSurface,
-        contentColor = Color.White,
-        dragHandle = {
-            Box(
-                modifier = Modifier
-                    .padding(top = 10.dp, bottom = 6.dp)
-                    .width(38.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
-            )
-        },
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // Header
+        item(key = "nl_header") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -109,7 +84,7 @@ fun NectarLinkSheet(
                             text = "NectarLink",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 22.sp,
+                                fontSize = 20.sp,
                                 letterSpacing = (-0.4).sp,
                             ),
                             color = Color.White,
@@ -126,7 +101,7 @@ fun NectarLinkSheet(
                         Text(
                             text = "${state.deviceName} · ${state.localEndpoint}",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = Color.White.copy(alpha = 0.55f),
+                            color = Color.White.copy(alpha = 0.6f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -136,18 +111,19 @@ fun NectarLinkSheet(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Rescan NectarLink",
-                        tint = Color.White.copy(alpha = 0.8f),
+                        tint = Color.White.copy(alpha = 0.85f),
                     )
                 }
             }
+        }
 
-            // Active handoff banner
-            if (state.activePeer != null) {
+        if (state.activePeer != null) {
+            item(key = "nl_active") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .background(AccentCrimson.copy(alpha = 0.16f))
+                        .background(AccentCrimson.copy(alpha = 0.24f))
                         .clickable { onReturnToPhone() }
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -156,7 +132,7 @@ fun NectarLinkSheet(
                     Icon(
                         imageVector = Icons.Rounded.CastConnected,
                         contentDescription = null,
-                        tint = AccentCrimson,
+                        tint = Color.White,
                         modifier = Modifier.size(22.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -170,22 +146,24 @@ fun NectarLinkSheet(
                         Text(
                             text = "Tap to return playback to this phone",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.7f),
+                            color = Color.White.copy(alpha = 0.78f),
                         )
                     }
                 }
             }
+        }
 
-            // Error line
-            state.lastError?.let { err ->
+        state.lastError?.let { err ->
+            item(key = "nl_err") {
                 Text(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
                     color = AccentCrimson,
                 )
             }
+        }
 
-            // Discovered NectarLink peers
+        item(key = "nl_label") {
             Text(
                 text = "NEARBY NECTARLINK DEVICES",
                 style = MaterialTheme.typography.labelSmall.copy(
@@ -193,16 +171,18 @@ fun NectarLinkSheet(
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.8.sp,
                 ),
-                color = Color.White.copy(alpha = 0.45f),
+                color = Color.White.copy(alpha = 0.55f),
             )
+        }
 
-            if (state.peers.isEmpty()) {
+        if (state.peers.isEmpty()) {
+            item(key = "nl_empty") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .background(CardSurface)
-                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
                     Text(
                         text = if (state.isScanning) {
@@ -211,70 +191,69 @@ fun NectarLinkSheet(
                             "No NectarLink devices found on Wi-Fi yet. Open NectarLink on another device or connect directly below."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.6f),
+                        color = Color.White.copy(alpha = 0.68f),
                     )
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.peers.forEach { peer ->
-                        val isActive = state.activePeer?.deviceId == peer.deviceId
-                        val isTransferring = state.transferringDeviceId == peer.deviceId
-                        Row(
+            }
+        } else {
+            items(state.peers, key = { it.deviceId }) { peer ->
+                val isActive = state.activePeer?.deviceId == peer.deviceId
+                val isTransferring = state.transferringDeviceId == peer.deviceId
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isActive) ActiveSurface else CardSurface)
+                        .clickable { onSelectPeer(peer) }
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        imageVector = when (peer.platform) {
+                            NectarPlatform.ANDROID -> Icons.Rounded.PhoneAndroid
+                            NectarPlatform.WINDOWS, NectarPlatform.LINUX -> Icons.Rounded.Computer
+                            NectarPlatform.TIZEN -> Icons.Rounded.Tv
+                            NectarPlatform.UNKNOWN -> Icons.Rounded.Devices
+                        },
+                        contentDescription = null,
+                        tint = if (isActive) ActiveGreen else Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = peer.displayName,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "${peer.transportLabel} · ${peer.host}:${peer.port}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.62f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    when {
+                        isTransferring -> CircularProgressIndicator(
+                            color = AccentCrimson,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        isActive -> Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isActive) ActiveSurface else CardSurface)
-                                .clickable { onSelectPeer(peer) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(
-                                imageVector = when (peer.platform) {
-                                    NectarPlatform.ANDROID -> Icons.Rounded.PhoneAndroid
-                                    NectarPlatform.WINDOWS, NectarPlatform.LINUX -> Icons.Rounded.Computer
-                                    NectarPlatform.TIZEN -> Icons.Rounded.Tv
-                                    NectarPlatform.UNKNOWN -> Icons.Rounded.Devices
-                                },
-                                contentDescription = null,
-                                tint = if (isActive) ActiveGreen else Color.White.copy(alpha = 0.85f),
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = peer.displayName,
-                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${peer.transportLabel} · ${peer.host}:${peer.port}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.55f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            when {
-                                isTransferring -> CircularProgressIndicator(
-                                    color = AccentCrimson,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                isActive -> Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(ActiveGreen),
-                                )
-                            }
-                        }
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(ActiveGreen),
+                        )
                     }
                 }
             }
+        }
 
-            // Direct LAN IP:Port connect
+        item(key = "nl_manual") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -289,7 +268,7 @@ fun NectarLinkSheet(
                         Text(
                             text = "Direct connect (e.g. 192.168.1.42:41234)",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.38f),
+                            color = Color.White.copy(alpha = 0.45f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -325,15 +304,15 @@ fun NectarLinkSheet(
                     )
                 }
             }
+        }
 
-            // System audio / Bluetooth output shortcut
+        item(key = "nl_output") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
                     .background(CardSurface)
                     .clickable {
-                        onDismiss()
                         runCatching {
                             context.startActivity(
                                 Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -347,7 +326,7 @@ fun NectarLinkSheet(
                 Icon(
                     imageVector = Icons.Rounded.Speaker,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.8f),
+                    tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
@@ -359,7 +338,7 @@ fun NectarLinkSheet(
                     Text(
                         text = "Open Android audio routing & speakers",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = Color.White.copy(alpha = 0.6f),
                     )
                 }
             }

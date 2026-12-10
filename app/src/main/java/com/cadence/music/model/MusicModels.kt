@@ -46,6 +46,7 @@ data class Track(
     val lyrics: List<String> = emptyList(),
     val ytVideoId: String? = null,
     val syncedLyrics: List<Pair<Long, String>> = emptyList(),
+    val motionPosterUrl: String? = null,
 ) {
     val formattedDuration: String
         get() {

@@ -394,14 +394,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 artist = matched.artist,
                 album = matched.album,
                 artUri = matched.artworkUrl ?: track.artUri,
+                motionPosterUrl = matched.motionPosterUrl ?: track.motionPosterUrl,
                 durationMs = if (track.durationMs <= 0L) matched.durationMs else track.durationMs,
-                codecLabel = if (track.codecLabel == "Offline") "Offline · Apple Match" else "YT · Apple Match",
+                codecLabel = when {
+                    matched.motionPosterUrl != null -> "Motion Poster"
+                    track.codecLabel == "Offline" -> "Offline · Apple Match"
+                    else -> "YT · Apple Match"
+                },
             )
             var shouldRefreshLyrics = false
             _uiState.update { state ->
                 if (state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId) {
                     shouldRefreshLyrics = (track.title != upgraded.title || track.artist != upgraded.artist) &&
-                        (state.lyricsDoc == null || state.lyricsDoc.lines.isEmpty())
+                        (state.lyricsDoc == null || !state.lyricsDoc.isSynced)
                     state.copy(currentTrack = upgraded)
                 } else {
                     state
@@ -675,6 +680,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setUsbDirectAudio(enabled: Boolean) {
         usbAudioController.setDirectEnabled(enabled)
         viewModelScope.launch { prefsRepo.setUsbDirectAudio(enabled) }
+    }
+
+    fun requestUsbDacPermission() {
+        usbAudioController.requestUacPermission()
     }
 
     fun signInYouTube(cookie: String) {

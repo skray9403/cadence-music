@@ -51,7 +51,7 @@ class ProgressiveArtTransformation(
 
     private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
 
-    override val cacheKey: String = "pear-progressive-art-v7-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
+    override val cacheKey: String = "pixel-frosted-art-v8-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -82,10 +82,33 @@ class ProgressiveArtTransformation(
         val coverPx = IntArray(w * coverH)
         cover.getPixels(coverPx, 0, w, 0, 0, w, coverH)
 
+        // Compute muted ambient dark tint from lower artwork for Pixel frosted-matte diffusion
+        var sumR = 0L
+        var sumG = 0L
+        var sumB = 0L
+        var count = 0L
+        val sampleStart = (coverH * 0.45f).roundToInt()
+        for (y in sampleStart until coverH step 3) {
+            val o = y * w
+            for (x in 0 until w step 3) {
+                val c = coverPx[o + x]
+                sumR += (c shr 16) and 0xFF
+                sumG += (c shr 8) and 0xFF
+                sumB += c and 0xFF
+                count++
+            }
+        }
+        val n = count.coerceAtLeast(1L)
+        // Calm deep frosted surface tint (like Android 16/17 Pixel launcher scrim)
+        val matteR = (((sumR / n).toInt() * 0.28f) + 18f).roundToInt().coerceIn(14, 58)
+        val matteG = (((sumG / n).toInt() * 0.28f) + 20f).roundToInt().coerceIn(16, 62)
+        val matteB = (((sumB / n).toInt() * 0.28f) + 22f).roundToInt().coerceIn(18, 66)
+
         val r = IntArray(w * h)
         val g = IntArray(w * h)
         val b = IntArray(w * h)
-        val pivot = (coverH * 0.94f).roundToInt()
+        // Mirror smoothly from 0.86f of coverH so mirrored content sits fully in the blurred zone
+        val pivot = (coverH * 0.86f).roundToInt()
         for (y in 0 until h) {
             val sy = when {
                 y < pivot -> y
@@ -101,15 +124,16 @@ class ProgressiveArtTransformation(
             }
         }
 
-        val maxR = w * clampedBlur
+        // Start frosted blur well ABOVE the song title (0.58f -> 0.86f) so title & controls sit 100% in creamy blur
+        val maxR = w * (clampedBlur * 1.35f).coerceAtMost(0.32f)
         val radius = IntArray(h) { y ->
             val f = y.toFloat() / coverH
-            val early = smooth((f - 0.84f) / 0.16f) * 0.12f
-            val late = smooth((f - 0.98f) / 0.6f).pow(1.1f) * 0.88f
-            (maxR * (early + late)).roundToInt()
+            val ramp = smooth((f - 0.56f) / 0.34f).pow(1.25f)
+            (maxR * ramp).roundToInt()
         }
 
-        repeat(3) {
+        // 4 passes -> smooth Gaussian-grade Pixel frosted matte with zero per-frame GPU cost
+        repeat(4) {
             for (ch2 in arrayOf(r, g, b)) {
                 blurRows(ch2, w, h, radius)
                 blurColumns(ch2, w, h, radius)
@@ -117,8 +141,19 @@ class ProgressiveArtTransformation(
         }
 
         val out = IntArray(w * h)
-        for (i in out.indices) {
-            out[i] = (0xFF shl 24) or (r[i] shl 16) or (g[i] shl 8) or b[i]
+        for (y in 0 until h) {
+            val f = y.toFloat() / coverH
+            // Feathered matte frost veil starting smoothly above title, deepening behind controls
+            val veil = smooth((f - 0.54f) / 0.42f) * 0.58f
+            val inv = 1f - veil
+            val o = y * w
+            for (x in 0 until w) {
+                val i = o + x
+                val rr = (r[i] * inv + matteR * veil).roundToInt().coerceIn(0, 255)
+                val gg = (g[i] * inv + matteG * veil).roundToInt().coerceIn(0, 255)
+                val bb = (b[i] * inv + matteB * veil).roundToInt().coerceIn(0, 255)
+                out[i] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
+            }
         }
         return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
     }

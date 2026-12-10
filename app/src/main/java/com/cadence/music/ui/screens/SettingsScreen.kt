@@ -67,6 +67,7 @@ fun SettingsScreen(
     onToggleUsbDirectAudio: (Boolean) -> Unit,
     onYouTubeSignIn: (String) -> Unit,
     onYouTubeSignOut: () -> Unit,
+    onRequestUsbPermission: () -> Unit = {},
 ) {
     val prefs = uiState.preferences
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
@@ -325,22 +326,23 @@ fun SettingsScreen(
             }
         }
 
-        // Direct USB Audio (Bit-Perfect DAC)
+        // Direct USB Audio (UAC & Bit-Perfect DAC)
         item(key = "usbDirectAudio") {
             val usb = uiState.usbAudio
+            val rateLabel = usb.activeSampleRateHz?.let { "${it / 1000f} kHz" }
             val statusLine = when {
                 usb.connectedDeviceName != null && usb.isBitPerfectActive -> {
-                    val khz = usb.activeSampleRateHz?.let { "${it / 1000f} kHz" } ?: "Bit-Perfect"
-                    "${usb.connectedDeviceName} · Bit-Perfect active ($khz)"
+                    "${usb.connectedDeviceName} · Bit-Perfect active (${rateLabel ?: "Direct"})"
+                }
+                usb.connectedDeviceName != null && usb.uacExclusiveClaimed -> {
+                    "${usb.connectedDeviceName} · Direct UAC ready (${usb.uacDescriptorSummary ?: rateLabel ?: "USB"})"
                 }
                 usb.connectedDeviceName != null -> {
-                    "${usb.connectedDeviceName} connected · Standard Android mixer"
-                }
-                usb.supportsBitPerfectApi -> {
-                    "No USB DAC attached · Android 14+ Bit-Perfect API ready"
+                    val extra = listOfNotNull(usb.uacDescriptorSummary, rateLabel).joinToString(" · ")
+                    "${usb.connectedDeviceName}${if (extra.isNotBlank()) " ($extra)" else ""}"
                 }
                 else -> {
-                    "Requires Android 14+ for direct USB mixer bypass"
+                    "No USB DAC attached · UAC1/UAC2 & Bit-Perfect ready"
                 }
             }
             Surface(
@@ -348,49 +350,66 @@ fun SettingsScreen(
                 color = SettingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Row(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Usb,
-                            contentDescription = null,
-                            tint = if (usb.isBitPerfectActive) ActiveGreen else Color.White.copy(alpha = 0.75f),
-                            modifier = Modifier.size(22.dp),
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Usb,
+                                contentDescription = null,
+                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else Color.White.copy(alpha = 0.75f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(
+                                    text = "Direct USB Audio (UAC)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                )
+                                Text(
+                                    text = statusLine,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else Color.White.copy(alpha = 0.6f),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = prefs.usbDirectAudio,
+                            onCheckedChange = onToggleUsbDirectAudio,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = AppleCrimson,
+                                uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                            ),
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Direct USB Audio (Bit-Perfect)",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                            )
-                            Text(
-                                text = statusLine,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (usb.isBitPerfectActive) ActiveGreen else Color.White.copy(alpha = 0.6f),
-                            )
+                    }
+                    if (usb.uacDeviceDetected && !usb.uacExclusiveClaimed && prefs.usbDirectAudio) {
+                        Button(
+                            onClick = onRequestUsbPermission,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White.copy(alpha = 0.12f),
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Grant Direct USB (UAC) Access", fontWeight = FontWeight.SemiBold)
                         }
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(
-                        checked = prefs.usbDirectAudio,
-                        onCheckedChange = onToggleUsbDirectAudio,
-                        enabled = usb.supportsBitPerfectApi,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = AppleCrimson,
-                            uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
-                        ),
-                    )
                 }
             }
         }

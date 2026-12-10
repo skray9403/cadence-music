@@ -4,6 +4,7 @@ import android.content.Context
 import android.icu.text.Transliterator
 import android.os.Build
 import android.os.Environment
+import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.model.Track
 import com.enes.innertube.InnerTube
 import com.enes.innertube.LrcLib
@@ -44,6 +45,7 @@ data class LyricsDocument(
     val source: String,
     val offsetMs: Long = 0L,
     val isWordSynced: Boolean = false,
+    val isSynced: Boolean = true,
 )
 
 object LyricsRomanizer {
@@ -274,29 +276,41 @@ object LyricsRepository {
             return@withContext neDoc
         }
 
-        // 5. LRCLIB synced / plain
+        // 5. LRCLIB synced (clean title + direct search for synced LRC)
+        val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
+        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
         val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
-        val lrcLib = runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
-        if (lrcLib != null) {
-            val synced = lrcLib.synced
-            val doc = if (!synced.isNullOrEmpty()) {
-                val lines = synced.mapIndexed { idx, l ->
-                    val nextMs = synced.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
-                    SyncedLyricLine(
-                        startMs = l.timeMs,
-                        endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
-                        text = l.text.ifBlank { "• • •" },
-                        romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
-                    )
-                }
-                LyricsDocument(lines = lines, source = "LRCLIB")
-            } else if (!lrcLib.plain.isNullOrBlank()) {
-                LrcParser.parse(lrcLib.plain.orEmpty(), "LRCLIB", track.durationMs)
-            } else null
 
-            if (doc != null) {
-                lruCache[key] = doc
-                return@withContext doc
+        val lrcLib = runCatching { LrcLib.lyrics(cleanTitle, primaryArtist, durSec) }.getOrNull()
+            ?: runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
+
+        val syncedDirect = lrcLib?.synced
+        if (!syncedDirect.isNullOrEmpty()) {
+            val lines = syncedDirect.mapIndexed { idx, l ->
+                val nextMs = syncedDirect.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
+                SyncedLyricLine(
+                    startMs = l.timeMs,
+                    endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
+                    text = l.text.ifBlank { "• • •" },
+                    romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
+                )
+            }
+            val doc = LyricsDocument(lines = lines, source = "LRCLIB", isSynced = true)
+            lruCache[key] = doc
+            return@withContext doc
+        }
+
+        // Direct LRCLIB /api/search for best synced LRC matching clean title + artist + duration
+        fetchLrcLibSyncedSearch(cleanTitle, primaryArtist, track.durationMs)?.let { searchDoc ->
+            lruCache[key] = searchDoc
+            return@withContext searchDoc
+        }
+
+        if (lrcLib != null && !lrcLib.plain.isNullOrBlank()) {
+            LrcParser.parse(lrcLib.plain.orEmpty(), "LRCLIB", track.durationMs)?.let { plainDoc ->
+                lruCache[key] = plainDoc
+                return@withContext plainDoc
             }
         }
 
@@ -436,4 +450,33 @@ object LyricsRepository {
 
     private fun sanitize(input: String): String =
         input.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
+
+    private fun fetchLrcLibSyncedSearch(cleanTitle: String, artist: String, durationMs: Long): LyricsDocument? {
+        return runCatching {
+            val q = java.net.URLEncoder.encode("$cleanTitle $artist".trim(), "UTF-8")
+            val url = java.net.URL("https://lrclib.net/api/search?q=$q")
+            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 6_000
+                readTimeout = 8_000
+                setRequestProperty("User-Agent", "CadenceMusic/1.0")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            conn.disconnect()
+            val arr = org.json.JSONArray(body)
+            var bestLrc: String? = null
+            var bestDiff = Long.MAX_VALUE
+            val targetSec = durationMs / 1000L
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val synced = obj.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" } ?: continue
+                val dur = obj.optDouble("duration", 0.0).toLong()
+                val diff = if (targetSec > 0L && dur > 0L) kotlin.math.abs(targetSec - dur) else 0L
+                if (diff < bestDiff) {
+                    bestDiff = diff
+                    bestLrc = synced
+                }
+            }
+            bestLrc?.let { LrcParser.parse(it, "LRCLIB", durationMs) }
+        }.getOrNull()
+    }
 }

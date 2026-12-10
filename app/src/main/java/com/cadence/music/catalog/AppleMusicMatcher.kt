@@ -16,18 +16,30 @@ data class AppleMusicMatch(
     val album: String,
     val artworkUrl: String?,
     val durationMs: Long,
+    val albumUrl: String? = null,
+    val motionPosterUrl: String? = null,
 )
 
 object AppleMusicMatcher {
     private val cache = LruCache<String, AppleMusicMatch>(256)
+    private val motionCache = LruCache<String, String>(128)
+    private const val NO_MOTION = "__NONE__"
+
     private val noiseRegex = Regex(
         """(?i)\s*[\(\[](official\s*(music\s*)?video|official\s*audio|lyric\s*video|lyrics|audio|hd|4k|hq|visualizer|full\s*song|full\s*video|video\s*song|explicit|clean)[^\)\]]*[\)\]]""",
     )
     private val pipeTailRegex = Regex("""\s*\|.*$""")
+    private val dashTailRegex = Regex("""\s+-\s+(coke\s+studio|t-series|sony\s+music|zee\s+music|vevo|official).*$""", RegexOption.IGNORE_CASE)
+
+    // Matches Apple Music HLS animated artwork URLs inside music.apple.com album pages
+    private val tallM3u8Regex = Regex("""https://mvod\.itunes\.apple\.com/[^"'\s\\]+?\.m3u8""")
+    private val editorialTallRegex = Regex(""""motionDetailTall"\s*:\s*\{[^}]*?"video"\s*:\s*"([^"]+\.m3u8)"""")
+    private val editorialSquareRegex = Regex(""""motion(?:DetailSquare|SquareVideo1x1)"\s*:\s*\{[^}]*?"video"\s*:\s*"([^"]+\.m3u8)"""")
 
     fun cleanTitle(raw: String): String = raw
         .replace(noiseRegex, "")
         .replace(pipeTailRegex, "")
+        .replace(dashTailRegex, "")
         .replace(Regex("""\s+"""), " ")
         .trim()
         .ifBlank { raw.trim() }
@@ -45,15 +57,7 @@ object AppleMusicMatcher {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=6"
 
-        val body = runCatching {
-            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                setRequestProperty("User-Agent", "CadenceMusic/1.0")
-            }
-            conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
-        }.getOrNull() ?: return@withContext null
-
+        val body = httpGet(url) ?: return@withContext null
         val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
             ?: return@withContext null
 
@@ -95,21 +99,64 @@ object AppleMusicMatcher {
                 val rawArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }
                 val hiResArt = rawArt?.replace("100x100bb", "1200x1200bb")
                     ?.replace("100x100", "1200x1200")
+                val albumUrl = item.optString("collectionViewUrl").takeIf { it.isNotBlank() }
                 bestMatch = AppleMusicMatch(
                     title = tName,
                     artist = aName,
                     album = albName.ifBlank { track.album },
                     artworkUrl = hiResArt,
                     durationMs = if (durMs > 0L) durMs else track.durationMs,
+                    albumUrl = albumUrl,
                 )
             }
         }
 
         if (bestScore >= 55 && bestMatch != null) {
-            cache.put(key, bestMatch)
-            bestMatch
+            val motionUrl = bestMatch.albumUrl?.let { fetchMotionPosterM3u8(it) }
+            val enriched = bestMatch.copy(motionPosterUrl = motionUrl)
+            cache.put(key, enriched)
+            enriched
         } else {
             null
         }
     }
+
+    private fun fetchMotionPosterM3u8(albumUrl: String): String? {
+        motionCache.get(albumUrl)?.let { cached ->
+            return if (cached == NO_MOTION) null else cached
+        }
+        val cleanUrl = albumUrl.substringBefore("?")
+        val html = httpGet(cleanUrl, acceptHtml = true) ?: return null
+
+        val found = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
+            ?: editorialSquareRegex.find(html)?.groupValues?.getOrNull(1)
+            ?: tallM3u8Regex.findAll(html)
+                .map { it.value }
+                .firstOrNull { it.contains("3x4", ignoreCase = true) || it.contains("tall", ignoreCase = true) }
+            ?: tallM3u8Regex.find(html)?.value
+
+        val unescaped = found?.replace("\\/", "/")?.replace("\\u002F", "/")
+        motionCache.put(albumUrl, unescaped ?: NO_MOTION)
+        return unescaped
+    }
+
+    private fun httpGet(url: String, acceptHtml: Boolean = false): String? = runCatching {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 6_000
+            readTimeout = 8_000
+            instanceFollowRedirects = true
+            setRequestProperty(
+                "User-Agent",
+                if (acceptHtml) {
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
+                } else {
+                    "CadenceMusic/1.0"
+                },
+            )
+            if (acceptHtml) {
+                setRequestProperty("Accept", "text/html,application/xhtml+xml")
+            }
+        }
+        conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
+    }.getOrNull()
 }
