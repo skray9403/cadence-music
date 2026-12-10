@@ -21,13 +21,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,21 +37,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
+import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
+import com.cadence.music.ui.theme.tactilePress
 
 private val SearchAppleRed = Color(0xFFFF2D55)
-private val SearchFieldBg = Color(0xFF1C1C1E)
-private val SearchDivider = Color(0xFF222226)
+private val SearchChipBg = Color(0xFF1C1C1E)
+private val SearchDivider = Color.White.copy(alpha = 0.08f)
 
 @Composable
 fun SearchScreen(
@@ -64,13 +63,28 @@ fun SearchScreen(
     onQueryChange: (String) -> Unit,
     onPlayTrack: (Track) -> Unit,
     onDownloadTrack: (Track) -> Unit = {},
+    onOpenYtCollection: (String) -> Unit = {},
+    onSelectLocalAlbum: (Long) -> Unit = {},
 ) {
     val query = uiState.searchQuery
     val localResults = remember(uiState.tracks, query) {
-        if (query.isBlank()) emptyList() else uiState.searchResults
+        if (query.isBlank()) emptyList()
+        else uiState.tracks.filter {
+            it.title.contains(query, ignoreCase = true) ||
+                it.artist.contains(query, ignoreCase = true) ||
+                it.album.contains(query, ignoreCase = true)
+        }
     }
+    val localAlbums = remember(uiState.albums, query) {
+        if (query.isBlank()) emptyList()
+        else uiState.albums.filter {
+            it.title.contains(query, ignoreCase = true) ||
+                it.artist.contains(query, ignoreCase = true)
+        }.take(8)
+    }
+
     val quickQueries = remember {
-        listOf("Arijit Singh", "Metro Boomin", "The Weeknd", "Daft Punk", "AR Rahman", "Lofi")
+        listOf("Taylor Swift", "Arijit Singh", "The Weeknd", "Gracie Abrams", "AR Rahman", "Daft Punk")
     }
 
     LazyColumn(
@@ -80,82 +94,19 @@ fun SearchScreen(
             .nestedScroll(scrollConnection)
             .statusBarsPadding()
             .imePadding(),
-        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 24.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 84.dp),
     ) {
         item(key = "header") {
-            Column(Modifier.padding(horizontal = 20.dp)) {
-                Text(
-                    "Search",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 34.sp,
-                        letterSpacing = (-0.8).sp,
-                    ),
-                    color = Color.White,
-                )
-                Spacer(Modifier.height(12.dp))
-                // Solid dark Apple/Pear search bar (zero glass borders)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(SearchFieldBg)
-                        .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.55f),
-                        modifier = Modifier.size(20.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) {
-                            Text(
-                                "YouTube Music & Library",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp),
-                                color = Color.White.copy(alpha = 0.45f),
-                            )
-                        }
-                        BasicTextField(
-                            value = query,
-                            onValueChange = onQueryChange,
-                            singleLine = true,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = Color.White,
-                                fontSize = 16.sp,
-                            ),
-                            cursorBrush = SolidColor(SearchAppleRed),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (uiState.isSearchingYt) {
-                        CircularProgressIndicator(
-                            color = SearchAppleRed,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    } else if (query.isNotEmpty()) {
-                        Box(
-                            Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.18f))
-                                .clickable { onQueryChange("") },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = "Clear",
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            Text(
+                "Search",
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 34.sp,
+                    letterSpacing = (-0.8).sp,
+                ),
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
         }
 
         if (query.isBlank()) {
@@ -167,8 +118,9 @@ fun SearchScreen(
                     items(quickQueries) { chip ->
                         Box(
                             Modifier
+                                .tactilePress(0.93f)
                                 .clip(CircleShape)
-                                .background(SearchFieldBg)
+                                .background(SearchChipBg)
                                 .clickable { onQueryChange(chip) }
                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                         ) {
@@ -187,30 +139,23 @@ fun SearchScreen(
 
             if (uiState.isLoadingYtHome && uiState.ytHomeTracks.isEmpty()) {
                 item(key = "yt-loading") {
-                    Row(
+                    Box(
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 24.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                            .padding(vertical = 28.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
                             color = SearchAppleRed,
                             strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            "Loading YouTube Music picks…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }
             } else if (uiState.ytHomeTracks.isNotEmpty()) {
                 item(key = "yt-picks-title") {
                     Text(
-                        "YouTube Music Picks",
+                        "Picks",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
@@ -232,17 +177,88 @@ fun SearchScreen(
                 }
             }
         } else {
+            // 1. Artists shelf
+            if (uiState.ytSearchArtists.isNotEmpty()) {
+                item(key = "artists-header") {
+                    Text(
+                        "Artists",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
+                    )
+                }
+                item(key = "artists-row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(uiState.ytSearchArtists, key = { "artist-${it.browseId}" }) { artist ->
+                            SearchArtistCard(
+                                artist = artist,
+                                onClick = { onOpenYtCollection(artist.browseId) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Albums shelf (YouTube Music + matching local albums)
+            if (uiState.ytSearchAlbums.isNotEmpty() || localAlbums.isNotEmpty()) {
+                item(key = "albums-header") {
+                    Text(
+                        "Albums",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                    )
+                }
+                item(key = "albums-row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(uiState.ytSearchAlbums, key = { "yt-alb-${it.browseId}" }) { album ->
+                            SearchAlbumCard(
+                                title = album.title,
+                                subtitle = album.subtitle,
+                                artUri = album.artUri,
+                                paletteKey = "cobalt",
+                                onClick = { onOpenYtCollection(album.browseId) },
+                            )
+                        }
+                        items(localAlbums, key = { "loc-alb-${it.id}" }) { album ->
+                            SearchAlbumCard(
+                                title = album.title,
+                                subtitle = album.artist,
+                                artUri = album.artUri,
+                                paletteKey = album.paletteKey,
+                                onClick = { onSelectLocalAlbum(album.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Songs list
             if (uiState.ytSearchResults.isNotEmpty()) {
                 item(key = "yt-results-header") {
                     Text(
-                        "YouTube Music",
+                        "Songs",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            letterSpacing = (-0.3).sp,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
                         ),
                         color = Color.White,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
                 items(uiState.ytSearchResults, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
@@ -255,25 +271,16 @@ fun SearchScreen(
                         onClick = { onPlayTrack(track) },
                     )
                 }
-            } else if (!uiState.isSearchingYt && query.trim().length >= 2) {
-                item(key = "yt-empty") {
-                    Text(
-                        "No YouTube Music results for \"$query\"",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.55f),
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-                    )
-                }
             }
 
             if (localResults.isNotEmpty()) {
                 item(key = "local-results-header") {
                     Text(
-                        "In Your Library",
+                        "Library",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp,
-                            letterSpacing = (-0.3).sp,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
                         ),
                         color = Color.White,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
@@ -295,6 +302,90 @@ fun SearchScreen(
 }
 
 @Composable
+private fun SearchArtistCard(
+    artist: YtCollection,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(96.dp)
+            .tactilePress(0.94f)
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ArtworkThumb(
+            artUri = artist.artUri,
+            paletteKey = "cobalt",
+            contentDescription = artist.title,
+            shape = CircleShape,
+            modifier = Modifier.size(88.dp),
+        )
+        Spacer(Modifier.height(7.dp))
+        Text(
+            artist.title,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            artist.subtitle,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = Color.White.copy(alpha = 0.55f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun SearchAlbumCard(
+    title: String,
+    subtitle: String,
+    artUri: String?,
+    paletteKey: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(124.dp)
+            .tactilePress(0.95f)
+            .clickable(onClick = onClick),
+    ) {
+        ArtworkThumb(
+            artUri = artUri,
+            paletteKey = paletteKey,
+            contentDescription = title,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.size(124.dp),
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 13.sp,
+            ),
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = Color.White.copy(alpha = 0.58f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
 private fun SearchTrackRow(
     track: Track,
     isActive: Boolean,
@@ -307,6 +398,7 @@ private fun SearchTrackRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .tactilePress(0.98f)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 20.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -332,33 +424,13 @@ private fun SearchTrackRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(2.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (track.ytVideoId != null) {
-                        Box(
-                            Modifier
-                                .clip(RoundedCornerShape(4.dp))
-                                .background(SearchAppleRed.copy(alpha = 0.18f))
-                                .padding(horizontal = 5.dp, vertical = 1.dp),
-                        ) {
-                            Text(
-                                "YT",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = SearchAppleRed,
-                            )
-                        }
-                        Spacer(Modifier.width(6.dp))
-                    }
-                    Text(
-                        track.artist,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                        color = Color.White.copy(alpha = 0.6f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                Text(
+                    track.artist,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = Color.White.copy(alpha = 0.6f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             if (track.formattedDuration.isNotEmpty()) {
                 Spacer(Modifier.width(8.dp))
@@ -404,11 +476,11 @@ private fun SearchTrackRow(
                     else -> {
                         IconButton(
                             onClick = onDownload,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(32.dp).tactilePress(0.88f),
                         ) {
                             Icon(
                                 Icons.Rounded.Download,
-                                contentDescription = "Download offline",
+                                contentDescription = "Download",
                                 tint = Color.White.copy(alpha = 0.65f),
                                 modifier = Modifier.size(18.dp),
                             )
