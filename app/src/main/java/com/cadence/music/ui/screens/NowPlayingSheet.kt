@@ -572,7 +572,7 @@ fun NowPlayingSheet(
                     exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
                 ) {
                     Column {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(18.dp))
                         Scrubber(
                             positionMs = uiState.positionMs,
                             durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
@@ -601,7 +601,7 @@ fun NowPlayingSheet(
                                 )
                             },
                         )
-                        Spacer(Modifier.height(46.dp))
+                        Spacer(Modifier.height(56.dp))
                         Transport(
                             isPlaying = uiState.isPlaying,
                             onPrevious = {
@@ -617,7 +617,7 @@ fun NowPlayingSheet(
                                 onSkipNext()
                             },
                         )
-                        Spacer(Modifier.height(44.dp))
+                        Spacer(Modifier.height(58.dp))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceAround,
@@ -652,7 +652,7 @@ fun NowPlayingSheet(
                                 mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
                             }
                         }
-                        Spacer(Modifier.height(14.dp))
+                        Spacer(Modifier.height(26.dp))
                     }
                 }
             }
