@@ -74,7 +74,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
-import com.cadence.music.model.DockStyle
 import com.cadence.music.model.Track
 import com.cadence.music.ui.navigation.AlbumsRoute
 import com.cadence.music.ui.navigation.LibraryRoute
@@ -114,7 +113,6 @@ private val TapUp = Any()
  */
 @Composable
 fun CadenceBottomDock(
-    @Suppress("UNUSED_PARAMETER") dockStyle: DockStyle,
     currentRoute: NavKey,
     track: Track?,
     isPlaying: Boolean,

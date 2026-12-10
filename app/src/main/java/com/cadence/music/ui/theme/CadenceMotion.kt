@@ -9,29 +9,27 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
-import com.cadence.music.model.MotionPreset
 
 @Immutable
 data class CadenceMotionTokens(
-    val preset: MotionPreset,
-    val reducedMotion: Boolean
+    val reducedMotion: Boolean,
 ) {
-    fun <T> fastSpatial(): SpringSpec<T> = when {
-        reducedMotion -> spring(dampingRatio = 1.0f, stiffness = 4000f)
-        preset == MotionPreset.EXPRESSIVE -> spring(dampingRatio = 0.6f, stiffness = 800f)
-        else -> spring(dampingRatio = 0.9f, stiffness = 1400f)
+    fun <T> fastSpatial(): SpringSpec<T> = if (reducedMotion) {
+        spring(dampingRatio = 1.0f, stiffness = 4000f)
+    } else {
+        spring(dampingRatio = 0.6f, stiffness = 800f)
     }
 
-    fun <T> defaultSpatial(): SpringSpec<T> = when {
-        reducedMotion -> spring(dampingRatio = 1.0f, stiffness = 3200f)
-        preset == MotionPreset.EXPRESSIVE -> spring(dampingRatio = 0.8f, stiffness = 380f)
-        else -> spring(dampingRatio = 0.9f, stiffness = 700f)
+    fun <T> defaultSpatial(): SpringSpec<T> = if (reducedMotion) {
+        spring(dampingRatio = 1.0f, stiffness = 3200f)
+    } else {
+        spring(dampingRatio = 0.8f, stiffness = 380f)
     }
 
-    fun <T> slowSpatial(): SpringSpec<T> = when {
-        reducedMotion -> spring(dampingRatio = 1.0f, stiffness = 2400f)
-        preset == MotionPreset.EXPRESSIVE -> spring(dampingRatio = 0.8f, stiffness = 200f)
-        else -> spring(dampingRatio = 0.9f, stiffness = 300f)
+    fun <T> slowSpatial(): SpringSpec<T> = if (reducedMotion) {
+        spring(dampingRatio = 1.0f, stiffness = 2400f)
+    } else {
+        spring(dampingRatio = 0.8f, stiffness = 200f)
     }
 
     fun <T> fastEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3800f)
@@ -39,13 +37,12 @@ data class CadenceMotionTokens(
 }
 
 val LocalCadenceMotion = staticCompositionLocalOf {
-    CadenceMotionTokens(preset = MotionPreset.EXPRESSIVE, reducedMotion = false)
+    CadenceMotionTokens(reducedMotion = false)
 }
 
 @Composable
 fun ProvideCadenceMotion(
-    preset: MotionPreset,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val reducedMotion = remember(context) {
@@ -53,12 +50,12 @@ fun ProvideCadenceMotion(
             Settings.Global.getFloat(
                 context.contentResolver,
                 Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
+                1f,
             ) == 0f
         }.getOrDefault(false)
     }
-    val tokens = remember(preset, reducedMotion) {
-        CadenceMotionTokens(preset = preset, reducedMotion = reducedMotion)
+    val tokens = remember(reducedMotion) {
+        CadenceMotionTokens(reducedMotion = reducedMotion)
     }
     CompositionLocalProvider(LocalCadenceMotion provides tokens, content = content)
 }

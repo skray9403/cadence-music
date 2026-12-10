@@ -3,6 +3,7 @@ package com.cadence.music.playback
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
+import android.webkit.CookieManager
 import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -11,6 +12,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import com.cadence.music.audio.UsbAudioController
+import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
 import com.cadence.music.download.CadenceDownloadManager
@@ -19,13 +22,9 @@ import com.cadence.music.lyrics.LyricsRepository
 import com.cadence.music.lyrics.LyricsRomanizer
 import com.cadence.music.lyrics.SyncedLyricLine
 import com.cadence.music.model.Album
-import com.cadence.music.model.DockStyle
 import com.cadence.music.model.LibraryFilter
-import com.cadence.music.model.MotionPreset
 import com.cadence.music.model.PlayerUiState
-import com.cadence.music.model.PunchHoleMode
 import com.cadence.music.model.RepeatMode
-import com.cadence.music.model.ThemePreference
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.model.YtShelf
@@ -59,6 +58,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var searchJob: Job? = null
     private var lyricsJob: Job? = null
     private var radioJob: Job? = null
+    private var appleMatchJob: Job? = null
+    private var localTracks: List<Track> = emptyList()
+    private var lastAppliedCookie: String? = null
+
+    private val usbAudioController = UsbAudioController(application.applicationContext)
 
     private val nectarLinkManager = NectarLinkManager(
         context = application.applicationContext,
@@ -68,29 +72,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     init {
-        val initialTracks = MediaStoreScanner.sampleTracks()
         val downloaded = CadenceDownloadManager.loadDownloadedTracks(application.applicationContext)
         _uiState.update {
             it.copy(
-                tracks = initialTracks,
-                albums = buildAlbums(initialTracks),
-                favoriteIds = setOf(101L, 103L, 105L),
-                currentTrack = initialTracks.firstOrNull(),
-                durationMs = initialTracks.firstOrNull()?.durationMs ?: 0L,
-                isUsingSampleLibrary = true,
+                tracks = downloaded,
+                albums = buildAlbums(downloaded),
+                currentTrack = downloaded.firstOrNull(),
+                durationMs = downloaded.firstOrNull()?.durationMs ?: 0L,
                 downloadedTracks = downloaded,
             )
         }
 
-        initialTracks.firstOrNull()?.let { resolveLyricsForTrack(it) }
+        downloaded.firstOrNull()?.let { resolveLyricsForTrack(it) }
         observePreferences()
         connectMediaController()
         startProgressTicker()
-        loadYouTubeMusicHome()
         nectarLinkManager.start()
+        usbAudioController.start(enabled = true)
         viewModelScope.launch {
             nectarLinkManager.state.collect { nlState ->
                 _uiState.update { it.copy(nectarLink = nlState) }
+            }
+        }
+        viewModelScope.launch {
+            usbAudioController.state.collect { usbState ->
+                _uiState.update { it.copy(usbAudio = usbState) }
             }
         }
     }
@@ -106,12 +112,21 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val homeShelves = runCatching { InnerTube.home(maxPages = 2) }.getOrDefault(emptyList())
                 val exploreShelves = runCatching { InnerTube.explore() }.getOrDefault(emptyList())
                 val chartShelves = runCatching { InnerTube.charts() }.getOrDefault(emptyList())
+                val historySongs = if (InnerTube.isLoggedIn) {
+                    runCatching { InnerTube.history().take(18).map { it.toCadenceTrack() } }.getOrDefault(emptyList())
+                } else emptyList()
+                val likedPlaylists = if (InnerTube.isLoggedIn) {
+                    runCatching { InnerTube.library("FEmusic_liked_playlists").map { it.toYtCollection() } }.getOrDefault(emptyList())
+                } else emptyList()
+                val likedAlbums = if (InnerTube.isLoggedIn) {
+                    runCatching { InnerTube.library("FEmusic_liked_albums").map { it.toYtCollection() } }.getOrDefault(emptyList())
+                } else emptyList()
 
                 val merged = (homeShelves + exploreShelves + chartShelves)
                     .filter { it.items.isNotEmpty() }
                     .distinctBy { it.title.lowercase() }
 
-                val mappedShelves = merged.mapNotNull { shelf ->
+                val baseShelves = merged.mapNotNull { shelf ->
                     val songs = shelf.items.filterIsInstance<SongItem>()
                         .distinctBy { it.id }
                         .take(18)
@@ -126,24 +141,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         tracks = songs,
                         collections = cols,
                     )
+                }
+
+                val mappedShelves = buildList {
+                    if (historySongs.isNotEmpty()) {
+                        add(YtShelf(title = "Listen Again", tracks = historySongs))
+                    }
+                    if (likedPlaylists.isNotEmpty()) {
+                        add(YtShelf(title = "Your YouTube Playlists", collections = likedPlaylists))
+                    }
+                    addAll(baseShelves)
                 }.take(8)
 
-                val songsFlat = mappedShelves.flatMap { it.tracks }.distinctBy { it.ytVideoId ?: it.id }
-                val colsFlat = mappedShelves.flatMap { it.collections }.distinctBy { it.browseId }
+                val songsFlat = (historySongs + mappedShelves.flatMap { it.tracks }).distinctBy { it.ytVideoId ?: it.id }
+                val colsFlat = (likedAlbums + likedPlaylists + mappedShelves.flatMap { it.collections }).distinctBy { it.browseId }
                 Triple(mappedShelves, songsFlat, colsFlat)
             }
 
             _uiState.update { state ->
-                val mergedLibrary = if (state.isUsingSampleLibrary && allSongs.isNotEmpty()) {
-                    (state.downloadedTracks + allSongs).distinctBy { it.ytVideoId ?: it.id }
-                } else {
-                    state.tracks
-                }
-                val nextCurrent = if (state.isUsingSampleLibrary && state.currentTrack?.ytVideoId == null && allSongs.isNotEmpty()) {
-                    allSongs.first()
-                } else {
-                    state.currentTrack
-                }
+                val mergedLibrary = (localTracks + state.downloadedTracks + allSongs).distinctBy { it.ytVideoId ?: it.id }
+                val nextCurrent = state.currentTrack ?: mergedLibrary.firstOrNull()
                 state.copy(
                     tracks = mergedLibrary,
                     albums = buildAlbums(mergedLibrary),
@@ -187,6 +204,40 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             prefsRepo.preferencesFlow.collect { prefs ->
                 _uiState.update { it.copy(preferences = prefs) }
+                usbAudioController.setDirectEnabled(prefs.usbDirectAudio)
+                if (lastAppliedCookie != prefs.ytCookie) {
+                    lastAppliedCookie = prefs.ytCookie
+                    InnerTube.cookie = prefs.ytCookie.ifBlank { null }
+                    if (prefs.ytCookie.isNotBlank()) {
+                        fetchYouTubeAccountInfo()
+                    } else {
+                        _uiState.update {
+                            it.copy(
+                                ytAccountName = null,
+                                ytAccountHandle = null,
+                                ytAccountAvatar = null,
+                            )
+                        }
+                    }
+                    loadYouTubeMusicHome()
+                }
+            }
+        }
+    }
+
+    private fun fetchYouTubeAccountInfo() {
+        viewModelScope.launch {
+            val info = withContext(Dispatchers.IO) {
+                runCatching { InnerTube.accountInfo() }.getOrNull()
+            }
+            if (info != null) {
+                _uiState.update {
+                    it.copy(
+                        ytAccountName = info.name,
+                        ytAccountHandle = info.handle ?: info.email,
+                        ytAccountAvatar = info.avatarUrl,
+                    )
+                }
             }
         }
     }
@@ -248,16 +299,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(isScanning = true) }
             val scanned = MediaStoreScanner.scanLocalAudio(getApplication())
+            localTracks = scanned
             if (scanned.isNotEmpty()) {
                 _uiState.update {
+                    val combined = (scanned + it.downloadedTracks + it.ytHomeTracks).distinctBy { t -> t.ytVideoId ?: t.id }
                     it.copy(
-                        tracks = scanned,
-                        albums = buildAlbums(scanned),
-                        currentTrack = it.currentTrack?.takeIf { cur ->
-                            cur.ytVideoId != null || scanned.any { s -> s.id == cur.id }
-                        } ?: scanned.first(),
-                        durationMs = it.currentTrack?.durationMs ?: scanned.first().durationMs,
-                        isUsingSampleLibrary = false,
+                        tracks = combined,
+                        albums = buildAlbums(combined),
+                        currentTrack = it.currentTrack ?: combined.firstOrNull(),
+                        durationMs = it.currentTrack?.durationMs ?: combined.firstOrNull()?.durationMs ?: 0L,
                         isScanning = false
                     )
                 }
@@ -311,6 +361,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         resolveLyricsForTrack(resolvedTrack)
+        if (_uiState.value.preferences.appleMusicCrossMatch) {
+            crossMatchWithAppleMusic(resolvedTrack)
+        }
         val videoId = resolvedTrack.ytVideoId
         if (videoId != null) {
             fetchYouTubeRadio(resolvedTrack, videoId)
@@ -328,6 +381,34 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     state.copy(isLoadingLyrics = false)
                 }
+            }
+        }
+    }
+
+    private fun crossMatchWithAppleMusic(track: Track) {
+        appleMatchJob?.cancel()
+        appleMatchJob = viewModelScope.launch {
+            val matched = AppleMusicMatcher.match(track) ?: return@launch
+            val upgraded = track.copy(
+                title = matched.title,
+                artist = matched.artist,
+                album = matched.album,
+                artUri = matched.artworkUrl ?: track.artUri,
+                durationMs = if (track.durationMs <= 0L) matched.durationMs else track.durationMs,
+                codecLabel = if (track.codecLabel == "Offline") "Offline · Apple Match" else "YT · Apple Match",
+            )
+            var shouldRefreshLyrics = false
+            _uiState.update { state ->
+                if (state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId) {
+                    shouldRefreshLyrics = (track.title != upgraded.title || track.artist != upgraded.artist) &&
+                        (state.lyricsDoc == null || state.lyricsDoc.lines.isEmpty())
+                    state.copy(currentTrack = upgraded)
+                } else {
+                    state
+                }
+            }
+            if (shouldRefreshLyrics) {
+                resolveLyricsForTrack(upgraded)
             }
         }
     }
@@ -589,12 +670,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun setDockStyle(style: DockStyle) { viewModelScope.launch { prefsRepo.setDockStyle(style) } }
-    fun setPunchHoleMode(mode: PunchHoleMode) { viewModelScope.launch { prefsRepo.setPunchHoleMode(mode) } }
-    fun setMotionPreset(preset: MotionPreset) { viewModelScope.launch { prefsRepo.setMotionPreset(preset) } }
-    fun setThemePreference(theme: ThemePreference) { viewModelScope.launch { prefsRepo.setThemePreference(theme) } }
-    fun setDynamicColor(enabled: Boolean) { viewModelScope.launch { prefsRepo.setDynamicColor(enabled) } }
     fun setNowPlayingBlurStrength(strength: Float) { viewModelScope.launch { prefsRepo.setNowPlayingBlurStrength(strength) } }
+    fun setAppleMusicCrossMatch(enabled: Boolean) { viewModelScope.launch { prefsRepo.setAppleMusicCrossMatch(enabled) } }
+    fun setUsbDirectAudio(enabled: Boolean) {
+        usbAudioController.setDirectEnabled(enabled)
+        viewModelScope.launch { prefsRepo.setUsbDirectAudio(enabled) }
+    }
+
+    fun signInYouTube(cookie: String) {
+        viewModelScope.launch {
+            prefsRepo.setYtCookie(cookie)
+            Toast.makeText(getApplication(), "Signed in to YouTube Music", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun signOutYouTube() {
+        viewModelScope.launch {
+            runCatching {
+                CookieManager.getInstance().removeAllCookies(null)
+                CookieManager.getInstance().flush()
+            }
+            prefsRepo.setYtCookie("")
+            Toast.makeText(getApplication(), "Signed out of YouTube Music", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     fun nectarSelectPeer(peer: NectarPeer) {
         val state = _uiState.value
@@ -696,6 +795,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     override fun onCleared() {
         nectarLinkManager.stop()
+        usbAudioController.stop()
         controller?.release()
         controller = null
         super.onCleared()

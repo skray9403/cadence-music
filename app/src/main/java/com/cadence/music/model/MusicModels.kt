@@ -1,78 +1,33 @@
 package com.cadence.music.model
 
 import androidx.compose.runtime.Immutable
+import com.cadence.music.audio.UsbAudioState
 import com.cadence.music.lyrics.LyricsDocument
 import com.cadence.music.nectar.NectarLinkUiState
 
-enum class DockStyle(
-    val title: String,
-    val subtitle: String
-) {
-    SCROLL_MORPH(
-        title = "Scroll-Morph",
-        subtitle = "Zero-sum row: nav pill collapses into a squircle while the disc expands into a mini-player on scroll"
-    ),
-    VINYL_NOTCH(
-        title = "Vinyl Notch",
-        subtitle = "Peeking 58dp album sleeve with live rounded-rect progress collar and active track pill; flick sleeve to skip"
-    ),
-    SPLIT_DECK(
-        title = "Split Deck",
-        subtitle = "Permanent dual-island row pairing a compact 3-icon nav squircle with a pill transport deck"
-    )
-}
-
-enum class PunchHoleMode(
-    val title: String,
-    val subtitle: String
-) {
-    HALO_RING(
-        title = "Halo Ring",
-        subtitle = "2.5dp progress arc hugging the camera lens in album accent color; tap to play/pause"
-    ),
-    ACOUSTIC_PILL(
-        title = "Acoustic Pill",
-        subtitle = "OLED-black pill around the lens with micro artwork dot and 3 live equalizer bars"
-    ),
-    LYRIC_TICKER(
-        title = "Lyric Ticker",
-        subtitle = "Slim OLED-black capsule showing active synced lyric or codec tag; tap for Now Playing"
-    ),
-    BARE(
-        title = "Bare",
-        subtitle = "Standard unobstructed status bar with no cutout chrome"
-    )
-}
-
-enum class MotionPreset(val label: String) {
-    EXPRESSIVE("Expressive"),
-    STANDARD("Standard")
-}
-
-enum class ThemePreference(val label: String) {
-    SYSTEM("System"),
-    LIGHT("Light"),
-    DARK("Dark")
+enum class PunchHoleMode {
+    HALO_RING,
+    ACOUSTIC_PILL,
+    LYRIC_TICKER,
+    BARE,
 }
 
 enum class LibraryFilter(val label: String) {
     ALL("All"),
     LOSSLESS("Lossless"),
-    FAVORITES("Favorites")
+    FAVORITES("Favorites"),
 }
 
 enum class RepeatMode {
-    OFF, ALL, ONE
+    OFF, ALL, ONE,
 }
 
 @Immutable
 data class CadencePreferences(
-    val dockStyle: DockStyle = DockStyle.SCROLL_MORPH,
-    val punchHoleMode: PunchHoleMode = PunchHoleMode.HALO_RING,
-    val motionPreset: MotionPreset = MotionPreset.EXPRESSIVE,
-    val themePreference: ThemePreference = ThemePreference.DARK,
-    val dynamicColor: Boolean = false,
-    val nowPlayingBlurStrength: Float = 0.085f
+    val nowPlayingBlurStrength: Float = 0.085f,
+    val appleMusicCrossMatch: Boolean = true,
+    val usbDirectAudio: Boolean = true,
+    val ytCookie: String = "",
 )
 
 @Immutable
@@ -86,7 +41,7 @@ data class Track(
     val contentUri: String?,
     val artUri: String?,
     val paletteKey: String = "terracotta",
-    val codecLabel: String = "FLAC 24-bit",
+    val codecLabel: String = "YT Music",
     val isLossless: Boolean = true,
     val lyrics: List<String> = emptyList(),
     val ytVideoId: String? = null,
@@ -109,7 +64,7 @@ data class Album(
     val artist: String,
     val artUri: String?,
     val paletteKey: String,
-    val trackCount: Int
+    val trackCount: Int,
 )
 
 @Immutable
@@ -141,7 +96,6 @@ data class PlayerUiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val isUsingSampleLibrary: Boolean = true,
     val hasAudioPermission: Boolean = false,
     val isScanning: Boolean = false,
     val ytHomeTracks: List<Track> = emptyList(),
@@ -153,14 +107,21 @@ data class PlayerUiState(
     val ytRecommendedTracks: List<Track> = emptyList(),
     val ytAlbums: List<YtCollection> = emptyList(),
     val isLoadingYtBrowse: Boolean = false,
+    val ytAccountName: String? = null,
+    val ytAccountHandle: String? = null,
+    val ytAccountAvatar: String? = null,
     val nectarLink: NectarLinkUiState = NectarLinkUiState(),
+    val usbAudio: UsbAudioState = UsbAudioState(),
     val lyricsDoc: LyricsDocument? = null,
     val isLoadingLyrics: Boolean = false,
     val showPronunciation: Boolean = true,
     val downloadedTracks: List<Track> = emptyList(),
     val downloadProgress: Map<String, Float> = emptyMap(),
-    val preferences: CadencePreferences = CadencePreferences()
+    val preferences: CadencePreferences = CadencePreferences(),
 ) {
+    val isYtLoggedIn: Boolean
+        get() = preferences.ytCookie.isNotBlank()
+
     val downloadedVideoIds: Set<String>
         get() = downloadedTracks.mapNotNull { it.ytVideoId }.toSet()
 

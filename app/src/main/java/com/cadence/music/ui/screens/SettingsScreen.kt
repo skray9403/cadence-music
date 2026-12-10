@@ -1,319 +1,397 @@
 package com.cadence.music.ui.screens
 
-import android.content.Intent
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import kotlin.math.roundToInt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.xr.projected.ProjectedContext
-import androidx.xr.projected.experimental.ExperimentalProjectedApi
-import com.cadence.music.model.CadencePreferences
-import com.cadence.music.model.DockStyle
-import com.cadence.music.model.MotionPreset
-import com.cadence.music.model.PunchHoleMode
-import com.cadence.music.model.ThemePreference
-import com.cadence.music.xr.ProjectedGlassesActivity
+import coil3.compose.AsyncImage
+import com.cadence.music.auth.YouTubeLoginDialog
+import com.cadence.music.model.PlayerUiState
+import com.cadence.music.ui.theme.AppleCrimson
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalProjectedApi::class)
+private val SettingsCardBg = Color(0xFF16161A)
+private val ActiveGreen = Color(0xFF30D158)
+
 @Composable
 fun SettingsScreen(
-    preferences: CadencePreferences,
+    uiState: PlayerUiState,
     bottomInsetPadding: Dp,
     onBack: () -> Unit,
-    onSelectDockStyle: (DockStyle) -> Unit,
-    onSelectPunchHoleMode: (PunchHoleMode) -> Unit,
-    onSelectMotionPreset: (MotionPreset) -> Unit,
-    onSelectThemePreference: (ThemePreference) -> Unit,
-    onToggleDynamicColor: (Boolean) -> Unit,
-    onSelectBlurStrength: (Float) -> Unit = {},
+    onSelectBlurStrength: (Float) -> Unit,
+    onToggleAppleMusicCrossMatch: (Boolean) -> Unit,
+    onToggleUsbDirectAudio: (Boolean) -> Unit,
+    onYouTubeSignIn: (String) -> Unit,
+    onYouTubeSignOut: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val glassesConnected by remember(context, scope) {
-        ProjectedContext.isProjectedDeviceConnected(context, scope.coroutineContext)
-    }.collectAsStateWithLifecycle(initialValue = false)
+    val prefs = uiState.preferences
+    var showLoginDialog by rememberSaveable { mutableStateOf(false) }
+
+    if (showLoginDialog) {
+        YouTubeLoginDialog(
+            onCookieCaptured = { cookie ->
+                showLoginDialog = false
+                onYouTubeSignIn(cookie)
+            },
+            onDismiss = { showLoginDialog = false },
+        )
+    }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black),
         contentPadding = PaddingValues(
             top = 12.dp,
-            bottom = bottomInsetPadding,
-            start = 16.dp,
-            end = 16.dp
+            bottom = bottomInsetPadding + 20.dp,
+            start = 18.dp,
+            end = 18.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item(key = "settingsHeader") {
             Row(
                 modifier = Modifier
                     .statusBarsPadding()
-                    .padding(top = 14.dp, bottom = 4.dp),
+                    .padding(top = 14.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FilledTonalIconButton(onClick = onBack) {
+                FilledTonalIconButton(
+                    onClick = onBack,
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = SettingsCardBg,
+                        contentColor = Color.White,
+                    ),
+                ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
                 Column {
-                    Text("Appearance & Chrome", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        "Switch bottom dock and punch-hole live",
+                        text = "Settings",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = Color.White,
+                    )
+                    Text(
+                        text = "Account, catalog matching, blur & USB audio",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color.White.copy(alpha = 0.55f),
                     )
                 }
             }
         }
 
-        item(key = "blurControl") {
-            val pct = (preferences.nowPlayingBlurStrength * 100f).roundToInt()
-            val pxApprox = (360f * preferences.nowPlayingBlurStrength).roundToInt()
+        // YouTube Music Account
+        item(key = "ytAccount") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth()
+                color = SettingsCardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (!uiState.ytAccountAvatar.isNullOrBlank()) {
+                            AsyncImage(
+                                model = uiState.ytAccountAvatar,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .background(AppleCrimson.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountCircle,
+                                    contentDescription = null,
+                                    tint = AppleCrimson,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (uiState.isYtLoggedIn) {
+                                    uiState.ytAccountName ?: "YouTube Music Connected"
+                                } else {
+                                    "YouTube Music Account"
+                                },
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = if (uiState.isYtLoggedIn) {
+                                    uiState.ytAccountHandle ?: "Personalized library, playlists & recommendations active"
+                                } else {
+                                    "Sign in to sync your YouTube Music library & recommendations"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.6f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (uiState.isYtLoggedIn) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            TextButton(onClick = onYouTubeSignOut) {
+                                Text("Sign Out", color = AppleCrimson)
+                            }
+                        }
+                    } else {
+                        Button(
+                            onClick = { showLoginDialog = true },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AppleCrimson,
+                                contentColor = Color.White,
+                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Sign in with YouTube Music", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Now Playing Blur Radius Slider
+        item(key = "blurControl") {
+            val pct = (prefs.nowPlayingBlurStrength * 100f).roundToInt()
+            val pxApprox = (360f * prefs.nowPlayingBlurStrength).roundToInt()
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = SettingsCardBg,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Now Playing Blur Radius",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = Color.White,
                             )
                             Text(
                                 text = "$pct% (~${pxApprox}px behind controls)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color.White.copy(alpha = 0.6f),
                             )
                         }
                         TextButton(onClick = { onSelectBlurStrength(0.085f) }) {
-                            Text("Reset")
+                            Text("Reset", color = AppleCrimson)
                         }
                     }
                     Slider(
-                        value = preferences.nowPlayingBlurStrength.coerceIn(0.02f, 0.22f),
-                        onValueChange = { onSelectBlurStrength(it) },
+                        value = prefs.nowPlayingBlurStrength.coerceIn(0.02f, 0.22f),
+                        onValueChange = onSelectBlurStrength,
                         valueRange = 0.02f..0.22f,
-                        modifier = Modifier.fillMaxWidth()
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = AppleCrimson,
+                            inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
         }
 
-        item(key = "dockTitle") {
-            Text(
-                text = "Bottom Dock & Mini-Player (3 options)",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        items(DockStyle.entries.size, key = { "dock_$it" }) { idx ->
-            val style = DockStyle.entries[idx]
-            SelectableOptionCard(
-                title = style.title,
-                subtitle = style.subtitle,
-                selected = preferences.dockStyle == style,
-                onClick = { onSelectDockStyle(style) }
-            )
-        }
-
-        item(key = "punchTitle") {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Camera Punch-Hole Mode (4 options)",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
-        items(PunchHoleMode.entries.size, key = { "punch_$it" }) { idx ->
-            val mode = PunchHoleMode.entries[idx]
-            SelectableOptionCard(
-                title = mode.title,
-                subtitle = mode.subtitle,
-                selected = preferences.punchHoleMode == mode,
-                onClick = { onSelectPunchHoleMode(mode) }
-            )
-        }
-
-        item(key = "motionAndTheme") {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "MotionScheme & Theme",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MotionPreset.entries.forEach { preset ->
-                    FilterChip(
-                        selected = preferences.motionPreset == preset,
-                        onClick = { onSelectMotionPreset(preset) },
-                        label = { Text(preset.label) },
-                        shape = CircleShape
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemePreference.entries.forEach { theme ->
-                    FilterChip(
-                        selected = preferences.themePreference == theme,
-                        onClick = { onSelectThemePreference(theme) },
-                        label = { Text(theme.label) },
-                        shape = CircleShape
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(10.dp))
+        // Apple Music Catalog Cross-Matching
+        item(key = "appleCrossMatch") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
+                color = SettingsCardBg,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Wallpaper Dynamic Color", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Off uses album-derived tonal palettes",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = preferences.dynamicColor,
-                        onCheckedChange = onToggleDynamicColor
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Android XR Display Glasses", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            if (glassesConnected) "Display glasses connected" else "Connect display glasses to project Glimmer HUD",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Button(
-                        enabled = glassesConnected,
-                        onClick = {
-                            val options = ProjectedContext.createProjectedActivityOptions(context)
-                            val intent = Intent(context, ProjectedGlassesActivity::class.java)
-                            context.startActivity(intent, options.toBundle())
-                        }
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Launch on Glasses")
+                        Icon(
+                            imageVector = Icons.Rounded.Album,
+                            contentDescription = null,
+                            tint = AppleCrimson,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Apple Music Cross-Matching",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = "Upgrades YouTube tracks with square 1200px Apple Music artwork & clean metadata",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.6f),
+                            )
+                        }
                     }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = prefs.appleMusicCrossMatch,
+                        onCheckedChange = onToggleAppleMusicCrossMatch,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = AppleCrimson,
+                            uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                        ),
+                    )
                 }
             }
         }
-    }
-}
 
-@Composable
-private fun SelectableOptionCard(
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(20.dp),
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        },
-        border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        // Direct USB Audio (Bit-Perfect DAC)
+        item(key = "usbDirectAudio") {
+            val usb = uiState.usbAudio
+            val statusLine = when {
+                usb.connectedDeviceName != null && usb.isBitPerfectActive -> {
+                    val khz = usb.activeSampleRateHz?.let { "${it / 1000f} kHz" } ?: "Bit-Perfect"
+                    "${usb.connectedDeviceName} · Bit-Perfect active ($khz)"
+                }
+                usb.connectedDeviceName != null -> {
+                    "${usb.connectedDeviceName} connected · Standard Android mixer"
+                }
+                usb.supportsBitPerfectApi -> {
+                    "No USB DAC attached · Android 14+ Bit-Perfect API ready"
+                }
+                else -> {
+                    "Requires Android 14+ for direct USB mixer bypass"
+                }
             }
-            if (selected) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = "Selected",
-                    tint = MaterialTheme.colorScheme.primary
-                )
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = SettingsCardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Usb,
+                            contentDescription = null,
+                            tint = if (usb.isBitPerfectActive) ActiveGreen else Color.White.copy(alpha = 0.75f),
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "Direct USB Audio (Bit-Perfect)",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                            )
+                            Text(
+                                text = statusLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (usb.isBitPerfectActive) ActiveGreen else Color.White.copy(alpha = 0.6f),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = prefs.usbDirectAudio,
+                        onCheckedChange = onToggleUsbDirectAudio,
+                        enabled = usb.supportsBitPerfectApi,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = AppleCrimson,
+                            uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
+                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                        ),
+                    )
+                }
             }
         }
     }

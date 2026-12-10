@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.model.PlayerUiState
+import com.cadence.music.model.PunchHoleMode
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.components.CadenceBottomDock
 import com.cadence.music.ui.components.PunchHoleOverlay
@@ -157,15 +158,14 @@ fun CadenceRoot(
         entry<SettingsRoute> {
             OpaqueRouteContainer(surfaceBg) {
                 SettingsScreen(
-                    preferences = uiState.preferences,
+                    uiState = uiState,
                     bottomInsetPadding = bottomDockClearance,
                     onBack = navigator::goBack,
-                    onSelectDockStyle = viewModel::setDockStyle,
-                    onSelectPunchHoleMode = viewModel::setPunchHoleMode,
-                    onSelectMotionPreset = viewModel::setMotionPreset,
-                    onSelectThemePreference = viewModel::setThemePreference,
-                    onToggleDynamicColor = viewModel::setDynamicColor,
                     onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,
+                    onToggleAppleMusicCrossMatch = viewModel::setAppleMusicCrossMatch,
+                    onToggleUsbDirectAudio = viewModel::setUsbDirectAudio,
+                    onYouTubeSignIn = viewModel::signInYouTube,
+                    onYouTubeSignOut = viewModel::signOutYouTube,
                 )
             }
         }
@@ -309,7 +309,6 @@ fun CadenceRoot(
                             )
                         } else if (!imeVisible) {
                             CadenceBottomDock(
-                                dockStyle = uiState.preferences.dockStyle,
                                 currentRoute = navState.topLevelRoute,
                                 track = uiState.currentTrack,
                                 isPlaying = uiState.isPlaying,
@@ -328,7 +327,7 @@ fun CadenceRoot(
                     }
 
                     PunchHoleOverlay(
-                        mode = uiState.preferences.punchHoleMode,
+                        mode = PunchHoleMode.HALO_RING,
                         track = uiState.currentTrack,
                         isPlaying = uiState.isPlaying,
                         progress = uiState.progress,

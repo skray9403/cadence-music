@@ -407,7 +407,7 @@ fun LibraryScreen(
                 LibraryCategoryRow(
                     icon = Icons.Rounded.Album,
                     label = "Albums",
-                    trailingCount = uiState.albums.size.toString(),
+                    trailingCount = (uiState.ytAlbums.size + uiState.albums.size).toString(),
                     dividerColor = dividerColor,
                     onClick = onOpenAlbums
                 )

@@ -64,12 +64,7 @@ class MainActivity : ComponentActivity() {
                     }
             }
 
-            CadenceTheme(
-                paletteKey = uiState.currentTrack?.paletteKey ?: "terracotta",
-                themePreference = uiState.preferences.themePreference,
-                dynamicColor = uiState.preferences.dynamicColor,
-                motionPreset = uiState.preferences.motionPreset
-            ) {
+            CadenceTheme {
                 CadenceRoot(
                     uiState = uiState,
                     viewModel = viewModel,
