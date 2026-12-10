@@ -63,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -227,6 +228,7 @@ fun CadenceBottomDock(
                         onDragExpandEnd = onDragExpandEnd,
                         modifier = Modifier
                             .weight(1f)
+                            .testTag("mini_player")
                             .graphicsLayer { alpha = miniAlpha },
                     )
 

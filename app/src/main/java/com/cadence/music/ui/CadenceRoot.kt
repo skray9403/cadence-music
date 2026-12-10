@@ -3,6 +3,7 @@ package com.cadence.music.ui
 import android.os.Build
 import android.view.RoundedCorner
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -42,6 +43,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -112,7 +116,7 @@ private class PlayerSheetClipShape(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun CadenceRoot(
     uiState: PlayerUiState,
@@ -240,8 +244,14 @@ fun CadenceRoot(
         }
     }
 
+    ReportDrawnWhen {
+        !uiState.isScanning && (uiState.tracks.isNotEmpty() || uiState.ytHomeTracks.isNotEmpty() || !uiState.isLoadingYtHome)
+    }
+
     Surface(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .semantics { testTagsAsResourceId = true },
         color = Color.Black,
     ) {
         if (isExpandedWidth) {

@@ -109,6 +109,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -254,6 +255,7 @@ fun NowPlayingSheet(
         Box(
             containerModifier
                 .fillMaxSize()
+                .testTag("now_playing_sheet")
                 .background(palette.bottom)
                 .pointerInput(mode) {
                     if (mode != PanelMode.Artwork) return@pointerInput
@@ -633,6 +635,7 @@ fun NowPlayingSheet(
                                 description = "Lyrics",
                                 active = lyricsActive,
                                 dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
+                                modifier = Modifier.testTag("lyrics_tab_button"),
                             ) {
                                 mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
                             }
@@ -1334,7 +1337,7 @@ private fun Transport(
             isPrimary = true,
             isPlaying = isPlaying,
             pressed = pressedIdx == 1,
-            modifier = Modifier.weight(wPlay).fillMaxHeight(),
+            modifier = Modifier.weight(wPlay).fillMaxHeight().testTag("play_pause_button"),
             onPressChange = { pr -> pressedIdx = if (pr) 1 else -1 },
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1454,6 +1457,7 @@ private fun ToggleIcon(
     description: String,
     active: Boolean,
     dimmed: Boolean = false,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val tint by animateColorAsState(
@@ -1467,6 +1471,7 @@ private fun ToggleIcon(
     )
     M3eMorphButton(
         onClick = onClick,
+        modifier = modifier,
         active = active,
         restCorner = 20.dp,
         pressedCorner = 10.dp,
@@ -1594,6 +1599,7 @@ private fun LyricsPanel(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
+            .testTag("lyrics_list")
             .fadingEdges()
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },

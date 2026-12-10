@@ -1,0 +1,115 @@
+package com.cadence.music.macrobenchmark
+
+import android.graphics.Point
+import androidx.benchmark.macro.BaselineProfileMode
+import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.StartupMode
+import androidx.benchmark.macro.junit4.MacrobenchmarkRule
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.uiautomator.Direction
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class MusicJourneysBenchmark {
+
+    @get:Rule
+    val benchmarkRule = MacrobenchmarkRule()
+
+    private val defaultCompilation = CompilationMode.Partial(
+        baselineProfileMode = BaselineProfileMode.UseIfAvailable,
+    )
+
+    @Test
+    fun playlistFling() = benchmarkRule.measureRepeated(
+        packageName = BenchmarkTargets.PACKAGE_NAME,
+        metrics = listOf(FrameTimingMetric()),
+        compilationMode = defaultCompilation,
+        iterations = 10,
+        startupMode = StartupMode.WARM,
+        setupBlock = {
+            pressHome()
+            startActivityAndWait()
+            device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
+        },
+    ) {
+        val list = device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
+        list.setGestureMargin(device.displayWidth / 5)
+
+        repeat(3) {
+            list.fling(Direction.DOWN)
+            device.waitForIdle()
+        }
+        repeat(2) {
+            list.fling(Direction.UP)
+            device.waitForIdle()
+        }
+    }
+
+    @Test
+    fun nowPlayingMorph() = benchmarkRule.measureRepeated(
+        packageName = BenchmarkTargets.PACKAGE_NAME,
+        metrics = listOf(FrameTimingMetric()),
+        compilationMode = defaultCompilation,
+        iterations = 10,
+        startupMode = StartupMode.WARM,
+        setupBlock = {
+            pressHome()
+            startActivityAndWait()
+            device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
+        },
+    ) {
+        val width = device.displayWidth
+        val height = device.displayHeight
+
+        repeat(3) {
+            val miniPlayer = device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
+            miniPlayer.click()
+            val sheet = device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
+            device.waitForIdle()
+
+            sheet.drag(Point(width / 2, (height * 0.85f).toInt()), 2_400)
+            device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
+            device.waitForIdle()
+        }
+    }
+
+    @Test
+    fun lyricsScrollDuringPlayback() = benchmarkRule.measureRepeated(
+        packageName = BenchmarkTargets.PACKAGE_NAME,
+        metrics = listOf(FrameTimingMetric()),
+        compilationMode = defaultCompilation,
+        iterations = 10,
+        startupMode = StartupMode.WARM,
+        setupBlock = {
+            pressHome()
+            startActivityAndWait()
+
+            device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER).click()
+            device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
+
+            val playPause = device.waitForTag(BenchmarkTargets.TAG_PLAY_PAUSE)
+            if (playPause.contentDescription?.contains("Play", ignoreCase = true) == true) {
+                playPause.click()
+            }
+
+            device.waitForTag(BenchmarkTargets.TAG_LYRICS_TAB).click()
+            device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
+            device.waitForIdle()
+        },
+    ) {
+        val lyrics = device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
+        lyrics.setGestureMargin(device.displayWidth / 5)
+
+        repeat(3) {
+            lyrics.fling(Direction.DOWN)
+            device.waitForIdle()
+        }
+        repeat(2) {
+            lyrics.fling(Direction.UP)
+            device.waitForIdle()
+        }
+    }
+}
