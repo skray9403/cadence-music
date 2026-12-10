@@ -3,7 +3,6 @@ package com.cadence.music.ui.components
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -44,11 +43,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -106,14 +105,12 @@ private val PearAppleRed = Color(0xFFFF2D55)
 private val PearChromeBg = Color(0xFF1C1C1E)
 private val PearLensBg = Color(0xFF2E2E32)
 
-private val BarHeight = 64.dp
-private val MiniHeight = 60.dp
+private val BarHeight = 58.dp
 private val ChromeGap = 10.dp
-private val ChromeMargin = 18.dp
+private val ChromeMargin = 16.dp
 
 private data class DockTab(val route: NavKey, val label: String, val icon: ImageVector)
 
-// 2-tab swipeable bottom bar (Settings lives in the top bar)
 private val BAR_TABS = listOf(
     DockTab(LibraryRoute, "Library", Icons.Rounded.LibraryMusic),
     DockTab(AlbumsRoute, "Albums", Icons.Rounded.Album),
@@ -147,11 +144,13 @@ fun CadenceBottomDock(
     } else {
         PearArtworkPalette(top = Color(0xFF3A3A3C), bottom = Color(0xFF141418), tint = Color.White)
     }
-    val hazyDockBg = lerp(palette.bottom, PearChromeBg, 0.72f).copy(alpha = 0.92f)
-    val hazyPillBg = lerp(palette.top, PearLensBg, 0.65f).copy(alpha = 0.85f)
+    val hazyDockBg = lerp(palette.bottom, PearChromeBg, 0.72f).copy(alpha = 0.94f)
+    val hazyPillBg = lerp(palette.top, PearLensBg, 0.65f).copy(alpha = 0.86f)
     val motion = LocalCadenceMotion.current
 
-    val hasSong = track != null && !isSearchActive
+    val activePage = if (pagerPosition >= 0.5f) 1 else 0
+    val nextPage = if (activePage == 0) 1 else 0
+    val nextTab = BAR_TABS[nextPage]
 
     Box(
         modifier = modifier
@@ -161,17 +160,58 @@ fun CadenceBottomDock(
             .padding(horizontal = ChromeMargin, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(ChromeGap),
-        ) {
-            // Layer 1: MiniPlayer pill (with progress tint, hold-to-volume drag, vertical sheet pull, horizontal swipe-to-skip)
-            AnimatedVisibility(
-                visible = hasSong,
-                enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.94f, animationSpec = motion.defaultSpatial()),
-                exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.94f, animationSpec = motion.fastSpatial()),
-            ) {
-                if (track != null) {
+        // ONE single sleek bottom row (never 2 stacked navbars):
+        // - Searching: full-width hazy M3E Search pill
+        // - Song loaded: [Tab toggle circle] [MiniPlayer pill w/ progress tint & hold-to-volume] [Search circle]
+        // - No song: [2-Tab swipe-synced pill] [Search circle]
+        AnimatedContent(
+            targetState = isSearchActive,
+            transitionSpec = {
+                (fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial())) togetherWith
+                    (fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()))
+            },
+            label = "singleRowDockMorph",
+        ) { searching ->
+            if (searching) {
+                BottomHazySearchBar(
+                    query = searchQuery,
+                    isSearching = isSearchingYt,
+                    backgroundColor = hazyDockBg,
+                    accentColor = lerp(palette.tint, PearAppleRed, 0.5f),
+                    onQueryChange = onSearchQueryChange,
+                    onClose = onCloseSearch,
+                )
+            } else if (track != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(ChromeGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    // Left: Quick 2-tab switch circle (tap to toggle Library <-> Albums, or swipe anywhere on screen)
+                    Box(
+                        modifier = Modifier
+                            .size(BarHeight)
+                            .tactilePress(0.90f)
+                            .shadow(
+                                elevation = 18.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.42f),
+                                spotColor = Color.Black.copy(alpha = 0.52f),
+                            )
+                            .clip(CircleShape)
+                            .background(hazyDockBg)
+                            .clickable { onSelectPage(nextPage) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = nextTab.icon,
+                            contentDescription = nextTab.label,
+                            tint = PearAppleRed,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+
+                    // Center: Compact MiniPlayer pill with full-height progress tint + hold-to-volume drag + swipe-to-skip
                     CadenceMiniPlayer(
                         track = track,
                         isPlaying = isPlaying,
@@ -186,125 +226,125 @@ fun CadenceBottomDock(
                         onDragExpandDelta = onDragExpandDelta,
                         onDragExpandEnd = onDragExpandEnd,
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .weight(1f)
                             .graphicsLayer { alpha = miniAlpha },
                     )
-                }
-            }
 
-            // Layer 2: Morphing 2-Tab Dock <-> Bottom M3E Hazy Search Bar
-            AnimatedContent(
-                targetState = isSearchActive,
-                transitionSpec = {
-                    (fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial())) togetherWith
-                        (fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()))
-                },
-                label = "dockSearchMorph",
-            ) { searching ->
-                if (searching) {
-                    BottomHazySearchBar(
-                        query = searchQuery,
-                        isSearching = isSearchingYt,
-                        backgroundColor = hazyDockBg,
-                        accentColor = lerp(palette.tint, PearAppleRed, 0.5f),
-                        onQueryChange = onSearchQueryChange,
-                        onClose = onCloseSearch,
-                    )
-                } else {
-                    Row(
+                    // Right: Search circle button
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(BarHeight),
-                        horizontalArrangement = Arrangement.spacedBy(ChromeGap),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // 2-Tab Swipe-Synced Capsule (no bottom-bar drag-to-scrub)
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .shadow(
-                                    elevation = 20.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = 0.42f),
-                                    spotColor = Color.Black.copy(alpha = 0.52f),
-                                )
-                                .clip(CircleShape)
-                                .background(hazyDockBg)
-                                .padding(4.dp),
-                        ) {
-                            val count = BAR_TABS.size
-                            val slotW = maxWidth / count
-                            val density = LocalDensity.current
-                            val slotPx = with(density) { slotW.toPx() }.coerceAtLeast(1f)
-                            val clampedPos = pagerPosition.coerceIn(0f, (count - 1).toFloat())
-
-                            // Smoothly tracks HorizontalPager swipe progress 1:1
-                            Box(
-                                modifier = Modifier
-                                    .offset { IntOffset((clampedPos * slotPx).roundToInt(), 0) }
-                                    .width(slotW)
-                                    .fillMaxHeight()
-                                    .clip(CircleShape)
-                                    .background(hazyPillBg),
+                            .size(BarHeight)
+                            .tactilePress(0.90f)
+                            .shadow(
+                                elevation = 18.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.42f),
+                                spotColor = Color.Black.copy(alpha = 0.52f),
                             )
+                            .clip(CircleShape)
+                            .background(hazyDockBg)
+                            .clickable(onClick = onOpenSearch),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(BarHeight),
+                    horizontalArrangement = Arrangement.spacedBy(ChromeGap),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .shadow(
+                                elevation = 18.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.42f),
+                                spotColor = Color.Black.copy(alpha = 0.52f),
+                            )
+                            .clip(CircleShape)
+                            .background(hazyDockBg)
+                            .padding(4.dp),
+                    ) {
+                        val count = BAR_TABS.size
+                        val slotW = maxWidth / count
+                        val density = LocalDensity.current
+                        val slotPx = with(density) { slotW.toPx() }.coerceAtLeast(1f)
+                        val clampedPos = pagerPosition.coerceIn(0f, (count - 1).toFloat())
 
-                            Row(Modifier.fillMaxSize()) {
-                                BAR_TABS.forEachIndexed { idx, tab ->
-                                    val closeness = (1f - abs(clampedPos - idx)).coerceIn(0f, 1f)
-                                    val tint = lerp(Color.White.copy(alpha = 0.72f), PearAppleRed, closeness)
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxHeight()
-                                            .tactilePress(0.94f)
-                                            .clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null,
-                                                onClick = { onSelectPage(idx) },
-                                            ),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                    ) {
-                                        Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(24.dp))
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            tab.label,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 11.sp,
-                                                fontWeight = if (closeness > 0.5f) FontWeight.Bold else FontWeight.Medium,
-                                            ),
-                                            color = tint,
-                                            maxLines = 1,
-                                        )
-                                    }
+                        Box(
+                            modifier = Modifier
+                                .offset { IntOffset((clampedPos * slotPx).roundToInt(), 0) }
+                                .width(slotW)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(hazyPillBg),
+                        )
+
+                        Row(Modifier.fillMaxSize()) {
+                            BAR_TABS.forEachIndexed { idx, tab ->
+                                val closeness = (1f - abs(clampedPos - idx)).coerceIn(0f, 1f)
+                                val tint = lerp(Color.White.copy(alpha = 0.72f), PearAppleRed, closeness)
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .tactilePress(0.94f)
+                                        .clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null,
+                                            onClick = { onSelectPage(idx) },
+                                        ),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        tab.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 13.sp,
+                                            fontWeight = if (closeness > 0.5f) FontWeight.Bold else FontWeight.Medium,
+                                        ),
+                                        color = tint,
+                                        maxLines = 1,
+                                    )
                                 }
                             }
                         }
+                    }
 
-                        // Bottom-Right Search Circle Button
-                        Box(
-                            modifier = Modifier
-                                .size(BarHeight)
-                                .tactilePress(0.91f)
-                                .shadow(
-                                    elevation = 20.dp,
-                                    shape = CircleShape,
-                                    ambientColor = Color.Black.copy(alpha = 0.42f),
-                                    spotColor = Color.Black.copy(alpha = 0.52f),
-                                )
-                                .clip(CircleShape)
-                                .background(hazyDockBg)
-                                .clickable(onClick = onOpenSearch),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Search,
-                                contentDescription = "Search",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(BarHeight)
+                            .tactilePress(0.90f)
+                            .shadow(
+                                elevation = 18.dp,
+                                shape = CircleShape,
+                                ambientColor = Color.Black.copy(alpha = 0.42f),
+                                spotColor = Color.Black.copy(alpha = 0.52f),
                             )
-                        }
+                            .clip(CircleShape)
+                            .background(hazyDockBg)
+                            .clickable(onClick = onOpenSearch),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
                     }
                 }
             }
@@ -329,14 +369,14 @@ private fun BottomHazySearchBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(60.dp)
+            .height(BarHeight)
             .shadow(
-                elevation = 22.dp,
-                shape = RoundedCornerShape(30.dp),
+                elevation = 20.dp,
+                shape = RoundedCornerShape(29.dp),
                 ambientColor = Color.Black.copy(alpha = 0.45f),
                 spotColor = Color.Black.copy(alpha = 0.55f),
             )
-            .clip(RoundedCornerShape(30.dp))
+            .clip(RoundedCornerShape(29.dp))
             .background(backgroundColor)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -437,7 +477,7 @@ private fun CadenceMiniPlayer(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val swipe = remember { Animatable(0f) }
-    val swipeThreshold = with(density) { 64.dp.toPx() }
+    val swipeThreshold = with(density) { 52.dp.toPx() }
 
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -449,12 +489,12 @@ private fun CadenceMiniPlayer(
         mutableFloatStateOf(curV.toFloat() / maxV.toFloat())
     }
     val pillHeight by animateDpAsState(
-        targetValue = if (isVolumeMode) 68.dp else MiniHeight,
+        targetValue = if (isVolumeMode) 66.dp else BarHeight,
         animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
         label = "miniVolH",
     )
     val pillScale by animateFloatAsState(
-        targetValue = if (isVolumeMode) 1.02f else 1f,
+        targetValue = if (isVolumeMode) 1.03f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
         label = "miniVolScale",
     )
@@ -465,7 +505,7 @@ private fun CadenceMiniPlayer(
     )
 
     val progressTint = palette.tint.copy(alpha = 0.24f)
-    val volumeTint = palette.tint.copy(alpha = 0.40f)
+    val volumeTint = palette.tint.copy(alpha = 0.44f)
 
     Box(
         modifier = modifier
@@ -478,7 +518,7 @@ private fun CadenceMiniPlayer(
                 scaleY = pillScale
             }
             .shadow(
-                elevation = 22.dp,
+                elevation = 18.dp,
                 shape = CircleShape,
                 ambientColor = Color.Black.copy(alpha = 0.45f),
                 spotColor = Color.Black.copy(alpha = 0.55f),
@@ -486,7 +526,6 @@ private fun CadenceMiniPlayer(
             .clip(CircleShape)
             .background(baseBg)
             .drawBehind {
-                // Full-height color-tinted progress wash (or live volume wash when holding)
                 val fillFrac = if (isVolumeMode) volumeFraction else smoothProgress
                 val fillColor = if (isVolumeMode) volumeTint else progressTint
                 if (fillFrac > 0.001f) {
@@ -504,11 +543,11 @@ private fun CadenceMiniPlayer(
                     velocityTracker.resetTracking()
                     velocityTracker.addPointerInputChange(down)
 
-                    // Wait up to 260ms for touch slop; if finger stays still -> enter Hold-to-Volume mode!
                     var verticalDrag: Boolean? = null
                     var sawSlop = false
-                    val slopResult = withTimeoutOrNull(260L) {
-                        awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                    var releasedEarly = false
+                    val slopResult = withTimeoutOrNull(240L) {
+                        val c = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
                             sawSlop = true
                             val dir = if (overSlop == Offset.Zero) change.position - down.position else overSlop
                             verticalDrag = abs(dir.y) > abs(dir.x)
@@ -520,55 +559,64 @@ private fun CadenceMiniPlayer(
                                 scope.launch { swipe.snapTo(swipe.value + overSlop.x) }
                             }
                         }
+                        if (c == null) releasedEarly = true
+                        c
+                    }
+
+                    if (releasedEarly) {
+                        onExpand()
+                        return@awaitEachGesture
                     }
 
                     if (!sawSlop && slopResult == null) {
-                        // Still pressed after 260ms OR released quickly
-                        val stillDown = currentEvent.changes.any { it.id == down.id && it.pressed }
-                        if (!stillDown) {
-                            onExpand()
-                            return@awaitEachGesture
-                        }
-
-                        // Enter Hold-to-Volume mode!
+                        // Finger held still for 240ms -> Volume scrub mode!
                         val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
                         var currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxV.toFloat()
                         volumeFraction = currentVol
                         isVolumeMode = true
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         var lastStep = (currentVol * maxV).roundToInt()
+                        var lastX = down.position.x
 
-                        drag(down.id) { change ->
-                            change.consume()
-                            val dx = change.positionChange().x
-                            val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                            currentVol = (currentVol + dx / (widthPx * 0.85f)).coerceIn(0f, 1f)
-                            volumeFraction = currentVol
-                            val step = (currentVol * maxV).roundToInt().coerceIn(0, maxV)
-                            if (step != lastStep) {
-                                lastStep = step
-                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                val dx = change.position.x - lastX
+                                lastX = change.position.x
+                                if (abs(dx) > 0.5f) {
+                                    change.consume()
+                                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                                    currentVol = (currentVol + dx / (widthPx * 0.78f)).coerceIn(0f, 1f)
+                                    volumeFraction = currentVol
+                                    val step = (currentVol * maxV).roundToInt().coerceIn(0, maxV)
+                                    if (step != lastStep) {
+                                        lastStep = step
+                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                }
                             }
+                        } finally {
+                            isVolumeMode = false
                         }
-                        isVolumeMode = false
                         return@awaitEachGesture
                     }
 
-                    if (slopResult == null) {
-                        // Cancelled or quick tap release before 260ms
-                        onExpand()
-                        return@awaitEachGesture
-                    }
+                    if (slopResult == null) return@awaitEachGesture
 
                     if (verticalDrag == true) {
-                        drag(slopResult.id) { change ->
-                            velocityTracker.addPointerInputChange(change)
-                            onDragExpandDelta(change.positionChange().y)
-                            change.consume()
+                        try {
+                            drag(slopResult.id) { change ->
+                                velocityTracker.addPointerInputChange(change)
+                                onDragExpandDelta(change.positionChange().y)
+                                change.consume()
+                            }
+                        } finally {
+                            val vy = -velocityTracker.calculateVelocity().y
+                            onDragExpandEnd(vy)
                         }
-                        val vy = -velocityTracker.calculateVelocity().y
-                        onDragExpandEnd(vy)
                     } else {
                         drag(slopResult.id) { change ->
                             change.consume()
@@ -593,33 +641,33 @@ private fun CadenceMiniPlayer(
                     }
                 }
             }
-            .padding(start = 9.dp, end = 10.dp),
+            .padding(start = 8.dp, end = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         AnimatedContent(
             targetState = isVolumeMode,
-            transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(120)) },
+            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(110)) },
             label = "miniVolumeSwap",
         ) { volMode ->
             if (volMode) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(horizontal = 10.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = "Volume",
                         tint = Color.White,
-                        modifier = Modifier.size(24.dp),
+                        modifier = Modifier.size(22.dp),
                     )
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = "Volume",
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                         ),
                         color = Color.White,
                         modifier = Modifier.weight(1f),
@@ -628,7 +676,7 @@ private fun CadenceMiniPlayer(
                         text = "${(volumeFraction * 100).roundToInt()}%",
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
+                            fontSize = 14.sp,
                             fontFeatureSettings = "tnum",
                         ),
                         color = Color.White,
@@ -648,17 +696,17 @@ private fun CadenceMiniPlayer(
                         artUri = track.artUri,
                         paletteKey = track.paletteKey,
                         contentDescription = track.title,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.size(44.dp),
+                        shape = CircleShape,
+                        modifier = Modifier.size(40.dp),
                     )
-                    Spacer(Modifier.width(11.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             track.title,
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp,
-                                letterSpacing = (-0.25).sp,
+                                fontSize = 14.sp,
+                                letterSpacing = (-0.2).sp,
                             ),
                             color = Color.White,
                             maxLines = 1,
@@ -666,15 +714,15 @@ private fun CadenceMiniPlayer(
                         )
                         Text(
                             track.artist,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.68f),
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = Color.White.copy(alpha = 0.65f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                     Box(
                         Modifier
-                            .size(44.dp)
+                            .size(40.dp)
                             .tactilePress(0.86f)
                             .clip(CircleShape)
                             .clickable(onClick = onTogglePlayPause),
@@ -684,22 +732,22 @@ private fun CadenceMiniPlayer(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = Color.White,
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                     Box(
                         Modifier
-                            .size(44.dp)
+                            .size(36.dp)
                             .tactilePress(0.86f)
                             .clip(CircleShape)
                             .clickable(onClick = onSkipNext),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.FastForward,
+                            imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
                             tint = Color.White,
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }

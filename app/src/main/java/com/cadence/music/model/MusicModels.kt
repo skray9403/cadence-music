@@ -79,6 +79,19 @@ data class YtCollection(
 )
 
 @Immutable
+@Immutable
+data class YtCollectionDetail(
+    val browseId: String,
+    val title: String,
+    val subtitle: String,
+    val meta: String?,
+    val artUri: String?,
+    val type: String,
+    val tracks: List<Track> = emptyList(),
+    val albums: List<YtCollection> = emptyList(),
+)
+
+@Immutable
 data class YtShelf(
     val title: String,
     val tracks: List<Track> = emptyList(),
@@ -111,6 +124,7 @@ data class PlayerUiState(
     val ytRecommendedTracks: List<Track> = emptyList(),
     val ytAlbums: List<YtCollection> = emptyList(),
     val isLoadingYtBrowse: Boolean = false,
+    val activeYtCollection: YtCollectionDetail? = null,
     val ytAccountName: String? = null,
     val ytAccountHandle: String? = null,
     val ytAccountAvatar: String? = null,

@@ -80,6 +80,7 @@ import com.cadence.music.ui.screens.LibraryScreen
 import com.cadence.music.ui.screens.NowPlayingSheet
 import com.cadence.music.ui.screens.SearchScreen
 import com.cadence.music.ui.screens.SettingsScreen
+import com.cadence.music.ui.screens.YtCollectionDetailScreen
 import com.cadence.music.ui.theme.LocalCadenceMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -155,7 +156,7 @@ fun CadenceRoot(
     val bottomDockClearance = when {
         isExpandedWidth -> 24.dp
         imeVisible -> 16.dp
-        else -> navInset + 140.dp
+        else -> navInset + 92.dp
     }
 
     val surfaceBg = Color.Black
@@ -321,9 +322,11 @@ fun CadenceRoot(
                 }
             }
 
-            BackHandler(enabled = (isSearchActive || activeAlbumDetailId != null || showSettings) && expand <= 0.25f) {
+            val hasYtDetail = uiState.activeYtCollection != null
+            BackHandler(enabled = (isSearchActive || activeAlbumDetailId != null || showSettings || hasYtDetail) && expand <= 0.25f) {
                 when {
                     showSettings -> showSettings = false
+                    hasYtDetail -> viewModel.closeYtCollection()
                     activeAlbumDetailId != null -> activeAlbumDetailId = null
                     isSearchActive -> isSearchActive = false
                 }
@@ -334,7 +337,7 @@ fun CadenceRoot(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && expand <= 0.01f,
+                    userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && expand <= 0.01f,
                 ) { page ->
                     when (page) {
                         0 -> OpaqueRouteContainer(surfaceBg) {
@@ -412,6 +415,26 @@ fun CadenceRoot(
                                 bottomInsetPadding = bottomDockClearance,
                                 onBack = { activeAlbumDetailId = null },
                                 onPlayTrack = viewModel::playTrack,
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = hasYtDetail,
+                    enter = fadeIn(motion.fastEffects()),
+                    exit = fadeOut(motion.fastEffects()),
+                ) {
+                    uiState.activeYtCollection?.let { detail ->
+                        OpaqueRouteContainer(surfaceBg) {
+                            YtCollectionDetailScreen(
+                                detail = detail,
+                                isLoading = uiState.isLoadingYtBrowse,
+                                activeTrackId = uiState.currentTrack?.id,
+                                bottomInsetPadding = bottomDockClearance,
+                                onBack = viewModel::closeYtCollection,
+                                onPlayTracks = viewModel::playFromYtCollection,
+                                onOpenSubCollection = viewModel::openYtCollection,
                             )
                         }
                     }
@@ -502,25 +525,18 @@ fun CadenceRoot(
                     )
                 }
 
-                // Layer 3: Full-Viewport NowPlayingSheet clipped cleanly from MiniPlayer Rect (Syncotube pattern — zero squishing!)
+                // Layer 3: Smooth vertical sheet slide + rounded corner morph (clip=false at rest so PlayerView Motion Posters render smoothly!)
                 if (isPlayerVisible) {
-                    val fullAlpha = ((expand - 0.16f) / 0.54f).coerceIn(0f, 1f)
-                    val collapsedRect = if (miniBounds.width > 0f) {
-                        miniBounds
-                    } else {
-                        Rect(48f, 1800f, 1032f, 1960f)
-                    }
+                    val settled = expand >= 0.995f
+                    val fullAlpha = (expand * 2.2f).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                shape = PlayerSheetClipShape(
-                                    collapsedRect = collapsedRect,
-                                    collapsedCornerPx = miniCornerPx,
-                                    expandedCornerPx = if (expand > 0.98f) 0f else deviceCornerPx,
-                                    progress = expand,
-                                )
-                                clip = true
+                                translationY = (1f - expand) * size.height * 0.92f
+                                val corner = if (settled) 0f else deviceCornerPx
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                                clip = !settled
                                 alpha = fullAlpha
                             },
                     ) {
@@ -546,7 +562,24 @@ fun CadenceRoot(
                             onNectarReturnToPhone = viewModel::nectarReturnToPhone,
                             onNectarRescan = viewModel::nectarRescan,
                             onNectarManualConnect = viewModel::nectarManualConnect,
-                            shown = expand > 0.9f,
+                            shown = settled,
+                            onDragCollapseDelta = { dy ->
+                                scope.launch {
+                                    val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
+                                    sheetProgress.snapTo(next)
+                                }
+                            },
+                            onDragCollapseEnd = { velocityUp ->
+                                scope.launch {
+                                    val target = when {
+                                        velocityUp < -260f -> 0f
+                                        velocityUp > 260f -> 1f
+                                        sheetProgress.value < 0.72f -> 0f
+                                        else -> 1f
+                                    }
+                                    sheetProgress.animateTo(target, sheetSpring)
+                                }
+                            },
                         )
                     }
                 }

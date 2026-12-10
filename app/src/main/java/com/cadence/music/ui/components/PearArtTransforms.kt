@@ -51,7 +51,7 @@ class ProgressiveArtTransformation(
 
     private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
 
-    override val cacheKey: String = "apple-diffused-field-v10-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
+    override val cacheKey: String = "apple-luminous-pockets-v11-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -104,20 +104,33 @@ class ProgressiveArtTransformation(
         val matteG = (((sumG / n).toInt() * 0.48f) + 12f).roundToInt().coerceIn(14, 92)
         val matteB = (((sumB / n).toInt() * 0.48f) + 14f).roundToInt().coerceIn(16, 96)
 
-        // True shape-free Apple-style diffused color field:
-        // 1) Downscale cover to 24x24 so zero faces/edges survive
-        // 2) Diffuse the 24x24 field with 3 box-blur passes
-        // 3) Bilinear-upscale across the full backdrop height for creamy luminous color pockets
-        val tinyW = 24
-        val tinyH = 24
+        // Rich multi-color Apple Music luminous diffused field:
+        // 1) Downscale cover to 10x10 so distinct regional color pockets stay separated (zero muddying, zero faces)
+        // 2) Boost regional chroma (1.42x) + gentle 2-pass blur to preserve warm/cool color contrast
+        // 3) Bilinear-upscale smoothly across the full backdrop height with zero flat grey matte veil
+        val tinyW = 10
+        val tinyH = 10
         val tiny = Bitmap.createScaledBitmap(crop, tinyW, tinyH, true)
         val tinyPx = IntArray(tinyW * tinyH)
         tiny.getPixels(tinyPx, 0, tinyW, 0, 0, tinyW, tinyH)
-        val tr = IntArray(tinyW * tinyH) { (tinyPx[it] shr 16) and 0xFF }
-        val tg = IntArray(tinyW * tinyH) { (tinyPx[it] shr 8) and 0xFF }
-        val tb = IntArray(tinyW * tinyH) { tinyPx[it] and 0xFF }
-        val tinyRad = IntArray(tinyH) { 4 }
-        repeat(3) {
+        val tr = IntArray(tinyW * tinyH)
+        val tg = IntArray(tinyW * tinyH)
+        val tb = IntArray(tinyW * tinyH)
+        for (i in tinyPx.indices) {
+            val c = tinyPx[i]
+            val r0 = ((c shr 16) and 0xFF).toFloat()
+            val g0 = ((c shr 8) and 0xFF).toFloat()
+            val b0 = (c and 0xFF).toFloat()
+            val avg = (r0 + g0 + b0) / 3f
+            // Rich chroma separation + controlled luminance for crisp white controls readability
+            val sat = 1.42f
+            val lum = if (avg > 155f) 0.72f else 0.86f
+            tr[i] = ((avg + (r0 - avg) * sat) * lum).roundToInt().coerceIn(10, 220)
+            tg[i] = ((avg + (g0 - avg) * sat) * lum).roundToInt().coerceIn(10, 220)
+            tb[i] = ((avg + (b0 - avg) * sat) * lum).roundToInt().coerceIn(10, 220)
+        }
+        val tinyRad = IntArray(tinyH) { 1 }
+        repeat(2) {
             for (ch2 in arrayOf(tr, tg, tb)) {
                 blurRows(ch2, tinyW, tinyH, tinyRad)
                 blurColumns(ch2, tinyW, tinyH, tinyRad)
@@ -134,10 +147,8 @@ class ProgressiveArtTransformation(
         val out = IntArray(w * h)
         for (y in 0 until h) {
             val f = y.toFloat() / coverH
-            // S-curve transition from crisp cover (above 0.52) into 100% shape-free color field (by 0.84)
-            val fieldMix = smooth((f - 0.52f) / 0.32f)
-            val veil = smooth((f - 0.54f) / 0.44f) * 0.22f
-            val boost = 1f + smooth((f - 0.52f) / 0.42f) * 0.20f
+            // Clean S-curve from crisp cover (0.48) into rich multi-color diffused pockets (0.82)
+            val fieldMix = smooth((f - 0.48f) / 0.34f)
             val o = y * w
             for (x in 0 until w) {
                 val i = o + x
@@ -146,32 +157,23 @@ class ProgressiveArtTransformation(
                 val fg = (fc shr 8) and 0xFF
                 val fb = fc and 0xFF
 
-                val baseR: Float
-                val baseG: Float
-                val baseB: Float
+                val rr: Int
+                val gg: Int
+                val bb: Int
                 if (y < coverH && fieldMix < 0.999f) {
                     val cc = coverPx[i]
                     val cr0 = (cc shr 16) and 0xFF
                     val cg0 = (cc shr 8) and 0xFF
                     val cb0 = cc and 0xFF
                     val invM = 1f - fieldMix
-                    baseR = cr0 * invM + fr * fieldMix
-                    baseG = cg0 * invM + fg * fieldMix
-                    baseB = cb0 * invM + fb * fieldMix
+                    rr = (cr0 * invM + fr * fieldMix).roundToInt().coerceIn(0, 255)
+                    gg = (cg0 * invM + fg * fieldMix).roundToInt().coerceIn(0, 255)
+                    bb = (cb0 * invM + fb * fieldMix).roundToInt().coerceIn(0, 255)
                 } else {
-                    baseR = fr.toFloat()
-                    baseG = fg.toFloat()
-                    baseB = fb.toFloat()
+                    rr = fr
+                    gg = fg
+                    bb = fb
                 }
-
-                val avg = (baseR + baseG + baseB) / 3f
-                val cr = (avg + (baseR - avg) * boost).coerceIn(0f, 255f)
-                val cg = (avg + (baseG - avg) * boost).coerceIn(0f, 255f)
-                val cb = (avg + (baseB - avg) * boost).coerceIn(0f, 255f)
-                val invV = 1f - veil
-                val rr = (cr * invV + matteR * veil).roundToInt().coerceIn(0, 255)
-                val gg = (cg * invV + matteG * veil).roundToInt().coerceIn(0, 255)
-                val bb = (cb * invV + matteB * veil).roundToInt().coerceIn(0, 255)
                 out[i] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
             }
         }

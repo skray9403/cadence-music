@@ -29,6 +29,7 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
+import com.cadence.music.model.YtCollectionDetail
 import com.cadence.music.model.YtShelf
 import com.cadence.music.nectar.IncomingHandoff
 import com.cadence.music.nectar.NectarLinkManager
@@ -183,25 +184,69 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun openYtCollection(browseId: String) {
         val ctx = getApplication<Application>()
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingYtBrowse = true) }
-            val tracks = withContext(Dispatchers.IO) {
+            _uiState.update {
+                it.copy(
+                    isLoadingYtBrowse = true,
+                    activeYtCollection = YtCollectionDetail(
+                        browseId = browseId,
+                        title = "Loading…",
+                        subtitle = "",
+                        meta = null,
+                        artUri = null,
+                        type = "ALBUM",
+                    ),
+                )
+            }
+            val detail = withContext(Dispatchers.IO) {
                 runCatching {
                     val page = InnerTube.browse(browseId)
-                    val direct = page.songs.map { it.toCadenceTrack() }
-                    if (direct.isNotEmpty()) direct
-                    else page.shelves.flatMap { it.items.filterIsInstance<SongItem>() }
+                    val directSongs = page.songs.map { it.toCadenceTrack() }
+                    val shelfSongs = page.shelves.flatMap { it.items.filterIsInstance<SongItem>() }
                         .distinctBy { it.id }
                         .map { it.toCadenceTrack() }
-                }.getOrDefault(emptyList())
+                    val tracks = if (directSongs.isNotEmpty()) directSongs else shelfSongs
+                    val subAlbums = page.shelves
+                        .flatMap { it.items.filterIsInstance<com.enes.innertube.models.CollectionItem>() }
+                        .distinctBy { it.browseId }
+                        .take(16)
+                        .map {
+                            YtCollection(
+                                browseId = it.browseId,
+                                title = it.title,
+                                subtitle = it.subtitle ?: it.type.name.lowercase().replaceFirstChar { c -> c.uppercase() },
+                                artUri = it.thumbnailUrl,
+                                type = it.type.name,
+                            )
+                        }
+                    YtCollectionDetail(
+                        browseId = page.browseId,
+                        title = page.title.ifBlank { "Collection" },
+                        subtitle = page.strapline ?: page.subtitle ?: "",
+                        meta = page.meta,
+                        artUri = page.thumbnailUrl ?: tracks.firstOrNull()?.artUri,
+                        type = page.type.name,
+                        tracks = tracks,
+                        albums = subAlbums,
+                    )
+                }.getOrNull()
             }
-            _uiState.update { it.copy(isLoadingYtBrowse = false) }
-            if (tracks.isNotEmpty()) {
-                _uiState.update { it.copy(ytQueue = tracks, ytRecommendedTracks = tracks) }
-                playTrack(tracks.first())
+            if (detail != null) {
+                _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = detail) }
             } else {
-                Toast.makeText(ctx, "No playable songs in this collection", Toast.LENGTH_SHORT).show()
+                _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = null) }
+                Toast.makeText(ctx, "Couldn't load page", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    fun closeYtCollection() {
+        _uiState.update { it.copy(activeYtCollection = null, isLoadingYtBrowse = false) }
+    }
+
+    fun playFromYtCollection(tracks: List<Track>, startTrack: Track) {
+        if (tracks.isEmpty()) return
+        _uiState.update { it.copy(ytQueue = tracks) }
+        playTrack(startTrack)
     }
 
     private fun observePreferences() {
