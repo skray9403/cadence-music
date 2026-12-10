@@ -367,6 +367,23 @@ fun NowPlayingSheet(
                                 onPlayTrack = onPlayTrack,
                             )
                         }
+
+                        PanelMode.NectarLink -> Column(Modifier.fillMaxSize()) {
+                            CompactHeader(
+                                track = current,
+                                isFavorite = isFavorite,
+                                onFavorite = { onToggleFavorite(current.id) },
+                                artModifier = headerArt,
+                            )
+                            NectarLinkInlinePanel(
+                                state = uiState.nectarLink,
+                                onSelectPeer = onNectarSelectPeer,
+                                onReturnToPhone = onNectarReturnToPhone,
+                                onRescan = onNectarRescan,
+                                onManualConnect = onNectarManualConnect,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
 
@@ -412,22 +429,6 @@ fun NowPlayingSheet(
                         dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
                     ) {
                         mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
-
-                        PanelMode.NectarLink -> Column(Modifier.fillMaxSize()) {
-                            CompactHeader(
-                                track = current,
-                                isFavorite = isFavorite,
-                                onFavorite = { onToggleFavorite(current.id) },
-                            )
-                            NectarLinkInlinePanel(
-                                state = uiState.nectarLink,
-                                onSelectPeer = onNectarSelectPeer,
-                                onReturnToPhone = onNectarReturnToPhone,
-                                onRescan = onNectarRescan,
-                                onManualConnect = onNectarManualConnect,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
                     }
                     OutputButton(
                         active = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null,
