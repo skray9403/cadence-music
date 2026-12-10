@@ -68,7 +68,6 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.navigation.LibraryRoute
-import com.cadence.music.ui.theme.MaterialTheme.colorScheme.primary
 import kotlinx.coroutines.flow.SharedFlow
 
 @Composable

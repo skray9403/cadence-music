@@ -53,7 +53,6 @@ import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
 import com.cadence.music.model.PlayerUiState
-import com.cadence.music.ui.theme.MaterialTheme.colorScheme.primary
 import kotlin.math.roundToInt
 
 private val ActiveGreen = Color(0xFF30D158)
