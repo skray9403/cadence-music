@@ -56,7 +56,6 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.ui.theme.MaterialTheme.colorScheme.primary
 import kotlin.math.roundToInt
 
-private val MaterialTheme.colorScheme.surfaceContainerLow = Color(0xFF16161A)
 private val ActiveGreen = Color(0xFF30D158)
 
 @Composable

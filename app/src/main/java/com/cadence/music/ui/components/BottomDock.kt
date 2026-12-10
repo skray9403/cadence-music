@@ -83,9 +83,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val MaterialTheme.colorScheme.primary = Color(0xFFFF2D55)
-private val MaterialTheme.colorScheme.surfaceContainerHigh = Color(0xFF1C1C1E)
-private val MaterialTheme.colorScheme.secondaryContainer = Color(0xFF2E2E32)
 
 private val BarHeight = 66.dp
 private val CompactHeight = 56.dp
