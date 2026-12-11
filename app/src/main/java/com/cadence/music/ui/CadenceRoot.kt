@@ -36,6 +36,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -138,7 +139,7 @@ fun CadenceRoot(
 
     // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
     val sheetProgress = remember { Animatable(0f) }
-    val sheetSpring = remember { spring<Float>(dampingRatio = 0.92f, stiffness = 360f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 420f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
 
     fun expandPlayer() {
@@ -307,8 +308,15 @@ fun CadenceRoot(
             }
         } else {
             val hasSong = uiState.currentTrack != null
-            val expand = sheetProgress.value.coerceIn(0f, 1f)
-            val isPlayerVisible = hasSong && expand > 0.005f
+            val isPlayerVisible by remember(hasSong) {
+                derivedStateOf { hasSong && sheetProgress.value > 0.004f }
+            }
+            val isPlayerExpanded by remember(hasSong) {
+                derivedStateOf { hasSong && sheetProgress.value > 0.25f }
+            }
+            val isPlayerSettledCollapsed by remember {
+                derivedStateOf { sheetProgress.value <= 0.01f }
+            }
 
             val view = LocalView.current
             val density = LocalDensity.current
@@ -325,13 +333,13 @@ fun CadenceRoot(
 
             // Back from Albums tab returns smoothly to Library instead of exiting the app
             BackHandler(
-                enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && uiState.activeYtCollection == null && expand <= 0.25f,
+                enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && uiState.activeYtCollection == null && !isPlayerExpanded,
             ) {
                 scope.launch { pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial()) }
             }
 
             // Predictive Back peels the full-screen player straight back into the miniplayer pill!
-            PredictiveBackHandler(enabled = hasSong && expand > 0.25f) { backFlow ->
+            PredictiveBackHandler(enabled = isPlayerExpanded) { backFlow ->
                 try {
                     backFlow.collect { event ->
                         sheetProgress.snapTo((1f - event.progress * 0.88f).coerceIn(0f, 1f))
@@ -350,7 +358,7 @@ fun CadenceRoot(
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
-                    userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && expand <= 0.01f,
+                    userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && isPlayerSettledCollapsed,
                 ) { page ->
                     when (page) {
                         0 -> OpaqueRouteContainer(surfaceBg) {
@@ -393,7 +401,7 @@ fun CadenceRoot(
                 ) {
                     activeAlbumDetailId?.let { albId ->
                         PredictiveBackContainer(
-                            enabled = !hasYtDetail && !isSearchActive && !showSettings && expand <= 0.25f,
+                            enabled = !hasYtDetail && !isSearchActive && !showSettings && !isPlayerExpanded,
                             onBack = { activeAlbumDetailId = null },
                         ) {
                             OpaqueRouteContainer(surfaceBg) {
@@ -416,7 +424,7 @@ fun CadenceRoot(
                 ) {
                     uiState.activeYtCollection?.let { detail ->
                         PredictiveBackContainer(
-                            enabled = !isSearchActive && !showSettings && expand <= 0.25f,
+                            enabled = !isSearchActive && !showSettings && !isPlayerExpanded,
                             onBack = viewModel::closeYtCollection,
                         ) {
                             OpaqueRouteContainer(surfaceBg) {
@@ -442,7 +450,7 @@ fun CadenceRoot(
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
                 ) {
                     PredictiveBackContainer(
-                        enabled = !showSettings && expand <= 0.25f,
+                        enabled = !showSettings && !isPlayerExpanded,
                         onBack = { isSearchActive = false },
                     ) {
                         OpaqueRouteContainer(surfaceBg) {
@@ -476,7 +484,7 @@ fun CadenceRoot(
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
                     PredictiveBackContainer(
-                        enabled = expand <= 0.25f,
+                        enabled = !isPlayerExpanded,
                         onBack = { showSettings = false },
                     ) {
                         OpaqueRouteContainer(surfaceBg) {
@@ -497,25 +505,24 @@ fun CadenceRoot(
                     }
                 }
 
-                // Subtle bottom dissolve behind the floating dock (never over the top status bar when Now Playing opens)
-                if (expand < 0.5f) {
-                    Box(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(navInset + 110.dp)
-                            .graphicsLayer { alpha = (1f - expand * 2f).coerceIn(0f, 1f) }
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.60f)),
-                                ),
+                // Subtle bottom dissolve behind the floating dock (draw-phase alpha, zero recomposition)
+                Box(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(navInset + 110.dp)
+                        .graphicsLayer {
+                            alpha = (1f - sheetProgress.value * 2.5f).coerceIn(0f, 1f)
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.60f)),
                             ),
-                    )
-                }
+                        ),
+                )
 
-                // Layer 2: Floating 2-Tab Dock + MiniPlayer + Bottom Morphing M3E Search Bar
-                val miniAlpha = (1f - expand * 2.8f).coerceIn(0f, 1f)
-                if (!showSettings && activeAlbumDetailId == null && expand < 0.6f) {
+                // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
+                if (!showSettings && activeAlbumDetailId == null) {
                     CadenceBottomDock(
                         pagerPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
                         track = uiState.currentTrack,
@@ -552,27 +559,39 @@ fun CadenceRoot(
                                 sheetProgress.animateTo(target, sheetSpring)
                             }
                         },
-                        miniAlpha = miniAlpha,
+                        miniAlpha = 1f,
                         modifier = Modifier.graphicsLayer {
-                            translationY = expand * with(density) { 48.dp.toPx() }
-                            alpha = (1f - expand * 2.2f).coerceIn(0f, 1f)
+                            val p = sheetProgress.value.coerceIn(0f, 1f)
+                            alpha = (1f - p * 3.2f).coerceIn(0f, 1f)
                         },
                     )
                 }
 
-                // Layer 3: Smooth vertical sheet slide + rounded corner morph (clip=false at rest so PlayerView Motion Posters render smoothly!)
+                // Layer 3: Targeted-destination morph directly into/out of miniBounds (100% draw-phase, zero recomposition per frame)
                 if (isPlayerVisible) {
-                    val settled = expand >= 0.995f
-                    val fullAlpha = (expand * 2.2f).coerceIn(0f, 1f)
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                translationY = (1f - expand) * size.height * 0.92f
-                                val corner = if (settled) 0f else deviceCornerPx
+                                val p = sheetProgress.value.coerceIn(0f, 1f)
+                                val hasTarget = miniBounds.width > 1f && miniBounds.height > 1f && size.width > 1f && size.height > 1f
+                                if (hasTarget) {
+                                    val targetScale = (miniBounds.width / size.width).coerceIn(0.42f, 0.90f)
+                                    val scale = targetScale + (1f - targetScale) * p
+                                    val dx = (miniBounds.center.x - size.width * 0.5f) * (1f - p)
+                                    val dy = (miniBounds.center.y - size.height * 0.5f) * (1f - p)
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = dx
+                                    translationY = dy
+                                } else {
+                                    translationY = (1f - p) * size.height * 0.92f
+                                }
+                                val settled = p >= 0.995f
+                                val corner = if (settled) 0f else (miniCornerPx + (deviceCornerPx - miniCornerPx) * p)
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
                                 clip = !settled
-                                alpha = fullAlpha
+                                alpha = (p * 3.2f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(

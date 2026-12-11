@@ -893,9 +893,8 @@ private fun FullBleedArtwork(
         )
 
         var naturalAspect by remember(data) { mutableFloatStateOf(1f) }
-        val isWideVideoThumb = motionPosterUrl.isNullOrBlank() && naturalAspect > 1.28f
-        // Lock stable aspect ratio so wide YT thumbnails never jump vertically after decode
-        val heroAspect = if (!motionPosterUrl.isNullOrBlank()) CoverAspect else 0.98f
+        val isWideVideoThumb = motionPosterUrl.isNullOrBlank() && naturalAspect > 1.22f
+        val heroAspect = if (!motionPosterUrl.isNullOrBlank()) CoverAspect else 1f
         val fgRequest = remember(data) {
             ImageRequest.Builder(context)
                 .data(data)
@@ -909,28 +908,33 @@ private fun FullBleedArtwork(
                 .aspectRatio(heroAspect)
                 .graphicsLayer {
                     alpha = sharpAlpha
+                    compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
                     drawContent()
                     if (isWideVideoThumb) {
                         drawRect(
                             Brush.verticalGradient(
-                                0f to palette.bottom.copy(alpha = 0.55f),
-                                0.16f to Color.Transparent,
-                                0.68f to Color.Transparent,
-                                0.86f to palette.bottom.copy(alpha = 0.75f),
-                                1f to palette.bottom,
+                                0f to Color.Transparent,
+                                0.18f to Color.Black,
+                                0.66f to Color.Black,
+                                0.84f to Color.Black.copy(alpha = 0.22f),
+                                0.95f to Color.Transparent,
+                                1f to Color.Transparent,
                             ),
+                            blendMode = BlendMode.DstIn,
                         )
                     } else {
                         drawRect(
                             Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.56f to Color.Transparent,
-                                0.74f to palette.bottom.copy(alpha = 0.52f),
-                                0.88f to palette.bottom.copy(alpha = 0.90f),
-                                1f to palette.bottom,
+                                0f to Color.Black,
+                                0.56f to Color.Black,
+                                0.74f to Color.Black.copy(alpha = 0.48f),
+                                0.88f to Color.Black.copy(alpha = 0.08f),
+                                0.96f to Color.Transparent,
+                                1f to Color.Transparent,
                             ),
+                            blendMode = BlendMode.DstIn,
                         )
                     }
                 },
@@ -939,7 +943,8 @@ private fun FullBleedArtwork(
             AsyncImage(
                 model = fgRequest,
                 contentDescription = null,
-                contentScale = if (isWideVideoThumb) ContentScale.FillWidth else ContentScale.Crop,
+                // Fit wide 16:9 YT thumbnails inside 1:1 frame so they never stretch; Crop square/portrait cleanly
+                contentScale = if (isWideVideoThumb) ContentScale.Fit else ContentScale.Crop,
                 onSuccess = { state ->
                     val img = state.result.image
                     if (img.width > 0 && img.height > 0) {

@@ -523,14 +523,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 },
             )
             var shouldRefreshLyrics = false
+            val appleArt = matched.artworkUrl?.takeIf { it.isNotBlank() }
+            fun applyAppleArt(t: Track): Track =
+                if (appleArt != null && t.id == track.id && t.ytVideoId == track.ytVideoId) {
+                    t.copy(artUri = appleArt)
+                } else t
+
             _uiState.update { state ->
-                if (state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId) {
+                val isSameCurrent = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
+                if (isSameCurrent) {
                     shouldRefreshLyrics = (track.title != upgraded.title || track.artist != upgraded.artist) &&
                         (state.lyricsDoc == null || !state.lyricsDoc.isSynced)
-                    state.copy(currentTrack = upgraded)
-                } else {
-                    state
                 }
+                state.copy(
+                    currentTrack = if (isSameCurrent) upgraded else state.currentTrack,
+                    queue = if (appleArt != null) state.queue.map(::applyAppleArt) else state.queue,
+                    ytRecommendedTracks = if (appleArt != null) state.ytRecommendedTracks.map(::applyAppleArt) else state.ytRecommendedTracks,
+                    ytHomeTracks = if (appleArt != null) state.ytHomeTracks.map(::applyAppleArt) else state.ytHomeTracks,
+                )
             }
             if (shouldRefreshLyrics) {
                 resolveLyricsForTrack(upgraded)
