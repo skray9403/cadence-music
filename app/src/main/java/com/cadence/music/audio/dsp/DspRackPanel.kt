@@ -44,6 +44,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -71,7 +72,7 @@ fun DspRackCard(
 
     val autoBypassed = config.enabled && config.bypassOnBitPerfectUsb && isUsbBitPerfectActive
     val statusText = when {
-        !config.enabled -> "Off · Pure unmodified ExoPlayer output"
+        !config.enabled -> "Off"
         autoBypassed -> "Auto-bypassed · Bit-Perfect USB DAC active"
         else -> buildString {
             append("Active · 64-bit Biquad")
@@ -114,7 +115,7 @@ fun DspRackCard(
                     Spacer(Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Cadence DSP Engine",
+                            text = "Audio effects",
                             style = MaterialTheme.typography.titleMedium,
                             color = onCard,
                         )
@@ -151,6 +152,7 @@ fun DspRackCard(
             }
 
             AnimatedVisibility(visible = expanded) {
+            Box(modifier = Modifier.graphicsLayer { alpha = if (config.enabled) 1f else 0.45f }) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // Quick Presets Row
                     Row(
@@ -172,7 +174,7 @@ fun DspRackCard(
                                 )
                             )
                         }
-                        PresetChip("Clarity & Air", accent, cs.surfaceContainerHigh, onCard) {
+                        PresetChip("Clarity & air", accent, cs.surfaceContainerHigh, onCard) {
                             onUpdate(
                                 config.copy(
                                     enabled = true,
@@ -185,7 +187,7 @@ fun DspRackCard(
                                 )
                             )
                         }
-                        PresetChip("Warm Bass", accent, cs.surfaceContainerHigh, onCard) {
+                        PresetChip("Warm bass", accent, cs.surfaceContainerHigh, onCard) {
                             onUpdate(
                                 config.copy(
                                     enabled = true,
@@ -196,7 +198,7 @@ fun DspRackCard(
                                 )
                             )
                         }
-                        PresetChip("Late Night (ISO 226)", accent, cs.surfaceContainerHigh, onCard) {
+                        PresetChip("Late night", accent, cs.surfaceContainerHigh, onCard) {
                             onUpdate(
                                 config.copy(
                                     enabled = true,
@@ -233,8 +235,8 @@ fun DspRackCard(
 
                     // Lossy Stream Clarity & Air (Cider Adrenaline equivalent)
                     DspToggleRow(
-                        title = "Lossy Clarity & Air",
-                        subtitle = "2.8 kHz presence + 11.5 kHz air + micro-dynamics for Opus/AAC",
+                        title = "Clarity & air",
+                        subtitle = "Enhances vocal presence and detail",
                         checked = config.clarityEnabled,
                         accent = accent,
                         onCard = onCard,
@@ -257,7 +259,7 @@ fun DspRackCard(
                     // BS2B Stereo Crossfeed
                     DspToggleRow(
                         title = "BS2B Stereo Crossfeed",
-                        subtitle = "700 Hz Bauer crossfeed for natural IEM & headphone imaging",
+                        subtitle = "Blends left and right channels for natural headphone staging",
                         checked = config.crossfeedEnabled,
                         accent = accent,
                         onCard = onCard,
@@ -280,7 +282,7 @@ fun DspRackCard(
                     // ISO 226:2003 Equal-Loudness Contour
                     DspToggleRow(
                         title = "ISO 226 Equal Loudness",
-                        subtitle = "SquigNative phon-calibrated contour for low-volume listening",
+                        subtitle = "Balances bass and treble at low volume",
                         checked = config.equalLoudnessEnabled,
                         accent = accent,
                         onCard = onCard,
@@ -400,6 +402,7 @@ fun DspRackCard(
                     }
                 }
             }
+                    }
         }
     }
 

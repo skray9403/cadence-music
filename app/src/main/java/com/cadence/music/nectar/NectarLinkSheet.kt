@@ -187,7 +187,7 @@ fun NectarLinkInlinePanel(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "This Phone & Bluetooth",
+                            text = "This phone & Bluetooth",
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = if (phoneActive) FontWeight.SemiBold else FontWeight.Medium,
                             ),
@@ -196,7 +196,7 @@ fun NectarLinkInlinePanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (phoneActive) "Active · Tap for Android audio routing" else "Tap to return playback here",
+                            text = if (phoneActive) "Active" else "Switch playback here",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.62f),
                             maxLines = 1,
@@ -239,7 +239,7 @@ fun NectarLinkInlinePanel(
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
-                            text = if (state.isScanning) "Scanning Wi-Fi for nearby devices…" else "No nearby Wi-Fi devices found",
+                            text = if (state.isScanning) "Scanning Wi-Fi for nearby devices…" else "No nearby devices found · Open NectarLink on the same Wi-Fi network",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.62f),
                             maxLines = 1,

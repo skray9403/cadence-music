@@ -132,7 +132,7 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Account, catalog matching, blur & USB audio",
+                        text = "",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -219,7 +219,7 @@ fun SettingsScreen(
                                 onClick = onYouTubeSignOut,
                                 shape = RoundedCornerShape(14.dp),
                             ) {
-                                Text("Sign Out", fontWeight = FontWeight.SemiBold)
+                                Text("Sign out", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     } else {
@@ -256,12 +256,12 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
-                            text = "Breathing Fluid Backdrop",
+                            text = "Fluid backdrop",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "Animated GPU color mesh & play/pause artwork breathing on Now Playing",
+                            text = "Animated background on Now Playing",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -303,12 +303,12 @@ fun SettingsScreen(
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(
-                                text = "Apple Music Cross-Matching",
+                                text = "High-res artwork",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                text = "Upgrades YouTube tracks with square 1200px Apple Music artwork & clean metadata",
+                                text = "Match tracks with Apple Music artwork and metadata",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -355,7 +355,7 @@ fun SettingsScreen(
                     "${usb.connectedDeviceName}${if (extra.isNotBlank()) " ($extra)" else ""}"
                 }
                 else -> {
-                    "No USB DAC attached · UAC1/UAC2 & Bit-Perfect ready"
+                    "No device connected"
                 }
             }
             Surface(
@@ -387,7 +387,7 @@ fun SettingsScreen(
                             Spacer(Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Direct USB Audio (UAC)",
+                                    text = "USB DAC output",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
@@ -439,7 +439,7 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Appearance & Theme",
+                        text = "Appearance",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -496,14 +496,14 @@ fun SettingsScreen(
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Gapless Playback", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Seamless album & live medley transitions.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Gapless playback", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Play tracks without pauses", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = prefs.gaplessPlayback, onCheckedChange = onToggleGaplessPlayback)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Crossfade", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Column { Text("Crossfade", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface); if (prefs.gaplessPlayback && prefs.crossfadeSeconds > 0) Text("Paused on gapless albums", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             Text(
                                 if (prefs.crossfadeSeconds == 0) "Off" else "${prefs.crossfadeSeconds}s",
                                 style = MaterialTheme.typography.labelLarge,
@@ -519,13 +519,13 @@ fun SettingsScreen(
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Clean Studio Version Guard", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Skip lyric-video, live, & slowed uploads in radio queues.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("Clean studio version guard", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Skip lyric-video, live, and slowed uploads in radio queues", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = prefs.cleanStudioGuard, onCheckedChange = onToggleCleanStudioGuard)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Smart Offline Cache Cap", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Offline cache limit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(0 to "Off", 2 to "2 GB", 5 to "5 GB").forEach { (gb, label) ->
                                 val active = prefs.smartCacheCapGb == gb

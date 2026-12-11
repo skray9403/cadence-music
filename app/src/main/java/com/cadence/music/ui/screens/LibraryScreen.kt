@@ -1,4 +1,9 @@
 package com.cadence.music.ui.screens
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.PlaylistAdd
 
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -107,10 +112,13 @@ fun LibraryScreen(
     onTogglePinCollection: (YtCollection) -> Unit = {},
     onPlayNext: (Track) -> Unit = {},
     onToggleFavorite: (Long) -> Unit = {},
+    onImportPlaylistUrl: (String) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showStatsDialog by remember { mutableStateOf(false) }
     var peekTrack by remember { mutableStateOf<Track?>(null) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importUrl by remember { mutableStateOf("") }
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
         uiState.filteredTracks
     }
@@ -145,7 +153,7 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Library",
+                    text = "Home",
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -187,6 +195,19 @@ fun LibraryScreen(
                                 contentDescription = "Listening Recap",
                             )
                         }
+                    }
+                    FilledTonalIconButton(
+                        onClick = { showImportDialog = true },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlaylistAdd,
+                            contentDescription = "Import playlist",
+                        )
                     }
                     FilledTonalIconButton(
                         onClick = onOpenSettings,
@@ -285,15 +306,11 @@ fun LibraryScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Recommended For You",
+                            text = "Quick picks",
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-                        Text(
-                            text = "Quick picks",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+
                     }
                     val recColumns = remember(uiState.ytRecommendedTracks) {
                         uiState.ytRecommendedTracks
@@ -805,34 +822,147 @@ fun LibraryScreen(
         )
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
     if (showStatsDialog) {
         val stats = uiState.listeningStats
-        AlertDialog(
+        val playWord = if (stats.totalPlays == 1) "play" else "plays"
+        val dayWord = if (stats.streakDays == 1) "day" else "days"
+        ModalBottomSheet(
             onDismissRequest = { showStatsDialog = false },
-            title = { Text("On-Device Listening Recap", fontWeight = FontWeight.Bold) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "${stats.totalPlays} plays · ${stats.totalMinutes} minutes · ${stats.streakDays}-day streak",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    if (stats.topArtists.isNotEmpty()) {
-                        Text("Top Artists", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        stats.topArtists.take(4).forEachIndexed { idx, a ->
-                            Text("${idx + 1}. ${a.name} (${a.subtitle})", style = MaterialTheme.typography.bodySmall)
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(
+                    text = "Listening recap",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    listOf(
+                        "${stats.totalMinutes}" to "Minutes",
+                        "${stats.totalPlays}" to playWord.replaceFirstChar { it.uppercase() },
+                        "${stats.streakDays} $dayWord" to "Streak",
+                    ).forEach { (valText, label) ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(valText, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            }
                         }
                     }
-                    if (stats.topAlbums.isNotEmpty()) {
-                        Text("Top Albums", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        stats.topAlbums.take(4).forEachIndexed { idx, a ->
-                            Text("${idx + 1}. ${a.name} (${a.subtitle})", style = MaterialTheme.typography.bodySmall)
+                }
+                if (stats.topArtists.isNotEmpty()) {
+                    Text("Top artists", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    stats.topArtists.take(5).forEachIndexed { idx, a ->
+                        val pWord = if (a.playCount == 1) "play" else "plays"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${idx + 1}. ${a.name}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                            )
+                            Text(
+                                text = "${a.playCount} $pWord · ${a.minutes} min",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
+                    }
+                }
+                if (stats.topAlbums.isNotEmpty()) {
+                    Text("Top albums", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    stats.topAlbums.take(4).forEachIndexed { idx, a ->
+                        val pWord = if (a.playCount == 1) "play" else "plays"
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "${idx + 1}. ${a.name}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                            )
+                            Text(
+                                text = "${a.playCount} $pWord",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showImportDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            title = { Text("Import playlist", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = importUrl,
+                        onValueChange = { importUrl = it },
+                        label = { Text("Playlist URL") },
+                        placeholder = { Text("https://open.spotify.com/playlist/...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (!uiState.playlistImportStatus.isNullOrBlank()) {
+                        Text(
+                            text = uiState.playlistImportStatus.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showStatsDialog = false }) { Text("Close") }
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        if (importUrl.isNotBlank()) {
+                            onImportPlaylistUrl(importUrl.trim())
+                            showImportDialog = false
+                        }
+                    },
+                ) { Text("Import") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showImportDialog = false }) { Text("Cancel") }
             },
         )
     }

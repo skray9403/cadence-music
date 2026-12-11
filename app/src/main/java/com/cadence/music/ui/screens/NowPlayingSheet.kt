@@ -437,9 +437,9 @@ fun NowPlayingSheet(
                                     uiState.usbAudio.isBitPerfectActive -> "Bit-Perfect USB"
                                     uiState.usbAudio.uacExclusiveClaimed -> "Direct UAC"
                                     dspCfg.enabled -> "DSP Active"
-                                    else -> "Direct"
+                                    else -> ""
                                 }
-                                "$codec · $path"
+                                if (path.isBlank()) codec else "$codec · $path"
                             }
                             TitleRow(
                                 track = current,
@@ -451,7 +451,7 @@ fun NowPlayingSheet(
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { showMoreMenu = true },
                                 moreMenuContent = {
-                                    val menuBg = lerp(palette.bottom, Color(0xFF1A1A22), 0.42f).copy(alpha = 0.94f)
+                                    val menuBg = Color(0xFF202028)
                                     DropdownMenu(
                                         expanded = showMoreMenu,
                                         onDismissRequest = { showMoreMenu = false },
@@ -476,7 +476,7 @@ fun NowPlayingSheet(
                                     DropdownMenuItem(
                                         text = {
                                             val active = CadenceDspStore.current().enabled
-                                            Text(if (active) "Disable Cadence DSP" else "Enable Clarity DSP", color = Color.White)
+                                            Text(if (active) "Turn off audio effects" else "Enable clarity boost", color = Color.White)
                                         },
                                         leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
@@ -489,7 +489,7 @@ fun NowPlayingSheet(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Go to Artist", color = Color.White) },
+                                        text = { Text("Go to artist", color = Color.White) },
                                         leadingIcon = { Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
                                             showMoreMenu = false
@@ -497,7 +497,7 @@ fun NowPlayingSheet(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Go to Album", color = Color.White) },
+                                        text = { Text("Go to album", color = Color.White) },
                                         leadingIcon = { Icon(Icons.Rounded.Album, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
                                             showMoreMenu = false
@@ -505,7 +505,7 @@ fun NowPlayingSheet(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Playing Next Queue", color = Color.White) },
+                                        text = { Text("Playing next", color = Color.White) },
                                         leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
                                             showMoreMenu = false
@@ -515,7 +515,7 @@ fun NowPlayingSheet(
                                     DropdownMenuItem(
                                         text = {
                                             val suffix = if (uiState.sleepTimerMode != "Off") " (${uiState.sleepTimerMode})" else ""
-                                            Text("Sleep Timer & Speed$suffix", color = Color.White)
+                                            Text("Sleep timer & speed$suffix", color = Color.White)
                                         },
                                         leadingIcon = { Icon(Icons.Rounded.Bedtime, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
@@ -524,7 +524,7 @@ fun NowPlayingSheet(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Start Song Radio", color = Color.White) },
+                                        text = { Text("Start song radio", color = Color.White) },
                                         leadingIcon = { Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
                                             showMoreMenu = false
@@ -532,7 +532,7 @@ fun NowPlayingSheet(
                                         },
                                     )
                                     DropdownMenuItem(
-                                        text = { Text("Audio Signal Path & DSP", color = Color.White) },
+                                        text = { Text("Audio effects & signal path", color = Color.White) },
                                         leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
                                             showMoreMenu = false
@@ -541,7 +541,7 @@ fun NowPlayingSheet(
                                     )
                                     if (current.ytVideoId != null) {
                                         DropdownMenuItem(
-                                            text = { Text(if (isDownloaded) "Downloaded Offline" else "Download Track", color = Color.White) },
+                                            text = { Text(if (isDownloaded) "Downloaded" else "Download", color = Color.White) },
                                             leadingIcon = { Icon(if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline, null, tint = Color.White.copy(alpha = 0.85f)) },
                                             onClick = {
                                                 showMoreMenu = false
@@ -550,7 +550,7 @@ fun NowPlayingSheet(
                                         )
                                     }
                                     DropdownMenuItem(
-                                        text = { Text("Share Track", color = Color.White) },
+                                        text = { Text("Share track", color = Color.White) },
                                         leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
                                         onClick = {
                                             showMoreMenu = false
@@ -558,7 +558,7 @@ fun NowPlayingSheet(
                                                 type = "text/plain"
                                                 putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
                                             }
-                                            context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
+                                            context.startActivity(Intent.createChooser(sendIntent, "Share track"))
                                         },
                                     )
                                     }
@@ -598,7 +598,7 @@ fun NowPlayingSheet(
                                             showLyricsMenu = true
                                         },
                                     )
-                                    val menuBg = lerp(palette.bottom, Color(0xFF1A1A22), 0.42f).copy(alpha = 0.94f)
+                                    val menuBg = Color(0xFF202028)
                                     DropdownMenu(
                                         expanded = showLyricsMenu,
                                         onDismissRequest = { showLyricsMenu = false },
@@ -623,14 +623,14 @@ fun NowPlayingSheet(
                                                 onClick = { onNudgeLyricsOffset(250L) },
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Export LRC", color = Color.White) },
+                                                text = { Text("Export lyrics (.lrc)", color = Color.White) },
                                                 onClick = {
                                                     onExportLyrics()
                                                     showLyricsMenu = false
                                                 },
                                             )
                                             DropdownMenuItem(
-                                                text = { Text("Share Active Lyric Card", color = Color.White) },
+                                                text = { Text("Share active lyric card", color = Color.White) },
                                                 leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                 onClick = {
                                                     showLyricsMenu = false
@@ -747,7 +747,7 @@ fun NowPlayingSheet(
                     }
                 }
 
-                val showBottomDeck = mode != PanelMode.Lyrics || lyricsControlsVisible
+                val showBottomDeck = true
                 AnimatedVisibility(
                     visible = showBottomDeck,
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
@@ -851,31 +851,31 @@ fun NowPlayingSheet(
                 val outputRoute = when {
                     uiState.usbAudio.isBitPerfectActive -> "USB DAC · Bit-Perfect Direct"
                     uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.displayName}"
-                    else -> "Android AAudio · System Output"
+                    else -> "System output"
                 }
                 AlertDialog(
                     onDismissRequest = { showSignalPathSheet = false },
                     containerColor = Color(0xFF211F26),
                     titleContentColor = Color.White,
                     textContentColor = Color.White.copy(alpha = 0.85f),
-                    title = { Text("Audio Signal Path & DSP", fontWeight = FontWeight.Bold) },
+                    title = { Text("Audio effects & signal path", fontWeight = FontWeight.Bold) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Source: $sourceCodec", fontSize = 13.sp)
                             Text(
-                                "DSP Engine: ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)}dB · Treble ${"%.1f".format(dspState.trebleDb)}dB)" else "Bypassed (Pure Direct)"}",
+                                "DSP Engine: ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)}dB · Treble ${"%.1f".format(dspState.trebleDb)}dB)" else "Off"}",
                                 fontSize = 13.sp,
                             )
                             Text("Output: $outputRoute", fontSize = 13.sp)
                             HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                            Text("Quick EQ Preset", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            Text("Quick preset", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                listOf("Flat", "Warm", "Vocal", "Bass").forEach { preset ->
+                                listOf("Flat", "Warm bass", "Clarity & air", "Late night").forEach { preset ->
                                     val selected = when (preset) {
                                         "Flat" -> !dspState.enabled
-                                        "Warm" -> dspState.enabled && dspState.bassDb > 1.5f && dspState.trebleDb < 0f
-                                        "Vocal" -> dspState.enabled && dspState.clarityEnabled
-                                        "Bass" -> dspState.enabled && dspState.bassDb >= 4.0f
+                                        "Warm bass" -> dspState.enabled && dspState.bassDb > 1.5f && dspState.trebleDb < 0f
+                                        "Clarity & air" -> dspState.enabled && dspState.clarityEnabled
+                                        "Late night" -> dspState.enabled && dspState.bassDb >= 4.0f
                                         else -> false
                                     }
                                     Box(
@@ -885,9 +885,9 @@ fun NowPlayingSheet(
                                             .background(if (selected) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
                                             .clickable {
                                                 val nextCfg = when (preset) {
-                                                    "Warm" -> dspState.copy(enabled = true, bassDb = 2.5f, trebleDb = -1.0f, clarityEnabled = false)
-                                                    "Vocal" -> dspState.copy(enabled = true, bassDb = -0.5f, trebleDb = 2.0f, clarityEnabled = true)
-                                                    "Bass" -> dspState.copy(enabled = true, bassDb = 4.5f, trebleDb = 0.5f, clarityEnabled = false)
+                                                    "Warm bass" -> dspState.copy(enabled = true, bassDb = 2.5f, trebleDb = -1.0f, clarityEnabled = false)
+                                                    "Clarity & air" -> dspState.copy(enabled = true, bassDb = -0.5f, trebleDb = 2.0f, clarityEnabled = true)
+                                                    "Late night" -> dspState.copy(enabled = true, bassDb = 4.5f, trebleDb = 0.5f, clarityEnabled = false)
                                                     else -> dspState.copy(enabled = false, bassDb = 0f, trebleDb = 0f, clarityEnabled = false)
                                                 }
                                                 CadenceDspStore.update(nextCfg)
@@ -924,14 +924,14 @@ fun NowPlayingSheet(
                     containerColor = Color(0xFF211F26),
                     titleContentColor = Color.White,
                     textContentColor = Color.White.copy(alpha = 0.85f),
-                    title = { Text("Sleep Timer & Playback", fontWeight = FontWeight.Bold) },
+                    title = { Text("Sleep timer & speed", fontWeight = FontWeight.Bold) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
                                 if (uiState.sleepTimerRemainingMs > 0L)
-                                    "Sleep Timer · ${formatMs(uiState.sleepTimerRemainingMs)} left"
+                                    "Sleep timer · ${formatMs(uiState.sleepTimerRemainingMs)} left"
                                 else
-                                    "Sleep Timer · ${uiState.sleepTimerMode}",
+                                    "Sleep timer · ${uiState.sleepTimerMode}",
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp,
                                 color = Color.White,
@@ -953,7 +953,7 @@ fun NowPlayingSheet(
                                 }
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                            Text("Playback Speed · ${"%.2fx".format(uiState.playbackSpeed)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            Text("Playback Speed · ${"%.1fx".format(uiState.playbackSpeed)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { spd ->
                                     val active = abs(uiState.playbackSpeed - spd) < 0.04f
@@ -2249,7 +2249,7 @@ private fun QueuePanel(
             color = Color.White,
         )
         Text(
-            if (upNext.isEmpty()) "Nothing queued" else "${upNext.size} songs · Tap arrows to reorder",
+            when (upNext.size) { 0 -> "Nothing queued"; 1 -> "1 song"; else -> "${upNext.size} songs" },
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
             color = Dim,
         )

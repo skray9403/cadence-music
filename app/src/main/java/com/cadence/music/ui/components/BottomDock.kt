@@ -75,6 +75,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -120,7 +121,7 @@ private val ChromeMargin = 16.dp
 private data class DockTab(val route: NavKey, val label: String, val icon: ImageVector)
 
 private val BAR_TABS = listOf(
-    DockTab(LibraryRoute, "Library", Icons.Rounded.LibraryMusic),
+    DockTab(LibraryRoute, "Home", Icons.Rounded.LibraryMusic),
     DockTab(AlbumsRoute, "Albums", Icons.Rounded.Album),
 )
 
@@ -195,7 +196,25 @@ fun CadenceBottomDock(
     val nextTab = BAR_TABS[nextPage]
 
     Box(
-        modifier = modifier
+        modifier = modifier.fillMaxSize(),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        // Subtle bottom gradient scrim so scrolled artwork/titles fade cleanly behind the floating dock
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(104.dp)
+                .align(Alignment.BottomCenter)
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.55f to colorScheme.surface.copy(alpha = 0.72f),
+                        1.0f to colorScheme.surface.copy(alpha = 0.96f),
+                    ),
+                ),
+        )
+    Box(
+        modifier = Modifier
             .fillMaxSize()
             .navigationBarsPadding()
             .imePadding()
@@ -400,6 +419,7 @@ fun CadenceBottomDock(
         }
     }
 }
+    }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable

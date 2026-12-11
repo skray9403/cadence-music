@@ -1,4 +1,5 @@
 package com.cadence.music.ui.screens
+import androidx.activity.compose.BackHandler
 
 import android.content.Intent
 import androidx.compose.animation.core.animateDpAsState
@@ -103,6 +104,7 @@ fun YtCollectionDetailScreen(
     isPinned: Boolean = false,
     onTogglePin: (YtCollection) -> Unit = {},
 ) {
+    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
@@ -137,7 +139,7 @@ fun YtCollectionDetailScreen(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = bottomInsetPadding + 36.dp),
+            contentPadding = PaddingValues(bottom = bottomInsetPadding + 68.dp),
         ) {
             item(key = "hero") {
                 Box(
@@ -358,7 +360,7 @@ fun YtCollectionDetailScreen(
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    text = "Featured Release",
+                                    text = "Featured release",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = Color.White.copy(alpha = 0.60f),
                                 )
@@ -389,7 +391,7 @@ fun YtCollectionDetailScreen(
                                 containerColor = Color.White.copy(alpha = 0.14f),
                                 modifier = Modifier.size(36.dp),
                             ) {
-                                Icon(Icons.Rounded.Add, "Open release", tint = Color.White, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(22.dp))
                             }
                         }
                     }
@@ -468,8 +470,8 @@ fun YtCollectionDetailScreen(
                             modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
-                                if (savedToLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
-                                contentDescription = if (savedToLibrary) "Added" else "Add to library",
+                                if (savedToLibrary || detail.subtitle.contains("Private", ignoreCase = true)) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = if (savedToLibrary || detail.subtitle.contains("Private", ignoreCase = true)) "In your library" else "Add to library",
                                 tint = Color.White,
                                 modifier = Modifier.size(23.dp),
                             )
@@ -503,7 +505,7 @@ fun YtCollectionDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "Top Songs",
+                            text = "Top songs",
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
@@ -794,14 +796,16 @@ fun YtCollectionDetailScreen(
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
                     Text(
-                        text = "Catalog · ${detail.tracks.size} top tracks · ${detail.albums.size} releases",
+                        text = "${detail.tracks.size} top songs · ${detail.albums.size} releases",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = "Audio Pipeline · Opus 160 kbps / 48 kHz · Apple Music High-Res Artwork & Metadata",
+                        text = "High-resolution artwork and metadata matched automatically.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(16.dp))
                 }

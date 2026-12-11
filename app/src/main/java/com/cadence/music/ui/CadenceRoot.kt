@@ -1,4 +1,5 @@
 package com.cadence.music.ui
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -235,6 +236,7 @@ fun CadenceRoot(
                     onTogglePinCollection = viewModel::togglePinCollection,
                     onPlayNext = viewModel::playNextInQueue,
                     onToggleFavorite = viewModel::toggleFavorite,
+                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                 )
             }
         }
@@ -346,6 +348,7 @@ fun CadenceRoot(
                         onSkipPrevious = viewModel::skipPrevious,
                         onSeek = viewModel::seekTo,
                         onToggleFavorite = viewModel::toggleFavorite,
+                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                         onToggleShuffle = viewModel::toggleShuffle,
                         onCycleRepeat = viewModel::cycleRepeatMode,
                         onPlayTrack = viewModel::playTrack,
@@ -442,10 +445,12 @@ fun CadenceRoot(
                     },
             ) {
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
+                val bgHiddenForA11y = isPlayerVisible || isSearchActive || activeYtDetail != null || activeAlbumDetailId != null
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(if (bgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier)
                         .graphicsLayer {
                             val p = sheetProgress.value.coerceIn(0f, 1f)
                             val sScale = 1f - 0.055f * p
@@ -479,6 +484,7 @@ fun CadenceRoot(
                     onTogglePinCollection = viewModel::togglePinCollection,
                     onPlayNext = viewModel::playNextInQueue,
                     onToggleFavorite = viewModel::toggleFavorite,
+                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                             )
                         }
                         else -> OpaqueRouteContainer(surfaceBg) {
@@ -756,6 +762,7 @@ fun CadenceRoot(
                             onSkipPrevious = viewModel::skipPrevious,
                             onSeek = viewModel::seekTo,
                             onToggleFavorite = viewModel::toggleFavorite,
+                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                             onToggleShuffle = viewModel::toggleShuffle,
                             onCycleRepeat = viewModel::cycleRepeatMode,
                             onPlayTrack = viewModel::playTrack,
