@@ -73,16 +73,20 @@ fun AgslFluidNowPlayingBackdrop(
     val c2 by animateColorAsState(raw2, motion.defaultEffects(), label = "agslC2")
     val c3 by animateColorAsState(raw3, motion.defaultEffects(), label = "agslC3")
 
-    val infinite = rememberInfiniteTransition(label = "agslTime")
-    val time by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 62.8318f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 48_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "uTime"
-    )
+    val time = if (isPlaying && !motion.reducedMotion) {
+        val infinite = rememberInfiniteTransition(label = "agslTime")
+        infinite.animateFloat(
+            initialValue = 0f,
+            targetValue = 62.8318f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 48_000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "uTime"
+        ).value
+    } else {
+        0f
+    }
 
     val shader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -97,7 +101,7 @@ fun AgslFluidNowPlayingBackdrop(
         Canvas(modifier = modifier.fillMaxSize()) {
             val ok = runCatching {
                 shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-                shader.setFloatUniform("uTime", if (isPlaying) time else time * 0.15f)
+                shader.setFloatUniform("uTime", time)
                 shader.setColorUniform("uColor1", android.graphics.Color.valueOf(c1.red, c1.green, c1.blue, 1f))
                 shader.setColorUniform("uColor2", android.graphics.Color.valueOf(c2.red, c2.green, c2.blue, 1f))
                 shader.setColorUniform("uColor3", android.graphics.Color.valueOf(c3.red, c3.green, c3.blue, 1f))

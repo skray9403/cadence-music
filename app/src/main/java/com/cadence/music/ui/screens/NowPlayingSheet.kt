@@ -909,33 +909,28 @@ private fun FullBleedArtwork(
                 .aspectRatio(heroAspect)
                 .graphicsLayer {
                     alpha = sharpAlpha
-                    compositingStrategy = CompositingStrategy.Offscreen
                 }
                 .drawWithContent {
                     drawContent()
                     if (isWideVideoThumb) {
                         drawRect(
                             Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.14f to Color.Black,
-                                0.68f to Color.Black,
-                                0.86f to Color.Black.copy(alpha = 0.25f),
-                                0.96f to Color.Transparent,
-                                1f to Color.Transparent,
+                                0f to palette.bottom.copy(alpha = 0.55f),
+                                0.16f to Color.Transparent,
+                                0.68f to Color.Transparent,
+                                0.86f to palette.bottom.copy(alpha = 0.75f),
+                                1f to palette.bottom,
                             ),
-                            blendMode = BlendMode.DstIn,
                         )
                     } else {
                         drawRect(
                             Brush.verticalGradient(
-                                0f to Color.Black,
-                                0.56f to Color.Black,
-                                0.72f to Color.Black.copy(alpha = 0.52f),
-                                0.84f to Color.Black.copy(alpha = 0.10f),
-                                0.92f to Color.Transparent,
-                                1f to Color.Transparent,
+                                0f to Color.Transparent,
+                                0.56f to Color.Transparent,
+                                0.74f to palette.bottom.copy(alpha = 0.52f),
+                                0.88f to palette.bottom.copy(alpha = 0.90f),
+                                1f to palette.bottom,
                             ),
-                            blendMode = BlendMode.DstIn,
                         )
                     }
                 },

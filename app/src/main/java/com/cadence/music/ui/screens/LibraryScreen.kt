@@ -188,43 +188,59 @@ fun LibraryScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "YouTube Music",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            text = "Quick picks",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                    val recColumns = remember(uiState.ytRecommendedTracks) {
+                        uiState.ytRecommendedTracks.chunked(2)
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        items(uiState.ytRecommendedTracks, key = { "yt-rec-${it.ytVideoId ?: it.id}" }) { ytTrack ->
+                        items(recColumns, key = { col -> "yt-rec-col-${col.first().ytVideoId ?: col.first().id}" }) { pair ->
                             Column(
-                                modifier = Modifier
-                                    .width(136.dp)
-                                    .clickable { onPlayTrack(ytTrack) }
+                                modifier = Modifier.width(244.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                ArtworkThumb(
-                                    artUri = ytTrack.artUri,
-                                    paletteKey = ytTrack.paletteKey,
-                                    contentDescription = null,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.size(136.dp)
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = ytTrack.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = ytTrack.artist,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                pair.forEach { ytTrack ->
+                                    val primaryArtist = ytTrack.artist.substringBefore(",").substringBefore("·").trim()
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onPlayTrack(ytTrack) }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ArtworkThumb(
+                                            artUri = ytTrack.artUri,
+                                            paletteKey = ytTrack.paletteKey,
+                                            contentDescription = null,
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = Modifier.size(52.dp),
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = ytTrack.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = primaryArtist,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -269,7 +285,7 @@ fun LibraryScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = ytTrack.artist,
+                                    text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -299,7 +315,7 @@ fun LibraryScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = col.subtitle,
+                                    text = col.subtitle.substringBefore(",").substringBefore("·").trim(),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,

@@ -59,7 +59,7 @@ data class CadenceMotionTokens(
     fun <T> defaultSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 3200f)
     } else {
-        spring(dampingRatio = 0.78f, stiffness = 420f)
+        spring(dampingRatio = 0.86f, stiffness = 480f)
     }
 
     fun <T> slowSpatial(): SpringSpec<T> = if (reducedMotion) {
