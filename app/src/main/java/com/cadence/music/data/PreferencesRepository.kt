@@ -81,7 +81,6 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setBreathingBackdropEnabled(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.BREATHING_BACKDROP] = enabled }
     }
-    }
 
     suspend fun setCrossfadeSeconds(seconds: Int) {
         context.cadenceDataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 12) }

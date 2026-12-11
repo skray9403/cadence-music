@@ -1171,7 +1171,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             ),
         )
     }
-    }
 
     fun setCrossfadeSeconds(seconds: Int) {
         viewModelScope.launch { prefsRepo.setCrossfadeSeconds(seconds) }
