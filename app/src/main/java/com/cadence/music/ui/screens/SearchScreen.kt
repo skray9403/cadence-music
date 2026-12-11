@@ -224,7 +224,7 @@ fun SearchScreen(
                                         if (selected) MaterialTheme.colorScheme.primaryContainer
                                         else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     )
-                                    .clickable { searchScope = idx }
+                                    .tactilePress(pressedScale = 0.96f).clickable { searchScope = idx }
                                     .padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -251,7 +251,7 @@ fun SearchScreen(
                                             if (selected) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.surfaceContainerHigh,
                                         )
-                                        .clickable { searchCategory = idx }
+                                        .tactilePress(pressedScale = 0.96f).clickable { searchCategory = idx }
                                         .padding(horizontal = 14.dp, vertical = 7.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -440,7 +440,7 @@ private fun SearchArtistCard(
         modifier = Modifier
             .width(96.dp)
             .tactilePress(0.94f)
-            .clickable(onClick = onClick),
+            .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ArtworkThumb(
@@ -485,7 +485,7 @@ private fun SearchAlbumCard(
         modifier = Modifier
             .width(124.dp)
             .tactilePress(0.95f)
-            .clickable(onClick = onClick),
+            .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick),
     ) {
         ArtworkThumb(
             artUri = artUri,
@@ -530,7 +530,7 @@ private fun SearchTrackRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .tactilePress(0.98f)
-                .clickable(onClick = onClick)
+                .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick)
                 .padding(horizontal = 20.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

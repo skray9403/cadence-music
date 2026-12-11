@@ -249,8 +249,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val cached = AppleMusicMatcher.cachedArtworkUrl(t.title, t.artist, t.ytVideoId)
                 val art = cached ?: AppleMusicMatcher.resolveArtworkOnly(t) ?: continue
                 if (art == t.artUri) continue
+                // Only patch immediately if the track had no thumbnail yet (prevents visible delayed thumbnail swaps)
+                if (!t.artUri.isNullOrBlank()) continue
                 fun patch(item: Track): Track =
-                    if (item.id == t.id && item.ytVideoId == t.ytVideoId) item.copy(artUri = art) else item
+                    if (item.id == t.id && item.ytVideoId == t.ytVideoId && item.artUri.isNullOrBlank()) item.copy(artUri = art) else item
                 _uiState.update { state ->
                     state.copy(
                         tracks = state.tracks.map(::patch),
@@ -273,8 +275,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val cached = AppleMusicMatcher.cachedCollectionArtworkUrl(c.title, c.subtitle, isArtist)
                 val art = cached ?: AppleMusicMatcher.resolveCollectionArtworkOnly(c.title, c.subtitle, isArtist) ?: continue
                 if (art == c.artUri) continue
+                // Only patch immediately if the card had no thumbnail yet (prevents visible delayed thumbnail swaps)
+                if (!c.artUri.isNullOrBlank()) continue
                 fun patchCol(col: YtCollection): YtCollection =
-                    if (col.browseId == c.browseId) col.copy(artUri = art) else col
+                    if (col.browseId == c.browseId && col.artUri.isNullOrBlank()) col.copy(artUri = art) else col
                 _uiState.update { state ->
                     state.copy(
                         ytAlbums = state.ytAlbums.map(::patchCol),
@@ -749,11 +753,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 return@launch
             }
+            val existingArt = _uiState.value.currentTrack
+                ?.takeIf { it.id == track.id && it.ytVideoId == track.ytVideoId }
+                ?.artUri
+            val stableArt = if (!existingArt.isNullOrBlank() && existingArt.contains("mzstatic.com")) {
+                existingArt
+            } else {
+                matched.artworkUrl ?: quickAppleArt ?: track.artUri
+            }
             val upgraded = track.copy(
                 title = matched.title,
                 artist = matched.artist,
                 album = matched.album,
-                artUri = matched.artworkUrl ?: track.artUri,
+                artUri = stableArt,
                 motionPosterUrl = matched.motionPosterUrl ?: track.motionPosterUrl,
                 durationMs = if (track.durationMs <= 0L) matched.durationMs else track.durationMs,
                 codecLabel = when {

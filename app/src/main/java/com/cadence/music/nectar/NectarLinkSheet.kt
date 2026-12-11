@@ -1,5 +1,6 @@
 package com.cadence.music.nectar
 
+import com.cadence.music.ui.theme.tactilePress
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -91,7 +93,7 @@ fun NectarLinkInlinePanel(
     val phoneActive = state.activePeer == null
 
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxWidth().heightIn(max = 420.dp),
         contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -167,7 +169,7 @@ fun NectarLinkInlinePanel(
                         .fillMaxWidth()
                         .clip(segmentShape(0, totalSegments))
                         .background(if (phoneActive) ActiveSegmentSurface else SegmentSurface)
-                        .clickable {
+                        .tactilePress(pressedScale = 0.97f).clickable {
                             if (!phoneActive) {
                                 onReturnToPhone()
                             } else {
@@ -258,7 +260,7 @@ fun NectarLinkInlinePanel(
                                 .fillMaxWidth()
                                 .clip(segmentShape(idx + 1, totalSegments))
                                 .background(if (isActive) ActiveSegmentSurface else SegmentSurface)
-                                .clickable { onSelectPeer(peer) }
+                                .tactilePress(pressedScale = 0.97f).clickable { onSelectPeer(peer) }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -326,7 +328,7 @@ fun NectarLinkInlinePanel(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(if (showManualIp) ActiveSegmentSurface else SegmentSurface)
-                        .clickable { showManualIp = !showManualIp }
+                        .tactilePress(pressedScale = 0.97f).clickable { showManualIp = !showManualIp }
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -381,7 +383,7 @@ fun NectarLinkInlinePanel(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(accentColor)
-                                .clickable {
+                                .tactilePress(pressedScale = 0.97f).clickable {
                                     if (manualHostPort.isNotBlank()) {
                                         onManualConnect(manualHostPort.trim())
                                         manualHostPort = ""

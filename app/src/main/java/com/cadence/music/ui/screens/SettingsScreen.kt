@@ -1,5 +1,6 @@
 package com.cadence.music.ui.screens
 
+import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -357,7 +358,7 @@ fun SettingsScreen(
                                         if (selected) MaterialTheme.colorScheme.primaryContainer
                                         else MaterialTheme.colorScheme.surfaceContainerHigh,
                                     )
-                                    .clickable { onSelectThemeMode(mode) }
+                                    .tactilePress(pressedScale = 0.97f).clickable { onSelectThemeMode(mode) }
                                     .padding(vertical = 10.dp, horizontal = 4.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -629,7 +630,7 @@ fun SettingsScreen(
                                         .weight(1f)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .clickable { onSelectSmartCacheCapGb(gb) }
+                                        .tactilePress(pressedScale = 0.97f).clickable { onSelectSmartCacheCapGb(gb) }
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {

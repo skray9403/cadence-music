@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -222,7 +223,7 @@ private val LocalTint = compositionLocalOf { Color.White }
 private val Dim: Color
     @Composable get() = LocalTint.current.copy(alpha = 0.62f)
 
-private enum class PanelMode { Artwork, Lyrics, Queue, NectarLink }
+private enum class PanelMode { Artwork, Lyrics }
 
 private const val CoverAspect = 0.76f
 
@@ -281,6 +282,7 @@ fun NowPlayingSheet(
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var showSignalPathSheet by rememberSaveable { mutableStateOf(false) }
     var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
+    var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
@@ -727,45 +729,6 @@ fun NowPlayingSheet(
                             )
                         }
 
-                        PanelMode.Queue -> Column(Modifier.fillMaxSize()) {
-                            CompactHeader(
-                                track = current,
-                                isFavorite = isFavorite,
-                                onFavorite = { onToggleFavorite(current.id) },
-                                artModifier = headerArt,
-                            )
-                            QueuePanel(
-                                upNext = uiState.upNextTracks,
-                                shuffle = uiState.isShuffleEnabled,
-                                repeatMode = uiState.repeatMode,
-                                autoplayInfinity = uiState.preferences.autoplayInfinity,
-                                accent = albumAccent,
-                                onToggleShuffle = onToggleShuffle,
-                                onCycleRepeat = onCycleRepeat,
-                                onToggleAutoplay = { onToggleAutoplayInfinity(!uiState.preferences.autoplayInfinity) },
-                                onMoveItem = onMoveQueueItem,
-                                onRemoveItem = onRemoveFromQueue,
-                                onPlayTrack = onPlayTrack,
-                            )
-                        }
-
-                        PanelMode.NectarLink -> Column(Modifier.fillMaxSize()) {
-                            CompactHeader(
-                                track = current,
-                                isFavorite = isFavorite,
-                                onFavorite = { onToggleFavorite(current.id) },
-                                artModifier = headerArt,
-                            )
-                            NectarLinkInlinePanel(
-                                state = uiState.nectarLink,
-                                onSelectPeer = onNectarSelectPeer,
-                                onReturnToPhone = onNectarReturnToPhone,
-                                onRescan = onNectarRescan,
-                                onManualConnect = onNectarManualConnect,
-                                accentColor = albumAccent,
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
                     }
                 }
 
@@ -832,7 +795,7 @@ fun NowPlayingSheet(
                             val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
                             val lyricsActive = mode == PanelMode.Lyrics
                             val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
-                            val queueActive = mode == PanelMode.Queue
+                            val queueActive = showQueueSheet
 
                             ToggleIcon(
                                 icon = Icons.Rounded.FormatQuote,
@@ -859,7 +822,7 @@ fun NowPlayingSheet(
                                 accentColor = albumAccent,
                             ) {
                                 lyricsTouchTick++
-                                mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
+                                showQueueSheet = !showQueueSheet
                             }
                         }
                         Spacer(Modifier.height(26.dp))
@@ -1019,6 +982,42 @@ fun NowPlayingSheet(
                             onManualConnect = onNectarManualConnect,
                             accentColor = albumAccent,
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+
+            if (showQueueSheet) {
+                @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                ModalBottomSheet(
+                    onDismissRequest = { showQueueSheet = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Color(0xFF1C1C22),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 16.dp),
+                    ) {
+                        QueuePanel(
+                            upNext = uiState.upNextTracks,
+                            shuffle = uiState.isShuffleEnabled,
+                            repeatMode = uiState.repeatMode,
+                            autoplayInfinity = uiState.preferences.autoplayInfinity,
+                            accent = albumAccent,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
+                            onToggleAutoplay = { onToggleAutoplayInfinity(!uiState.preferences.autoplayInfinity) },
+                            onMoveItem = onMoveQueueItem,
+                            onRemoveItem = onRemoveFromQueue,
+                            onPlayTrack = {
+                                onPlayTrack(it)
+                                showQueueSheet = false
+                            },
                         )
                     }
                 }
@@ -2318,7 +2317,7 @@ private fun QueuePanel(
     onRemoveItem: (Track) -> Unit,
     onPlayTrack: (Track) -> Unit,
 ) {
-    Column(Modifier.fillMaxSize()) {
+    Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -2363,10 +2362,10 @@ private fun QueuePanel(
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             Modifier
-                .weight(1f)
                 .fillMaxWidth()
+                .heightIn(max = 360.dp)
                 .fadingEdges(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(bottom = 12.dp),
         ) {
             itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { idx, track ->
                 val haptic = LocalHapticFeedback.current
