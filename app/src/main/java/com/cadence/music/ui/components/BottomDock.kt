@@ -179,6 +179,7 @@ fun CadenceBottomDock(
     val navSurface by animateColorAsState(rawNavSurface, motion.defaultEffects(), label = "navSurface")
     val searchSurface by animateColorAsState(rawSearchSurface, motion.defaultEffects(), label = "searchSurface")
     val playSurface by animateColorAsState(rawPlaySurface, motion.defaultEffects(), label = "playSurface")
+    val onDockSurface = if (dockSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
     val onNavSurface = if (navSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
     val onSearchSurface = if (searchSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
     val onPlaySurface = if (playSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
@@ -256,6 +257,7 @@ fun CadenceBottomDock(
                         progress = progress,
                         palette = palette,
                         baseBg = dockSurface,
+                        onBaseBg = onDockSurface,
                         playBg = playSurface,
                         onPlayBg = onPlaySurface,
                         onExpand = onOpenNowPlaying,
@@ -520,6 +522,7 @@ private fun CadenceMiniPlayer(
     progress: Float,
     palette: PearArtworkPalette,
     baseBg: Color,
+    onBaseBg: Color,
     playBg: Color,
     onPlayBg: Color,
     onExpand: () -> Unit,
@@ -754,14 +757,14 @@ private fun CadenceMiniPlayer(
                                     fontSize = 14.sp,
                                     letterSpacing = (-0.2).sp,
                                 ),
-                                color = Color.White,
+                                color = onBaseBg,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 track.artist,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = onBaseBg.copy(alpha = 0.72f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -798,7 +801,7 @@ private fun CadenceMiniPlayer(
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
-                            tint = Color.White,
+                            tint = onBaseBg,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -815,7 +818,7 @@ private fun CadenceMiniPlayer(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = "Volume",
-                        tint = Color.White,
+                        tint = onBaseBg,
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(Modifier.width(10.dp))
@@ -825,7 +828,7 @@ private fun CadenceMiniPlayer(
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp,
                         ),
-                        color = Color.White,
+                        color = onBaseBg,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
@@ -835,7 +838,7 @@ private fun CadenceMiniPlayer(
                             fontSize = 14.sp,
                             fontFeatureSettings = "tnum",
                         ),
-                        color = Color.White,
+                        color = onBaseBg,
                     )
                 }
             }

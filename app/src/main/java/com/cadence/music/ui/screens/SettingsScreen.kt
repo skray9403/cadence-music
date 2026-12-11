@@ -110,7 +110,7 @@ fun SettingsScreen(
                     onClick = onBack,
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = Color.White,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
@@ -119,12 +119,12 @@ fun SettingsScreen(
                     Text(
                         text = "Settings",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = "Account, catalog matching, blur & USB audio",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.55f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -182,7 +182,7 @@ fun SettingsScreen(
                                     "YouTube Music Account"
                                 },
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -193,7 +193,7 @@ fun SettingsScreen(
                                     "Sign in to sync your YouTube Music library & recommendations"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -217,7 +217,7 @@ fun SettingsScreen(
                             onClick = { showLoginDialog = true },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = Color.White,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -254,12 +254,12 @@ fun SettingsScreen(
                             Text(
                                 text = "Now Playing Blur Radius",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "$pct% (~${pxApprox}px behind controls)",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         TextButton(onClick = { onSelectBlurStrength(0.085f) }) {
@@ -271,9 +271,9 @@ fun SettingsScreen(
                         onValueChange = onSelectBlurStrength,
                         valueRange = 0.02f..0.22f,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
+                            thumbColor = MaterialTheme.colorScheme.primary,
                             activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.18f),
+                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -306,12 +306,12 @@ fun SettingsScreen(
                             Text(
                                 text = "Apple Music Cross-Matching",
                                 style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
                                 text = "Upgrades YouTube tracks with square 1200px Apple Music artwork & clean metadata",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.6f),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -320,10 +320,10 @@ fun SettingsScreen(
                         checked = prefs.appleMusicCrossMatch,
                         onCheckedChange = onToggleAppleMusicCrossMatch,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                             checkedTrackColor = MaterialTheme.colorScheme.primary,
-                            uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                            uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                     )
                 }
@@ -382,7 +382,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Usb,
                                 contentDescription = null,
-                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else Color.White.copy(alpha = 0.75f),
+                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(Modifier.width(12.dp))
@@ -390,12 +390,12 @@ fun SettingsScreen(
                                 Text(
                                     text = "Direct USB Audio (UAC)",
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
                                     text = statusLine,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else Color.White.copy(alpha = 0.6f),
+                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -404,10 +404,10 @@ fun SettingsScreen(
                             checked = prefs.usbDirectAudio,
                             onCheckedChange = onToggleUsbDirectAudio,
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.White,
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                                 checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                uncheckedThumbColor = Color.White.copy(alpha = 0.7f),
-                                uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                             ),
                         )
                     }
@@ -415,8 +415,8 @@ fun SettingsScreen(
                         Button(
                             onClick = onRequestUsbPermission,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White.copy(alpha = 0.12f),
-                                contentColor = Color.White,
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
                             ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),

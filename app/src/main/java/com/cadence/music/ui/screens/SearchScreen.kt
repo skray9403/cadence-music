@@ -61,7 +61,6 @@ import com.cadence.music.ui.theme.m3eSegmentedItemShape
 import com.cadence.music.ui.theme.tactilePress
 
 private val SearchChipBg = Color(0xFF1C1C1E)
-private val SearchDivider = Color.White.copy(alpha = 0.08f)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -122,7 +121,7 @@ fun SearchScreen(
                     fontSize = 34.sp,
                     letterSpacing = (-0.8).sp,
                 ),
-                color = Color.White,
+                color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
         }
@@ -176,7 +175,7 @@ fun SearchScreen(
                             fontSize = 20.sp,
                             letterSpacing = (-0.4).sp,
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                 }
@@ -206,7 +205,7 @@ fun SearchScreen(
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
                     )
                 }
@@ -235,7 +234,7 @@ fun SearchScreen(
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
                     )
                 }
@@ -276,7 +275,7 @@ fun SearchScreen(
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
@@ -301,7 +300,7 @@ fun SearchScreen(
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
@@ -363,7 +362,7 @@ private fun SearchArtistCard(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
             ),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -371,7 +370,7 @@ private fun SearchArtistCard(
         Text(
             artist.subtitle,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = Color.White.copy(alpha = 0.55f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
@@ -407,14 +406,14 @@ private fun SearchAlbumCard(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.sp,
             ),
-            color = Color.White,
+            color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             subtitle,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-            color = Color.White.copy(alpha = 0.58f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -456,7 +455,7 @@ private fun SearchTrackRow(
                         fontSize = 16.sp,
                         letterSpacing = (-0.25).sp,
                     ),
-                    color = if (isActive) MaterialTheme.colorScheme.primary else Color.White,
+                    color = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -464,7 +463,7 @@ private fun SearchTrackRow(
                 Text(
                     track.artist,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = Color.White.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -477,7 +476,7 @@ private fun SearchTrackRow(
                         fontSize = 12.sp,
                         fontFeatureSettings = "tnum",
                     ),
-                    color = Color.White.copy(alpha = 0.45f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (track.ytVideoId != null) {
@@ -491,7 +490,7 @@ private fun SearchTrackRow(
                             CircularProgressIndicator(
                                 progress = { downloadProgress.coerceIn(0f, 1f) },
                                 color = MaterialTheme.colorScheme.primary,
-                                trackColor = Color.White.copy(alpha = 0.16f),
+                                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp),
                             )

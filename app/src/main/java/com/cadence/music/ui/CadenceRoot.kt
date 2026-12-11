@@ -37,7 +37,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
+import android.app.Activity
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -167,7 +171,7 @@ fun CadenceRoot(
         else -> navInset + 92.dp
     }
 
-    val surfaceBg = Color.Black
+    val surfaceBg = MaterialTheme.colorScheme.surface
 
     val entryProvider = entryProvider {
         entry<LibraryRoute> {
@@ -253,7 +257,7 @@ fun CadenceRoot(
         modifier = Modifier
             .fillMaxSize()
             .semantics { testTagsAsResourceId = true },
-        color = Color.Black,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         if (isExpandedWidth) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -354,9 +358,17 @@ fun CadenceRoot(
             }
 
             val hasYtDetail = uiState.activeYtCollection != null
+            val isSystemDark = isSystemInDarkTheme()
+            val darkImmersiveActive = isPlayerExpanded || hasYtDetail
+            SideEffect {
+                val activity = view.context as? Activity ?: return@SideEffect
+                val controller = WindowCompat.getInsetsController(activity.window, view)
+                controller.isAppearanceLightStatusBars = !isSystemDark && !darkImmersiveActive
+                controller.isAppearanceLightNavigationBars = !isSystemDark && !isPlayerExpanded
+            }
 
 
-            Box(modifier = Modifier.fillMaxSize().background(Color.Black)) {
+            Box(modifier = Modifier.fillMaxSize().background(surfaceBg)) {
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
                 HorizontalPager(
                     state = pagerState,
