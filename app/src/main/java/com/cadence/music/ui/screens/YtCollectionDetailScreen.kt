@@ -104,7 +104,6 @@ fun YtCollectionDetailScreen(
     isPinned: Boolean = false,
     onTogglePin: (YtCollection) -> Unit = {},
 ) {
-    BackHandler(onBack = onBack)
     val context = LocalContext.current
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
@@ -128,10 +127,10 @@ fun YtCollectionDetailScreen(
     val scrollFraction by remember {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else ((listState.firstVisibleItemScrollOffset - 160f) / 380f).coerceIn(0f, 1f)
+            else (listState.firstVisibleItemScrollOffset / 380f).coerceIn(0f, 1f)
         }
     }
-    val scrollBlurDp = (scrollFraction * 18f).dp
+    val scrollBlurDp = (scrollFraction * 26f).dp
 
     Box(
         modifier = Modifier
@@ -153,6 +152,12 @@ fun YtCollectionDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = (1f - scrollFraction * 0.90f).coerceIn(0f, 1f)
+                                val s = 1f - scrollFraction * 0.08f
+                                scaleX = s
+                                scaleY = s
+                            }
                             .then(
                                 if (scrollBlurDp > 0.5.dp) {
                                     Modifier.blur(scrollBlurDp, BlurredEdgeTreatment.Unbounded)

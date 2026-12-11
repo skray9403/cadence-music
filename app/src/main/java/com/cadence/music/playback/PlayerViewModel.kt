@@ -45,6 +45,9 @@ import com.enes.innertube.hiResThumbnail
 import com.enes.innertube.models.CollectionItem
 import com.enes.innertube.models.SongItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -312,11 +315,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 val detail = withContext(Dispatchers.IO) {
-                    val queries = AppleMusicMatcher.fetchLibraryPlaylistTracks(token, plId, isAlbum = isAlbum).take(50)
+                    val queries = AppleMusicMatcher.fetchLibraryPlaylistTracks(token, plId, isAlbum = isAlbum).take(60)
                     val resolved = mutableListOf<Track>()
-                    for (q in queries) {
-                        val hit = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
-                        if (hit != null && resolved.none { it.ytVideoId == hit.ytVideoId }) resolved.add(hit)
+                    val seenVid = HashSet<String>()
+                    for (chunk in queries.chunked(8)) {
+                        val hits = coroutineScope {
+                            chunk.map { q ->
+                                async { runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull() }
+                            }.awaitAll()
+                        }
+                        for (hit in hits) {
+                            val vid = hit?.ytVideoId ?: continue
+                            if (seenVid.add(vid)) resolved.add(hit)
+                        }
                     }
                     YtCollectionDetail(
                         browseId = browseId,
@@ -350,13 +361,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 val detail = withContext(Dispatchers.IO) {
-                    val parsed = PlaylistImporter.parseUrl(appleUrl)
+                    val apiQueries = AppleMusicMatcher.fetchCatalogPlaylistTracks(appleUrl)
+                    val parsed = if (apiQueries.isEmpty() && appleUrl.startsWith("http")) PlaylistImporter.parseUrl(appleUrl) else null
+                    val queries = (if (apiQueries.isNotEmpty()) apiQueries else parsed?.trackQueries.orEmpty()).take(60)
                     val resolved = mutableListOf<Track>()
-                    val queries = parsed?.trackQueries.orEmpty().take(35)
-                    for (q in queries) {
-                        val hit = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
-                        if (hit != null && resolved.none { it.ytVideoId == hit.ytVideoId }) {
-                            resolved.add(hit)
+                    val seenVid = HashSet<String>()
+                    for (chunk in queries.chunked(8)) {
+                        val hits = coroutineScope {
+                            chunk.map { q ->
+                                async { runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull() }
+                            }.awaitAll()
+                        }
+                        for (hit in hits) {
+                            val vid = hit?.ytVideoId ?: continue
+                            if (seenVid.add(vid)) resolved.add(hit)
                         }
                     }
                     YtCollectionDetail(

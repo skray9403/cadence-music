@@ -534,11 +534,53 @@ object AppleMusicMatcher {
         result
     }
 
+    private fun appleCatalogGet(url: String): String? = runCatching {
+        val devToken = fetchWebDeveloperToken() ?: return null
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 10_000
+            setRequestProperty("Authorization", "Bearer $devToken")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Origin", "https://music.apple.com")
+            setRequestProperty("Referer", "https://music.apple.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15")
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) {
+            if (code == 401 || code == 403) cachedWebDevToken = null
+            conn.disconnect()
+            return null
+        }
+        conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
+    }.getOrNull()
+
     private fun fetchMotionPosterM3u8(albumUrl: String): String? {
         motionCache.get(albumUrl)?.let { cached ->
             return if (cached == NO_MOTION) null else cached
         }
         val cleanUrl = albumUrl.substringBefore("?")
+        // Primary: official Apple Music Web API editorialVideo (fast, reliable HLS .m3u8)
+        val albumId = Regex("""/(\d{6,})(?:$|[/?])""").find(cleanUrl)?.groupValues?.getOrNull(1)
+        if (!albumId.isNullOrBlank()) {
+            val apiJson = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/albums/$albumId?extend=editorialVideo")
+            if (!apiJson.isNullOrBlank()) {
+                val videoUrl = runCatching {
+                    val ev = JSONObject(apiJson)
+                        .optJSONArray("data")
+                        ?.optJSONObject(0)
+                        ?.optJSONObject("attributes")
+                        ?.optJSONObject("editorialVideo")
+                    listOf("motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1")
+                        .firstNotNullOfOrNull { k ->
+                            ev?.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+                        }
+                }.getOrNull()
+                if (!videoUrl.isNullOrBlank()) {
+                    motionCache.put(albumUrl, videoUrl)
+                    return videoUrl
+                }
+            }
+        }
         val html = httpGet(cleanUrl, acceptHtml = true) ?: return null
 
         val found = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
@@ -558,42 +600,58 @@ object AppleMusicMatcher {
         val q = query.trim()
         if (q.length < 2) return@withContext emptyList()
         val encoded = URLEncoder.encode(q, "UTF-8")
-        val html = httpGet("https://music.apple.com/in/search?term=$encoded", acceptHtml = true)
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/search?term=$encoded&types=playlists&limit=12")
             ?: return@withContext emptyList()
-        val results = LinkedHashMap<String, YtCollection>()
-        val urlRegex = Regex("""https://music\.apple\.com/[a-z]{2}/playlist/([^/"]+)/pl\.[A-Za-z0-9._-]+""")
-        val titleRegex = Regex(""""title"\s*:\s*"([^"]{2,90})"""")
-        val curatorRegex = Regex(""""(?:curatorName|subtitle)"\s*:\s*"([^"]{2,70})"""")
-        val artRegex = Regex("""https://is[0-9]-ssl\.mzstatic\.com/image/thumb/[^"\s\\]+?(?:/(?:\{w\}x\{h\}|[0-9]+x[0-9]+)[^"\s\\]*\.(?:jpg|webp|png|\{f\}))""")
+        runCatching {
+            val data = JSONObject(body)
+                .optJSONObject("results")
+                ?.optJSONObject("playlists")
+                ?.optJSONArray("data")
+                ?: return@withContext emptyList()
+            val seenIds = HashSet<String>()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id").takeIf { it.isNotBlank() && seenIds.add(it) } ?: continue
+                    val attrs = item.optJSONObject("attributes") ?: continue
+                    val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
+                    val curator = attrs.optString("curatorName").takeIf { it.isNotBlank() } ?: "Editorial Playlist"
+                    val artUrl = attrs.optJSONObject("artwork")?.optString("url")
+                        ?.replace("{w}", "600")
+                        ?.replace("{h}", "600")
+                        ?.replace("{f}", "jpg")
+                        ?.takeIf { it.startsWith("http") }
+                    add(
+                        YtCollection(
+                            browseId = "APPLE_PL:$id",
+                            title = name,
+                            subtitle = curator,
+                            artUri = artUrl,
+                            type = "PLAYLIST",
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
 
-        for (m in urlRegex.findAll(html)) {
-            val url = m.value
-            if (results.containsKey(url)) continue
-            val start = (m.range.first - 1400).coerceAtLeast(0)
-            val end = (m.range.last + 1400).coerceAtMost(html.length)
-            val window = html.substring(start, end)
-            val slugTitle = m.groupValues[1].replace("-", " ")
-                .split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-            val title = titleRegex.find(window)?.groupValues?.getOrNull(1)
-                ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() && !it.startsWith("http") && it.length <= 70 }
-                ?: slugTitle
-            val curator = curatorRegex.find(window)?.groupValues?.getOrNull(1)
-                ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() }
-                ?: "Editorial Playlist"
-            val rawArt = artRegex.find(window)?.value
-                ?.replace("\\/", "/")
-                ?.replace("{w}", "600")?.replace("{h}", "600")
-                ?.replace("{c}", "bb")?.replace("{f}", "jpg")
-            results[url] = YtCollection(
-                browseId = "APPLE_PL:$url",
-                title = title,
-                subtitle = curator,
-                artUri = rawArt,
-                type = "PLAYLIST",
-            )
-            if (results.size >= 12) break
-        }
-        results.values.toList()
+    suspend fun fetchCatalogPlaylistTracks(playlistIdOrUrl: String): List<String> = withContext(Dispatchers.IO) {
+        val plId = Regex("""(pl\.[A-Za-z0-9._-]+)""").find(playlistIdOrUrl)?.groupValues?.getOrNull(1)
+            ?: playlistIdOrUrl.trim().takeIf { it.isNotBlank() }
+            ?: return@withContext emptyList()
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/playlists/$plId/tracks?limit=100")
+            ?: return@withContext emptyList()
+        runCatching {
+            val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val attrs = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
+                    val title = attrs.optString("name").trim()
+                    val artist = attrs.optString("artistName").trim()
+                    if (title.isNotBlank()) add(if (artist.isNotBlank()) "$title $artist" else title)
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     @Volatile private var cachedWebDevToken: String? = null

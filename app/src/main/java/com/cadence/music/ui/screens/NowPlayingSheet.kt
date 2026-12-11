@@ -287,8 +287,8 @@ fun NowPlayingSheet(
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
     ForceLightSystemBars()
-    BackHandler {
-        if (mode != PanelMode.Artwork) mode = PanelMode.Artwork else onDismiss()
+    BackHandler(enabled = mode != PanelMode.Artwork) {
+        mode = PanelMode.Artwork
     }
 
     val topColor = palette.top
