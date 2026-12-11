@@ -1,8 +1,10 @@
 package com.cadence.music.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -374,44 +377,52 @@ fun YtCollectionDetailScreen(
                             targetValue = if (splitMenuOpen) 180f else 0f,
                             label = "splitChevron",
                         )
+                        val chevronStartCorner by animateDpAsState(
+                            targetValue = if (splitMenuOpen) 24.dp else 6.dp,
+                            label = "splitChevronCorner",
+                        )
                         val splitPrimary = MaterialTheme.colorScheme.primary
                         val splitOnPrimary = MaterialTheme.colorScheme.onPrimary
-                        Box {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .width(126.dp)
+                                    .tactilePress(0.95f)
+                                    .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                                    .background(splitPrimary)
+                                    .clickable(enabled = detail.tracks.isNotEmpty()) {
+                                        if (detail.tracks.isNotEmpty()) {
+                                            onPlayTracks(detail.tracks, detail.tracks.first())
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .width(126.dp)
-                                        .tactilePress(0.95f)
-                                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp))
-                                        .background(splitPrimary)
-                                        .clickable(enabled = detail.tracks.isNotEmpty()) {
-                                            if (detail.tracks.isNotEmpty()) {
-                                                onPlayTracks(detail.tracks, detail.tracks.first())
-                                            }
-                                        },
-                                    contentAlignment = Alignment.Center,
+                                Row(
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.Center,
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(Icons.Rounded.PlayArrow, null, tint = splitOnPrimary, modifier = Modifier.size(22.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Play", color = splitOnPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                    }
+                                    Icon(Icons.Rounded.PlayArrow, null, tint = splitOnPrimary, modifier = Modifier.size(22.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Play", color = splitOnPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 }
+                            }
+                            Box {
                                 Box(
                                     modifier = Modifier
                                         .height(48.dp)
                                         .width(44.dp)
                                         .tactilePress(0.94f)
                                         .clip(
-                                            if (splitMenuOpen) CircleShape
-                                            else RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+                                            RoundedCornerShape(
+                                                topStart = chevronStartCorner,
+                                                bottomStart = chevronStartCorner,
+                                                topEnd = 24.dp,
+                                                bottomEnd = 24.dp,
+                                            )
                                         )
                                         .background(splitPrimary)
                                         .clickable(enabled = detail.tracks.isNotEmpty()) {
@@ -428,28 +439,70 @@ fun YtCollectionDetailScreen(
                                             .graphicsLayer { rotationZ = chevronRot },
                                     )
                                 }
-                            }
-                            DropdownMenu(
-                                expanded = splitMenuOpen,
-                                onDismissRequest = { splitMenuOpen = false },
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text("Shuffle") },
-                                    onClick = {
-                                        splitMenuOpen = false
-                                        if (detail.tracks.isNotEmpty()) {
-                                            val shuffled = detail.tracks.shuffled()
-                                            onPlayTracks(shuffled, shuffled.first())
-                                        }
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Download all") },
-                                    onClick = {
-                                        splitMenuOpen = false
-                                        detail.tracks.forEach { onDownloadTrack(it) }
-                                    },
-                                )
+                                DropdownMenu(
+                                    expanded = splitMenuOpen,
+                                    onDismissRequest = { splitMenuOpen = false },
+                                    offset = DpOffset(x = 0.dp, y = 8.dp),
+                                    shape = RoundedCornerShape(22.dp),
+                                    containerColor = lerp(ambientBg, Color(0xFF1D2028), 0.42f),
+                                    tonalElevation = 6.dp,
+                                    shadowElevation = 12.dp,
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
+                                ) {
+                                    DropdownMenuItem(
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.Shuffle,
+                                                contentDescription = null,
+                                                tint = splitPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                "Shuffle",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = Color.White,
+                                            )
+                                        },
+                                        onClick = {
+                                            splitMenuOpen = false
+                                            if (detail.tracks.isNotEmpty()) {
+                                                val shuffled = detail.tracks.shuffled()
+                                                onPlayTracks(shuffled, shuffled.first())
+                                            }
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.DownloadForOffline,
+                                                contentDescription = null,
+                                                tint = splitPrimary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
+                                        text = {
+                                            Text(
+                                                "Download all",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = Color.White,
+                                            )
+                                        },
+                                        onClick = {
+                                            splitMenuOpen = false
+                                            detail.tracks.forEach { onDownloadTrack(it) }
+                                        },
+                                    )
+                                }
                             }
                         }
 
@@ -612,12 +665,33 @@ fun YtCollectionDetailScreen(
                             DropdownMenu(
                                 expanded = menuOpen,
                                 onDismissRequest = { menuOpen = false },
-                                containerColor = lerp(ambientBg, Color(0xFF1E222A), 0.45f),
-                                shape = RoundedCornerShape(18.dp),
+                                offset = DpOffset(x = 0.dp, y = 6.dp),
+                                containerColor = lerp(ambientBg, Color(0xFF1D2028), 0.42f),
+                                shape = RoundedCornerShape(22.dp),
+                                tonalElevation = 6.dp,
+                                shadowElevation = 12.dp,
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Play", color = Color.White) },
-                                    leadingIcon = { Icon(Icons.Rounded.PlayArrow, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                    modifier = Modifier
+                                        .padding(horizontal = 6.dp)
+                                        .clip(RoundedCornerShape(14.dp)),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                    text = {
+                                        Text(
+                                            "Play",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = Color.White,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Rounded.PlayArrow,
+                                            null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    },
                                     onClick = {
                                         menuOpen = false
                                         onPlayTracks(detail.tracks, track)
@@ -625,8 +699,25 @@ fun YtCollectionDetailScreen(
                                 )
                                 if (track.ytVideoId != null) {
                                     DropdownMenuItem(
-                                        text = { Text("Download Offline", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        modifier = Modifier
+                                            .padding(horizontal = 6.dp)
+                                            .clip(RoundedCornerShape(14.dp)),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                                        text = {
+                                            Text(
+                                                "Download offline",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = Color.White,
+                                            )
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                Icons.Rounded.DownloadForOffline,
+                                                null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
                                         onClick = {
                                             menuOpen = false
                                             onDownloadTrack(track)
@@ -636,11 +727,6 @@ fun YtCollectionDetailScreen(
                             }
                         }
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = if (isArtist) 80.dp else 48.dp, end = 20.dp),
-                        thickness = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.11f),
-                    )
                 }
             }
 
