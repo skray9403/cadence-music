@@ -537,7 +537,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 state.copy(
                     currentTrack = if (isSameCurrent) upgraded else state.currentTrack,
-                    queue = if (appleArt != null) state.queue.map(::applyAppleArt) else state.queue,
+                    ytQueue = if (appleArt != null) state.ytQueue.map(::applyAppleArt) else state.ytQueue,
                     ytRecommendedTracks = if (appleArt != null) state.ytRecommendedTracks.map(::applyAppleArt) else state.ytRecommendedTracks,
                     ytHomeTracks = if (appleArt != null) state.ytHomeTracks.map(::applyAppleArt) else state.ytHomeTracks,
                 )

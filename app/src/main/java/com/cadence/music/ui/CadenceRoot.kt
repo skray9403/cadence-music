@@ -317,6 +317,9 @@ fun CadenceRoot(
             val isPlayerSettledCollapsed by remember {
                 derivedStateOf { sheetProgress.value <= 0.01f }
             }
+            val isPlayerSettled by remember {
+                derivedStateOf { sheetProgress.value >= 0.995f }
+            }
 
             val view = LocalView.current
             val density = LocalDensity.current
@@ -626,7 +629,7 @@ fun CadenceRoot(
                                 activeAlbumDetailId = null
                                 viewModel.openAlbumForTrack(track)
                             },
-                            shown = settled,
+                            shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
                                     val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
