@@ -167,17 +167,21 @@ fun CadenceBottomDock(
         lerp(colorScheme.primaryContainer, safeAccent, 0.75f)
     } else colorScheme.primaryContainer
     val rawPlaySurface = if (track != null) {
-        val playTint = lerp(palette.tint, palette.top, 0.35f)
-        if (playTint.luminance() < 0.35f) lerp(playTint, Color.White, 0.35f) else playTint
+        val playTint = lerp(palette.top, palette.bottom, 0.32f)
+        when {
+            playTint.luminance() > 0.24f -> lerp(playTint, Color(0xFF1A1B22), 0.52f)
+            playTint.luminance() < 0.08f -> lerp(playTint, Color.White, 0.16f)
+            else -> playTint
+        }
     } else colorScheme.primaryContainer
 
     val dockSurface by animateColorAsState(rawDockSurface, motion.defaultEffects(), label = "dockSurface")
     val navSurface by animateColorAsState(rawNavSurface, motion.defaultEffects(), label = "navSurface")
     val searchSurface by animateColorAsState(rawSearchSurface, motion.defaultEffects(), label = "searchSurface")
     val playSurface by animateColorAsState(rawPlaySurface, motion.defaultEffects(), label = "playSurface")
-    val onNavSurface = if (navSurface.luminance() > 0.42f) Color(0xFF121216) else Color.White
-    val onSearchSurface = if (searchSurface.luminance() > 0.42f) Color(0xFF121216) else Color.White
-    val onPlaySurface = if (playSurface.luminance() > 0.42f) Color(0xFF121216) else Color.White
+    val onNavSurface = if (navSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
+    val onSearchSurface = if (searchSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
+    val onPlaySurface = if (playSurface.luminance() > 0.30f) Color(0xFF121216) else Color.White
     val dockBorder = colorScheme.outlineVariant.copy(alpha = 0.28f)
     val boxShape = CircleShape
 
@@ -596,49 +600,19 @@ private fun CadenceMiniPlayer(
             .padding(start = 8.dp, end = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        AnimatedContent(
-            targetState = isVolumeMode,
-            transitionSpec = { fadeIn(tween(130)) togetherWith fadeOut(tween(110)) },
-            label = "miniVolumeSwap",
-        ) { volMode ->
-            if (volMode) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
-                        contentDescription = "Volume",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Volume",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
-                        ),
-                        color = Color.White,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = "${(volumeFraction * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp,
-                            fontFeatureSettings = "tnum",
-                        ),
-                        color = Color.White,
-                    )
-                }
-            } else {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+        val volOverlayAlpha by animateFloatAsState(
+            targetValue = if (isVolumeMode) 1f else 0f,
+            animationSpec = tween(140),
+            label = "miniVolOverlayAlpha",
+        )
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
+            // Keep pointerInput Row always mounted so entering volume mode never cancels the active drag gesture!
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = 1f - volOverlayAlpha },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                     // Track artwork + title/artist area ONLY handles tap-to-expand, swipe-to-skip, drag-to-expand & hold-to-volume
                     Row(
                         modifier = Modifier
@@ -828,6 +802,41 @@ private fun CadenceMiniPlayer(
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                }
+
+            if (volOverlayAlpha > 0.01f) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = volOverlayAlpha }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "Volume",
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Volume",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(volumeFraction * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = Color.White,
+                    )
                 }
             }
         }

@@ -47,7 +47,12 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,6 +83,7 @@ import com.cadence.music.ui.components.rememberPearArtworkPalette
 import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.theme.tactilePress
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun YtCollectionDetailScreen(
     detail: YtCollectionDetail,
@@ -97,6 +103,7 @@ fun YtCollectionDetailScreen(
         lerp(lerp(palette.bottom, palette.top, 0.22f), Color(0xFF0A0D12), 0.34f)
     }
     var savedToLibrary by remember(detail.browseId) { mutableStateOf(false) }
+    var sheetTrack by remember { mutableStateOf<Track?>(null) }
     var upgradedLoaded by remember(detail.upgradedArtUri) { mutableStateOf(false) }
     val upgradedAlpha by animateFloatAsState(
         targetValue = if (upgradedLoaded && !detail.upgradedArtUri.isNullOrBlank()) 1f else 0f,
@@ -470,7 +477,6 @@ fun YtCollectionDetailScreen(
                 key = { idx, t -> "${t.id}_$idx" },
             ) { index, track ->
                 val isActive = track.id == activeTrackId
-                var menuOpen by remember { mutableStateOf(false) }
                 val totalTracks = detail.tracks.size
                 val rowShape = when {
                     totalTracks <= 1 -> RoundedCornerShape(20.dp)
@@ -557,85 +563,20 @@ fun YtCollectionDetailScreen(
                                 color = Color.White.copy(alpha = 0.48f),
                             )
                         }
-                        Box {
-                            M3eMorphButton(
-                                onClick = { menuOpen = true },
-                                restCorner = 22.dp,
-                                pressedCorner = 10.dp,
-                                containerColor = Color.Transparent,
-                                pressedContainerColor = Color.White.copy(alpha = 0.16f),
-                                modifier = Modifier.size(44.dp),
-                            ) {
-                                Icon(
-                                    Icons.Rounded.MoreVert,
-                                    contentDescription = "Track options",
-                                    tint = Color.White.copy(alpha = 0.68f),
-                                    modifier = Modifier.size(19.dp),
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = menuOpen,
-                                onDismissRequest = { menuOpen = false },
-                                offset = DpOffset(x = 0.dp, y = 6.dp),
-                                containerColor = lerp(ambientBg, Color(0xFF1D2028), 0.42f),
-                                shape = RoundedCornerShape(22.dp),
-                                tonalElevation = 6.dp,
-                                shadowElevation = 12.dp,
-                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.10f)),
-                            ) {
-                                DropdownMenuItem(
-                                    modifier = Modifier
-                                        .padding(horizontal = 6.dp)
-                                        .clip(RoundedCornerShape(14.dp)),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                    text = {
-                                        Text(
-                                            "Play",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                            color = Color.White,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Rounded.PlayArrow,
-                                            null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        menuOpen = false
-                                        onPlayTracks(detail.tracks, track)
-                                    },
-                                )
-                                if (track.ytVideoId != null) {
-                                    DropdownMenuItem(
-                                        modifier = Modifier
-                                            .padding(horizontal = 6.dp)
-                                            .clip(RoundedCornerShape(14.dp)),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                        text = {
-                                            Text(
-                                                "Download offline",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                color = Color.White,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Rounded.DownloadForOffline,
-                                                null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        },
-                                        onClick = {
-                                            menuOpen = false
-                                            onDownloadTrack(track)
-                                        },
-                                    )
-                                }
-                            }
+                        M3eMorphButton(
+                            onClick = { sheetTrack = track },
+                            restCorner = 22.dp,
+                            pressedCorner = 10.dp,
+                            containerColor = Color.Transparent,
+                            pressedContainerColor = Color.White.copy(alpha = 0.16f),
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(
+                                Icons.Rounded.MoreVert,
+                                contentDescription = "Track options",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(19.dp),
+                            )
                         }
                     }
                 }
@@ -669,25 +610,27 @@ fun YtCollectionDetailScreen(
             }
         }
 
-        // Subtle top scrim for status bar legibility over bright/pastel covers
+        // Top scrim for crisp status bar legibility over bright/pastel covers
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(92.dp)
+                .height(108.dp)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.Black.copy(alpha = 0.44f),
-                            Color.Black.copy(alpha = 0.14f),
+                            Color.Black.copy(alpha = 0.56f),
+                            Color.Black.copy(alpha = 0.22f),
                             Color.Transparent,
                         ),
                     ),
                 ),
         )
 
-        // Album-tinted M3E top bar: circular [Back] on left, connected [Download all | Share] pill cluster on right
+        // High-contrast album-tinted M3E top bar: circular [Back] on left, connected [Download all | Share] pill cluster on right
         val topPillBg = remember(palette.tint, ambientBg) {
-            lerp(palette.tint, ambientBg, 0.48f).copy(alpha = 0.90f)
+            val tinted = lerp(ambientBg, palette.tint, 0.24f)
+            val safeDark = if (tinted.luminance() > 0.14f) lerp(tinted, Color(0xFF0E1015), 0.52f) else tinted
+            safeDark.copy(alpha = 0.92f)
         }
         val topPillFg = Color.White
         Row(
@@ -770,6 +713,124 @@ fun YtCollectionDetailScreen(
                         tint = topPillFg,
                         modifier = Modifier.size(19.dp),
                     )
+                }
+            }
+        }
+        sheetTrack?.let { selected ->
+            val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            val sheetBg = remember(ambientBg) {
+                val base = lerp(ambientBg, Color(0xFF14161D), 0.48f)
+                if (base.luminance() > 0.16f) lerp(base, Color(0xFF12141A), 0.45f) else base
+            }
+            val segBg = Color.White.copy(alpha = 0.09f)
+            ModalBottomSheet(
+                onDismissRequest = { sheetTrack = null },
+                sheetState = sheetState,
+                containerColor = sheetBg,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        AsyncImage(
+                            model = selected.artUri ?: effectiveArtUri,
+                            contentDescription = selected.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(52.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White.copy(alpha = 0.10f)),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = selected.title,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = selected.artist.ifBlank { detail.subtitle },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    val actions = buildList {
+                        add(Triple(Icons.Rounded.PlayArrow, "Play now") {
+                            sheetTrack = null
+                            onPlayTracks(detail.tracks, selected)
+                        })
+                        if (selected.ytVideoId != null) {
+                            add(Triple(Icons.Rounded.DownloadForOffline, "Download offline") {
+                                sheetTrack = null
+                                onDownloadTrack(selected)
+                            })
+                        }
+                        add(Triple(Icons.Rounded.Share, "Share track") {
+                            sheetTrack = null
+                            val shareText = "${selected.title} — ${selected.artist.ifBlank { detail.subtitle }}"
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        },
+                                        "Share",
+                                    ),
+                                )
+                            }
+                        })
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        actions.forEachIndexed { idx, (icon, label, action) ->
+                            val itemShape = when {
+                                actions.size == 1 -> RoundedCornerShape(20.dp)
+                                idx == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                                idx == actions.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                                else -> RoundedCornerShape(6.dp)
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(itemShape)
+                                    .background(segBg)
+                                    .clickable(onClick = action)
+                                    .padding(horizontal = 16.dp, vertical = 15.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = Color.White.copy(alpha = 0.92f),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
