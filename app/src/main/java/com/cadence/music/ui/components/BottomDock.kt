@@ -140,6 +140,8 @@ fun CadenceBottomDock(
     onSkipPrevious: () -> Unit,
     onOpenNowPlaying: () -> Unit,
     onMiniBoundsChanged: (Rect) -> Unit = {},
+    onMiniArtBoundsChanged: (Rect) -> Unit = {},
+    hideMiniArt: Boolean = false,
     onDragExpandDelta: (Float) -> Unit = {},
     onDragExpandEnd: (Float) -> Unit = {},
     miniAlpha: Float = 1f,
@@ -265,6 +267,8 @@ fun CadenceBottomDock(
                         onSkipNext = onSkipNext,
                         onSkipPrevious = onSkipPrevious,
                         onBoundsChanged = onMiniBoundsChanged,
+                        onArtBoundsChanged = onMiniArtBoundsChanged,
+                        hideArt = hideMiniArt,
                         onDragExpandDelta = onDragExpandDelta,
                         onDragExpandEnd = onDragExpandEnd,
                         modifier = Modifier
@@ -530,6 +534,8 @@ private fun CadenceMiniPlayer(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onBoundsChanged: (Rect) -> Unit,
+    onArtBoundsChanged: (Rect) -> Unit,
+    hideArt: Boolean,
     onDragExpandDelta: (Float) -> Unit,
     onDragExpandEnd: (Float) -> Unit,
     modifier: Modifier = Modifier,
@@ -746,7 +752,13 @@ private fun CadenceMiniPlayer(
                             paletteKey = track.paletteKey,
                             contentDescription = track.title,
                             shape = CircleShape,
-                            modifier = Modifier.size(42.dp),
+                            modifier = Modifier
+                                .size(42.dp)
+                                .onGloballyPositioned { coords ->
+                                    val r = coords.boundsInRoot()
+                                    if (r.width > 0f && r.height > 0f) onArtBoundsChanged(r)
+                                }
+                                .graphicsLayer { alpha = if (hideArt) 0f else 1f },
                         )
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {

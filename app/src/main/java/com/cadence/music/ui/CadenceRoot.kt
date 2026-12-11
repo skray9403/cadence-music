@@ -80,7 +80,22 @@ import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.playback.PlayerViewModel
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import coil.imageLoader
+import coil.request.ImageRequest
+import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.CadenceBottomDock
+import com.cadence.music.ui.components.ProgressiveArtTransformation
+import com.cadence.music.ui.components.editorialCoverRes
+import kotlin.math.roundToInt
 import com.cadence.music.ui.navigation.AlbumDetailRoute
 import com.cadence.music.ui.navigation.AlbumsRoute
 import com.cadence.music.ui.navigation.CADENCE_TOP_LEVEL_DESTINATIONS
@@ -146,8 +161,25 @@ fun CadenceRoot(
 
     // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
     val sheetProgress = remember { Animatable(0f) }
-    val sheetSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 420f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = 0.94f, stiffness = 320f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
+    var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
+    var heroArtBounds by remember { mutableStateOf(Rect.Zero) }
+    var rootBounds by remember { mutableStateOf(Rect.Zero) }
+
+    // Pre-warm the diffused Now Playing backdrop as soon as a track loads so expanding has zero Frame-1 decode hitch
+    val prewarmContext = LocalContext.current
+    LaunchedEffect(uiState.currentTrack?.artUri, uiState.currentTrack?.paletteKey) {
+        val t = uiState.currentTrack ?: return@LaunchedEffect
+        val artData: Any = t.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(t.paletteKey)
+        prewarmContext.imageLoader.enqueue(
+            ImageRequest.Builder(prewarmContext)
+                .data(artData)
+                .size(256)
+                .transformations(ProgressiveArtTransformation())
+                .build(),
+        )
+    }
 
     fun expandPlayer() {
         isSearchActive = false
@@ -371,7 +403,15 @@ fun CadenceRoot(
             }
 
 
-            Box(modifier = Modifier.fillMaxSize().background(surfaceBg)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(surfaceBg)
+                    .onGloballyPositioned { coords ->
+                        val r = coords.boundsInRoot()
+                        if (r.width > 0f && r.height > 0f) rootBounds = r
+                    },
+            ) {
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
                 HorizontalPager(
                     state = pagerState,
@@ -592,6 +632,11 @@ fun CadenceRoot(
                         onSkipPrevious = viewModel::skipPrevious,
                         onOpenNowPlaying = { expandPlayer() },
                         onMiniBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniBounds = rect },
+                        onMiniArtBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniArtBounds = rect },
+                        hideMiniArt = uiState.currentTrack != null &&
+                            uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
+                            sheetProgress.value in 0.005f..0.995f &&
+                            miniArtBounds != Rect.Zero,
                         onDragExpandDelta = { dy ->
                             scope.launch {
                                 val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
@@ -617,24 +662,40 @@ fun CadenceRoot(
                     )
                 }
 
-                // Layer 3: Targeted-destination morph directly into/out of miniBounds (100% draw-phase, zero recomposition per frame)
+                // Layer 2.5: Soft backdrop scrim so underlying Library/Albums recedes smoothly as Now Playing rises
+                if (isPlayerVisible) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                alpha = (sheetProgress.value.coerceIn(0f, 1f) * 0.42f)
+                            }
+                            .background(Color.Black),
+                    )
+                }
+
+                val isFlyingSharedArt = uiState.currentTrack != null &&
+                    uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
+                    sheetProgress.value in 0.005f..0.995f &&
+                    miniArtBounds != Rect.Zero
+
+                // Layer 3: Apple Music-style fluid sheet dissolve + gentle travel (100% draw-phase)
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
-                                // Pull media player cleanly downward like a native Android M3E bottom sheet
                                 val scale = 0.94f + 0.06f * p
                                 scaleX = scale
                                 scaleY = scale
                                 translationX = 0f
-                                translationY = (1f - p) * size.height * 0.88f
+                                translationY = (1f - p) * size.height * 0.20f
                                 val settled = p >= 0.995f
                                 val corner = if (settled) 0f else (miniCornerPx + (deviceCornerPx - miniCornerPx) * p)
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
+                                shape = RoundedCornerShape(corner)
                                 clip = !settled
-                                alpha = (p * 2.8f).coerceIn(0f, 1f)
+                                alpha = (p * 1.25f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(
@@ -669,6 +730,14 @@ fun CadenceRoot(
                                 activeAlbumDetailId = null
                                 viewModel.openAlbumForTrack(track)
                             },
+                            artModifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    val r = coords.boundsInRoot()
+                                    if (sheetProgress.value >= 0.98f && r.width > 0f && r.height > 0f) {
+                                        heroArtBounds = r
+                                    }
+                                }
+                                .graphicsLayer { alpha = if (isFlyingSharedArt) 0f else 1f },
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
@@ -689,6 +758,48 @@ fun CadenceRoot(
                             },
                         )
                     }
+                }
+
+                // Layer 4: Decoupled shared-element artwork flight (mini 42dp circle <-> hero 1:1 rounded square)
+                val flyingTrack = uiState.currentTrack
+                if (isFlyingSharedArt && flyingTrack != null) {
+                    val p = sheetProgress.value.coerceIn(0f, 1f)
+                    val targetHero = if (heroArtBounds != Rect.Zero) {
+                        heroArtBounds
+                    } else if (rootBounds != Rect.Zero) {
+                        val hPadPx = with(density) { 28.dp.toPx() }
+                        val side = (rootBounds.width - hPadPx * 2f).coerceAtLeast(120f)
+                        val topPx = with(density) { (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp).toPx() }
+                        Rect(
+                            left = rootBounds.left + hPadPx,
+                            top = rootBounds.top + topPx,
+                            right = rootBounds.left + hPadPx + side,
+                            bottom = rootBounds.top + topPx + side,
+                        )
+                    } else {
+                        miniArtBounds
+                    }
+                    val curRect = lerp(miniArtBounds, targetHero, p)
+                    val cornerDp = (21f + (18f - 21f) * p).dp
+                    val elevDp = (8f + 14f * p).dp
+                    val flyShape = RoundedCornerShape(cornerDp)
+                    val widthDp = with(density) { curRect.width.coerceAtLeast(1f).toDp() }
+                    val heightDp = with(density) { curRect.height.coerceAtLeast(1f).toDp() }
+                    ArtworkThumb(
+                        artUri = flyingTrack.artUri,
+                        paletteKey = flyingTrack.paletteKey,
+                        contentDescription = null,
+                        shape = flyShape,
+                        modifier = Modifier
+                            .offset { IntOffset(curRect.left.roundToInt(), curRect.top.roundToInt()) }
+                            .size(width = widthDp, height = heightDp)
+                            .shadow(
+                                elevation = elevDp,
+                                shape = flyShape,
+                                ambientColor = Color.Black.copy(alpha = 0.40f),
+                                spotColor = Color.Black.copy(alpha = 0.50f),
+                            ),
+                    )
                 }
             }
         }

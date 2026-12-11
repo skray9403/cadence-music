@@ -42,7 +42,7 @@ object AppleMusicMatcher {
     private val diskWriteLock = Any()
 
     fun init(context: Context) {
-        val file = File(context.applicationContext.filesDir, "apple_art_cache.json")
+        val file = File(context.applicationContext.filesDir, "apple_art_cache_v2.json")
         diskCacheFile = file
         if (!file.exists()) return
         runCatching {
@@ -72,11 +72,30 @@ object AppleMusicMatcher {
         return diskArtCache[key]
     }
 
-    private fun saveArtworkToDisk(key: String, ytVideoId: String?, artUrl: String?) {
-        if (artUrl.isNullOrBlank()) return
+    fun cachedMotionPosterUrl(title: String, artist: String, ytVideoId: String? = null): String? {
+        if (!ytVideoId.isNullOrBlank()) {
+            diskArtCache["motion:yt:$ytVideoId"]?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        val key = cacheKey(title, artist)
+        cache.get(key)?.motionPosterUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        return diskArtCache["motion:$key"]?.takeIf { it.isNotBlank() }
+    }
+
+    private fun saveArtworkToDisk(
+        key: String,
+        ytVideoId: String?,
+        artUrl: String?,
+        motionUrl: String? = null,
+    ) {
         var changed = false
-        if (diskArtCache.put(key, artUrl) != artUrl) changed = true
-        if (!ytVideoId.isNullOrBlank() && diskArtCache.put("yt:$ytVideoId", artUrl) != artUrl) changed = true
+        if (!artUrl.isNullOrBlank()) {
+            if (diskArtCache.put(key, artUrl) != artUrl) changed = true
+            if (!ytVideoId.isNullOrBlank() && diskArtCache.put("yt:$ytVideoId", artUrl) != artUrl) changed = true
+        }
+        if (!motionUrl.isNullOrBlank()) {
+            if (diskArtCache.put("motion:$key", motionUrl) != motionUrl) changed = true
+            if (!ytVideoId.isNullOrBlank() && diskArtCache.put("motion:yt:$ytVideoId", motionUrl) != motionUrl) changed = true
+        }
         if (!changed) return
         val file = diskCacheFile ?: return
         synchronized(diskWriteLock) {
@@ -85,7 +104,7 @@ object AppleMusicMatcher {
                 for ((k, v) in diskArtCache) {
                     obj.put(k, v)
                 }
-                val tmp = File(file.parentFile, "apple_art_cache.json.tmp")
+                val tmp = File(file.parentFile, "apple_art_cache_v2.json.tmp")
                 tmp.writeText(obj.toString())
                 tmp.renameTo(file)
             }
@@ -98,32 +117,63 @@ object AppleMusicMatcher {
         if (key in missedArtKeys) return@withContext null
 
         val cleanedTitle = cleanTitle(track.title)
+        val canonTitle = canonicalTitle(track.title)
         val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", "x", ignoreCase = true)
             .firstOrNull()?.trim().orEmpty()
-        val query = "$cleanedTitle $primaryArtist".trim()
-        if (query.isBlank()) return@withContext null
+        val primaryQuery = "$canonTitle $primaryArtist".trim()
+        if (primaryQuery.isBlank()) return@withContext null
 
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=5"
-        val body = httpGet(url) ?: return@withContext null
-        val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
-            ?: return@withContext null
+        val items = mutableListOf<JSONObject>()
+        val seenIds = HashSet<Long>()
+        fun collectResults(q: String, limit: Int) {
+            val encoded = URLEncoder.encode(q, "UTF-8")
+            val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=$limit"
+            val body = httpGet(url) ?: return
+            val arr = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull() ?: return
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val tid = obj.optLong("trackId", i.toLong())
+                if (seenIds.add(tid)) items.add(obj)
+            }
+        }
+        collectResults(primaryQuery, 6)
+        if (items.isEmpty() && cleanedTitle != canonTitle) {
+            collectResults("$cleanedTitle $primaryArtist".trim(), 5)
+        }
+        if (items.isEmpty()) {
+            missedArtKeys.add(key)
+            return@withContext null
+        }
 
         var bestArt: String? = null
         var bestScore = 0
-        for (i in 0 until results.length()) {
-            val item = results.optJSONObject(i) ?: continue
+        val cl = canonTitle.lowercase()
+        val pl = primaryArtist.lowercase()
+        val editionPenalties = listOf(
+            "super deluxe", "deluxe", "expanded", "anniversary", "special edition",
+            "bonus", "tour edition", "2019 mix", "2018 mix", "2020 mix", "2021 mix",
+            "2022 mix", "2023 mix", "remix", "live", "karaoke", "tribute", "instrumental",
+        )
+        for (item in items) {
             val tName = item.optString("trackName").trim()
             val aName = item.optString("artistName").trim()
+            val albName = item.optString("collectionName").trim()
             if (tName.isBlank() || aName.isBlank()) continue
             var score = 0
             val tl = tName.lowercase()
-            val cl = cleanedTitle.lowercase()
-            if (tl == cl) score += 60 else if (tl.contains(cl) || cl.contains(tl)) score += 38
+            val tCanon = canonicalTitle(tName).lowercase()
+            if (tl == cl || tCanon == cl) score += 62
+            else if (tl.contains(cl) || cl.contains(tl)) score += 40
             val al = aName.lowercase()
-            val pl = primaryArtist.lowercase()
             if (pl.isNotBlank()) {
                 if (al == pl) score += 45 else if (al.contains(pl) || pl.contains(al)) score += 28
+            }
+            val albLower = albName.lowercase()
+            for (tag in editionPenalties) {
+                if (albLower.contains(tag) || tl.contains(tag)) {
+                    score -= 16
+                    break
+                }
             }
             if (score > bestScore) {
                 bestScore = score
@@ -132,7 +182,7 @@ object AppleMusicMatcher {
                     ?.replace("100x100", "1200x1200")
             }
         }
-        if (bestScore >= 55 && !bestArt.isNullOrBlank()) {
+        if (bestScore >= 50 && !bestArt.isNullOrBlank()) {
             saveArtworkToDisk(key, track.ytVideoId, bestArt)
             bestArt
         } else {
@@ -144,15 +194,21 @@ object AppleMusicMatcher {
     private val noiseRegex = Regex(
         """(?i)\s*[\(\[](official\s*(music\s*)?video|official\s*audio|lyric\s*video|lyrics|audio|hd|4k|hq|visualizer|full\s*song|full\s*video|video\s*song|explicit|clean)[^\)\]]*[\)\]]""",
     )
+    private val editionSuffixRegex = Regex(
+        """(?i)\s*(?:[\(\[]\s*(?:\d{4}\s+)?(?:re)?mix(?:ed)?(?:\s*&\s*remaster(?:ed)?)?|[\(\[]\s*(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|[\(\[]\s*(?:super\s+)?deluxe(?:\s+edition)?|[\(\[]\s*expanded(?:\s+edition)?|[\(\[]\s*anniversary(?:\s+edition)?|[\(\[]\s*from\s+"[^"]+")[^\)\]]*[\)\]]""",
+    )
+    private val dashEditionRegex = Regex(
+        """(?i)\s+-\s+(?:\d{4}\s+)?(?:remaster(?:ed)?|mix|deluxe|anniversary|mono|stereo).*$""",
+    )
     private val pipeTailRegex = Regex("""\s*\|.*$""")
     private val dashTailRegex = Regex("""\s+-\s+(coke\s+studio|t-series|sony\s+music|zee\s+music|vevo|official).*$""", RegexOption.IGNORE_CASE)
 
-    // Matches Apple Music HLS animated artwork URLs inside music.apple.com album pages
+    // Matches Apple Music HLS animated artwork URLs inside music.apple.com album pages (crosses nested previewFrame braces!)
     private val tallM3u8Regex = Regex("""https://mvod\.itunes\.apple\.com/[^"'\s\\]+?\.m3u8""")
-    private val editorialTallRegex = Regex(""""motionDetailTall"\s*:\s*\{[^}]*?"video"\s*:\s*"([^"]+\.m3u8)"""")
+    private val editorialTallRegex = Regex(""""motionDetailTall"\s*:\s*\{[\s\S]{0,1400}?"video"\s*:\s*"([^"]+\.m3u8)"""")
     private val ogImageRegex = Regex("""<meta\s+property="og:image"\s+content="([^"]+)"""")
     private val artistHeroImgRegex = Regex("""https://is\d-ssl\.mzstatic\.com/image/thumb/[^"'\s\\]+?(?:\.jpg|\.png|\.webp)""")
-    private val editorialSquareRegex = Regex(""""motion(?:DetailSquare|SquareVideo1x1)"\s*:\s*\{[^}]*?"video"\s*:\s*"([^"]+\.m3u8)"""")
+    private val editorialSquareRegex = Regex(""""motion(?:DetailSquare|SquareVideo1x1)"\s*:\s*\{[\s\S]{0,1400}?"video"\s*:\s*"([^"]+\.m3u8)"""")
 
     fun cleanTitle(raw: String): String = raw
         .replace(noiseRegex, "")
@@ -162,8 +218,22 @@ object AppleMusicMatcher {
         .trim()
         .ifBlank { raw.trim() }
 
+    fun canonicalTitle(raw: String): String = cleanTitle(raw)
+        .replace(editionSuffixRegex, "")
+        .replace(dashEditionRegex, "")
+        .replace(Regex("""\s+"""), " ")
+        .trim()
+        .ifBlank { cleanTitle(raw) }
+
+    private data class ScoredCandidate(
+        val score: Int,
+        val match: AppleMusicMatch,
+        val isCanonicalStudio: Boolean,
+    )
+
     suspend fun match(track: Track): AppleMusicMatch? = withContext(Dispatchers.IO) {
         val cleanedTitle = cleanTitle(track.title)
+        val canonTitle = canonicalTitle(track.title)
         val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", "x", ignoreCase = true)
             .firstOrNull()?.trim().orEmpty()
         val key = "${cleanedTitle.lowercase()}|${primaryArtist.lowercase()}"
@@ -172,18 +242,38 @@ object AppleMusicMatcher {
         val query = "$cleanedTitle $primaryArtist".trim()
         if (query.isBlank()) return@withContext null
 
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=6"
+        val rawItems = mutableListOf<JSONObject>()
+        val seenTrackIds = HashSet<Long>()
+        fun fetchCandidates(q: String, limit: Int) {
+            val encoded = URLEncoder.encode(q, "UTF-8")
+            val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=$limit"
+            val body = httpGet(url) ?: return
+            val arr = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull() ?: return
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val tid = obj.optLong("trackId", -1L)
+                if (tid == -1L || seenTrackIds.add(tid)) rawItems.add(obj)
+            }
+        }
 
-        val body = httpGet(url) ?: return@withContext null
-        val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
-            ?: return@withContext null
+        // Query canonical studio title first so remix/2019-mix editions don't crowd out the canonical album with motion art
+        val canonQuery = "$canonTitle $primaryArtist".trim()
+        fetchCandidates(canonQuery, 8)
+        if (!canonQuery.equals(query, ignoreCase = true)) {
+            fetchCandidates(query, 6)
+        }
+        if (rawItems.isEmpty()) return@withContext null
 
-        var bestMatch: AppleMusicMatch? = null
-        var bestScore = 0
+        val editionTags = listOf(
+            "super deluxe", "deluxe", "expanded", "anniversary", "special edition",
+            "bonus", "tour edition", "2019 mix", "2018 mix", "2020 mix", "2021 mix",
+            "2022 mix", "2023 mix", "live", "remix", "karaoke", "tribute",
+        )
+        val cl = canonTitle.lowercase()
+        val pl = primaryArtist.lowercase()
+        val scored = mutableListOf<ScoredCandidate>()
 
-        for (i in 0 until results.length()) {
-            val item = results.optJSONObject(i) ?: continue
+        for (item in rawItems) {
             val tName = item.optString("trackName").trim()
             val aName = item.optString("artistName").trim()
             val albName = item.optString("collectionName").trim()
@@ -192,12 +282,11 @@ object AppleMusicMatcher {
 
             var score = 0
             val tl = tName.lowercase()
-            val cl = cleanedTitle.lowercase()
-            if (tl == cl) score += 60
+            val tCanon = canonicalTitle(tName).lowercase()
+            if (tl == cl || tCanon == cl) score += 62
             else if (tl.contains(cl) || cl.contains(tl)) score += 38
 
             val al = aName.lowercase()
-            val pl = primaryArtist.lowercase()
             if (pl.isNotBlank()) {
                 if (al == pl) score += 45
                 else if (al.contains(pl) || pl.contains(al)) score += 28
@@ -212,45 +301,67 @@ object AppleMusicMatcher {
                 }
             }
 
-            // Prefer standard studio album over Deluxe/Special/Expanded/Live/Remix editions unless queried
+            // Strongly prefer canonical studio albums over Deluxe/Super Deluxe/2019 Mix/Live/Remix editions
             val albLower = albName.lowercase()
-            val rawLower = track.title.lowercase()
-            val editionTags = listOf("deluxe", "expanded", "anniversary", "special edition", "super deluxe", "bonus", "tour edition", "live", "remix")
+            var hasEditionTag = false
             for (tag in editionTags) {
-                if ((albLower.contains(tag) || tl.contains(tag)) && !rawLower.contains(tag)) {
-                    score -= 18
+                if (albLower.contains(tag) || tl.contains(tag)) {
+                    score -= 20
+                    hasEditionTag = true
                     break
                 }
             }
 
-            if (score > bestScore) {
-                bestScore = score
+            if (score >= 50) {
                 val rawArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }
                 val hiResArt = rawArt?.replace("100x100bb", "1200x1200bb")
                     ?.replace("100x100", "1200x1200")
                 val albumUrl = item.optString("collectionViewUrl").takeIf { it.isNotBlank() }
-                bestMatch = AppleMusicMatch(
-                    title = tName,
-                    artist = aName,
-                    album = albName.ifBlank { track.album },
-                    artworkUrl = hiResArt,
-                    durationMs = if (durMs > 0L) durMs else track.durationMs,
-                    albumUrl = albumUrl,
+                scored.add(
+                    ScoredCandidate(
+                        score = score,
+                        isCanonicalStudio = !hasEditionTag,
+                        match = AppleMusicMatch(
+                            title = tName,
+                            artist = aName,
+                            album = albName.ifBlank { track.album },
+                            artworkUrl = hiResArt,
+                            durationMs = if (durMs > 0L) durMs else track.durationMs,
+                            albumUrl = albumUrl,
+                        ),
+                    ),
                 )
             }
         }
 
-        if (bestScore >= 55 && bestMatch != null) {
-            val motionUrl = bestMatch.albumUrl?.let { fetchMotionPosterM3u8(it) }
-            val enriched = bestMatch.copy(motionPosterUrl = motionUrl)
-            cache.put(key, enriched)
-            saveArtworkToDisk(key, track.ytVideoId, enriched.artworkUrl)
-            enriched
-        } else {
-            null
-        }
-    }
+        if (scored.isEmpty()) return@withContext null
+        scored.sortWith(compareByDescending<ScoredCandidate> { it.score }.thenByDescending { it.isCanonicalStudio })
 
+        val topCandidate = scored.first()
+        var chosenMatch = topCandidate.match
+        var foundMotionUrl: String? = null
+
+        // Probe up to 3 distinct candidate album URLs until a motionDetailTall/Square .m3u8 is found
+        val probedUrls = HashSet<String>()
+        for (cand in scored) {
+            if (probedUrls.size >= 3) break
+            if (topCandidate.score - cand.score > 30) break
+            val url = cand.match.albumUrl?.substringBefore("?") ?: continue
+            if (!probedUrls.add(url)) continue
+            val mUrl = fetchMotionPosterM3u8(url)
+            if (!mUrl.isNullOrBlank()) {
+                foundMotionUrl = mUrl
+                // Promote this candidate's clean canonical artwork + motion poster
+                chosenMatch = cand.match
+                break
+            }
+        }
+
+        val enriched = chosenMatch.copy(motionPosterUrl = foundMotionUrl)
+        cache.put(key, enriched)
+        saveArtworkToDisk(key, track.ytVideoId, enriched.artworkUrl, enriched.motionPosterUrl)
+        enriched
+    }
 
     private fun collectionCacheKey(title: String, subtitle: String, isArtist: Boolean): String {
         val cleanName = cleanTitle(title)

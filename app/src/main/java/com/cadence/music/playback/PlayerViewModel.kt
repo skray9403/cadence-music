@@ -179,8 +179,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     isLoadingYtHome = false,
                 )
             }
-            enrichAppleArtInBackground(allSongs.take(18))
-            enrichCollectionsAppleArtInBackground(allCollections.take(16))
+            enrichAppleArtInBackground(allSongs.take(48))
+            enrichCollectionsAppleArtInBackground(allCollections.take(32))
         }
     }
 
@@ -501,9 +501,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val cachedAppleArt = if (appleEnabled) {
             AppleMusicMatcher.cachedArtworkUrl(resolvedTrack.title, resolvedTrack.artist, resolvedTrack.ytVideoId)
         } else null
+        val cachedMotion = if (appleEnabled) {
+            AppleMusicMatcher.cachedMotionPosterUrl(resolvedTrack.title, resolvedTrack.artist, resolvedTrack.ytVideoId)
+        } else null
         val initialDisplayTrack = when {
-            cachedAppleArt != null -> resolvedTrack.copy(artUri = cachedAppleArt)
-            appleEnabled -> resolvedTrack.copy(artUri = null)
+            cachedAppleArt != null -> resolvedTrack.copy(
+                artUri = cachedAppleArt,
+                motionPosterUrl = cachedMotion ?: resolvedTrack.motionPosterUrl,
+            )
+            appleEnabled -> resolvedTrack.copy(
+                artUri = null,
+                motionPosterUrl = cachedMotion ?: resolvedTrack.motionPosterUrl,
+            )
             else -> resolvedTrack
         }
 
@@ -566,19 +575,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun crossMatchWithAppleMusic(track: Track) {
         appleMatchJob?.cancel()
         appleMatchJob = viewModelScope.launch {
-            val quickAppleArt = withTimeoutOrNull(850L) {
+            val quickAppleArt = withTimeoutOrNull(950L) {
                 AppleMusicMatcher.resolveArtworkOnly(track)
             }
-            val resolvedArt = quickAppleArt ?: track.artUri
-            if (resolvedArt != null) {
+            if (!quickAppleArt.isNullOrBlank()) {
                 _uiState.update { state ->
                     val isSame = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
-                    if (isSame && state.currentTrack?.artUri != resolvedArt) {
-                        state.copy(currentTrack = state.currentTrack?.copy(artUri = resolvedArt))
+                    if (isSame && state.currentTrack?.artUri != quickAppleArt) {
+                        state.copy(currentTrack = state.currentTrack?.copy(artUri = quickAppleArt))
                     } else state
                 }
             }
-            val matched = AppleMusicMatcher.match(track) ?: return@launch
+            val matched = AppleMusicMatcher.match(track)
+            if (matched == null) {
+                // Only fall back to YouTube artwork when Apple Music returns no match
+                val fallbackArt = quickAppleArt ?: track.artUri
+                if (!fallbackArt.isNullOrBlank()) {
+                    _uiState.update { state ->
+                        val isSame = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
+                        if (isSame && state.currentTrack?.artUri.isNullOrBlank()) {
+                            state.copy(currentTrack = state.currentTrack?.copy(artUri = fallbackArt))
+                        } else state
+                    }
+                }
+                return@launch
+            }
             val upgraded = track.copy(
                 title = matched.title,
                 artist = matched.artist,
@@ -1128,6 +1149,7 @@ private fun SongItem.toCadenceTrack(): Track {
         contentUri = CadencePlaybackService.ytPlaceholderUri(id),
         artUri = AppleMusicMatcher.cachedArtworkUrl(title, artists.ifBlank { "YouTube Music" }, id)
             ?: thumbnailUrl?.let { hiResThumbnail(it, 544) },
+        motionPosterUrl = AppleMusicMatcher.cachedMotionPosterUrl(title, artists.ifBlank { "YouTube Music" }, id),
         paletteKey = "cobalt",
         codecLabel = "YT Music",
         isLossless = false,
