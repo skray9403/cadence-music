@@ -2,10 +2,8 @@ package com.cadence.music.macrobenchmark
 
 import android.content.Intent
 import android.os.SystemClock
-import android.graphics.Point
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.Direction
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,23 +26,26 @@ class MusicBaselineProfileGenerator {
             putExtra("cadence.benchmark.seed_500", true)
         }
         startActivityAndWait(intent)
+        device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
 
-        val playlist = device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
-        playlist.setGestureMargin(device.displayWidth / 5)
+        val cx = device.displayWidth / 2
+        val yTop = (device.displayHeight * 0.25f).toInt()
+        val yBot = (device.displayHeight * 0.72f).toInt()
+
         repeat(2) {
-            playlist.fling(Direction.DOWN)
-            SystemClock.sleep(450L)
+            device.swipe(cx, yBot, cx, yTop, 10)
+            SystemClock.sleep(350L)
         }
 
         device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER).click()
-        val sheet = device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
+        device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
         SystemClock.sleep(450L)
 
         device.waitForTag(BenchmarkTargets.TAG_LYRICS_TAB).click()
-        val lyrics = device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
-        lyrics.setGestureMargin(device.displayWidth / 5)
-        lyrics.fling(Direction.DOWN)
-        SystemClock.sleep(450L)
+        device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
+        SystemClock.sleep(350L)
+        device.swipe(cx, yBot, cx, yTop, 10)
+        SystemClock.sleep(350L)
 
         device.pressBack()
         device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
