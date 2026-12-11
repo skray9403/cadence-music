@@ -348,7 +348,6 @@ fun CadenceRoot(
                         onSkipPrevious = viewModel::skipPrevious,
                         onSeek = viewModel::seekTo,
                         onToggleFavorite = viewModel::toggleFavorite,
-                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                         onToggleShuffle = viewModel::toggleShuffle,
                         onCycleRepeat = viewModel::cycleRepeatMode,
                         onPlayTrack = viewModel::playTrack,
