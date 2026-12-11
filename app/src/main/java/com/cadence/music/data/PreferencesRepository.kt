@@ -6,8 +6,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.CadencePreferences
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,15 +26,31 @@ class PreferencesRepository(private val context: Context) {
         val USB_DIRECT_AUDIO = booleanPreferencesKey("usb_direct_audio")
         val YT_COOKIE = stringPreferencesKey("yt_cookie")
         val DSP_CONFIG_JSON = stringPreferencesKey("dsp_config_json")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val LOCKSCREEN_PLAYER = booleanPreferencesKey("lockscreen_player_enabled")
+        val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
+        val GAPLESS_PLAYBACK = booleanPreferencesKey("gapless_playback")
+        val AUTOPLAY_INFINITY = booleanPreferencesKey("autoplay_infinity")
+        val CLEAN_STUDIO_GUARD = booleanPreferencesKey("clean_studio_guard")
+        val SMART_CACHE_CAP_GB = intPreferencesKey("smart_cache_cap_gb")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
+        val rawTheme = prefs[Keys.THEME_MODE] ?: AppThemeMode.SYSTEM.name
+        val themeMode = runCatching { AppThemeMode.valueOf(rawTheme) }.getOrDefault(AppThemeMode.SYSTEM)
         CadencePreferences(
             nowPlayingBlurStrength = (prefs[Keys.NOW_PLAYING_BLUR] ?: 0.085f).coerceIn(0.015f, 0.24f),
             appleMusicCrossMatch = prefs[Keys.APPLE_MUSIC_CROSS_MATCH] ?: true,
             usbDirectAudio = prefs[Keys.USB_DIRECT_AUDIO] ?: true,
             ytCookie = prefs[Keys.YT_COOKIE].orEmpty(),
             dspConfigJson = prefs[Keys.DSP_CONFIG_JSON].orEmpty(),
+            themeMode = themeMode,
+            lockscreenPlayerEnabled = prefs[Keys.LOCKSCREEN_PLAYER] ?: false,
+            crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
+            gaplessPlayback = prefs[Keys.GAPLESS_PLAYBACK] ?: true,
+            autoplayInfinity = prefs[Keys.AUTOPLAY_INFINITY] ?: true,
+            cleanStudioGuard = prefs[Keys.CLEAN_STUDIO_GUARD] ?: true,
+            smartCacheCapGb = (prefs[Keys.SMART_CACHE_CAP_GB] ?: 2).coerceIn(0, 10),
         )
     }
 
@@ -54,5 +72,33 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setDspConfigJson(json: String) {
         context.cadenceDataStore.edit { it[Keys.DSP_CONFIG_JSON] = json }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.cadenceDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setLockscreenPlayerEnabled(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.LOCKSCREEN_PLAYER] = enabled }
+    }
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        context.cadenceDataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 12) }
+    }
+
+    suspend fun setGaplessPlayback(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.GAPLESS_PLAYBACK] = enabled }
+    }
+
+    suspend fun setAutoplayInfinity(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.AUTOPLAY_INFINITY] = enabled }
+    }
+
+    suspend fun setCleanStudioGuard(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.CLEAN_STUDIO_GUARD] = enabled }
+    }
+
+    suspend fun setSmartCacheCapGb(gb: Int) {
+        context.cadenceDataStore.edit { it[Keys.SMART_CACHE_CAP_GB] = gb.coerceIn(0, 10) }
     }
 }

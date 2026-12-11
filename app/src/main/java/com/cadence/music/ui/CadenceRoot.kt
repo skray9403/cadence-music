@@ -78,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.playback.PlayerViewModel
 import androidx.compose.foundation.layout.offset
@@ -226,6 +227,8 @@ fun CadenceRoot(
                     onDownloadTrack = viewModel::downloadTrack,
                     onOpenYtCollection = viewModel::openYtCollection,
                     onRefreshYouTube = viewModel::refreshYouTubeHome,
+                    onStartMoodStation = viewModel::startMoodStation,
+                    onTogglePinCollection = viewModel::togglePinCollection,
                 )
             }
         }
@@ -280,6 +283,13 @@ fun CadenceRoot(
                     onRequestUsbPermission = viewModel::requestUsbDacPermission,
                     dspConfig = dspConfig,
                     onUpdateDspConfig = viewModel::updateDspConfig,
+                                onSelectThemeMode = viewModel::setThemeMode,
+                                onToggleLockscreenPlayer = viewModel::setLockscreenPlayerEnabled,
+                                onSelectCrossfadeSeconds = viewModel::setCrossfadeSeconds,
+                                onToggleGaplessPlayback = viewModel::setGaplessPlayback,
+                                onToggleCleanStudioGuard = viewModel::setCleanStudioGuard,
+                                onSelectSmartCacheCapGb = viewModel::setSmartCacheCapGb,
+                                onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                 )
             }
         }
@@ -343,6 +353,12 @@ fun CadenceRoot(
                         onNectarReturnToPhone = viewModel::nectarReturnToPhone,
                         onNectarRescan = viewModel::nectarRescan,
                         onNectarManualConnect = viewModel::nectarManualConnect,
+                            onSetSleepTimer = viewModel::setSleepTimer,
+                            onSetSpeedPitch = viewModel::setPlaybackSpeedPitch,
+                            onToggleAutoplayInfinity = viewModel::setAutoplayInfinity,
+                            onMoveQueueItem = viewModel::moveQueueItem,
+                            onRemoveFromQueue = viewModel::removeFromQueue,
+                            onStartSongRadio = viewModel::startSongRadio,
                     )
                 }
             }
@@ -394,7 +410,12 @@ fun CadenceRoot(
             }
 
             val hasYtDetail = uiState.activeYtCollection != null
-            val isSystemDark = isSystemInDarkTheme()
+            val sysDark = isSystemInDarkTheme()
+            val isSystemDark = when (uiState.preferences.themeMode) {
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+                AppThemeMode.SYSTEM -> sysDark
+            }
             val darkImmersiveActive = isPlayerExpanded || hasYtDetail
             SideEffect {
                 val activity = view.context as? Activity ?: return@SideEffect
@@ -437,6 +458,8 @@ fun CadenceRoot(
                                 onDownloadTrack = viewModel::downloadTrack,
                                 onOpenYtCollection = viewModel::openYtCollection,
                                 onRefreshYouTube = viewModel::refreshYouTubeHome,
+                    onStartMoodStation = viewModel::startMoodStation,
+                    onTogglePinCollection = viewModel::togglePinCollection,
                             )
                         }
                         else -> OpaqueRouteContainer(surfaceBg) {
@@ -500,6 +523,8 @@ fun CadenceRoot(
                                     onPlayTracks = viewModel::playFromYtCollection,
                                     onOpenSubCollection = viewModel::openYtCollection,
                                     onDownloadTrack = viewModel::downloadTrack,
+                                    isPinned = uiState.pinnedCollections.any { it.browseId == col.browseId },
+                                    onTogglePin = viewModel::togglePinCollection,
                                 )
                             }
                         }
@@ -563,6 +588,13 @@ fun CadenceRoot(
                                 onRequestUsbPermission = viewModel::requestUsbDacPermission,
                                 dspConfig = dspConfig,
                                 onUpdateDspConfig = viewModel::updateDspConfig,
+                                onSelectThemeMode = viewModel::setThemeMode,
+                                onToggleLockscreenPlayer = viewModel::setLockscreenPlayerEnabled,
+                                onSelectCrossfadeSeconds = viewModel::setCrossfadeSeconds,
+                                onToggleGaplessPlayback = viewModel::setGaplessPlayback,
+                                onToggleCleanStudioGuard = viewModel::setCleanStudioGuard,
+                                onSelectSmartCacheCapGb = viewModel::setSmartCacheCapGb,
+                                onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                             )
                         }
                     }
@@ -721,6 +753,12 @@ fun CadenceRoot(
                             onNectarReturnToPhone = viewModel::nectarReturnToPhone,
                             onNectarRescan = viewModel::nectarRescan,
                             onNectarManualConnect = viewModel::nectarManualConnect,
+                            onSetSleepTimer = viewModel::setSleepTimer,
+                            onSetSpeedPitch = viewModel::setPlaybackSpeedPitch,
+                            onToggleAutoplayInfinity = viewModel::setAutoplayInfinity,
+                            onMoveQueueItem = viewModel::moveQueueItem,
+                            onRemoveFromQueue = viewModel::removeFromQueue,
+                            onStartSongRadio = viewModel::startSongRadio,
                             onGoToArtist = { track ->
                                 collapsePlayer()
                                 activeAlbumDetailId = null

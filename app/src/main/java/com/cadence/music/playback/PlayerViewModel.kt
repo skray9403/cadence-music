@@ -15,7 +15,13 @@ import androidx.media3.session.SessionToken
 import com.cadence.music.audio.UsbAudioController
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.CadenceDspStore
+import androidx.media3.common.PlaybackParameters
 import com.cadence.music.catalog.AppleMusicMatcher
+import com.cadence.music.data.CadenceExtrasStore
+import com.cadence.music.data.CleanStudioGuard
+import com.cadence.music.data.PlaylistImporter
+import com.cadence.music.model.AppThemeMode
+import com.cadence.music.widget.CadenceWidgetProvider
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
 import com.cadence.music.download.CadenceDownloadManager
@@ -63,6 +69,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lyricsJob: Job? = null
     private var radioJob: Job? = null
     private var appleMatchJob: Job? = null
+    private var sleepTimerJob: Job? = null
+    private var crossfadeTriggeredTrackKey: String? = null
     private var localTracks: List<Track> = emptyList()
     private var lastAppliedCookie: String? = null
     private var dspRestored = false
@@ -103,6 +111,55 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             usbAudioController.state.collect { usbState ->
                 CadenceDspStore.setUsbBitPerfectActive(usbState.isBitPerfectActive)
                 _uiState.update { it.copy(usbAudio = usbState) }
+            }
+        }
+        val appCtx = application.applicationContext
+        _uiState.update {
+            it.copy(
+                pinnedCollections = CadenceExtrasStore.loadPins(appCtx),
+                listeningStats = CadenceExtrasStore.loadStats(appCtx),
+            )
+        }
+        CadencePlaybackBridge.onTogglePlayPause = { togglePlayPause() }
+        CadencePlaybackBridge.onSkipNext = { skipNext() }
+        CadencePlaybackBridge.onSkipPrevious = { skipPrevious() }
+        CadencePlaybackBridge.onToggleFavorite = {
+            _uiState.value.currentTrack?.let { toggleFavorite(it.id) }
+        }
+        CadencePlaybackBridge.onSeek = { frac -> seekTo(frac) }
+        viewModelScope.launch {
+            _uiState.collect { st ->
+                val cur = st.currentTrack
+                CadencePlaybackBridge.librarySnapshot = st.tracks
+                CadencePlaybackBridge.favoritesSnapshot = st.tracks.filter { it.id in st.favoriteIds }
+                CadencePlaybackBridge.downloadsSnapshot = st.downloadedTracks
+                CadencePlaybackBridge.publish(
+                    track = cur,
+                    isPlaying = st.isPlaying,
+                    positionMs = st.positionMs,
+                    durationMs = st.durationMs,
+                    isFavorite = cur != null && cur.id in st.favoriteIds,
+                    lockscreenPlayerEnabled = st.preferences.lockscreenPlayerEnabled,
+                )
+                CadenceWidgetProvider.updateAll(appCtx, cur?.title, cur?.artist, st.isPlaying)
+                val cfSec = st.preferences.crossfadeSeconds
+                val mediaCtrl = controller
+                if (cfSec > 0 && st.isPlaying && st.durationMs > 20_000L && mediaCtrl != null && cur != null) {
+                    val remainingMs = st.durationMs - st.positionMs
+                    val cfMs = cfSec * 1000L
+                    val trackKey = cur.ytVideoId ?: cur.id.toString()
+                    if (remainingMs in 1..cfMs) {
+                        val frac = (remainingMs.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1f)
+                        mediaCtrl.volume = frac
+                        if (remainingMs <= 450L && crossfadeTriggeredTrackKey != trackKey) {
+                            crossfadeTriggeredTrackKey = trackKey
+                            skipNext()
+                            mediaCtrl.volume = 1f
+                        }
+                    } else if (mediaCtrl.volume < 0.99f) {
+                        mediaCtrl.volume = 1f
+                    }
+                }
             }
         }
     }
@@ -547,6 +604,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             mediaController?.pause()
         }
 
+        crossfadeTriggeredTrackKey = null
+        controller?.volume = 1f
+        viewModelScope.launch {
+            val updatedStats = CadenceExtrasStore.recordPlay(getApplication(), resolvedTrack)
+            _uiState.update { it.copy(listeningStats = updatedStats) }
+        }
+        if (_uiState.value.sleepTimerMode == "End of track") {
+            _uiState.update { it.copy(sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
+            controller?.pause()
+        }
         resolveLyricsForTrack(resolvedTrack)
         if (_uiState.value.preferences.appleMusicCrossMatch) {
             crossMatchWithAppleMusic(resolvedTrack)
@@ -620,6 +687,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     t.copy(artUri = appleArt)
                 } else t
 
+            if (appleArt != null) {
+                controller?.let { mediaCtrl ->
+                    val idx = mediaCtrl.currentMediaItemIndex
+                    if (idx >= 0 && idx < mediaCtrl.mediaItemCount) {
+                        val curItem = mediaCtrl.getMediaItemAt(idx)
+                        val updatedItem = curItem.buildUpon()
+                            .setMediaMetadata(
+                                curItem.mediaMetadata.buildUpon()
+                                    .setTitle(upgraded.title)
+                                    .setArtist(upgraded.artist)
+                                    .setAlbumTitle(upgraded.album)
+                                    .setArtworkUri(Uri.parse(appleArt))
+                                    .build(),
+                            )
+                            .build()
+                        runCatching { mediaCtrl.replaceMediaItem(idx, updatedItem) }
+                    }
+                }
+            }
             _uiState.update { state ->
                 val isSameCurrent = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
                 if (isSameCurrent) {
@@ -1012,6 +1098,179 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         nectarLinkManager.start()
         val peer = nectarLinkManager.addManualPeer(hostPort) ?: return
         nectarSelectPeer(peer)
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        viewModelScope.launch { prefsRepo.setThemeMode(mode) }
+    }
+
+    fun setLockscreenPlayerEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setLockscreenPlayerEnabled(enabled) }
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        viewModelScope.launch { prefsRepo.setCrossfadeSeconds(seconds) }
+    }
+
+    fun setGaplessPlayback(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setGaplessPlayback(enabled) }
+    }
+
+    fun setAutoplayInfinity(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setAutoplayInfinity(enabled) }
+    }
+
+    fun setCleanStudioGuard(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setCleanStudioGuard(enabled) }
+    }
+
+    fun setSmartCacheCapGb(gb: Int) {
+        viewModelScope.launch { prefsRepo.setSmartCacheCapGb(gb) }
+    }
+
+    fun setSleepTimer(mode: String) {
+        sleepTimerJob?.cancel()
+        when (mode) {
+            "Off" -> _uiState.update { it.copy(sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
+            "End of track", "End of album" -> _uiState.update { it.copy(sleepTimerMode = mode, sleepTimerRemainingMs = 0L) }
+            else -> {
+                val mins = mode.removeSuffix("m").toIntOrNull() ?: 15
+                val totalMs = mins * 60_000L
+                _uiState.update { it.copy(sleepTimerMode = mode, sleepTimerRemainingMs = totalMs) }
+                sleepTimerJob = viewModelScope.launch {
+                    var left = totalMs
+                    while (left > 0L) {
+                        delay(1_000L)
+                        left = (left - 1_000L).coerceAtLeast(0L)
+                        _uiState.update { it.copy(sleepTimerRemainingMs = left) }
+                    }
+                    controller?.pause()
+                    _uiState.update { it.copy(isPlaying = false, sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
+                }
+            }
+        }
+    }
+
+    fun setPlaybackSpeedPitch(speed: Float, pitch: Float) {
+        val s = speed.coerceIn(0.5f, 2.0f)
+        val p = pitch.coerceIn(0.75f, 1.35f)
+        controller?.setPlaybackParameters(PlaybackParameters(s, p))
+        _uiState.update { it.copy(playbackSpeed = s, playbackPitch = p) }
+    }
+
+    fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        _uiState.update { st ->
+            val cur = st.currentTrack
+            if (cur?.ytVideoId != null && st.ytQueue.isNotEmpty()) {
+                val curIdx = st.ytQueue.indexOfFirst { it.ytVideoId == cur.ytVideoId }
+                val baseOffset = if (curIdx >= 0) curIdx + 1 else 0
+                val list = st.ytQueue.toMutableList()
+                val realFrom = baseOffset + fromIndex
+                val realTo = baseOffset + toIndex
+                if (realFrom in list.indices && realTo in list.indices) {
+                    val moved = list.removeAt(realFrom)
+                    list.add(realTo, moved)
+                    return@update st.copy(ytQueue = list)
+                }
+            }
+            st
+        }
+    }
+
+    fun removeFromQueue(track: Track) {
+        _uiState.update { st ->
+            st.copy(ytQueue = st.ytQueue.filterNot { it.id == track.id && it.ytVideoId == track.ytVideoId })
+        }
+    }
+
+    fun playNextInQueue(track: Track) {
+        _uiState.update { st ->
+            val list = st.ytQueue.filterNot { it.id == track.id && it.ytVideoId == track.ytVideoId }.toMutableList()
+            val cur = st.currentTrack
+            val insertAt = if (cur != null) {
+                val idx = list.indexOfFirst { it.id == cur.id && it.ytVideoId == cur.ytVideoId }
+                if (idx >= 0) idx + 1 else 0
+            } else 0
+            list.add(insertAt.coerceIn(0, list.size), track)
+            st.copy(ytQueue = list)
+        }
+        Toast.makeText(getApplication(), "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
+    }
+
+    fun togglePinCollection(collection: YtCollection) {
+        val updated = CadenceExtrasStore.togglePin(getApplication(), collection)
+        _uiState.update { it.copy(pinnedCollections = updated) }
+    }
+
+    fun startMoodStation(mood: String) {
+        val query = when (mood) {
+            "Focus" -> "ambient instrumental focus music"
+            "Late Night" -> "late night chill r&b lo-fi"
+            "Workout" -> "high energy workout hits"
+            "Acoustic" -> "acoustic unplugged sessions"
+            else -> "$mood music mix"
+        }
+        viewModelScope.launch {
+            val raw = runCatching { InnerTube.searchSongs(query) }.getOrDefault(emptyList()).map { it.toTrack() }
+            val clean = CleanStudioGuard.filterIfEnabled(raw, _uiState.value.preferences.cleanStudioGuard)
+            if (clean.isNotEmpty()) {
+                _uiState.update { it.copy(ytQueue = clean) }
+                playTrack(clean.first())
+                enrichAppleArtInBackground(clean.take(20))
+            } else {
+                Toast.makeText(getApplication(), "No tracks found for $mood", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun startSongRadio(track: Track) {
+        viewModelScope.launch {
+            val q = "${AppleMusicMatcher.canonicalTitle(track.title)} ${track.artist} similar songs"
+            val raw = runCatching { InnerTube.searchSongs(q) }.getOrDefault(emptyList()).map { it.toTrack() }
+            val clean = CleanStudioGuard.filterIfEnabled(raw, _uiState.value.preferences.cleanStudioGuard)
+            val queue = (listOf(track) + clean.filterNot { it.ytVideoId == track.ytVideoId }).distinctBy { it.ytVideoId ?: it.id }
+            _uiState.update { it.copy(ytQueue = queue) }
+            playTrack(track)
+            enrichAppleArtInBackground(queue.take(20))
+        }
+    }
+
+    fun importPlaylistFromUrl(rawUrl: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(importStatusMessage = "Parsing playlist link…") }
+            val parsed = PlaylistImporter.parseUrl(rawUrl)
+            if (parsed == null) {
+                _uiState.update { it.copy(importStatusMessage = "Invalid or unreachable URL") }
+                return@launch
+            }
+            if (!parsed.ytBrowseId.isNullOrBlank()) {
+                _uiState.update { it.copy(importStatusMessage = "Opened ${parsed.playlistName}") }
+                openYtCollection(parsed.ytBrowseId)
+                return@launch
+            }
+            if (parsed.trackQueries.isEmpty()) {
+                _uiState.update { it.copy(importStatusMessage = "No public tracks found on that page") }
+                return@launch
+            }
+            _uiState.update { it.copy(importStatusMessage = "Matching ${parsed.trackQueries.size} tracks…") }
+            val matched = mutableListOf<Track>()
+            for (q in parsed.trackQueries.take(20)) {
+                val found = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toTrack() }.getOrNull()
+                if (found != null) matched.add(found)
+            }
+            if (matched.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        ytQueue = matched,
+                        importStatusMessage = "Imported ${matched.size} tracks from ${parsed.playlistName}",
+                    )
+                }
+                playTrack(matched.first())
+                enrichAppleArtInBackground(matched)
+            } else {
+                _uiState.update { it.copy(importStatusMessage = "Could not match tracks from ${parsed.playlistName}") }
+            }
+        }
     }
 
     fun seedBenchmarkCatalog() {

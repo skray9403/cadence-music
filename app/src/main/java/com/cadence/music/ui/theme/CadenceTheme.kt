@@ -16,6 +16,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cadence.music.model.AppThemeMode
 
 private val CadenceExpressiveLightColorScheme: ColorScheme = lightColorScheme(
     primary = Color(0xFF6750A4),
@@ -99,16 +100,28 @@ val CadenceTypography = Typography(
     labelSmall = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.35.sp, fontFeatureSettings = "tnum"),
 )
 
+private val CadenceExpressiveAmoledColorScheme: ColorScheme = CadenceExpressiveDarkColorScheme.copy(
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0E0E12),
+    surfaceContainer = Color(0xFF141418),
+    surfaceContainerHigh = Color(0xFF1C1C22),
+    surfaceContainerHighest = Color(0xFF26262E),
+)
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CadenceTheme(
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    val baseScheme = if (darkTheme) {
-        CadenceExpressiveDarkColorScheme
-    } else {
-        CadenceExpressiveLightColorScheme
+    val baseScheme = when (themeMode) {
+        AppThemeMode.LIGHT -> CadenceExpressiveLightColorScheme
+        AppThemeMode.DARK -> CadenceExpressiveDarkColorScheme
+        AppThemeMode.AMOLED -> CadenceExpressiveAmoledColorScheme
+        AppThemeMode.SYSTEM -> if (darkTheme) CadenceExpressiveDarkColorScheme else CadenceExpressiveLightColorScheme
     }
     ProvideCadenceMotion {
         MaterialExpressiveTheme(

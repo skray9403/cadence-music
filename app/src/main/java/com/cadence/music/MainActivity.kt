@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                     }
             }
 
-            CadenceTheme {
+            CadenceTheme(themeMode = uiState.preferences.themeMode) {
                 CadenceRoot(
                     uiState = uiState,
                     viewModel = viewModel,

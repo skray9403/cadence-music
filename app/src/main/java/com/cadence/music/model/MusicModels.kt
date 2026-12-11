@@ -12,10 +12,18 @@ enum class PunchHoleMode {
     BARE,
 }
 
+enum class AppThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark"),
+    AMOLED("AMOLED"),
+}
+
 enum class LibraryFilter(val label: String) {
     ALL("All"),
     LOSSLESS("Lossless"),
     FAVORITES("Favorites"),
+    OFFLINE("Offline"),
 }
 
 enum class RepeatMode {
@@ -29,6 +37,31 @@ data class CadencePreferences(
     val usbDirectAudio: Boolean = true,
     val ytCookie: String = "",
     val dspConfigJson: String = "",
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val lockscreenPlayerEnabled: Boolean = false,
+    val crossfadeSeconds: Int = 0,
+    val gaplessPlayback: Boolean = true,
+    val autoplayInfinity: Boolean = true,
+    val cleanStudioGuard: Boolean = true,
+    val smartCacheCapGb: Int = 2,
+)
+
+@Immutable
+data class StatRankItem(
+    val name: String,
+    val subtitle: String,
+    val artUri: String? = null,
+    val playCount: Int = 0,
+    val totalMs: Long = 0L,
+)
+
+@Immutable
+data class ListeningStatsSnapshot(
+    val totalPlays: Int = 0,
+    val totalMinutes: Int = 0,
+    val streakDays: Int = 0,
+    val topArtists: List<StatRankItem> = emptyList(),
+    val topAlbums: List<StatRankItem> = emptyList(),
 )
 
 @Immutable
@@ -137,6 +170,13 @@ data class PlayerUiState(
     val downloadedTracks: List<Track> = emptyList(),
     val downloadProgress: Map<String, Float> = emptyMap(),
     val preferences: CadencePreferences = CadencePreferences(),
+    val sleepTimerRemainingMs: Long = 0L,
+    val sleepTimerMode: String = "Off",
+    val playbackSpeed: Float = 1.0f,
+    val playbackPitch: Float = 1.0f,
+    val pinnedCollections: List<YtCollection> = emptyList(),
+    val listeningStats: ListeningStatsSnapshot = ListeningStatsSnapshot(),
+    val importStatusMessage: String? = null,
 ) {
     val isYtLoggedIn: Boolean
         get() = preferences.ytCookie.isNotBlank()
@@ -184,6 +224,7 @@ data class PlayerUiState(
             LibraryFilter.ALL -> tracks
             LibraryFilter.LOSSLESS -> tracks.filter { it.isLossless }
             LibraryFilter.FAVORITES -> tracks.filter { it.id in favoriteIds }
+            LibraryFilter.OFFLINE -> downloadedTracks.ifEmpty { tracks.filter { it.ytVideoId == null } }
         }
 
     val searchResults: List<Track>

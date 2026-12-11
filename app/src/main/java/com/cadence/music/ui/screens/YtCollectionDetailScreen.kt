@@ -99,6 +99,8 @@ fun YtCollectionDetailScreen(
     onPlayTracks: (List<Track>, Track) -> Unit,
     onOpenSubCollection: (String) -> Unit,
     onDownloadTrack: (Track) -> Unit = {},
+    isPinned: Boolean = false,
+    onTogglePin: (YtCollection) -> Unit = {},
 ) {
     val context = LocalContext.current
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
@@ -107,7 +109,7 @@ fun YtCollectionDetailScreen(
     val ambientBg = remember(palette.bottom, palette.top) {
         lerp(lerp(palette.bottom, palette.top, 0.22f), Color(0xFF0A0D12), 0.34f)
     }
-    var savedToLibrary by remember(detail.browseId) { mutableStateOf(false) }
+    var savedToLibrary by remember(detail.browseId, isPinned) { mutableStateOf(isPinned) }
     var sheetTrack by remember { mutableStateOf<Track?>(null) }
     var upgradedLoaded by remember(detail.upgradedArtUri) { mutableStateOf(false) }
     val upgradedAlpha by animateFloatAsState(
@@ -307,7 +309,18 @@ fun YtCollectionDetailScreen(
                         }
 
                         M3eMorphButton(
-                            onClick = { savedToLibrary = !savedToLibrary },
+                            onClick = {
+                                savedToLibrary = !savedToLibrary
+                                onTogglePin(
+                                    YtCollection(
+                                        browseId = detail.browseId,
+                                        title = detail.title,
+                                        subtitle = detail.subtitle,
+                                        artUri = detail.upgradedArtUri ?: detail.artUri,
+                                        type = detail.type,
+                                    ),
+                                )
+                            },
                             active = savedToLibrary,
                             restCorner = 23.dp,
                             pressedCorner = 12.dp,
@@ -440,7 +453,18 @@ fun YtCollectionDetailScreen(
                         }
 
                         M3eMorphButton(
-                            onClick = { savedToLibrary = !savedToLibrary },
+                            onClick = {
+                                savedToLibrary = !savedToLibrary
+                                onTogglePin(
+                                    YtCollection(
+                                        browseId = detail.browseId,
+                                        title = detail.title,
+                                        subtitle = detail.subtitle,
+                                        artUri = detail.upgradedArtUri ?: detail.artUri,
+                                        type = detail.type,
+                                    ),
+                                )
+                            },
                             active = savedToLibrary,
                             restCorner = 24.dp,
                             pressedCorner = 12.dp,

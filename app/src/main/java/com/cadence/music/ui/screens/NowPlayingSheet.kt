@@ -74,7 +74,17 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import android.content.Intent
+import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -237,6 +247,12 @@ fun NowPlayingSheet(
     shown: Boolean = true,
     onDragCollapseDelta: (Float) -> Unit = {},
     onDragCollapseEnd: (Float) -> Unit = {},
+    onSetSleepTimer: (String) -> Unit = {},
+    onSetSpeedPitch: (Float, Float) -> Unit = { _, _ -> },
+    onToggleAutoplayInfinity: (Boolean) -> Unit = {},
+    onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
+    onRemoveFromQueue: (Track) -> Unit = {},
+    onStartSongRadio: (Track) -> Unit = {},
 ) {
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
@@ -245,6 +261,8 @@ fun NowPlayingSheet(
     var mode by rememberSaveable { mutableStateOf(PanelMode.Artwork) }
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
+    var showSignalPathSheet by rememberSaveable { mutableStateOf(false) }
+    var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
     ForceLightSystemBars()
@@ -490,6 +508,33 @@ fun NowPlayingSheet(
                                             mode = PanelMode.Queue
                                         },
                                     )
+                                    DropdownMenuItem(
+                                        text = {
+                                            val suffix = if (uiState.sleepTimerMode != "Off") " (${uiState.sleepTimerMode})" else ""
+                                            Text("Sleep Timer & Speed$suffix", color = Color.White)
+                                        },
+                                        leadingIcon = { Icon(Icons.Rounded.Bedtime, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showSleepSpeedDialog = true
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Start Song Radio", color = Color.White) },
+                                        leadingIcon = { Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            onStartSongRadio(current)
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Audio Signal Path & DSP", color = Color.White) },
+                                        leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                        onClick = {
+                                            showMoreMenu = false
+                                            showSignalPathSheet = true
+                                        },
+                                    )
                                     if (current.ytVideoId != null) {
                                         DropdownMenuItem(
                                             text = { Text(if (isDownloaded) "Downloaded Offline" else "Download Track", color = Color.White) },
@@ -567,6 +612,20 @@ fun NowPlayingSheet(
                                                 },
                                             )
                                             DropdownMenuItem(
+                                                text = { Text("Share Active Lyric Card", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                                onClick = {
+                                                    showLyricsMenu = false
+                                                    val quote = uiState.activeLyricLine.ifBlank { current.title }
+                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_TEXT, ""$quote"
+— ${current.title} · ${current.artist}")
+                                                    }
+                                                    context.startActivity(Intent.createChooser(shareIntent, "Share Lyric"))
+                                                },
+                                            )
+                                            DropdownMenuItem(
                                                 text = { Text("Reset timing", color = Color.White) },
                                                 onClick = {
                                                     onResetLyricsEdits()
@@ -614,9 +673,13 @@ fun NowPlayingSheet(
                                 upNext = uiState.upNextTracks,
                                 shuffle = uiState.isShuffleEnabled,
                                 repeatMode = uiState.repeatMode,
+                                autoplayInfinity = uiState.preferences.autoplayInfinity,
                                 accent = topColor,
                                 onToggleShuffle = onToggleShuffle,
                                 onCycleRepeat = onCycleRepeat,
+                                onToggleAutoplay = { onToggleAutoplayInfinity(!uiState.preferences.autoplayInfinity) },
+                                onMoveItem = onMoveQueueItem,
+                                onRemoveItem = onRemoveFromQueue,
                                 onPlayTrack = onPlayTrack,
                             )
                         }
@@ -675,6 +738,7 @@ fun NowPlayingSheet(
                                     }
                                 )
                             },
+                            onBadgeClick = { showSignalPathSheet = true },
                         )
                         Spacer(Modifier.height(56.dp))
                         Transport(
@@ -731,6 +795,136 @@ fun NowPlayingSheet(
                         Spacer(Modifier.height(26.dp))
                     }
                 }
+            }
+
+            if (showSignalPathSheet) {
+                val dspState = CadenceDspStore.current()
+                val sourceCodec = when {
+                    current.isLossless -> current.codecLabel.ifBlank { "FLAC / Lossless" }
+                    current.ytVideoId != null -> "Opus 160 kbps (48 kHz)"
+                    else -> current.codecLabel.ifBlank { "AAC 256 kbps" }
+                }
+                val outputRoute = when {
+                    uiState.usbAudio.isBitPerfectActive -> "USB DAC · Bit-Perfect Direct"
+                    uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.name}"
+                    else -> "Android AAudio · System Output"
+                }
+                AlertDialog(
+                    onDismissRequest = { showSignalPathSheet = false },
+                    containerColor = Color(0xFF211F26),
+                    titleContentColor = Color.White,
+                    textContentColor = Color.White.copy(alpha = 0.85f),
+                    title = { Text("Audio Signal Path & DSP", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Source: $sourceCodec", fontSize = 13.sp)
+                            Text("DSP Engine: ${if (dspState.enabled) "Active (${dspState.presetName})" else "Bypassed (Pure Direct)"}", fontSize = 13.sp)
+                            Text("Output: $outputRoute", fontSize = 13.sp)
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                            Text("Quick EQ Preset", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf("Flat", "Warm", "Vocal", "Bass").forEach { preset ->
+                                    val selected = dspState.enabled && dspState.presetName.equals(preset, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                            .clickable {
+                                                val gains = when (preset) {
+                                                    "Warm" -> listOf(3.0f, 2.5f, 1.5f, 0.5f, 0f, -0.5f, -0.5f, -1.0f, -1.0f, -1.0f)
+                                                    "Vocal" -> listOf(-1.0f, -0.5f, 0f, 1.5f, 2.5f, 3.0f, 2.0f, 1.0f, 0.5f, 0f)
+                                                    "Bass" -> listOf(4.5f, 4.0f, 2.5f, 1.0f, 0f, 0f, 0.5f, 1.0f, 1.0f, 0.5f)
+                                                    else -> List(10) { 0f }
+                                                }
+                                                CadenceDspStore.update(dspState.copy(enabled = preset != "Flat", presetName = preset, eqBandGainsDb = gains))
+                                                showSignalPathSheet = false
+                                            }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(preset, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            showSignalPathSheet = false
+                            mode = PanelMode.NectarLink
+                        }) {
+                            Text("Output Switcher", color = Color(0xFFD0BCFF))
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showSignalPathSheet = false }) {
+                            Text("Close", color = Color.White.copy(alpha = 0.72f))
+                        }
+                    },
+                )
+            }
+
+            if (showSleepSpeedDialog) {
+                AlertDialog(
+                    onDismissRequest = { showSleepSpeedDialog = false },
+                    containerColor = Color(0xFF211F26),
+                    titleContentColor = Color.White,
+                    textContentColor = Color.White.copy(alpha = 0.85f),
+                    title = { Text("Sleep Timer & Playback", fontWeight = FontWeight.Bold) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                if (uiState.sleepTimerRemainingMs > 0L)
+                                    "Sleep Timer · ${formatMs(uiState.sleepTimerRemainingMs)} left"
+                                else
+                                    "Sleep Timer · ${uiState.sleepTimerMode}",
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp,
+                                color = Color.White,
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf("Off", "15m", "30m", "End of track").forEach { opt ->
+                                    val active = uiState.sleepTimerMode == opt
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                            .clickable { onSetSleepTimer(opt) }
+                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(if (opt == "End of track") "Track" else opt, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                            Text("Playback Speed · ${"%.2fx".format(uiState.playbackSpeed)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { spd ->
+                                    val active = abs(uiState.playbackSpeed - spd) < 0.04f
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                            .clickable { onSetSpeedPitch(spd, uiState.playbackPitch) }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("${spd}x", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { showSleepSpeedDialog = false }) {
+                            Text("Done", color = Color(0xFFD0BCFF))
+                        }
+                    },
+                )
             }
 
             val editLine = uiState.lyricsDoc?.lines?.getOrNull(editingLineIndex)
@@ -1273,6 +1467,7 @@ private fun Scrubber(
     durationMs: Long,
     onSeek: (Float) -> Unit,
     badge: String? = null,
+    onBadgeClick: () -> Unit = {},
 ) {
     var preview by remember { mutableStateOf<Float?>(null) }
     val positionMs = positionProvider()
@@ -1280,6 +1475,26 @@ private fun Scrubber(
     val currentFraction = (positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     val shownFraction = preview ?: currentFraction
     val shownMs = (shownFraction * duration).toLong().coerceIn(0L, duration)
+
+    AnimatedVisibility(visible = preview != null, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    formatMs(shownMs),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = Color.White,
+                )
+            }
+        }
+    }
 
     PillSlider(
         value = shownFraction,
@@ -1309,7 +1524,10 @@ private fun Scrubber(
             exit = fadeOut(),
         ) {
             Row(
-                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onBadgeClick)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.GraphicEq, null, tint = Dim, modifier = Modifier.size(12.dp))
@@ -1347,6 +1565,8 @@ private fun PillSlider(
     val shown = if (dragging) dragValue else value
     val trackHeight by animateDpAsState(if (dragging) 12.dp else 7.dp, label = "track")
     val tint = LocalTint.current
+    val haptic = LocalHapticFeedback.current
+    var lastHapticBucket by remember { mutableIntStateOf(-1) }
 
     Box(
         modifier
@@ -1356,7 +1576,9 @@ private fun PillSlider(
                 detectHorizontalDragGestures(
                     onDragStart = { o ->
                         dragging = true
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         dragValue = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        lastHapticBucket = (dragValue * 20f).toInt()
                         change(dragValue)
                     },
                     onDragEnd = {
@@ -1367,11 +1589,17 @@ private fun PillSlider(
                 ) { pointer, amount ->
                     pointer.consume()
                     dragValue = (dragValue + amount / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    val bucket = (dragValue * 20f).toInt()
+                    if (bucket != lastHapticBucket) {
+                        lastHapticBucket = bucket
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
                     change(dragValue)
                 }
             }
             .pointerInput(Unit) {
                 detectTapGestures { o ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     val v = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
                     change(v)
                     finish(v)
@@ -1852,9 +2080,13 @@ private fun QueuePanel(
     upNext: List<Track>,
     shuffle: Boolean,
     repeatMode: RepeatMode,
+    autoplayInfinity: Boolean,
     accent: Color,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
+    onToggleAutoplay: () -> Unit,
+    onMoveItem: (Int, Int) -> Unit,
+    onRemoveItem: (Track) -> Unit,
     onPlayTrack: (Track) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
@@ -1862,7 +2094,7 @@ private fun QueuePanel(
             Modifier
                 .fillMaxWidth()
                 .padding(top = 4.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             QueueToggle(
                 icon = Icons.Rounded.Shuffle,
@@ -1880,6 +2112,14 @@ private fun QueuePanel(
                 modifier = Modifier.weight(1f),
                 onClick = onCycleRepeat,
             )
+            QueueToggle(
+                icon = Icons.Rounded.AllInclusive,
+                label = "Autoplay",
+                active = autoplayInfinity,
+                accent = accent,
+                modifier = Modifier.weight(1f),
+                onClick = onToggleAutoplay,
+            )
         }
         Text(
             "Playing Next",
@@ -1887,7 +2127,7 @@ private fun QueuePanel(
             color = Color.White,
         )
         Text(
-            if (upNext.isEmpty()) "Nothing queued" else "${upNext.size} songs",
+            if (upNext.isEmpty()) "Nothing queued" else "${upNext.size} songs · Tap arrows to reorder",
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
             color = Dim,
         )
@@ -1899,7 +2139,7 @@ private fun QueuePanel(
                 .fadingEdges(),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { _, track ->
+            itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { idx, track ->
                 Row(
                     Modifier
                         .fillMaxWidth()
@@ -1932,6 +2172,37 @@ private fun QueuePanel(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
+                    }
+                    if (idx > 0) {
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { onMoveItem(idx, idx - 1) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = Dim, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    if (idx < upNext.lastIndex) {
+                        Box(
+                            Modifier
+                                .size(30.dp)
+                                .clip(CircleShape)
+                                .clickable { onMoveItem(idx, idx + 1) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = Dim, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Box(
+                        Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .clickable { onRemoveItem(track) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(Icons.Rounded.Close, "Remove", tint = Dim, modifier = Modifier.size(16.dp))
                     }
                 }
             }

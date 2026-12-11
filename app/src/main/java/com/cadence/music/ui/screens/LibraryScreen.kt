@@ -38,7 +38,13 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import com.cadence.music.model.YtCollection
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +60,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -92,8 +100,11 @@ fun LibraryScreen(
     onDownloadTrack: (Track) -> Unit = {},
     onOpenYtCollection: (String) -> Unit = {},
     onRefreshYouTube: () -> Unit = {},
+    onStartMoodStation: (String) -> Unit = {},
+    onTogglePinCollection: (YtCollection) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
+    var showStatsDialog by remember { mutableStateOf(false) }
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
         uiState.filteredTracks
     }
@@ -168,6 +179,158 @@ fun LibraryScreen(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Settings",
                         )
+                    }
+                }
+            }
+        }
+
+        item(key = "moodMixer") {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            ) {
+                items(listOf("Focus", "Late Night", "Workout", "Acoustic"), key = { it }) { mood ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onStartMoodStation(mood) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Text(
+                                text = mood,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.pinnedCollections.isNotEmpty()) {
+            item(key = "pinnedGrid") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Rounded.PushPin, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                        Text(
+                            text = "Pinned",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    uiState.pinnedCollections.chunked(2).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            rowItems.forEach { col ->
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { onOpenYtCollection(col.browseId) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ArtworkThumb(
+                                            artUri = col.artUri,
+                                            paletteKey = "cobalt",
+                                            contentDescription = col.title,
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.size(44.dp),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = col.title,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = col.subtitle.ifBlank { col.type },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.listeningStats.totalPlays > 0) {
+            item(key = "listeningStatsCard") {
+                val stats = uiState.listeningStats
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable { showStatsDialog = true },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Rounded.BarChart, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Listening Recap · ${stats.totalMinutes} min",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val topArtist = stats.topArtists.firstOrNull()?.name ?: "Private on-device"
+                            Text(
+                                text = "${stats.totalPlays} plays · ${stats.streakDays}d streak · Top: $topArtist",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -615,6 +778,38 @@ fun LibraryScreen(
                 color = dividerColor
             )
         }
+    }
+
+    if (showStatsDialog) {
+        val stats = uiState.listeningStats
+        AlertDialog(
+            onDismissRequest = { showStatsDialog = false },
+            title = { Text("On-Device Listening Recap", fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "${stats.totalPlays} plays · ${stats.totalMinutes} minutes · ${stats.streakDays}-day streak",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    if (stats.topArtists.isNotEmpty()) {
+                        Text("Top Artists", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        stats.topArtists.take(4).forEachIndexed { idx, a ->
+                            Text("${idx + 1}. ${a.name} (${a.subtitle})", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    if (stats.topAlbums.isNotEmpty()) {
+                        Text("Top Albums", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        stats.topAlbums.take(4).forEachIndexed { idx, a ->
+                            Text("${idx + 1}. ${a.name} (${a.subtitle})", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showStatsDialog = false }) { Text("Close") }
+            },
+        )
     }
 }
 
