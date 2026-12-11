@@ -14,6 +14,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -97,6 +98,7 @@ import com.cadence.music.model.Track
 import com.cadence.music.ui.navigation.AlbumsRoute
 import com.cadence.music.ui.navigation.LibraryRoute
 import com.cadence.music.ui.theme.LocalCadenceMotion
+import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.theme.tactilePress
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -145,8 +147,10 @@ fun CadenceBottomDock(
     } else {
         PearArtworkPalette(top = Color(0xFF3A3A3C), bottom = Color(0xFF141418), tint = Color.White)
     }
-    val hazyDockBg = lerp(palette.bottom, PearChromeBg, 0.72f).copy(alpha = 0.94f)
-    val hazyPillBg = lerp(palette.top, PearLensBg, 0.65f).copy(alpha = 0.86f)
+    val colorScheme = MaterialTheme.colorScheme
+    val dockSurface = lerp(colorScheme.surfaceContainerHigh, palette.bottom, 0.20f)
+    val dockBorder = colorScheme.outlineVariant.copy(alpha = 0.28f)
+    val boxShape = RoundedCornerShape(20.dp)
     val motion = LocalCadenceMotion.current
 
     val activePage = if (pagerPosition >= 0.5f) 1 else 0
@@ -161,10 +165,10 @@ fun CadenceBottomDock(
             .padding(horizontal = ChromeMargin, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        // ONE single sleek bottom row (never 2 stacked navbars):
-        // - Searching: full-width hazy M3E Search pill
-        // - Song loaded: [Tab toggle circle] [MiniPlayer pill w/ progress tint & hold-to-volume] [Search circle]
-        // - No song: [2-Tab swipe-synced pill] [Search circle]
+        // 3-piece Material 3 Expressive bottom dock:
+        // - Searching: full-width opaque M3E Search bar
+        // - Song loaded: [Secondary tonal nav box] [Opaque M3E MiniPlayer box] [Primary tonal Search FAB box]
+        // - No song: [2-Tab M3E tonal box] [Primary tonal Search FAB box]
         AnimatedContent(
             targetState = isSearchActive,
             transitionSpec = {
@@ -177,8 +181,9 @@ fun CadenceBottomDock(
                 BottomHazySearchBar(
                     query = searchQuery,
                     isSearching = isSearchingYt,
-                    backgroundColor = hazyDockBg,
-                    accentColor = lerp(palette.tint, MaterialTheme.colorScheme.primary, 0.5f),
+                    backgroundColor = colorScheme.surfaceContainerHigh,
+                    borderColor = dockBorder,
+                    accentColor = colorScheme.primary,
                     onQueryChange = onSearchQueryChange,
                     onClose = onCloseSearch,
                 )
@@ -188,37 +193,38 @@ fun CadenceBottomDock(
                     horizontalArrangement = Arrangement.spacedBy(ChromeGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Left: Quick 2-tab switch circle (tap to toggle Library <-> Albums, or swipe anywhere on screen)
-                    Box(
+                    // Left: M3E Tonal Nav Box (Library <-> Albums)
+                    M3eMorphButton(
+                        onClick = { onSelectPage(nextPage) },
+                        restCorner = 20.dp,
+                        pressedCorner = 12.dp,
+                        containerColor = colorScheme.secondaryContainer,
+                        pressedContainerColor = lerp(colorScheme.secondaryContainer, colorScheme.primary, 0.22f),
                         modifier = Modifier
                             .size(BarHeight)
-                            .tactilePress(0.90f)
                             .shadow(
-                                elevation = 18.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.42f),
-                                spotColor = Color.Black.copy(alpha = 0.52f),
-                            )
-                            .clip(CircleShape)
-                            .background(hazyDockBg)
-                            .clickable { onSelectPage(nextPage) },
-                        contentAlignment = Alignment.Center,
+                                elevation = 10.dp,
+                                shape = boxShape,
+                                ambientColor = Color.Black.copy(alpha = 0.32f),
+                                spotColor = Color.Black.copy(alpha = 0.40f),
+                            ),
                     ) {
                         Icon(
                             imageVector = nextTab.icon,
                             contentDescription = nextTab.label,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = colorScheme.onSecondaryContainer,
                             modifier = Modifier.size(24.dp),
                         )
                     }
 
-                    // Center: Compact MiniPlayer pill with full-height progress tint + hold-to-volume drag + swipe-to-skip
+                    // Center: Opaque M3E MiniPlayer box with progress tint + hold-to-volume + swipe-to-skip
                     CadenceMiniPlayer(
                         track = track,
                         isPlaying = isPlaying,
                         progress = progress,
                         palette = palette,
-                        baseBg = hazyDockBg,
+                        baseBg = dockSurface,
+                        borderColor = dockBorder,
                         onExpand = onOpenNowPlaying,
                         onTogglePlayPause = onTogglePlayPause,
                         onSkipNext = onSkipNext,
@@ -232,26 +238,26 @@ fun CadenceBottomDock(
                             .graphicsLayer { alpha = miniAlpha },
                     )
 
-                    // Right: Search circle button
-                    Box(
+                    // Right: M3E Primary Tonal Search FAB Box
+                    M3eMorphButton(
+                        onClick = onOpenSearch,
+                        restCorner = 20.dp,
+                        pressedCorner = 12.dp,
+                        containerColor = colorScheme.primaryContainer,
+                        pressedContainerColor = colorScheme.primary,
                         modifier = Modifier
                             .size(BarHeight)
-                            .tactilePress(0.90f)
                             .shadow(
-                                elevation = 18.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.42f),
-                                spotColor = Color.Black.copy(alpha = 0.52f),
-                            )
-                            .clip(CircleShape)
-                            .background(hazyDockBg)
-                            .clickable(onClick = onOpenSearch),
-                        contentAlignment = Alignment.Center,
+                                elevation = 10.dp,
+                                shape = boxShape,
+                                ambientColor = Color.Black.copy(alpha = 0.32f),
+                                spotColor = Color.Black.copy(alpha = 0.40f),
+                            ),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = Color.White,
+                            tint = colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -269,13 +275,14 @@ fun CadenceBottomDock(
                             .weight(1f)
                             .fillMaxHeight()
                             .shadow(
-                                elevation = 18.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.42f),
-                                spotColor = Color.Black.copy(alpha = 0.52f),
+                                elevation = 10.dp,
+                                shape = boxShape,
+                                ambientColor = Color.Black.copy(alpha = 0.32f),
+                                spotColor = Color.Black.copy(alpha = 0.40f),
                             )
-                            .clip(CircleShape)
-                            .background(hazyDockBg)
+                            .clip(boxShape)
+                            .background(dockSurface)
+                            .border(1.dp, dockBorder, boxShape)
                             .padding(4.dp),
                     ) {
                         val count = BAR_TABS.size
@@ -289,14 +296,14 @@ fun CadenceBottomDock(
                                 .offset { IntOffset((clampedPos * slotPx).roundToInt(), 0) }
                                 .width(slotW)
                                 .fillMaxHeight()
-                                .clip(CircleShape)
-                                .background(hazyPillBg),
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(colorScheme.secondaryContainer),
                         )
 
                         Row(Modifier.fillMaxSize()) {
                             BAR_TABS.forEachIndexed { idx, tab ->
                                 val closeness = (1f - abs(clampedPos - idx)).coerceIn(0f, 1f)
-                                val tint = lerp(Color.White.copy(alpha = 0.72f), MaterialTheme.colorScheme.primary, closeness)
+                                val tint = lerp(colorScheme.onSurfaceVariant, colorScheme.onSecondaryContainer, closeness)
                                 Row(
                                     modifier = Modifier
                                         .weight(1f)
@@ -326,25 +333,25 @@ fun CadenceBottomDock(
                         }
                     }
 
-                    Box(
+                    M3eMorphButton(
+                        onClick = onOpenSearch,
+                        restCorner = 20.dp,
+                        pressedCorner = 12.dp,
+                        containerColor = colorScheme.primaryContainer,
+                        pressedContainerColor = colorScheme.primary,
                         modifier = Modifier
                             .size(BarHeight)
-                            .tactilePress(0.90f)
                             .shadow(
-                                elevation = 18.dp,
-                                shape = CircleShape,
-                                ambientColor = Color.Black.copy(alpha = 0.42f),
-                                spotColor = Color.Black.copy(alpha = 0.52f),
-                            )
-                            .clip(CircleShape)
-                            .background(hazyDockBg)
-                            .clickable(onClick = onOpenSearch),
-                        contentAlignment = Alignment.Center,
+                                elevation = 10.dp,
+                                shape = boxShape,
+                                ambientColor = Color.Black.copy(alpha = 0.32f),
+                                spotColor = Color.Black.copy(alpha = 0.40f),
+                            ),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = Color.White,
+                            tint = colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -359,6 +366,7 @@ private fun BottomHazySearchBar(
     query: String,
     isSearching: Boolean,
     backgroundColor: Color,
+    borderColor: Color,
     accentColor: Color,
     onQueryChange: (String) -> Unit,
     onClose: () -> Unit,
@@ -367,54 +375,54 @@ private fun BottomHazySearchBar(
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
     }
+    val searchShape = RoundedCornerShape(28.dp)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(BarHeight)
+            .height(56.dp)
             .shadow(
-                elevation = 20.dp,
-                shape = RoundedCornerShape(29.dp),
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = Color.Black.copy(alpha = 0.55f),
+                elevation = 12.dp,
+                shape = searchShape,
+                ambientColor = Color.Black.copy(alpha = 0.35f),
+                spotColor = Color.Black.copy(alpha = 0.45f),
             )
-            .clip(RoundedCornerShape(29.dp))
+            .clip(searchShape)
             .background(backgroundColor)
-            .padding(horizontal = 16.dp),
+            .border(1.dp, borderColor, searchShape)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(40.dp)
                 .tactilePress(0.88f)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.10f))
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.ArrowBack,
                 contentDescription = "Close search",
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(19.dp),
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp),
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(6.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (query.isEmpty()) {
                 Text(
                     "Songs, artists, albums",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 16.sp),
-                    color = Color.White.copy(alpha = 0.48f),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             BasicTextField(
                 value = query,
                 onValueChange = onQueryChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                    color = Color.White,
-                    fontSize = 16.sp,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(
+                    color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Medium,
                 ),
                 cursorBrush = SolidColor(accentColor),
@@ -432,18 +440,17 @@ private fun BottomHazySearchBar(
         } else if (query.isNotEmpty()) {
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(36.dp)
                     .tactilePress(0.88f)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
                     .clickable { onQueryChange("") },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.Rounded.Close,
                     contentDescription = "Clear",
-                    tint = Color.White,
-                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -457,6 +464,7 @@ private fun CadenceMiniPlayer(
     progress: Float,
     palette: PearArtworkPalette,
     baseBg: Color,
+    borderColor: Color,
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -498,8 +506,10 @@ private fun CadenceMiniPlayer(
         label = "miniProg",
     )
 
-    val progressTint = palette.tint.copy(alpha = 0.24f)
-    val volumeTint = palette.tint.copy(alpha = 0.44f)
+    val colorScheme = MaterialTheme.colorScheme
+    val miniShape = RoundedCornerShape(20.dp)
+    val progressTint = colorScheme.primary.copy(alpha = 0.16f)
+    val volumeTint = colorScheme.primary.copy(alpha = 0.32f)
 
     Box(
         modifier = modifier
@@ -512,13 +522,14 @@ private fun CadenceMiniPlayer(
                 scaleY = pillScale
             }
             .shadow(
-                elevation = 18.dp,
-                shape = CircleShape,
-                ambientColor = Color.Black.copy(alpha = 0.45f),
-                spotColor = Color.Black.copy(alpha = 0.55f),
+                elevation = 10.dp,
+                shape = miniShape,
+                ambientColor = Color.Black.copy(alpha = 0.32f),
+                spotColor = Color.Black.copy(alpha = 0.42f),
             )
-            .clip(CircleShape)
+            .clip(miniShape)
             .background(baseBg)
+            .border(1.dp, borderColor, miniShape)
             .drawBehind {
                 val fillFrac = if (isVolumeMode) volumeFraction else smoothProgress
                 val fillColor = if (isVolumeMode) volumeTint else progressTint
@@ -690,7 +701,7 @@ private fun CadenceMiniPlayer(
                         artUri = track.artUri,
                         paletteKey = track.paletteKey,
                         contentDescription = track.title,
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.size(40.dp),
                     )
                     Spacer(Modifier.width(10.dp))
@@ -702,46 +713,50 @@ private fun CadenceMiniPlayer(
                                 fontSize = 14.sp,
                                 letterSpacing = (-0.2).sp,
                             ),
-                            color = Color.White,
+                            color = colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             track.artist,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    Box(
-                        Modifier
-                            .size(40.dp)
-                            .tactilePress(0.86f)
-                            .clip(CircleShape)
-                            .clickable(onClick = onTogglePlayPause),
-                        contentAlignment = Alignment.Center,
+                    Spacer(Modifier.width(4.dp))
+                    M3eMorphButton(
+                        onClick = onTogglePlayPause,
+                        active = isPlaying,
+                        restCorner = 19.dp,
+                        activeCorner = 12.dp,
+                        pressedCorner = 10.dp,
+                        containerColor = colorScheme.primaryContainer,
+                        activeContainerColor = colorScheme.primaryContainer,
+                        pressedContainerColor = colorScheme.primary,
+                        modifier = Modifier.size(38.dp),
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(26.dp),
+                            tint = colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                     Box(
                         Modifier
                             .size(36.dp)
                             .tactilePress(0.86f)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable(onClick = onSkipNext),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp),
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(22.dp),
                         )
                     }
                 }

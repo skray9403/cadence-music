@@ -508,18 +508,22 @@ fun CadenceRoot(
                     }
                 }
 
-                // Subtle bottom dissolve behind the floating dock (draw-phase alpha, zero recomposition)
+                // Bottom vignette haze behind the floating M3E dock (matches SearchScreen fade, draw-phase alpha)
+                val dockVignetteSurface = MaterialTheme.colorScheme.surface
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .height(navInset + 110.dp)
+                        .height(navInset + 132.dp)
                         .graphicsLayer {
                             alpha = (1f - sheetProgress.value * 2.5f).coerceIn(0f, 1f)
                         }
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.35f), Color.Black.copy(alpha = 0.60f)),
+                                0.0f to Color.Transparent,
+                                0.42f to dockVignetteSurface.copy(alpha = 0.72f),
+                                0.78f to dockVignetteSurface.copy(alpha = 0.94f),
+                                1.0f to dockVignetteSurface,
                             ),
                         ),
                 )
