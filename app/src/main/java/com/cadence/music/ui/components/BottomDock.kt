@@ -532,7 +532,7 @@ private fun CadenceMiniPlayer(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val swipe = remember { Animatable(0f) }
-    val swipeThreshold = with(density) { 52.dp.toPx() }
+    val swipeThreshold = with(density) { 36.dp.toPx() }
 
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
@@ -654,17 +654,20 @@ private fun CadenceMiniPlayer(
                                     var verticalDrag: Boolean? = null
                                     var sawSlop = false
                                     var releasedEarly = false
-                                    val slopResult = withTimeoutOrNull(360L) {
+                                    var totalDx = 0f
+                                    val slopResult = withTimeoutOrNull(480L) {
                                         val c = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
                                             sawSlop = true
                                             val dir = if (overSlop == Offset.Zero) change.position - down.position else overSlop
                                             verticalDrag = abs(dir.y) > abs(dir.x)
                                             change.consume()
+                                            velocityTracker.addPointerInputChange(change)
                                             if (verticalDrag == true) {
-                                                velocityTracker.addPointerInputChange(change)
                                                 onDragExpandDelta(overSlop.y)
                                             } else {
-                                                scope.launch { swipe.snapTo(swipe.value + overSlop.x) }
+                                                totalDx += dir.x
+                                                val snapX = totalDx
+                                                scope.launch { swipe.snapTo(snapX) }
                                             }
                                         }
                                         if (c == null) releasedEarly = true
@@ -725,19 +728,24 @@ private fun CadenceMiniPlayer(
                                         }
                                     } else {
                                         drag(slopResult.id) { change ->
+                                            val deltaX = change.positionChange().x
                                             change.consume()
-                                            scope.launch { swipe.snapTo(swipe.value + change.positionChange().x) }
+                                            velocityTracker.addPointerInputChange(change)
+                                            totalDx += deltaX
+                                            val snapX = totalDx
+                                            scope.launch { swipe.snapTo(snapX) }
                                         }
-                                        val dx = swipe.value
+                                        val vx = velocityTracker.calculateVelocity().x
+                                        val dx = totalDx
                                         scope.launch {
                                             when {
-                                                dx < -swipeThreshold -> {
+                                                dx < -swipeThreshold || vx < -320f -> {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     swipe.animateTo(-size.width.toFloat() * 0.55f, tween(120))
                                                     onSkipNext()
                                                     swipe.snapTo(size.width * 0.35f)
                                                 }
-                                                dx > swipeThreshold -> {
+                                                dx > swipeThreshold || vx > 320f -> {
                                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                     swipe.animateTo(size.width.toFloat() * 0.55f, tween(120))
                                                     onSkipPrevious()

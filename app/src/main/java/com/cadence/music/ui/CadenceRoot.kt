@@ -595,24 +595,17 @@ fun CadenceRoot(
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
-                                val hasTarget = miniBounds.width > 1f && miniBounds.height > 1f && size.width > 1f && size.height > 1f
-                                if (hasTarget) {
-                                    val targetScale = (miniBounds.width / size.width).coerceIn(0.42f, 0.90f)
-                                    val scale = targetScale + (1f - targetScale) * p
-                                    val dx = (miniBounds.center.x - size.width * 0.5f) * (1f - p)
-                                    val dy = (miniBounds.center.y - size.height * 0.5f) * (1f - p)
-                                    scaleX = scale
-                                    scaleY = scale
-                                    translationX = dx
-                                    translationY = dy
-                                } else {
-                                    translationY = (1f - p) * size.height * 0.92f
-                                }
+                                // Pull media player cleanly downward like a native Android M3E bottom sheet
+                                val scale = 0.94f + 0.06f * p
+                                scaleX = scale
+                                scaleY = scale
+                                translationX = 0f
+                                translationY = (1f - p) * size.height * 0.88f
                                 val settled = p >= 0.995f
                                 val corner = if (settled) 0f else (miniCornerPx + (deviceCornerPx - miniCornerPx) * p)
                                 shape = androidx.compose.foundation.shape.RoundedCornerShape(corner)
                                 clip = !settled
-                                alpha = (p * 3.2f).coerceIn(0f, 1f)
+                                alpha = (p * 2.8f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(

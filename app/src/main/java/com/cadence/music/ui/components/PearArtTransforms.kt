@@ -51,7 +51,7 @@ class ProgressiveArtTransformation(
 
     private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
 
-    override val cacheKey: String = "apple-luminous-pockets-v11-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
+    override val cacheKey: String = "apple-luminous-pockets-v12-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -144,40 +144,8 @@ class ProgressiveArtTransformation(
         val fieldPx = IntArray(w * h)
         fieldFull.getPixels(fieldPx, 0, w, 0, 0, w, h)
 
-        val out = IntArray(w * h)
-        for (y in 0 until h) {
-            val f = y.toFloat() / coverH
-            // Clean S-curve from crisp cover (0.48) into rich multi-color diffused pockets (0.82)
-            val fieldMix = smooth((f - 0.48f) / 0.34f)
-            val o = y * w
-            for (x in 0 until w) {
-                val i = o + x
-                val fc = fieldPx[i]
-                val fr = (fc shr 16) and 0xFF
-                val fg = (fc shr 8) and 0xFF
-                val fb = fc and 0xFF
-
-                val rr: Int
-                val gg: Int
-                val bb: Int
-                if (y < coverH && fieldMix < 0.999f) {
-                    val cc = coverPx[i]
-                    val cr0 = (cc shr 16) and 0xFF
-                    val cg0 = (cc shr 8) and 0xFF
-                    val cb0 = cc and 0xFF
-                    val invM = 1f - fieldMix
-                    rr = (cr0 * invM + fr * fieldMix).roundToInt().coerceIn(0, 255)
-                    gg = (cg0 * invM + fg * fieldMix).roundToInt().coerceIn(0, 255)
-                    bb = (cb0 * invM + fb * fieldMix).roundToInt().coerceIn(0, 255)
-                } else {
-                    rr = fr
-                    gg = fg
-                    bb = fb
-                }
-                out[i] = (0xFF shl 24) or (rr shl 16) or (gg shl 8) or bb
-            }
-        }
-        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        // Return pure diffused luminous color field (zero duplicate sharp cover baked into backdrop)
+        return Bitmap.createBitmap(fieldPx, w, h, Bitmap.Config.ARGB_8888)
     }
 
     private fun smooth(t: Float): Float {

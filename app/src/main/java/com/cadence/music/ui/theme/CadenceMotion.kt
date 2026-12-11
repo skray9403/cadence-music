@@ -229,7 +229,6 @@ fun PredictiveBackContainer(
                 progress.snapTo(event.progress.coerceIn(0f, 1f))
             }
             onBack()
-            scope.launch { progress.snapTo(0f) }
         } catch (_: CancellationException) {
             progress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f))
         }
