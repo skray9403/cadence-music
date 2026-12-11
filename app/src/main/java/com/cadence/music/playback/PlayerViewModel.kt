@@ -1120,9 +1120,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setVocalReduction(amount: Float) {
-        com.cadence.music.audio.dsp.CadenceDspStore.update {
-            it.copy(vocalReductionAmount = amount.coerceIn(0f, 1f))
-        }
+        com.cadence.music.audio.dsp.CadenceDspStore.update(
+            com.cadence.music.audio.dsp.CadenceDspStore.current().copy(
+                vocalReductionAmount = amount.coerceIn(0f, 1f),
+            ),
+        )
     }
 
     fun setLockscreenPlayerEnabled(enabled: Boolean) {

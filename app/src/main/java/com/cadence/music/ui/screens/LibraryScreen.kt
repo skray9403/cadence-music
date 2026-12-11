@@ -105,6 +105,8 @@ fun LibraryScreen(
     onRefreshYouTube: () -> Unit = {},
     onStartMoodStation: (String) -> Unit = {},
     onTogglePinCollection: (YtCollection) -> Unit = {},
+    onPlayNext: (Track) -> Unit = {},
+    onToggleFavorite: (Long) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showStatsDialog by remember { mutableStateOf(false) }
@@ -367,22 +369,21 @@ fun LibraryScreen(
             }
         }
 
-        val recNormKeys = remember(uiState.ytRecommendedTracks) {
-            uiState.ytRecommendedTracks.map { t ->
-                AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
-            }.toSet()
-        }
+        val recNormKeys = uiState.ytRecommendedTracks.map { t ->
+            AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+        }.toSet()
         val uniqueShelves = uiState.ytHomeShelves
             .distinctBy { it.title.trim().lowercase() }
             .map { shelf ->
-                val filtered = shelf.items.filterNot { item ->
-                    AppleMusicMatcher.cleanTitle(item.title).lowercase().trim() in recNormKeys
+                val filtered = shelf.tracks.filterNot { track ->
+                    AppleMusicMatcher.cleanTitle(track.title).lowercase().trim() in recNormKeys
                 }
-                shelf.copy(items = if (filtered.size >= 2) filtered else shelf.items)
+                shelf.copy(tracks = if (filtered.size >= 2) filtered else shelf.tracks)
             }
             .filterNot { shelf ->
                 shelf.title.contains("listen again", ignoreCase = true) &&
-                    shelf.items.all { AppleMusicMatcher.cleanTitle(it.title).lowercase().trim() in recNormKeys }
+                    shelf.tracks.isNotEmpty() &&
+                    shelf.tracks.all { AppleMusicMatcher.cleanTitle(it.title).lowercase().trim() in recNormKeys }
             }
             .take(3)
         uniqueShelves.forEachIndexed { shelfIdx, shelf ->

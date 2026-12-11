@@ -570,7 +570,7 @@ fun NowPlayingSheet(
                             var showLyricsMenu by remember { mutableStateOf(false) }
                             val doc = uiState.lyricsDoc
                             var showSingSlider by remember { mutableStateOf(false) }
-                            val dspLive by CadenceDspStore.state.collectAsState()
+                            val dspLive by CadenceDspStore.config.collectAsState()
                             val singAmount = dspLive.vocalReductionAmount
                             CompactHeader(
                                 track = current,

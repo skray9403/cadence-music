@@ -79,7 +79,7 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setBreathingBackdropEnabled(enabled: Boolean) {
-        context.cadenceDataStore.edit { it[KEY_BREATHING_BACKDROP] = enabled }
+        context.cadenceDataStore.edit { it[Keys.BREATHING_BACKDROP] = enabled }
     }
 
     suspend fun setLockscreenPlayerEnabled(enabled: Boolean) {
