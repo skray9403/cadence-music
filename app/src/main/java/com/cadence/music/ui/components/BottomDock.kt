@@ -50,8 +50,9 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -150,7 +151,7 @@ fun CadenceBottomDock(
     val colorScheme = MaterialTheme.colorScheme
     val dockSurface = lerp(colorScheme.surfaceContainerHigh, palette.bottom, 0.20f)
     val dockBorder = colorScheme.outlineVariant.copy(alpha = 0.28f)
-    val boxShape = RoundedCornerShape(20.dp)
+    val boxShape = CircleShape
     val motion = LocalCadenceMotion.current
 
     val activePage = if (pagerPosition >= 0.5f) 1 else 0
@@ -196,8 +197,8 @@ fun CadenceBottomDock(
                     // Left: M3E Tonal Nav Box (Library <-> Albums)
                     M3eMorphButton(
                         onClick = { onSelectPage(nextPage) },
-                        restCorner = 20.dp,
-                        pressedCorner = 12.dp,
+                        restCorner = 29.dp,
+                        pressedCorner = 14.dp,
                         containerColor = colorScheme.secondaryContainer,
                         pressedContainerColor = lerp(colorScheme.secondaryContainer, colorScheme.primary, 0.22f),
                         modifier = Modifier
@@ -241,8 +242,8 @@ fun CadenceBottomDock(
                     // Right: M3E Primary Tonal Search FAB Box
                     M3eMorphButton(
                         onClick = onOpenSearch,
-                        restCorner = 20.dp,
-                        pressedCorner = 12.dp,
+                        restCorner = 29.dp,
+                        pressedCorner = 14.dp,
                         containerColor = colorScheme.primaryContainer,
                         pressedContainerColor = colorScheme.primary,
                         modifier = Modifier
@@ -296,7 +297,7 @@ fun CadenceBottomDock(
                                 .offset { IntOffset((clampedPos * slotPx).roundToInt(), 0) }
                                 .width(slotW)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(16.dp))
+                                .clip(CircleShape)
                                 .background(colorScheme.secondaryContainer),
                         )
 
@@ -335,8 +336,8 @@ fun CadenceBottomDock(
 
                     M3eMorphButton(
                         onClick = onOpenSearch,
-                        restCorner = 20.dp,
-                        pressedCorner = 12.dp,
+                        restCorner = 29.dp,
+                        pressedCorner = 14.dp,
                         containerColor = colorScheme.primaryContainer,
                         pressedContainerColor = colorScheme.primary,
                         modifier = Modifier
@@ -361,6 +362,7 @@ fun CadenceBottomDock(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun BottomHazySearchBar(
     query: String,
@@ -375,83 +377,107 @@ private fun BottomHazySearchBar(
     LaunchedEffect(Unit) {
         runCatching { focusRequester.requestFocus() }
     }
-    val searchShape = RoundedCornerShape(28.dp)
+    val colorScheme = MaterialTheme.colorScheme
+    val searchShape = CircleShape
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
-            .shadow(
-                elevation = 12.dp,
-                shape = searchShape,
-                ambientColor = Color.Black.copy(alpha = 0.35f),
-                spotColor = Color.Black.copy(alpha = 0.45f),
-            )
-            .clip(searchShape)
-            .background(backgroundColor)
-            .border(1.dp, borderColor, searchShape)
-            .padding(horizontal = 12.dp),
+            .height(BarHeight),
+        horizontalArrangement = Arrangement.spacedBy(ChromeGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
+        // Detached circular M3E Back button matching the 3-pill dock silhouette
+        M3eMorphButton(
+            onClick = onClose,
+            restCorner = 29.dp,
+            pressedCorner = 14.dp,
+            containerColor = colorScheme.secondaryContainer,
+            pressedContainerColor = lerp(colorScheme.secondaryContainer, colorScheme.primary, 0.22f),
             modifier = Modifier
-                .size(40.dp)
-                .tactilePress(0.88f)
-                .clip(CircleShape)
-                .clickable(onClick = onClose),
-            contentAlignment = Alignment.Center,
+                .size(BarHeight)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.32f),
+                    spotColor = Color.Black.copy(alpha = 0.40f),
+                ),
         ) {
             Icon(
                 imageVector = Icons.Rounded.ArrowBack,
                 contentDescription = "Close search",
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(22.dp),
             )
         }
-        Spacer(Modifier.width(6.dp))
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-            if (query.isEmpty()) {
-                Text(
-                    "Songs, artists, albums",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+
+        // M3E tonal Search pill with leading Search icon, primary focus ring, and expressive loader
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(BarHeight)
+                .shadow(
+                    elevation = 10.dp,
+                    shape = searchShape,
+                    ambientColor = Color.Black.copy(alpha = 0.32f),
+                    spotColor = Color.Black.copy(alpha = 0.42f),
+                )
+                .clip(searchShape)
+                .background(backgroundColor)
+                .border(1.2.dp, colorScheme.primary.copy(alpha = 0.34f), searchShape)
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Search,
+                contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                if (query.isEmpty()) {
+                    Text(
+                        "Songs, artists, albums",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colorScheme.onSurfaceVariant,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = colorScheme.onSurface,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    cursorBrush = SolidColor(accentColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester),
                 )
             }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium,
-                ),
-                cursorBrush = SolidColor(accentColor),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(focusRequester),
-            )
-        }
-        if (isSearching) {
-            CircularProgressIndicator(
-                color = accentColor,
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(18.dp),
-            )
-        } else if (query.isNotEmpty()) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .tactilePress(0.88f)
-                    .clip(CircleShape)
-                    .clickable { onQueryChange("") },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Clear",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
+            if (isSearching) {
+                LoadingIndicator(
+                    color = accentColor,
+                    modifier = Modifier.size(22.dp),
                 )
+            } else if (query.isNotEmpty()) {
+                M3eMorphButton(
+                    onClick = { onQueryChange("") },
+                    restCorner = 16.dp,
+                    pressedCorner = 8.dp,
+                    containerColor = colorScheme.secondaryContainer,
+                    pressedContainerColor = colorScheme.primaryContainer,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Clear",
+                        tint = colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
     }
@@ -507,7 +533,7 @@ private fun CadenceMiniPlayer(
     )
 
     val colorScheme = MaterialTheme.colorScheme
-    val miniShape = RoundedCornerShape(20.dp)
+    val miniShape = RoundedCornerShape(29.dp)
     val progressTint = colorScheme.primary.copy(alpha = 0.16f)
     val volumeTint = colorScheme.primary.copy(alpha = 0.32f)
 
