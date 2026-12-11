@@ -279,8 +279,8 @@ object PlaylistImporter {
         val appleSubtitlePair = Regex(""""title"\s*:\s*"([^"]{1,110})"[^\]]{0,260}?"subtitleLinks"\s*:\s*\[\s*\{\s*"title"\s*:\s*"([^"]{1,80})"""")
         for (regex in listOf(appleSerializedPair, appleSubtitlePair, jsonNameArtistRegex, appleTrackRegex)) {
             for (m in regex.findAll(html)) {
-                val t = m.groupValues[1].replace("\\u0026", "&").replace("\"", """).trim()
-                val a = m.groupValues[2].replace("\\u0026", "&").replace("\"", """).trim()
+                val t = m.groupValues[1].replace("\\u0026", "&").replace("\\\"", "\"").trim()
+                val a = m.groupValues[2].replace("\\u0026", "&").replace("\\\"", "\"").trim()
                 if (t.isNotBlank() && a.isNotBlank() && !t.equals(name, ignoreCase = true)) {
                     queries.add("$t $a")
                 }
