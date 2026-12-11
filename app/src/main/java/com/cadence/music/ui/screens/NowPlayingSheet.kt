@@ -550,7 +550,74 @@ fun NowPlayingSheet(
                                             showMoreMenu = false
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, "$quote — ${current.title} (${current.artist})")
+                                                putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
+                                            }
+                                            context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
+                                        },
+                                    )
+                                    }
+                                },
+                            )
+                        }
+
+                        PanelMode.Lyrics -> Column(Modifier.fillMaxSize()) {
+                            var showLyricsMenu by remember { mutableStateOf(false) }
+                            val doc = uiState.lyricsDoc
+                            CompactHeader(
+                                track = current,
+                                isFavorite = isFavorite,
+                                onFavorite = { onToggleFavorite(current.id) },
+                                artModifier = headerArt,
+                            ) {
+                                Box {
+                                    CircleButton(
+                                        icon = Icons.Rounded.MoreHoriz,
+                                        description = "Lyrics options",
+                                        onClick = {
+                                            lyricsTouchTick++
+                                            showLyricsMenu = true
+                                        },
+                                    )
+                                    val menuBg = lerp(palette.bottom, Color(0xFF1A1A22), 0.42f).copy(alpha = 0.94f)
+                                    DropdownMenu(
+                                        expanded = showLyricsMenu,
+                                        onDismissRequest = { showLyricsMenu = false },
+                                        containerColor = menuBg,
+                                        shape = RoundedCornerShape(22.dp),
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(if (uiState.showPronunciation) "Hide pronunciation" else "Show pronunciation", color = Color.White) },
+                                            leadingIcon = { Icon(Icons.Rounded.Translate, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                            onClick = {
+                                                onTogglePronunciation()
+                                                showLyricsMenu = false
+                                            },
+                                        )
+                                        if (doc != null) {
+                                            DropdownMenuItem(
+                                                text = { Text("Sync earlier (−0.25s)", color = Color.White) },
+                                                onClick = { onNudgeLyricsOffset(-250L) },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Sync later (+0.25s)", color = Color.White) },
+                                                onClick = { onNudgeLyricsOffset(250L) },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Export LRC", color = Color.White) },
+                                                onClick = {
+                                                    onExportLyrics()
+                                                    showLyricsMenu = false
+                                                },
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text("Share Active Lyric Card", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                                onClick = {
+                                                    showLyricsMenu = false
+                                                    val quote = uiState.activeLyricLine.ifBlank { current.title }
+                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                        type = "text/plain"
+                                                        putExtra(Intent.EXTRA_TEXT, "$quote — ${current.title} (${current.artist})")
                                                     }
                                                     context.startActivity(Intent.createChooser(shareIntent, "Share Lyric"))
                                                 },
