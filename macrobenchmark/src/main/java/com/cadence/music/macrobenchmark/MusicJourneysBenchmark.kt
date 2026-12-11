@@ -25,7 +25,7 @@ class MusicJourneysBenchmark {
 
     private fun seededIntent(): Intent = Intent(Intent.ACTION_MAIN).apply {
         addCategory(Intent.CATEGORY_LAUNCHER)
-        setClassName(BenchmarkTargets.PACKAGE_NAME, "${BenchmarkTargets.PACKAGE_NAME}.MainActivity")
+        setClassName(BenchmarkTargets.PACKAGE_NAME, BenchmarkTargets.MAIN_ACTIVITY)
         putExtra("cadence.benchmark.seed_500", true)
     }
 

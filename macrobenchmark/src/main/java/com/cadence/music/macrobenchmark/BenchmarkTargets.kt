@@ -6,7 +6,8 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 
 object BenchmarkTargets {
-    const val PACKAGE_NAME = "com.cadence.music"
+    const val PACKAGE_NAME = "com.cadence.music.m3e"
+    const val MAIN_ACTIVITY = "com.cadence.music.MainActivity"
 
     const val TAG_PLAYLIST_LIST = "playlist_tracks"
     const val TAG_MINI_PLAYER = "mini_player"

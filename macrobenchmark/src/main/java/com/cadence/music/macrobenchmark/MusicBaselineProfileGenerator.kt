@@ -23,7 +23,7 @@ class MusicBaselineProfileGenerator {
         pressHome()
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
-            setClassName(BenchmarkTargets.PACKAGE_NAME, "${BenchmarkTargets.PACKAGE_NAME}.MainActivity")
+            setClassName(BenchmarkTargets.PACKAGE_NAME, BenchmarkTargets.MAIN_ACTIVITY)
             putExtra("cadence.benchmark.seed_500", true)
         }
         startActivityAndWait(intent)
