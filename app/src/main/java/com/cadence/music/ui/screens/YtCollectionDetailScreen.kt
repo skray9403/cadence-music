@@ -109,8 +109,10 @@ fun YtCollectionDetailScreen(
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
     val palette = rememberPearArtworkPalette(effectiveArtUri, "slate")
-    val ambientBg = remember(palette.bottom, palette.top) {
-        lerp(lerp(palette.bottom, palette.top, 0.22f), Color(0xFF0A0D12), 0.34f)
+    val ambientBg = remember(palette.bottom, palette.top, palette.tint) {
+        val baseTint = lerp(palette.bottom, palette.top, 0.42f)
+        val tinted = if (palette.tint != Color.White) lerp(baseTint, palette.tint, 0.18f) else baseTint
+        lerp(tinted, Color(0xFF0A0D12), 0.32f)
     }
     var savedToLibrary by remember(detail.browseId, isPinned) { mutableStateOf(isPinned) }
     var sheetTrack by remember { mutableStateOf<Track?>(null) }
@@ -421,8 +423,8 @@ fun YtCollectionDetailScreen(
                             Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
-                        val playPrimary = MaterialTheme.colorScheme.primary
-                        val playOnPrimary = MaterialTheme.colorScheme.onPrimary
+                        val playPrimary = Color.White
+                        val playOnPrimary = ambientBg
                         Box(
                             modifier = Modifier
                                 .height(48.dp)
@@ -535,29 +537,41 @@ fun YtCollectionDetailScreen(
                     index == totalTracks - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
                     else -> RoundedCornerShape(6.dp)
                 }
-                val rowBg = if (isActive) {
-                    lerp(palette.tint, ambientBg, 0.55f).copy(alpha = 0.72f)
-                } else {
-                    Color.White.copy(alpha = 0.08f)
+                val rowBg = when {
+                    isActive -> Color.White.copy(alpha = 0.16f)
+                    isArtist -> Color.White.copy(alpha = 0.07f)
+                    else -> Color.Transparent
                 }
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (index == 0) 0.dp else 2.dp,
+                            start = if (isArtist) 16.dp else 12.dp,
+                            end = if (isArtist) 16.dp else 8.dp,
+                            top = if (isArtist && index > 0) 2.dp else 0.dp,
                         ),
                 ) {
+                    if (!isArtist && index == 0) {
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.12f),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .tactilePress(0.98f)
-                            .clip(rowShape)
+                            .clip(if (isArtist) rowShape else RoundedCornerShape(12.dp))
                             .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
-                            .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                            .padding(
+                                start = if (isArtist) 14.dp else 10.dp,
+                                end = 4.dp,
+                                top = if (isArtist) 9.dp else 10.dp,
+                                bottom = if (isArtist) 9.dp else 10.dp,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (isArtist) {
@@ -620,7 +634,7 @@ fun YtCollectionDetailScreen(
                             pressedCorner = 10.dp,
                             containerColor = Color.Transparent,
                             pressedContainerColor = Color.White.copy(alpha = 0.16f),
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier.size(38.dp),
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
@@ -629,6 +643,13 @@ fun YtCollectionDetailScreen(
                                 modifier = Modifier.size(19.dp),
                             )
                         }
+                    }
+                    if (!isArtist && index < totalTracks - 1) {
+                        HorizontalDivider(
+                            color = Color.White.copy(alpha = 0.11f),
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(start = 38.dp, end = 8.dp),
+                        )
                     }
                 }
             }

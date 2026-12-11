@@ -2288,20 +2288,23 @@ private fun QueuePanel(
                     state = dismissState,
                     enableDismissFromStartToEnd = false,
                     backgroundContent = {
+                        val isSwiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFFD93848).copy(alpha = 0.85f))
+                                .background(if (isSwiping) Color(0xFFD93848).copy(alpha = 0.85f) else Color.Transparent)
                                 .padding(horizontal = 20.dp),
                             contentAlignment = Alignment.CenterEnd,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Delete,
-                                contentDescription = "Remove from queue",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            if (isSwiping) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Delete,
+                                    contentDescription = "Remove from queue",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
                     },
                 ) {

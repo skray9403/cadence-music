@@ -96,10 +96,14 @@ fun SettingsScreen(
         )
     }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
+    ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize(),
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomInsetPadding + 20.dp,
@@ -573,7 +577,7 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = importUrl,
                         onValueChange = { importUrl = it },
-                        placeholder = { Text("https://open.spotify.com/playlist/...") },
+                        placeholder = { Text("https://music.apple.com/... or Spotify link") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth(),
@@ -601,5 +605,21 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .align(Alignment.TopCenter)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0.0f to MaterialTheme.colorScheme.surface,
+                    0.72f to MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    1.0f to Color.Transparent,
+                ),
+            )
+            .statusBarsPadding()
+            .height(8.dp),
+    )
     }
 }

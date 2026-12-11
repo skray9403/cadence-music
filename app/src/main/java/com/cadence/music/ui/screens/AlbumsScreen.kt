@@ -3,6 +3,7 @@ package com.cadence.music.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,7 @@ fun AlbumsScreen(
     onSelectAlbum: (Long) -> Unit,
     onOpenYtCollection: (String) -> Unit = {},
 ) {
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier
@@ -155,6 +157,21 @@ fun AlbumsScreen(
                 )
             }
         }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .align(Alignment.TopCenter)
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    0.0f to MaterialTheme.colorScheme.surface,
+                    0.72f to MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    1.0f to androidx.compose.ui.graphics.Color.Transparent,
+                ),
+            )
+            .statusBarsPadding()
+            .height(8.dp),
+    )
     }
 }
 

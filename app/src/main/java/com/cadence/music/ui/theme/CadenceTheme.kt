@@ -11,6 +11,16 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -115,17 +125,65 @@ private val CadenceExpressiveAmoledColorScheme: ColorScheme = CadenceExpressiveD
 fun CadenceTheme(
     themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentSeed: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val baseScheme = when (themeMode) {
-        AppThemeMode.LIGHT -> CadenceExpressiveLightColorScheme
-        AppThemeMode.DARK -> CadenceExpressiveDarkColorScheme
-        AppThemeMode.AMOLED -> CadenceExpressiveAmoledColorScheme
-        AppThemeMode.SYSTEM -> if (darkTheme) CadenceExpressiveDarkColorScheme else CadenceExpressiveLightColorScheme
+    val context = LocalContext.current
+    val isDark = when (themeMode) {
+        AppThemeMode.LIGHT -> false
+        AppThemeMode.DARK, AppThemeMode.AMOLED -> true
+        AppThemeMode.SYSTEM -> darkTheme
     }
+    val dynamicBase = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        if (isDark) CadenceExpressiveDarkColorScheme else CadenceExpressiveLightColorScheme
+    }
+    val baseScheme = if (themeMode == AppThemeMode.AMOLED) {
+        dynamicBase.copy(
+            background = Color(0xFF000000),
+            surface = Color(0xFF000000),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF0E0E12),
+            surfaceContainer = Color(0xFF141418),
+            surfaceContainerHigh = Color(0xFF1C1C22),
+            surfaceContainerHighest = Color(0xFF26262E),
+        )
+    } else dynamicBase
+
+    val targetPrimary = if (accentSeed != null) {
+        if (isDark) {
+            if (accentSeed.luminance() < 0.28f) lerp(accentSeed, Color.White, 0.46f) else accentSeed
+        } else {
+            if (accentSeed.luminance() > 0.42f) lerp(accentSeed, Color(0xFF1A1A22), 0.48f) else accentSeed
+        }
+    } else baseScheme.primary
+    val targetPrimaryContainer = if (accentSeed != null) {
+        if (isDark) lerp(accentSeed, Color(0xFF1A1A22), 0.56f) else lerp(accentSeed, Color.White, 0.78f)
+    } else baseScheme.primaryContainer
+    val targetSecondaryContainer = if (accentSeed != null) {
+        if (isDark) lerp(accentSeed, Color(0xFF22222A), 0.72f) else lerp(accentSeed, Color.White, 0.84f)
+    } else baseScheme.secondaryContainer
+
+    val animPrimary by animateColorAsState(targetPrimary, tween(360), label = "themePrimary")
+    val animPrimaryContainer by animateColorAsState(targetPrimaryContainer, tween(360), label = "themePrimaryContainer")
+    val animSecondaryContainer by animateColorAsState(targetSecondaryContainer, tween(360), label = "themeSecondaryContainer")
+
+    val finalScheme = if (accentSeed != null) {
+        baseScheme.copy(
+            primary = animPrimary,
+            onPrimary = if (animPrimary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
+            primaryContainer = animPrimaryContainer,
+            onPrimaryContainer = if (animPrimaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+            secondary = animPrimary,
+            secondaryContainer = animSecondaryContainer,
+            onSecondaryContainer = if (animSecondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+        )
+    } else baseScheme
+
     ProvideCadenceMotion {
         MaterialExpressiveTheme(
-            colorScheme = baseScheme,
+            colorScheme = finalScheme,
             motionScheme = MotionScheme.expressive(),
             shapes = CadenceShapes,
             typography = CadenceTypography,

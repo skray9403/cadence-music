@@ -275,19 +275,18 @@ object PlaylistImporter {
             ?: "Imported Playlist"
 
         val queries = LinkedHashSet<String>()
-        for (m in jsonNameArtistRegex.findAll(html)) {
-            val t = m.groupValues[1].trim()
-            val a = m.groupValues[2].trim()
-            if (t.isNotBlank() && a.isNotBlank()) queries.add("$t $a")
-            if (queries.size >= 25) break
-        }
-        if (queries.isEmpty()) {
-            for (m in appleTrackRegex.findAll(html)) {
-                val t = m.groupValues[1].trim()
-                val a = m.groupValues[2].trim()
-                if (t.isNotBlank() && a.isNotBlank()) queries.add("$t $a")
-                if (queries.size >= 25) break
+        val appleSerializedPair = Regex(""""title"\s*:\s*"([^"]{1,110})"[^\]]{0,320}?"artistName"\s*:\s*"([^"]{1,80})"""")
+        val appleSubtitlePair = Regex(""""title"\s*:\s*"([^"]{1,110})"[^\]]{0,260}?"subtitleLinks"\s*:\s*\[\s*\{\s*"title"\s*:\s*"([^"]{1,80})"""")
+        for (regex in listOf(appleSerializedPair, appleSubtitlePair, jsonNameArtistRegex, appleTrackRegex)) {
+            for (m in regex.findAll(html)) {
+                val t = m.groupValues[1].replace("\\u0026", "&").replace("\"", """).trim()
+                val a = m.groupValues[2].replace("\\u0026", "&").replace("\"", """).trim()
+                if (t.isNotBlank() && a.isNotBlank() && !t.equals(name, ignoreCase = true)) {
+                    queries.add("$t $a")
+                }
+                if (queries.size >= 150) break
             }
+            if (queries.size >= 15) break
         }
         ParsedPlaylist(playlistName = name, trackQueries = queries.toList())
     }

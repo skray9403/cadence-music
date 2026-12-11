@@ -157,26 +157,44 @@ fun CadenceBottomDock(
     }
     val colorScheme = MaterialTheme.colorScheme
     val motion = LocalCadenceMotion.current
-    // Content-driven M3E tonal colors derived from playing album art, clamped for >= 4.5:1 text/icon contrast
+    // Light/Dark-aware M3E tonal colors derived from playing album art, clamped for >= 4.5:1 text/icon contrast
+    val isLightMode = colorScheme.surface.luminance() > 0.5f
+    val artTint = if (palette.tint != Color.White) palette.tint else palette.top
     val rawDockSurface = if (track != null) {
-        val darkAnchored = lerp(palette.bottom, Color(0xFF141418), if (palette.bottom.luminance() > 0.22f) 0.56f else 0.34f)
-        lerp(colorScheme.surfaceContainerHigh, darkAnchored, 0.78f)
+        if (isLightMode) {
+            lerp(colorScheme.surfaceContainerHigh, artTint, 0.14f)
+        } else {
+            val darkAnchored = lerp(palette.bottom, Color(0xFF141418), if (palette.bottom.luminance() > 0.22f) 0.56f else 0.34f)
+            lerp(colorScheme.surfaceContainerHigh, darkAnchored, 0.78f)
+        }
     } else colorScheme.surfaceContainerHigh
     val rawNavSurface = if (track != null) {
-        val darkAccent = lerp(palette.bottom, Color(0xFF1A1A20), if (palette.bottom.luminance() > 0.25f) 0.50f else 0.26f)
-        lerp(colorScheme.secondaryContainer, darkAccent, 0.72f)
+        if (isLightMode) {
+            lerp(colorScheme.surfaceContainerHighest, artTint, 0.18f)
+        } else {
+            val darkAccent = lerp(palette.bottom, Color(0xFF1A1A20), if (palette.bottom.luminance() > 0.25f) 0.50f else 0.26f)
+            lerp(colorScheme.secondaryContainer, darkAccent, 0.72f)
+        }
     } else colorScheme.secondaryContainer
     val rawSearchSurface = if (track != null) {
-        val richAccent = lerp(palette.top, palette.bottom, 0.42f)
-        val safeAccent = if (richAccent.luminance() > 0.36f) lerp(richAccent, Color(0xFF18181E), 0.45f) else richAccent
-        lerp(colorScheme.primaryContainer, safeAccent, 0.75f)
+        if (isLightMode) {
+            lerp(colorScheme.surfaceContainerHighest, artTint, 0.22f)
+        } else {
+            val richAccent = lerp(palette.top, palette.bottom, 0.42f)
+            val safeAccent = if (richAccent.luminance() > 0.36f) lerp(richAccent, Color(0xFF18181E), 0.45f) else richAccent
+            lerp(colorScheme.primaryContainer, safeAccent, 0.75f)
+        }
     } else colorScheme.primaryContainer
     val rawPlaySurface = if (track != null) {
-        val playTint = lerp(palette.top, palette.bottom, 0.32f)
-        when {
-            playTint.luminance() > 0.24f -> lerp(playTint, Color(0xFF1A1B22), 0.52f)
-            playTint.luminance() < 0.08f -> lerp(playTint, Color.White, 0.16f)
-            else -> playTint
+        if (isLightMode) {
+            lerp(colorScheme.surfaceContainerHighest, artTint, 0.24f)
+        } else {
+            val playTint = lerp(palette.top, palette.bottom, 0.32f)
+            when {
+                playTint.luminance() > 0.24f -> lerp(playTint, Color(0xFF1A1B22), 0.52f)
+                playTint.luminance() < 0.08f -> lerp(playTint, Color.White, 0.16f)
+                else -> playTint
+            }
         }
     } else colorScheme.primaryContainer
 
@@ -199,19 +217,21 @@ fun CadenceBottomDock(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        // Subtle bottom gradient scrim so scrolled artwork/titles fade cleanly behind the floating dock
+        // Tight bottom gradient scrim aligned strictly with the floating bar (never bleeds above it, follows IME)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isSearchActive) 112.dp else 104.dp)
                 .align(Alignment.BottomCenter)
+                .imePadding()
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.45f to colorScheme.surface.copy(alpha = if (isSearchActive) 0.88f else 0.72f),
-                        1.0f to colorScheme.surface.copy(alpha = 0.98f),
+                        0.32f to colorScheme.surface.copy(alpha = if (isSearchActive) 0.94f else 0.82f),
+                        1.0f to colorScheme.surface.copy(alpha = 0.99f),
                     ),
                 )
+                .navigationBarsPadding()
+                .height(BarHeight + 12.dp)
                 .then(
                     if (isSearchActive) {
                         Modifier.clickable(
@@ -517,11 +537,12 @@ private fun BottomHazySearchBar(
             )
             Spacer(Modifier.width(10.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                val searchInk = if (backgroundColor.luminance() > 0.38f) Color(0xFF141418) else Color.White
                 if (query.isEmpty()) {
                     Text(
                         "Songs, artists, albums",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = colorScheme.onSurfaceVariant,
+                        color = searchInk.copy(alpha = 0.58f),
                     )
                 }
                 var tfv by remember {
@@ -543,7 +564,7 @@ private fun BottomHazySearchBar(
                     },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
-                        color = colorScheme.onSurface,
+                        color = searchInk,
                         fontWeight = FontWeight.Medium,
                     ),
                     cursorBrush = SolidColor(accentColor),

@@ -24,6 +24,8 @@ import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.CadenceRoot
+import androidx.compose.ui.graphics.Color
+import com.cadence.music.ui.components.rememberPearArtworkPalette
 import com.cadence.music.ui.theme.CadenceTheme
 
 class MainActivity : ComponentActivity() {
@@ -70,7 +72,16 @@ class MainActivity : ComponentActivity() {
                     }
             }
 
-            CadenceTheme(themeMode = uiState.preferences.themeMode) {
+            val activeTrack = uiState.currentTrack
+            val activePalette = rememberPearArtworkPalette(activeTrack?.artUri, activeTrack?.paletteKey ?: "cobalt")
+            val dynamicSeed = if (activeTrack != null) {
+                if (activePalette.tint != Color.White) activePalette.tint else activePalette.top
+            } else null
+
+            CadenceTheme(
+                themeMode = uiState.preferences.themeMode,
+                accentSeed = dynamicSeed,
+            ) {
                 CadenceRoot(
                     uiState = uiState,
                     viewModel = viewModel,
