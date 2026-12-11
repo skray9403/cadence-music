@@ -1211,7 +1211,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> "$mood music mix"
         }
         viewModelScope.launch {
-            val raw = runCatching { InnerTube.searchSongs(query) }.getOrDefault(emptyList()).map { it.toTrack() }
+            val raw = runCatching { InnerTube.searchSongs(query) }.getOrDefault(emptyList()).map { it.toCadenceTrack() }
             val clean = CleanStudioGuard.filterIfEnabled(raw, _uiState.value.preferences.cleanStudioGuard)
             if (clean.isNotEmpty()) {
                 _uiState.update { it.copy(ytQueue = clean) }
@@ -1226,7 +1226,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun startSongRadio(track: Track) {
         viewModelScope.launch {
             val q = "${AppleMusicMatcher.canonicalTitle(track.title)} ${track.artist} similar songs"
-            val raw = runCatching { InnerTube.searchSongs(q) }.getOrDefault(emptyList()).map { it.toTrack() }
+            val raw = runCatching { InnerTube.searchSongs(q) }.getOrDefault(emptyList()).map { it.toCadenceTrack() }
             val clean = CleanStudioGuard.filterIfEnabled(raw, _uiState.value.preferences.cleanStudioGuard)
             val queue = (listOf(track) + clean.filterNot { it.ytVideoId == track.ytVideoId }).distinctBy { it.ytVideoId ?: it.id }
             _uiState.update { it.copy(ytQueue = queue) }
@@ -1255,7 +1255,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(importStatusMessage = "Matching ${parsed.trackQueries.size} tracks…") }
             val matched = mutableListOf<Track>()
             for (q in parsed.trackQueries.take(20)) {
-                val found = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toTrack() }.getOrNull()
+                val found = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
                 if (found != null) matched.add(found)
             }
             if (matched.isNotEmpty()) {

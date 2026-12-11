@@ -74,7 +74,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
-import android.content.Intent
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Close
@@ -83,7 +82,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarOutline
@@ -552,75 +550,7 @@ fun NowPlayingSheet(
                                             showMoreMenu = false
                                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                                 type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
-                                            }
-                                            context.startActivity(Intent.createChooser(sendIntent, "Share Track"))
-                                        },
-                                    )
-                                    }
-                                },
-                            )
-                        }
-
-                        PanelMode.Lyrics -> Column(Modifier.fillMaxSize()) {
-                            var showLyricsMenu by remember { mutableStateOf(false) }
-                            val doc = uiState.lyricsDoc
-                            CompactHeader(
-                                track = current,
-                                isFavorite = isFavorite,
-                                onFavorite = { onToggleFavorite(current.id) },
-                                artModifier = headerArt,
-                            ) {
-                                Box {
-                                    CircleButton(
-                                        icon = Icons.Rounded.MoreHoriz,
-                                        description = "Lyrics options",
-                                        onClick = {
-                                            lyricsTouchTick++
-                                            showLyricsMenu = true
-                                        },
-                                    )
-                                    val menuBg = lerp(palette.bottom, Color(0xFF1A1A22), 0.42f).copy(alpha = 0.94f)
-                                    DropdownMenu(
-                                        expanded = showLyricsMenu,
-                                        onDismissRequest = { showLyricsMenu = false },
-                                        containerColor = menuBg,
-                                        shape = RoundedCornerShape(22.dp),
-                                    ) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (uiState.showPronunciation) "Hide pronunciation" else "Show pronunciation", color = Color.White) },
-                                            leadingIcon = { Icon(Icons.Rounded.Translate, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                            onClick = {
-                                                onTogglePronunciation()
-                                                showLyricsMenu = false
-                                            },
-                                        )
-                                        if (doc != null) {
-                                            DropdownMenuItem(
-                                                text = { Text("Sync earlier (−0.25s)", color = Color.White) },
-                                                onClick = { onNudgeLyricsOffset(-250L) },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Sync later (+0.25s)", color = Color.White) },
-                                                onClick = { onNudgeLyricsOffset(250L) },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Export LRC", color = Color.White) },
-                                                onClick = {
-                                                    onExportLyrics()
-                                                    showLyricsMenu = false
-                                                },
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("Share Active Lyric Card", color = Color.White) },
-                                                leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                                onClick = {
-                                                    showLyricsMenu = false
-                                                    val quote = uiState.activeLyricLine.ifBlank { current.title }
-                                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                                        type = "text/plain"
-                                                        putExtra(Intent.EXTRA_TEXT, ""$quote"
-— ${current.title} · ${current.artist}")
+                                                putExtra(Intent.EXTRA_TEXT, "$quote — ${current.title} (${current.artist})")
                                                     }
                                                     context.startActivity(Intent.createChooser(shareIntent, "Share Lyric"))
                                                 },
@@ -806,7 +736,7 @@ fun NowPlayingSheet(
                 }
                 val outputRoute = when {
                     uiState.usbAudio.isBitPerfectActive -> "USB DAC · Bit-Perfect Direct"
-                    uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.name}"
+                    uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.displayName}"
                     else -> "Android AAudio · System Output"
                 }
                 AlertDialog(
@@ -818,26 +748,35 @@ fun NowPlayingSheet(
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text("Source: $sourceCodec", fontSize = 13.sp)
-                            Text("DSP Engine: ${if (dspState.enabled) "Active (${dspState.presetName})" else "Bypassed (Pure Direct)"}", fontSize = 13.sp)
+                            Text(
+                                "DSP Engine: ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)}dB · Treble ${"%.1f".format(dspState.trebleDb)}dB)" else "Bypassed (Pure Direct)"}",
+                                fontSize = 13.sp,
+                            )
                             Text("Output: $outputRoute", fontSize = 13.sp)
                             HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
                             Text("Quick EQ Preset", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 listOf("Flat", "Warm", "Vocal", "Bass").forEach { preset ->
-                                    val selected = dspState.enabled && dspState.presetName.equals(preset, ignoreCase = true)
+                                    val selected = when (preset) {
+                                        "Flat" -> !dspState.enabled
+                                        "Warm" -> dspState.enabled && dspState.bassDb > 1.5f && dspState.trebleDb < 0f
+                                        "Vocal" -> dspState.enabled && dspState.clarityEnabled
+                                        "Bass" -> dspState.enabled && dspState.bassDb >= 4.0f
+                                        else -> false
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(if (selected) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
                                             .clickable {
-                                                val gains = when (preset) {
-                                                    "Warm" -> listOf(3.0f, 2.5f, 1.5f, 0.5f, 0f, -0.5f, -0.5f, -1.0f, -1.0f, -1.0f)
-                                                    "Vocal" -> listOf(-1.0f, -0.5f, 0f, 1.5f, 2.5f, 3.0f, 2.0f, 1.0f, 0.5f, 0f)
-                                                    "Bass" -> listOf(4.5f, 4.0f, 2.5f, 1.0f, 0f, 0f, 0.5f, 1.0f, 1.0f, 0.5f)
-                                                    else -> List(10) { 0f }
+                                                val nextCfg = when (preset) {
+                                                    "Warm" -> dspState.copy(enabled = true, bassDb = 2.5f, trebleDb = -1.0f, clarityEnabled = false)
+                                                    "Vocal" -> dspState.copy(enabled = true, bassDb = -0.5f, trebleDb = 2.0f, clarityEnabled = true)
+                                                    "Bass" -> dspState.copy(enabled = true, bassDb = 4.5f, trebleDb = 0.5f, clarityEnabled = false)
+                                                    else -> dspState.copy(enabled = false, bassDb = 0f, trebleDb = 0f, clarityEnabled = false)
                                                 }
-                                                CadenceDspStore.update(dspState.copy(enabled = preset != "Flat", presetName = preset, eqBandGainsDb = gains))
+                                                CadenceDspStore.update(nextCfg)
                                                 showSignalPathSheet = false
                                             }
                                             .padding(vertical = 8.dp),

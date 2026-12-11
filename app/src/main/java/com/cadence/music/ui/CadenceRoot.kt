@@ -523,7 +523,7 @@ fun CadenceRoot(
                                     onPlayTracks = viewModel::playFromYtCollection,
                                     onOpenSubCollection = viewModel::openYtCollection,
                                     onDownloadTrack = viewModel::downloadTrack,
-                                    isPinned = uiState.pinnedCollections.any { it.browseId == col.browseId },
+                                    isPinned = uiState.pinnedCollections.any { it.browseId == detail.browseId },
                                     onTogglePin = viewModel::togglePinCollection,
                                 )
                             }

@@ -748,6 +748,7 @@ fun LibraryScreen(
                         LibraryFilter.ALL -> "Songs"
                         LibraryFilter.LOSSLESS -> "Lossless"
                         LibraryFilter.FAVORITES -> "Favorites"
+                        LibraryFilter.OFFLINE -> "Offline"
                     },
                     style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
                     color = MaterialTheme.colorScheme.onSurface
