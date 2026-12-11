@@ -20,7 +20,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil3.compose.SubcomposeAsyncImage
+import androidx.compose.runtime.remember
+import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.cadence.music.R
@@ -114,30 +115,21 @@ fun ArtworkThumb(
             )
         } else {
             val context = LocalContext.current
-            SubcomposeAsyncImage(
-                model = ImageRequest.Builder(context)
+            val fallbackPainter = painterResource(id = fallbackRes)
+            val request = remember(artUri) {
+                ImageRequest.Builder(context)
                     .data(artUri)
+                    .size(384)
                     .crossfade(true)
-                    .build(),
+                    .build()
+            }
+            AsyncImage(
+                model = request,
                 contentDescription = contentDescription,
+                placeholder = fallbackPainter,
+                error = fallbackPainter,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                loading = {
-                    Image(
-                        painter = painterResource(id = fallbackRes),
-                        contentDescription = contentDescription,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                },
-                error = {
-                    Image(
-                        painter = painterResource(id = fallbackRes),
-                        contentDescription = contentDescription,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
             )
         }
     }

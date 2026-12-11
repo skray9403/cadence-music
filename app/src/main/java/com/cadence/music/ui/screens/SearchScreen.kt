@@ -178,26 +178,19 @@ fun SearchScreen(
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
                 }
-                itemsIndexed(
+                items(
                     uiState.ytHomeTracks,
-                    key = { _, it -> "pick-${it.ytVideoId ?: it.id}" },
-                ) { idx, track ->
-                    Box(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 1.5.dp)
-                            .clip(m3eSegmentedItemShape(idx, uiState.ytHomeTracks.size))
-                            .background(MaterialTheme.colorScheme.surfaceContainerLow),
-                    ) {
-                        SearchTrackRow(
-                            track = track,
-                            isActive = uiState.currentTrack?.id == track.id,
-                            isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
-                            downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
-                            onDownload = { onDownloadTrack(track) },
-                            onClick = { onPlayTrack(track) },
-                            showDivider = false,
-                        )
-                    }
+                    key = { "pick-${it.ytVideoId ?: it.id}" },
+                ) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
+                        onClick = { onPlayTrack(track) },
+                        showDivider = false,
+                    )
                 }
             }
         } else {

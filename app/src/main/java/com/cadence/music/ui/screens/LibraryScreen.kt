@@ -42,7 +42,11 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,6 +75,7 @@ import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.navigation.LibraryRoute
 import kotlinx.coroutines.flow.SharedFlow
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun LibraryScreen(
     uiState: PlayerUiState,
@@ -126,27 +131,41 @@ fun LibraryScreen(
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     if (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) {
-                        CircularProgressIndicator(
+                        LoadingIndicator(
                             color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp).padding(end = 4.dp)
+                            modifier = Modifier.size(32.dp),
                         )
                     } else {
-                        IconButton(onClick = onRefreshYouTube) {
+                        FilledTonalIconButton(
+                            onClick = onRefreshYouTube,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Refresh YouTube Music",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
-                    IconButton(onClick = onOpenSettings) {
+                    FilledTonalIconButton(
+                        onClick = onOpenSettings,
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.primary,
+                        ),
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }

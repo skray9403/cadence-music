@@ -574,11 +574,8 @@ fun NowPlayingSheet(
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
                     exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
                 ) {
-                    val screenHeightDp = LocalConfiguration.current.screenHeightDp
-                    val transportGap = if (screenHeightDp < 740) 20.dp else 30.dp
-                    val utilityGap = if (screenHeightDp < 740) 22.dp else 34.dp
                     Column {
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(18.dp))
                         Scrubber(
                             positionProvider = { uiState.positionMs },
                             durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
@@ -607,7 +604,7 @@ fun NowPlayingSheet(
                                 )
                             },
                         )
-                        Spacer(Modifier.height(transportGap))
+                        Spacer(Modifier.height(56.dp))
                         Transport(
                             isPlaying = uiState.isPlaying,
                             onPrevious = {
@@ -623,7 +620,7 @@ fun NowPlayingSheet(
                                 onSkipNext()
                             },
                         )
-                        Spacer(Modifier.height(utilityGap))
+                        Spacer(Modifier.height(58.dp))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceAround,
@@ -729,15 +726,25 @@ private fun LyricsSourcePillRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                listOf(-500L to "-0.5s", -100L to "-0.1s", 100L to "+0.1s", 500L to "+0.5s").forEach { (d, lbl) ->
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable { onNudgeOffset(d) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                val nudges = listOf(-500L to "-0.5s", -100L to "-0.1s", 100L to "+0.1s", 500L to "+0.5s")
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    nudges.forEachIndexed { idx, (d, lbl) ->
+                        val shape = RoundedCornerShape(
+                            topStart = if (idx == 0) 20.dp else 6.dp,
+                            bottomStart = if (idx == 0) 20.dp else 6.dp,
+                            topEnd = if (idx == nudges.lastIndex) 20.dp else 6.dp,
+                            bottomEnd = if (idx == nudges.lastIndex) 20.dp else 6.dp,
+                        )
+                        Box(
+                            Modifier
+                                .tactilePress(0.94f)
+                                .clip(shape)
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable { onNudgeOffset(d) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) {
+                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color.White)
+                        }
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -885,10 +892,14 @@ private fun FullBleedArtwork(
 
         var naturalAspect by remember(data) { mutableFloatStateOf(1f) }
         val isWideVideoThumb = motionPosterUrl.isNullOrBlank() && naturalAspect > 1.28f
-        val heroAspect = when {
-            !motionPosterUrl.isNullOrBlank() -> CoverAspect
-            isWideVideoThumb -> 1.04f
-            else -> 0.96f
+        // Lock stable aspect ratio so wide YT thumbnails never jump vertically after decode
+        val heroAspect = if (!motionPosterUrl.isNullOrBlank()) CoverAspect else 0.98f
+        val fgRequest = remember(data) {
+            ImageRequest.Builder(context)
+                .data(data)
+                .size(1080)
+                .crossfade(true)
+                .build()
         }
         Box(
             artModifier
@@ -929,7 +940,7 @@ private fun FullBleedArtwork(
             contentAlignment = if (isWideVideoThumb) Alignment.Center else Alignment.TopCenter,
         ) {
             AsyncImage(
-                model = data,
+                model = fgRequest,
                 contentDescription = null,
                 contentScale = if (isWideVideoThumb) ContentScale.FillWidth else ContentScale.Crop,
                 onSuccess = { state ->
@@ -1063,11 +1074,29 @@ private fun TitleRow(
             }
             Spacer(Modifier.width(10.dp))
         }
-        CircleButton(
-            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            description = "Favorite",
-            onClick = onFavorite,
-        )
+        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            val favPrimary = MaterialTheme.colorScheme.primary
+            val favOnPrimary = MaterialTheme.colorScheme.onPrimary
+            M3eMorphButton(
+                onClick = onFavorite,
+                active = isFavorite,
+                restCorner = 18.dp,
+                pressedCorner = 9.dp,
+                activeCorner = 11.dp,
+                containerColor = Color.White.copy(alpha = 0.15f),
+                pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                activeContainerColor = favPrimary,
+                pressedScale = 0.88f,
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(
+                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                    tint = if (isFavorite) favOnPrimary else Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
         Spacer(Modifier.width(10.dp))
         Box {
             CircleButton(
@@ -1472,28 +1501,32 @@ private fun ToggleIcon(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     val tint by animateColorAsState(
         when {
-            active -> Color.White
+            active -> onPrimary
             dimmed -> LocalTint.current.copy(alpha = 0.36f)
             else -> Color.White.copy(alpha = 0.88f)
         },
-        tween(150),
+        LocalCadenceMotion.current.fastEffects(),
         label = "ttint",
     )
-    M3eMorphButton(
-        onClick = onClick,
-        active = active,
-        restCorner = 20.dp,
-        pressedCorner = 10.dp,
-        activeCorner = 11.dp,
-        containerColor = if (dimmed) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.12f),
-        pressedContainerColor = Color.White.copy(alpha = 0.30f),
-        activeContainerColor = Color.White.copy(alpha = 0.26f),
-        pressedScale = 0.88f,
-        modifier = modifier.size(48.dp),
-    ) {
-        Icon(icon, description, tint = tint, modifier = Modifier.size(20.dp))
+    Box(modifier = modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        M3eMorphButton(
+            onClick = onClick,
+            active = active,
+            restCorner = 20.dp,
+            pressedCorner = 10.dp,
+            activeCorner = 12.dp,
+            containerColor = if (dimmed) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.14f),
+            pressedContainerColor = Color.White.copy(alpha = 0.28f),
+            activeContainerColor = primary,
+            pressedScale = 0.88f,
+            modifier = Modifier.size(40.dp),
+        ) {
+            Icon(icon, description, tint = tint, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
@@ -1842,21 +1875,24 @@ private fun QueueToggle(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val bg by animateColorAsState(
-        if (active) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.14f),
-        label = "qbg",
-    )
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
     val fg by animateColorAsState(
-        if (active) accent else Color.White,
+        if (active) onPrimary else Color.White,
+        LocalCadenceMotion.current.fastEffects(),
         label = "qfg",
     )
-    Box(
-        modifier
-            .height(44.dp)
-            .clip(CircleShape)
-            .background(bg)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
+    M3eMorphButton(
+        onClick = onClick,
+        active = active,
+        restCorner = 22.dp,
+        pressedCorner = 10.dp,
+        activeCorner = 12.dp,
+        containerColor = Color.White.copy(alpha = 0.14f),
+        pressedContainerColor = Color.White.copy(alpha = 0.28f),
+        activeContainerColor = primary,
+        pressedScale = 0.94f,
+        modifier = modifier.height(44.dp),
     ) {
         Icon(icon, label, tint = fg, modifier = Modifier.size(22.dp))
     }

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -367,27 +368,87 @@ fun YtCollectionDetailScreen(
                             Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
-                        M3eMorphButton(
-                            onClick = {
-                                if (detail.tracks.isNotEmpty()) {
-                                    onPlayTracks(detail.tracks, detail.tracks.first())
-                                }
-                            },
-                            enabled = detail.tracks.isNotEmpty(),
-                            restCorner = 24.dp,
-                            pressedCorner = 14.dp,
-                            containerColor = Color.White,
-                            pressedContainerColor = Color.White.copy(alpha = 0.88f),
-                            pressedScale = 0.94f,
-                            modifier = Modifier.width(172.dp).height(48.dp),
-                        ) {
+                        var splitMenuOpen by remember { mutableStateOf(false) }
+                        val chevronRot by animateFloatAsState(
+                            targetValue = if (splitMenuOpen) 180f else 0f,
+                            label = "splitChevron",
+                        )
+                        val splitPrimary = MaterialTheme.colorScheme.primary
+                        val splitOnPrimary = MaterialTheme.colorScheme.onPrimary
+                        Box {
                             Row(
-                                horizontalArrangement = Arrangement.Center,
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Rounded.PlayArrow, null, tint = ambientBg, modifier = Modifier.size(24.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Play", color = ambientBg, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                                Box(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .width(126.dp)
+                                        .tactilePress(0.95f)
+                                        .clip(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                                        .background(splitPrimary)
+                                        .clickable(enabled = detail.tracks.isNotEmpty()) {
+                                            if (detail.tracks.isNotEmpty()) {
+                                                onPlayTracks(detail.tracks, detail.tracks.first())
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(Icons.Rounded.PlayArrow, null, tint = splitOnPrimary, modifier = Modifier.size(22.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Play", color = splitOnPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                    }
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .width(44.dp)
+                                        .tactilePress(0.94f)
+                                        .clip(
+                                            if (splitMenuOpen) CircleShape
+                                            else RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 24.dp, bottomEnd = 24.dp)
+                                        )
+                                        .background(splitPrimary)
+                                        .clickable(enabled = detail.tracks.isNotEmpty()) {
+                                            splitMenuOpen = !splitMenuOpen
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.KeyboardArrowDown,
+                                        contentDescription = "More play options",
+                                        tint = splitOnPrimary,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .graphicsLayer { rotationZ = chevronRot },
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = splitMenuOpen,
+                                onDismissRequest = { splitMenuOpen = false },
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Shuffle") },
+                                    onClick = {
+                                        splitMenuOpen = false
+                                        if (detail.tracks.isNotEmpty()) {
+                                            val shuffled = detail.tracks.shuffled()
+                                            onPlayTracks(shuffled, shuffled.first())
+                                        }
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Download all") },
+                                    onClick = {
+                                        splitMenuOpen = false
+                                        detail.tracks.forEach { onDownloadTrack(it) }
+                                    },
+                                )
                             }
                         }
 

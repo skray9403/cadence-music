@@ -323,6 +323,13 @@ fun CadenceRoot(
             val miniCornerPx = with(density) { 30.dp.toPx() }
             val dragSpanPx = with(density) { 460.dp.toPx() }
 
+            // Back from Albums tab returns smoothly to Library instead of exiting the app
+            BackHandler(
+                enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && !hasYtDetail && expand <= 0.25f,
+            ) {
+                scope.launch { pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial()) }
+            }
+
             // Predictive Back peels the full-screen player straight back into the miniplayer pill!
             PredictiveBackHandler(enabled = hasSong && expand > 0.25f) { backFlow ->
                 try {
@@ -386,7 +393,7 @@ fun CadenceRoot(
                 ) {
                     activeAlbumDetailId?.let { albId ->
                         PredictiveBackContainer(
-                            enabled = !isSearchActive && !showSettings && expand <= 0.25f,
+                            enabled = !hasYtDetail && !isSearchActive && !showSettings && expand <= 0.25f,
                             onBack = { activeAlbumDetailId = null },
                         ) {
                             OpaqueRouteContainer(surfaceBg) {
@@ -446,7 +453,6 @@ fun CadenceRoot(
                                 onQueryChange = viewModel::setSearchQuery,
                                 onPlayTrack = { track ->
                                     viewModel.playTrack(track)
-                                    isSearchActive = false
                                 },
                                 onDownloadTrack = viewModel::downloadTrack,
                                 onOpenYtCollection = { browseId ->
