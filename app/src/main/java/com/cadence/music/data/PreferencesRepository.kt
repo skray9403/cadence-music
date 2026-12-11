@@ -28,6 +28,7 @@ class PreferencesRepository(private val context: Context) {
         val DSP_CONFIG_JSON = stringPreferencesKey("dsp_config_json")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LOCKSCREEN_PLAYER = booleanPreferencesKey("lockscreen_player_enabled")
+        val BREATHING_BACKDROP = booleanPreferencesKey("breathing_backdrop_enabled")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         val GAPLESS_PLAYBACK = booleanPreferencesKey("gapless_playback")
         val AUTOPLAY_INFINITY = booleanPreferencesKey("autoplay_infinity")
@@ -45,7 +46,8 @@ class PreferencesRepository(private val context: Context) {
             ytCookie = prefs[Keys.YT_COOKIE].orEmpty(),
             dspConfigJson = prefs[Keys.DSP_CONFIG_JSON].orEmpty(),
             themeMode = themeMode,
-            lockscreenPlayerEnabled = prefs[Keys.LOCKSCREEN_PLAYER] ?: false,
+            lockscreenPlayerEnabled = false,
+            breathingBackdropEnabled = prefs[Keys.BREATHING_BACKDROP] ?: true,
             crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
             gaplessPlayback = prefs[Keys.GAPLESS_PLAYBACK] ?: true,
             autoplayInfinity = prefs[Keys.AUTOPLAY_INFINITY] ?: true,
