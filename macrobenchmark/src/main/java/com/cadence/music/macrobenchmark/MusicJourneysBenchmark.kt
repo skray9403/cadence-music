@@ -43,16 +43,18 @@ class MusicJourneysBenchmark {
             device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
         },
     ) {
-        val list = device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
-        list.setGestureMargin(device.displayWidth / 5)
+        device.waitForTag(BenchmarkTargets.TAG_PLAYLIST_LIST)
+        val cx = device.displayWidth / 2
+        val yTop = (device.displayHeight * 0.22f).toInt()
+        val yBot = (device.displayHeight * 0.78f).toInt()
 
         repeat(3) {
-            list.fling(Direction.DOWN)
-            SystemClock.sleep(450L)
+            device.swipe(cx, yBot, cx, yTop, 8)
+            SystemClock.sleep(350L)
         }
         repeat(2) {
-            list.fling(Direction.UP)
-            SystemClock.sleep(450L)
+            device.swipe(cx, yTop, cx, yBot, 8)
+            SystemClock.sleep(350L)
         }
     }
 
@@ -118,16 +120,18 @@ class MusicJourneysBenchmark {
             SystemClock.sleep(450L)
         },
     ) {
-        val lyrics = device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
-        lyrics.setGestureMargin(device.displayWidth / 5)
+        device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
+        val cx = device.displayWidth / 2
+        val yTop = (device.displayHeight * 0.25f).toInt()
+        val yBot = (device.displayHeight * 0.75f).toInt()
 
         repeat(3) {
-            lyrics.fling(Direction.DOWN)
-            SystemClock.sleep(450L)
+            device.swipe(cx, yBot, cx, yTop, 8)
+            SystemClock.sleep(350L)
         }
         repeat(2) {
-            lyrics.fling(Direction.UP)
-            SystemClock.sleep(450L)
+            device.swipe(cx, yTop, cx, yBot, 8)
+            SystemClock.sleep(350L)
         }
     }
 }

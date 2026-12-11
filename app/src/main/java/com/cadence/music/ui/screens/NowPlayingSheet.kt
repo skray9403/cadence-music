@@ -2192,26 +2192,16 @@ private fun LyricsPanel(
             val isActive = i == active
             val distance = abs(i - active)
             val isManualScrolling = dragged || userPausedFollow
-            val targetBlurDp = when {
-                isManualScrolling || isActive -> 0.dp
-                distance == 1 -> 1.6.dp
-                distance == 2 -> 3.2.dp
-                else -> 5.2.dp
-            }
-            val blurRadius by animateDpAsState(
-                targetValue = targetBlurDp,
-                animationSpec = spring(dampingRatio = 0.95f, stiffness = 280f),
-                label = "lblur",
-            )
             val alpha by animateFloatAsState(
                 when {
                     isActive -> 1f
                     isManualScrolling -> 0.68f
-                    i < active -> 0.30f
-                    distance == 1 -> 0.44f
-                    else -> 0.34f
+                    i < active -> 0.28f
+                    distance == 1 -> 0.42f
+                    distance == 2 -> 0.32f
+                    else -> 0.24f
                 },
-                tween(320),
+                spring(dampingRatio = 0.90f, stiffness = 300f),
                 label = "la",
             )
             val scale by animateFloatAsState(
@@ -2235,7 +2225,6 @@ private fun LyricsPanel(
                         translationY = liftY
                         transformOrigin = TransformOrigin(0f, 0.5f)
                     }
-                    .then(if (blurRadius > 0.1.dp) Modifier.blur(blurRadius) else Modifier)
                     .combinedClickable(
                         onClick = {
                             val targetMs = (line.startMs + offsetMs).coerceAtLeast(0L)

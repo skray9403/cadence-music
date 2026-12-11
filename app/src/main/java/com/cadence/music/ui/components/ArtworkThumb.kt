@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.allowRgb565
 import coil3.request.crossfade
 import androidx.compose.material.icons.rounded.MusicNote
 import com.cadence.music.R
@@ -78,6 +79,7 @@ fun ArtworkThumb(
                 ImageRequest.Builder(context)
                     .data(artUri)
                     .size(384)
+                    .allowRgb565(true)
                     .crossfade(true)
                     .build()
             }
@@ -101,60 +103,61 @@ fun LiveEqualizerOverlay(
     isPlaying: Boolean,
     modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
 ) {
-    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "liveEqBars")
-    val b1 = if (isPlaying) {
-        transition.animateFloat(
-            initialValue = 0.25f,
-            targetValue = 0.95f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(380),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+    val b1State = if (isPlaying) {
+        val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "liveEqBars")
+        Triple(
+            transition.animateFloat(
+                initialValue = 0.25f,
+                targetValue = 0.95f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = androidx.compose.animation.core.tween(380),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+                ),
+                label = "eq1",
             ),
-            label = "eq1",
-        ).value
-    } else 0.22f
-    val b2 = if (isPlaying) {
-        transition.animateFloat(
-            initialValue = 0.85f,
-            targetValue = 0.20f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(460),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            transition.animateFloat(
+                initialValue = 0.85f,
+                targetValue = 0.20f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = androidx.compose.animation.core.tween(460),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+                ),
+                label = "eq2",
             ),
-            label = "eq2",
-        ).value
-    } else 0.22f
-    val b3 = if (isPlaying) {
-        transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.88f,
-            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                animation = androidx.compose.animation.core.tween(320),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            transition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 0.88f,
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    animation = androidx.compose.animation.core.tween(320),
+                    repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+                ),
+                label = "eq3",
             ),
-            label = "eq3",
-        ).value
-    } else 0.22f
+        )
+    } else null
 
-    androidx.compose.foundation.layout.Box(
-        modifier = modifier
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)),
-        contentAlignment = androidx.compose.ui.Alignment.Center,
+    androidx.compose.foundation.Canvas(
+        modifier = modifier.background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)),
     ) {
-        androidx.compose.foundation.layout.Row(
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.5.dp),
-            verticalAlignment = androidx.compose.ui.Alignment.Bottom,
-            modifier = androidx.compose.ui.Modifier.height(16.dp),
-        ) {
-            listOf(b1, b2, b3).forEach { frac ->
-                androidx.compose.foundation.layout.Box(
-                    modifier = androidx.compose.ui.Modifier
-                        .width(3.dp)
-                        .height((16f * frac).dp)
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.5.dp))
-                        .background(androidx.compose.ui.graphics.Color.White),
-                )
-            }
+        val f1 = b1State?.first?.value ?: 0.22f
+        val f2 = b1State?.second?.value ?: 0.22f
+        val f3 = b1State?.third?.value ?: 0.22f
+        val barW = 3.dp.toPx()
+        val gap = 2.5.dp.toPx()
+        val maxH = 16.dp.toPx()
+        val totalW = barW * 3f + gap * 2f
+        val startX = (size.width - totalW) / 2f
+        val bottomY = (size.height + maxH) / 2f
+        val radius = androidx.compose.ui.geometry.CornerRadius(1.5.dp.toPx(), 1.5.dp.toPx())
+        val fracs = floatArrayOf(f1, f2, f3)
+        for (i in 0..2) {
+            val h = maxH * fracs[i]
+            drawRoundRect(
+                color = androidx.compose.ui.graphics.Color.White,
+                topLeft = androidx.compose.ui.geometry.Offset(startX + i * (barW + gap), bottomY - h),
+                size = androidx.compose.ui.geometry.Size(barW, h),
+                cornerRadius = radius,
+            )
         }
     }
 }

@@ -420,7 +420,7 @@ fun LibraryScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }) { ytTrack ->
+                        items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }, contentType = { "shelf_track" }) { ytTrack ->
                             Column(
                                 modifier = Modifier
                                     .width(cardSize)
@@ -450,7 +450,7 @@ fun LibraryScreen(
                                 )
                             }
                         }
-                        items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }) { col ->
+                        items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }, contentType = { "shelf_collection" }) { col ->
                             val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
                             Column(
                                 horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
@@ -523,7 +523,7 @@ fun LibraryScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(uiState.downloadedTracks, key = { "dl-${it.ytVideoId ?: it.id}" }) { dlTrack ->
+                        items(uiState.downloadedTracks, key = { "dl-${it.ytVideoId ?: it.id}" }, contentType = { "dl_card" }) { dlTrack ->
                             Column(
                                 modifier = Modifier
                                     .width(136.dp)
@@ -748,7 +748,8 @@ fun LibraryScreen(
 
         items(
             items = filteredTracks,
-            key = { it.id }
+            key = { it.id },
+            contentType = { "track_row" },
         ) { track ->
             val isCurrent = track.id == uiState.currentTrack?.id
             TrackListRow(

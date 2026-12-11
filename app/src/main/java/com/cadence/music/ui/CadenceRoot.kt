@@ -386,6 +386,12 @@ fun CadenceRoot(
             val isPlayerSettled by remember {
                 derivedStateOf { sheetProgress.value >= 0.995f }
             }
+            val isSheetInFlight by remember {
+                derivedStateOf { sheetProgress.value in 0.005f..0.995f }
+            }
+            val activeDockPage by remember {
+                derivedStateOf { if (pagerState.currentPage + pagerState.currentPageOffsetFraction >= 0.5f) 1 else 0 }
+            }
 
             val view = LocalView.current
             val density = LocalDensity.current
@@ -642,7 +648,7 @@ fun CadenceRoot(
                 // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
                 if (!showSettings && activeAlbumDetailId == null) {
                     CadenceBottomDock(
-                        pagerPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
+                        pagerPosition = activeDockPage.toFloat(),
                         track = uiState.currentTrack,
                         isPlaying = uiState.isPlaying,
                         playbackPositionFlow = viewModel.playbackPosition,
@@ -678,7 +684,7 @@ fun CadenceRoot(
                         onMiniArtBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniArtBounds = rect },
                         hideMiniArt = uiState.currentTrack != null &&
                             uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
-                            sheetProgress.value in 0.005f..0.995f &&
+                            isSheetInFlight &&
                             miniArtBounds != Rect.Zero,
                         onDragExpandDelta = { dy ->
                             scope.launch {

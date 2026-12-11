@@ -84,7 +84,7 @@ fun WavyScrubber(
             cap = StrokeCap.Round
         )
 
-        wavePath.reset()
+        wavePath.rewind()
         val maxAmp = 5.5.dp.toPx() * amplitudeState.value
         val phase = phaseState.value
         val wavelength = 24.dp.toPx()
