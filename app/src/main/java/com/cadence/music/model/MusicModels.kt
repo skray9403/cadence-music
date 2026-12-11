@@ -36,6 +36,7 @@ data class CadencePreferences(
     val appleMusicCrossMatch: Boolean = true,
     val usbDirectAudio: Boolean = true,
     val ytCookie: String = "",
+    val appleMusicToken: String = "",
     val dspConfigJson: String = "",
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val breathingBackdropEnabled: Boolean = true,

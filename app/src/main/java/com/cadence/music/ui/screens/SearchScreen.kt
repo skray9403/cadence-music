@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cadence.music.model.PlayerUiState
+import com.cadence.music.data.CleanStudioGuard
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
@@ -97,11 +98,12 @@ fun SearchScreen(
 
     val quickQueries = remember(uiState.ytHomeTracks, uiState.tracks) {
         val dynamic = (uiState.ytHomeTracks + uiState.tracks)
+            .filter { CleanStudioGuard.isCleanStudioTrack(it) }
             .map { it.artist.substringBefore(",").substringBefore("&").substringBefore("·").trim() }
-            .filter { it.length in 2..28 && !it.equals("Unknown Artist", ignoreCase = true) }
+            .filter { it.length in 2..26 && !it.equals("Unknown Artist", ignoreCase = true) }
             .distinct()
             .take(6)
-        dynamic.ifEmpty { listOf("Arijit Singh", "AR Rahman", "Pritam", "Shreya Ghoshal", "Sonu Nigam") }
+        dynamic.ifEmpty { listOf("Arijit Singh", "AR Rahman", "Pritam", "Shreya Ghoshal", "Taylor Swift") }
     }
 
     var searchScope by rememberSaveable { mutableStateOf(0) } // 0 = Catalog, 1 = Your library
@@ -202,72 +204,63 @@ fun SearchScreen(
                 }
             }
         } else {
-            // Scope tabs: Catalog | Your library
-            item(key = "scope-tabs") {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            // M3 Expressive pill filter bar: Scope (Catalog | Library) + Category chips
+            item(key = "filter-pills") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         listOf("Catalog", "Your library").forEachIndexed { idx, label ->
                             val selected = searchScope == idx
-                            Column(
+                            Box(
                                 modifier = Modifier
                                     .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    )
                                     .clickable { searchScope = idx }
-                                    .padding(top = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = label.uppercase(),
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        letterSpacing = 0.6.sp,
-                                    ),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 8.dp),
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(2.5.dp)
-                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), thickness = 0.5.dp)
-                }
-            }
-
-            if (searchScope == 0) {
-                // Category filter tabs: Top results | Artists | Albums | Playlists | Songs
-                item(key = "category-tabs") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(18.dp),
-                    ) {
-                        val cats = listOf("Top results", "Artists", "Albums", "Playlists", "Songs")
-                        itemsIndexed(cats) { idx, label ->
-                            val selected = searchCategory == idx
-                            Column(
-                                modifier = Modifier.clickable { searchCategory = idx },
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Text(
-                                    text = label.uppercase(),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                                        letterSpacing = 0.5.sp,
-                                    ),
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(bottom = 6.dp),
-                                )
+                    if (searchScope == 0) {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val cats = listOf("All", "Artists", "Albums", "Playlists", "Songs")
+                            itemsIndexed(cats) { idx, label ->
+                                val selected = searchCategory == idx
                                 Box(
                                     modifier = Modifier
-                                        .width(28.dp)
-                                        .height(2.dp)
-                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
-                                )
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (selected) MaterialTheme.colorScheme.primary
+                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        )
+                                        .clickable { searchCategory = idx }
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -434,22 +427,7 @@ fun SearchScreen(
             }
         }
     }
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(bottomInsetPadding + 88.dp)
-                .imePadding()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Transparent,
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                            MaterialTheme.colorScheme.surface,
-                        )
-                    )
-                ),
-        )
+
     }
 }
 

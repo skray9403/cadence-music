@@ -132,6 +132,7 @@ fun CadenceBottomDock(
     isPlaying: Boolean,
     progress: Float,
     isSearchActive: Boolean,
+    showBottomFade: Boolean = true,
     searchQuery: String,
     isSearchingYt: Boolean,
     onSelectPage: (Int) -> Unit,
@@ -217,7 +218,7 @@ fun CadenceBottomDock(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        // Touch-blocking bar backdrop only during active Search (no tall white haze over Artist/Album/Home screens)
+        // Subtle compact bottom fade ONLY on Home & Albums; crisp transparent touch-blocker on Search
         if (isSearchActive) {
             Box(
                 modifier = Modifier
@@ -225,13 +226,27 @@ fun CadenceBottomDock(
                     .align(Alignment.BottomCenter)
                     .imePadding()
                     .navigationBarsPadding()
-                    .height(BarHeight + 14.dp)
-                    .background(colorScheme.surface.copy(alpha = 0.92f))
+                    .height(BarHeight + 10.dp)
                     .clickable(
                         interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                         indication = null,
                         onClick = {},
                     ),
+            )
+        } else if (showBottomFade) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.55f to colorScheme.surface.copy(alpha = 0.68f),
+                            1.0f to colorScheme.surface.copy(alpha = 0.95f),
+                        ),
+                    )
+                    .navigationBarsPadding()
+                    .height(BarHeight + 8.dp),
             )
         }
     Box(

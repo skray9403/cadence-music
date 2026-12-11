@@ -297,6 +297,7 @@ fun CadenceRoot(
                                 onToggleCleanStudioGuard = viewModel::setCleanStudioGuard,
                                 onSelectSmartCacheCapGb = viewModel::setSmartCacheCapGb,
                                 onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
+                                onSaveAppleMusicToken = viewModel::setAppleMusicToken,
                 )
             }
         }
@@ -618,6 +619,7 @@ fun CadenceRoot(
                                 onToggleCleanStudioGuard = viewModel::setCleanStudioGuard,
                                 onSelectSmartCacheCapGb = viewModel::setSmartCacheCapGb,
                                 onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
+                                onSaveAppleMusicToken = viewModel::setAppleMusicToken,
                             )
                         }
                     }
@@ -644,6 +646,7 @@ fun CadenceRoot(
                         isPlaying = uiState.isPlaying,
                         progress = uiState.progress,
                         isSearchActive = isSearchActive,
+                        showBottomFade = uiState.activeYtCollection == null,
                         searchQuery = uiState.searchQuery,
                         isSearchingYt = uiState.isSearchingYt,
                         onSelectPage = { idx ->

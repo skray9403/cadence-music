@@ -280,6 +280,7 @@ fun NowPlayingSheet(
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var showSignalPathSheet by rememberSaveable { mutableStateOf(false) }
+    var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
@@ -830,7 +831,7 @@ fun NowPlayingSheet(
                         ) {
                             val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
                             val lyricsActive = mode == PanelMode.Lyrics
-                            val nectarActive = mode == PanelMode.NectarLink || uiState.nectarLink.activePeer != null
+                            val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
                             val queueActive = mode == PanelMode.Queue
 
                             ToggleIcon(
@@ -849,7 +850,7 @@ fun NowPlayingSheet(
                                 active = nectarActive,
                                 accentColor = albumAccent,
                             ) {
-                                mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
+                                showNectarLinkSheet = !showNectarLinkSheet
                             }
                             ToggleIcon(
                                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
@@ -976,7 +977,7 @@ fun NowPlayingSheet(
                                     .background(albumAccent)
                                     .clickable {
                                         showSignalPathSheet = false
-                                        mode = PanelMode.NectarLink
+                                        showNectarLinkSheet = true
                                     }
                                     .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
@@ -984,6 +985,41 @@ fun NowPlayingSheet(
                                 Text("Output switcher", color = onAlbumAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                             }
                         }
+                    }
+                }
+            }
+
+            if (showNectarLinkSheet) {
+                @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                ModalBottomSheet(
+                    onDismissRequest = { showNectarLinkSheet = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Color(0xFF1C1C22),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 20.dp),
+                    ) {
+                        NectarLinkInlinePanel(
+                            state = uiState.nectarLink,
+                            onSelectPeer = {
+                                onNectarSelectPeer(it)
+                                showNectarLinkSheet = false
+                            },
+                            onReturnToPhone = {
+                                onNectarReturnToPhone()
+                                showNectarLinkSheet = false
+                            },
+                            onRescan = onNectarRescan,
+                            onManualConnect = onNectarManualConnect,
+                            accentColor = albumAccent,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

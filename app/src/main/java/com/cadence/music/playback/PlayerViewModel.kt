@@ -228,15 +228,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     albums = buildAlbums(mergedLibrary),
                     currentTrack = nextCurrent,
                     durationMs = nextCurrent?.durationMs ?: state.durationMs,
-                    ytHomeTracks = allSongs.take(24),
+                    ytHomeTracks = CleanStudioGuard.filterIfEnabled(allSongs, state.preferences.cleanStudioGuard).take(24),
                     ytHomeShelves = shelves,
-                    ytRecommendedTracks = if (state.ytRecommendedTracks.isEmpty()) allSongs.take(18) else state.ytRecommendedTracks,
+                    ytRecommendedTracks = if (state.ytRecommendedTracks.isEmpty()) CleanStudioGuard.filterIfEnabled(allSongs, state.preferences.cleanStudioGuard).take(18) else state.ytRecommendedTracks,
                     ytAlbums = allCollections,
                     isLoadingYtHome = false,
                 )
             }
             enrichAppleArtInBackground(allSongs.take(48))
             enrichCollectionsAppleArtInBackground(allCollections.take(32))
+            val amToken = _uiState.value.preferences.appleMusicToken
+            if (amToken.isNotBlank()) syncAppleMusicLibrary(amToken)
         }
     }
 
@@ -286,6 +288,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openYtCollection(browseId: String) {
+        if (browseId.startsWith("APPLE_LIB_PL:")) {
+            val plId = browseId.removePrefix("APPLE_LIB_PL:")
+            val token = _uiState.value.preferences.appleMusicToken
+            val cachedCard = _uiState.value.ytAlbums.firstOrNull { it.browseId == browseId }
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        isLoadingYtBrowse = true,
+                        activeYtCollection = YtCollectionDetail(
+                            browseId = browseId,
+                            title = cachedCard?.title ?: "Loading…",
+                            subtitle = "Apple Music Library",
+                            meta = "Synced Playlist",
+                            artUri = cachedCard?.artUri,
+                            type = "PLAYLIST",
+                        ),
+                    )
+                }
+                val detail = withContext(Dispatchers.IO) {
+                    val queries = AppleMusicMatcher.fetchLibraryPlaylistTracks(token, plId).take(50)
+                    val resolved = mutableListOf<Track>()
+                    for (q in queries) {
+                        val hit = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
+                        if (hit != null && resolved.none { it.ytVideoId == hit.ytVideoId }) resolved.add(hit)
+                    }
+                    YtCollectionDetail(
+                        browseId = browseId,
+                        title = cachedCard?.title ?: "Library Playlist",
+                        subtitle = "Apple Music Library",
+                        meta = "${resolved.size} songs",
+                        artUri = cachedCard?.artUri,
+                        type = "PLAYLIST",
+                        tracks = resolved,
+                    )
+                }
+                _uiState.update { it.copy(activeYtCollection = detail, isLoadingYtBrowse = false) }
+            }
+            return
+        }
         if (browseId.startsWith("APPLE_PL:")) {
             val appleUrl = browseId.removePrefix("APPLE_PL:")
             val cachedCard = _uiState.value.appleSearchPlaylists.firstOrNull { it.browseId == browseId }
@@ -1170,6 +1211,46 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 vocalReductionAmount = amount.coerceIn(0f, 1f),
             ),
         )
+    }
+
+    fun setAppleMusicToken(token: String) {
+        viewModelScope.launch {
+            val cleaned = token.trim()
+            prefsRepo.setAppleMusicToken(cleaned)
+            if (cleaned.isBlank()) {
+                _uiState.update { state ->
+                    state.copy(
+                        ytAlbums = state.ytAlbums.filterNot { it.browseId.startsWith("APPLE_LIB_PL:") },
+                        toastMessage = "Apple Music disconnected",
+                    )
+                }
+                delay(2200L)
+                _uiState.update { if (it.toastMessage == "Apple Music disconnected") it.copy(toastMessage = null) else it }
+            } else {
+                syncAppleMusicLibrary(cleaned)
+            }
+        }
+    }
+
+    private fun syncAppleMusicLibrary(token: String) {
+        if (token.isBlank()) return
+        viewModelScope.launch {
+            val playlists = AppleMusicMatcher.fetchLibraryPlaylists(token)
+            if (playlists.isNotEmpty()) {
+                _uiState.update { state ->
+                    val merged = (playlists + state.ytAlbums.filterNot { it.browseId.startsWith("APPLE_LIB_PL:") })
+                        .distinctBy { it.browseId }
+                    state.copy(
+                        ytAlbums = merged,
+                        toastMessage = "Synced ${playlists.size} Apple Music playlists",
+                    )
+                }
+            } else {
+                _uiState.update { it.copy(toastMessage = "Could not sync Apple Music token") }
+            }
+            delay(2600L)
+            _uiState.update { it.copy(toastMessage = null) }
+        }
     }
 
     fun setCrossfadeSeconds(seconds: Int) {

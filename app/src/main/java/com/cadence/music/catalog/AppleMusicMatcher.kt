@@ -560,37 +560,117 @@ object AppleMusicMatcher {
         val html = httpGet("https://music.apple.com/in/search?term=$encoded", acceptHtml = true)
             ?: return@withContext emptyList()
         val results = LinkedHashMap<String, YtCollection>()
-        val urlRegex = Regex("""https://music\.apple\.com/[a-z]{2}/playlist/([^/"]+)/pl\.[A-Za-z0-9_-]+""")
-        val titleAfterUrl = Regex(""""title"\s*:\s*"([^"]{2,90})"""")
+        val urlRegex = Regex("""https://music\.apple\.com/[a-z]{2}/playlist/([^/"]+)/pl\.[A-Za-z0-9._-]+""")
+        val titleRegex = Regex(""""title"\s*:\s*"([^"]{2,90})"""")
         val curatorRegex = Regex(""""(?:curatorName|subtitle)"\s*:\s*"([^"]{2,70})"""")
-        val artRegex = Regex("""https://is[0-9]-ssl\.mzstatic\.com/image/thumb/[^"\s]+?/(?:\{w\}x\{h\}|[0-9]+x[0-9]+)[^"\s]*\.(?:jpg|webp|png)""")
+        val artRegex = Regex("""https://is[0-9]-ssl\.mzstatic\.com/image/thumb/[^"\s\\]+?(?:/(?:\{w\}x\{h\}|[0-9]+x[0-9]+)[^"\s\\]*\.(?:jpg|webp|png|\{f\}))""")
 
         for (m in urlRegex.findAll(html)) {
             val url = m.value
             if (results.containsKey(url)) continue
-            val start = (m.range.first - 600).coerceAtLeast(0)
-            val end = (m.range.last + 600).coerceAtMost(html.length)
+            val start = (m.range.first - 1400).coerceAtLeast(0)
+            val end = (m.range.last + 1400).coerceAtMost(html.length)
             val window = html.substring(start, end)
             val slugTitle = m.groupValues[1].replace("-", " ")
                 .split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
-            val title = titleAfterUrl.find(window)?.groupValues?.getOrNull(1)
-                ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+            val title = titleRegex.find(window)?.groupValues?.getOrNull(1)
+                ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() && !it.startsWith("http") && it.length <= 70 }
                 ?: slugTitle
             val curator = curatorRegex.find(window)?.groupValues?.getOrNull(1)
                 ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() }
-                ?: "Apple Music"
-            val art = artRegex.find(window)?.value
-                ?.replace("{w}", "600")?.replace("{h}", "600")?.replace("{f}", "jpg")
+                ?: "Editorial Playlist"
+            val rawArt = artRegex.find(window)?.value
+                ?.replace("\\/", "/")
+                ?.replace("{w}", "600")?.replace("{h}", "600")
+                ?.replace("{c}", "bb")?.replace("{f}", "jpg")
             results[url] = YtCollection(
                 browseId = "APPLE_PL:$url",
                 title = title,
                 subtitle = curator,
-                artUri = art,
+                artUri = rawArt,
                 type = "PLAYLIST",
             )
-            if (results.size >= 8) break
+            if (results.size >= 12) break
         }
         results.values.toList()
+    }
+
+    @Volatile private var cachedWebDevToken: String? = null
+
+    private fun fetchWebDeveloperToken(): String? {
+        cachedWebDevToken?.let { return it }
+        val html = httpGet("https://music.apple.com/in/browse", acceptHtml = true) ?: return null
+        val jsPath = Regex("""/assets/index~[A-Za-z0-9._-]+\.js|/assets/index-[A-Za-z0-9._-]+\.js""")
+            .find(html)?.value ?: return null
+        val js = httpGet("https://music.apple.com$jsPath", acceptHtml = false) ?: return null
+        val jwt = Regex("""eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6[A-Za-z0-9._-]+""")
+            .find(js)?.value ?: return null
+        cachedWebDevToken = jwt
+        return jwt
+    }
+
+    private fun appleAmpGet(url: String, userToken: String): String? = runCatching {
+        val devToken = fetchWebDeveloperToken() ?: return null
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 8_000
+            readTimeout = 10_000
+            setRequestProperty("Authorization", "Bearer $devToken")
+            setRequestProperty("Music-User-Token", userToken.trim())
+            setRequestProperty("Origin", "https://music.apple.com")
+            setRequestProperty("Referer", "https://music.apple.com/")
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 Safari/605.1.15")
+        }
+        if (conn.responseCode !in 200..299) {
+            conn.disconnect()
+            return null
+        }
+        conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
+    }.getOrNull()
+
+    suspend fun fetchLibraryPlaylists(userToken: String): List<YtCollection> = withContext(Dispatchers.IO) {
+        if (userToken.isBlank()) return@withContext emptyList()
+        val body = appleAmpGet("https://amp-api.music.apple.com/v1/me/library/playlists?limit=50", userToken)
+            ?: return@withContext emptyList()
+        runCatching {
+            val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                    val attrs = item.optJSONObject("attributes") ?: continue
+                    val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
+                    val artUrl = attrs.optJSONObject("artwork")?.optString("url")
+                        ?.replace("{w}", "600")?.replace("{h}", "600")
+                        ?.takeIf { it.startsWith("http") }
+                    add(
+                        YtCollection(
+                            browseId = "APPLE_LIB_PL:$id",
+                            title = name,
+                            subtitle = "Library Playlist",
+                            artUri = artUrl,
+                            type = "PLAYLIST",
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun fetchLibraryPlaylistTracks(userToken: String, playlistId: String): List<String> = withContext(Dispatchers.IO) {
+        if (userToken.isBlank() || playlistId.isBlank()) return@withContext emptyList()
+        val body = appleAmpGet("https://amp-api.music.apple.com/v1/me/library/playlists/$playlistId/tracks?limit=100", userToken)
+            ?: return@withContext emptyList()
+        runCatching {
+            val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val attrs = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
+                    val title = attrs.optString("name").trim()
+                    val artist = attrs.optString("artistName").trim()
+                    if (title.isNotBlank()) add(if (artist.isNotBlank()) "$title $artist" else title)
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     private fun httpGet(url: String, acceptHtml: Boolean = false): String? = runCatching {

@@ -84,6 +84,7 @@ fun SettingsScreen(
     onToggleCleanStudioGuard: (Boolean) -> Unit = {},
     onSelectSmartCacheCapGb: (Int) -> Unit = {},
     onImportPlaylistUrl: (String) -> Unit = {},
+    onSaveAppleMusicToken: (String) -> Unit = {},
 ) {
     val prefs = uiState.preferences
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
@@ -235,6 +236,90 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text("Sign in with YouTube Music", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Apple Music Library Sync (Bring Your Own media-user-token)
+        item(key = "appleMusicAccount") {
+            var tokenInput by rememberSaveable(prefs.appleMusicToken) { mutableStateOf(prefs.appleMusicToken) }
+            val connected = prefs.appleMusicToken.isNotBlank()
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Album,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Apple Music library",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (connected) "Token saved · playlists synced to Library" else "Paste your media-user-token to sync playlists",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (connected) {
+                            FilledTonalButton(
+                                onClick = {
+                                    tokenInput = ""
+                                    onSaveAppleMusicToken("")
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text("Remove", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                    if (!connected) {
+                        OutlinedTextField(
+                            value = tokenInput,
+                            onValueChange = { tokenInput = it },
+                            placeholder = { Text("Paste media-user-token cookie") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            FilledTonalButton(
+                                onClick = { if (tokenInput.isNotBlank()) onSaveAppleMusicToken(tokenInput) },
+                                enabled = tokenInput.isNotBlank(),
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text("Connect & sync", fontWeight = FontWeight.SemiBold)
+                            }
                         }
                     }
                 }

@@ -216,7 +216,7 @@ object CleanStudioGuard {
     private val junkTokens = listOf(
         "lyric video", "lyrics video", "official video", "reaction",
         "1 hour", "10 hours", "slowed", "reverb", "nightcore", "karaoke",
-        "cover by", "live at", "live from", "concert", "full album",
+        "cover by", "live at", "live from", "concert", "full album", "unplugged", "fan made", "jukebox",
     )
 
     fun isCleanStudioTrack(track: Track): Boolean {

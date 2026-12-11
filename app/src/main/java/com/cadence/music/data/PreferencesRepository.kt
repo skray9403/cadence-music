@@ -25,6 +25,7 @@ class PreferencesRepository(private val context: Context) {
         val APPLE_MUSIC_CROSS_MATCH = booleanPreferencesKey("apple_music_cross_match")
         val USB_DIRECT_AUDIO = booleanPreferencesKey("usb_direct_audio")
         val YT_COOKIE = stringPreferencesKey("yt_cookie")
+        val APPLE_MUSIC_TOKEN = stringPreferencesKey("apple_music_token")
         val DSP_CONFIG_JSON = stringPreferencesKey("dsp_config_json")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val BREATHING_BACKDROP = booleanPreferencesKey("breathing_backdrop_enabled")
@@ -43,6 +44,7 @@ class PreferencesRepository(private val context: Context) {
             appleMusicCrossMatch = prefs[Keys.APPLE_MUSIC_CROSS_MATCH] ?: true,
             usbDirectAudio = prefs[Keys.USB_DIRECT_AUDIO] ?: true,
             ytCookie = prefs[Keys.YT_COOKIE].orEmpty(),
+            appleMusicToken = prefs[Keys.APPLE_MUSIC_TOKEN].orEmpty(),
             dspConfigJson = prefs[Keys.DSP_CONFIG_JSON].orEmpty(),
             themeMode = themeMode,
             breathingBackdropEnabled = prefs[Keys.BREATHING_BACKDROP] ?: true,
@@ -64,6 +66,10 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setUsbDirectAudio(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.USB_DIRECT_AUDIO] = enabled }
+    }
+
+    suspend fun setAppleMusicToken(token: String) {
+        context.cadenceDataStore.edit { it[Keys.APPLE_MUSIC_TOKEN] = token.trim() }
     }
 
     suspend fun setYtCookie(cookie: String) {
