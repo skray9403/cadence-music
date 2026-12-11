@@ -451,7 +451,9 @@ fun LibraryScreen(
                             }
                         }
                         items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }) { col ->
+                            val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
                             Column(
+                                horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
                                 modifier = Modifier
                                     .width(146.dp)
                                     .clickable { onOpenYtCollection(col.browseId) }
@@ -460,7 +462,7 @@ fun LibraryScreen(
                                     artUri = col.artUri,
                                     paletteKey = "cobalt",
                                     contentDescription = null,
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = if (isArtistCard) CircleShape else RoundedCornerShape(12.dp),
                                     modifier = Modifier.size(146.dp)
                                 )
                                 Spacer(Modifier.height(6.dp))

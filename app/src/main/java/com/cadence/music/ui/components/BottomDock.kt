@@ -203,14 +203,23 @@ fun CadenceBottomDock(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .height(if (isSearchActive) 112.dp else 104.dp)
                 .align(Alignment.BottomCenter)
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.55f to colorScheme.surface.copy(alpha = 0.72f),
-                        1.0f to colorScheme.surface.copy(alpha = 0.96f),
+                        0.45f to colorScheme.surface.copy(alpha = if (isSearchActive) 0.88f else 0.72f),
+                        1.0f to colorScheme.surface.copy(alpha = 0.98f),
                     ),
+                )
+                .then(
+                    if (isSearchActive) {
+                        Modifier.clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                    } else Modifier
                 ),
         )
     Box(
@@ -234,12 +243,18 @@ fun CadenceBottomDock(
             label = "singleRowDockMorph",
         ) { searching ->
             if (searching) {
+                val searchAccent = if (track != null) {
+                    val base = if (palette.tint != Color.White) palette.tint else palette.top
+                    if (base.luminance() < 0.22f) lerp(base, Color.White, 0.45f) else base
+                } else colorScheme.primary
                 BottomHazySearchBar(
                     query = searchQuery,
                     isSearching = isSearchingYt,
-                    backgroundColor = colorScheme.surfaceContainerHigh,
+                    backgroundColor = dockSurface,
+                    backContainerColor = navSurface,
+                    onBackContainerColor = onNavSurface,
                     borderColor = dockBorder,
-                    accentColor = colorScheme.primary,
+                    accentColor = searchAccent,
                     onQueryChange = onSearchQueryChange,
                     onClose = onCloseSearch,
                 )
@@ -427,6 +442,8 @@ private fun BottomHazySearchBar(
     query: String,
     isSearching: Boolean,
     backgroundColor: Color,
+    backContainerColor: Color,
+    onBackContainerColor: Color,
     borderColor: Color,
     accentColor: Color,
     onQueryChange: (String) -> Unit,
@@ -439,10 +456,16 @@ private fun BottomHazySearchBar(
     val colorScheme = MaterialTheme.colorScheme
     val searchShape = CircleShape
 
+    // Consume all pointer taps across the full search bar width (including the gap between Back and pill)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(BarHeight),
+            .height(BarHeight)
+            .clickable(
+                interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                indication = null,
+                onClick = {},
+            ),
         horizontalArrangement = Arrangement.spacedBy(ChromeGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -451,8 +474,8 @@ private fun BottomHazySearchBar(
             onClick = onClose,
             restCorner = 29.dp,
             pressedCorner = 14.dp,
-            containerColor = colorScheme.secondaryContainer,
-            pressedContainerColor = lerp(colorScheme.secondaryContainer, colorScheme.primary, 0.22f),
+            containerColor = backContainerColor,
+            pressedContainerColor = lerp(backContainerColor, accentColor, 0.22f),
             modifier = Modifier
                 .size(BarHeight)
                 .shadow(
@@ -465,7 +488,7 @@ private fun BottomHazySearchBar(
             Icon(
                 imageVector = Icons.Rounded.ArrowBack,
                 contentDescription = "Close search",
-                tint = colorScheme.onSecondaryContainer,
+                tint = onBackContainerColor,
                 modifier = Modifier.size(22.dp),
             )
         }
@@ -489,7 +512,7 @@ private fun BottomHazySearchBar(
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = colorScheme.primary,
+                tint = accentColor,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(Modifier.width(10.dp))

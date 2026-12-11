@@ -182,6 +182,12 @@ import com.cadence.music.ui.components.editorialCoverRes
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.cadence.music.ui.theme.tactilePress
 import com.cadence.music.ui.theme.LocalCadenceMotion
@@ -259,6 +265,14 @@ fun NowPlayingSheet(
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
     val palette = rememberPearArtworkPalette(current.artUri, current.paletteKey)
+    val albumAccent by animateColorAsState(
+        targetValue = run {
+            val base = if (palette.tint != Color.White) palette.tint else palette.top
+            if (base.luminance() < 0.24f) lerp(base, Color.White, 0.48f) else base
+        },
+        animationSpec = LocalCadenceMotion.current.defaultEffects(),
+        label = "albumAccent",
+    )
 
     var mode by rememberSaveable { mutableStateOf(PanelMode.Artwork) }
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
@@ -474,18 +488,17 @@ fun NowPlayingSheet(
                                     )
                                     HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
                                     DropdownMenuItem(
-                                        text = {
-                                            val active = CadenceDspStore.current().enabled
-                                            Text(if (active) "Turn off audio effects" else "Enable clarity boost", color = Color.White)
-                                        },
-                                        leadingIcon = { Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            val cur = CadenceDspStore.current()
-                                            CadenceDspStore.update(
-                                                if (cur.enabled) cur.copy(enabled = false)
-                                                else cur.copy(enabled = true, clarityEnabled = true, crossfeedEnabled = true)
+                                        text = { Text(if (isFavorite) "Remove from favorites" else "Add to favorites", color = Color.White) },
+                                        leadingIcon = {
+                                            Icon(
+                                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                null,
+                                                tint = if (isFavorite) albumAccent else Color.White.copy(alpha = 0.85f),
                                             )
+                                        },
+                                        onClick = {
                                             showMoreMenu = false
+                                            onToggleFavorite(current.id)
                                         },
                                     )
                                     DropdownMenuItem(
@@ -502,14 +515,6 @@ fun NowPlayingSheet(
                                         onClick = {
                                             showMoreMenu = false
                                             onGoToAlbum(current)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Playing next", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            mode = PanelMode.Queue
                                         },
                                     )
                                     DropdownMenuItem(
@@ -718,7 +723,7 @@ fun NowPlayingSheet(
                                 shuffle = uiState.isShuffleEnabled,
                                 repeatMode = uiState.repeatMode,
                                 autoplayInfinity = uiState.preferences.autoplayInfinity,
-                                accent = topColor,
+                                accent = albumAccent,
                                 onToggleShuffle = onToggleShuffle,
                                 onCycleRepeat = onCycleRepeat,
                                 onToggleAutoplay = { onToggleAutoplayInfinity(!uiState.preferences.autoplayInfinity) },
@@ -741,6 +746,7 @@ fun NowPlayingSheet(
                                 onReturnToPhone = onNectarReturnToPhone,
                                 onRescan = onNectarRescan,
                                 onManualConnect = onNectarManualConnect,
+                                accentColor = albumAccent,
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -770,17 +776,18 @@ fun NowPlayingSheet(
                                         else -> current.codecLabel.ifBlank { "AAC" }
                                     }
                                 )
-                                append(" · ")
                                 val dspOn = CadenceDspStore.current().enabled
                                 val autoBypass = dspOn && CadenceDspStore.current().bypassOnBitPerfectUsb && uiState.usbAudio.isBitPerfectActive
-                                append(
-                                    when {
-                                        uiState.usbAudio.isBitPerfectActive -> "Bit-Perfect USB"
-                                        uiState.usbAudio.uacExclusiveClaimed -> "Direct UAC"
-                                        dspOn && !autoBypass -> "DSP"
-                                        else -> "Direct"
-                                    }
-                                )
+                                val modeTag = when {
+                                    uiState.usbAudio.isBitPerfectActive -> "Bit-Perfect USB"
+                                    uiState.usbAudio.uacExclusiveClaimed -> "USB DAC"
+                                    dspOn && !autoBypass -> "EQ"
+                                    else -> null
+                                }
+                                if (modeTag != null) {
+                                    append(" · ")
+                                    append(modeTag)
+                                }
                             },
                             onBadgeClick = { showSignalPathSheet = true },
                         )
@@ -815,6 +822,7 @@ fun NowPlayingSheet(
                                 icon = Icons.Rounded.FormatQuote,
                                 description = "Lyrics",
                                 active = lyricsActive,
+                                accentColor = albumAccent,
                                 dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
                                 modifier = Modifier.testTag("lyrics_tab_button"),
                             ) {
@@ -824,13 +832,15 @@ fun NowPlayingSheet(
                                 icon = Icons.Rounded.SpeakerGroup,
                                 description = "NectarLink Streaming",
                                 active = nectarActive,
+                                accentColor = albumAccent,
                             ) {
                                 mode = if (mode == PanelMode.NectarLink) PanelMode.Artwork else PanelMode.NectarLink
                             }
                             ToggleIcon(
                                 icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                description = "Playing Next",
+                                description = "Playing next",
                                 active = queueActive,
+                                accentColor = albumAccent,
                             ) {
                                 lyricsTouchTick++
                                 mode = if (mode == PanelMode.Queue) PanelMode.Artwork else PanelMode.Queue
@@ -1920,15 +1930,15 @@ private fun ToggleIcon(
     icon: ImageVector,
     description: String,
     active: Boolean,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     dimmed: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val onAccent = if (accentColor.luminance() > 0.36f) Color(0xFF141418) else Color.White
     val tint by animateColorAsState(
         when {
-            active -> onPrimary
+            active -> onAccent
             dimmed -> Color.White.copy(alpha = 0.52f)
             else -> Color.White.copy(alpha = 0.88f)
         },
@@ -1944,7 +1954,7 @@ private fun ToggleIcon(
             activeCorner = 12.dp,
             containerColor = if (dimmed) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f),
             pressedContainerColor = Color.White.copy(alpha = 0.28f),
-            activeContainerColor = primary,
+            activeContainerColor = accentColor,
             pressedScale = 0.88f,
             modifier = Modifier.size(40.dp),
         ) {
@@ -2197,6 +2207,7 @@ private fun karaoke(text: String, start: Long, end: Long, pos: Long): AnnotatedS
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun QueuePanel(
     upNext: List<Track>,
@@ -2262,69 +2273,106 @@ private fun QueuePanel(
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
             itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { idx, track ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(62.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { onPlayTrack(track) }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                val haptic = LocalHapticFeedback.current
+                val density = LocalDensity.current
+                val dismissState = rememberSwipeToDismissBoxState(
+                    confirmValueChange = { value ->
+                        if (value == SwipeToDismissBoxValue.EndToStart) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onRemoveItem(track)
+                            true
+                        } else false
+                    },
+                )
+                SwipeToDismissBox(
+                    state = dismissState,
+                    enableDismissFromStartToEnd = false,
+                    backgroundContent = {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFFD93848).copy(alpha = 0.85f))
+                                .padding(horizontal = 20.dp),
+                            contentAlignment = Alignment.CenterEnd,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Remove from queue",
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    },
                 ) {
-                    ArtworkThumb(
-                        artUri = track.artUri,
-                        paletteKey = track.paletteKey,
-                        contentDescription = track.title,
-                        shape = RoundedCornerShape(7.dp),
-                        modifier = Modifier.size(46.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            track.title,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            track.artist,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            color = Dim,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (idx > 0) {
-                        Box(
-                            Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable { onMoveItem(idx, idx - 1) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.KeyboardArrowUp, "Move up", tint = Dim, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    if (idx < upNext.lastIndex) {
-                        Box(
-                            Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .clickable { onMoveItem(idx, idx + 1) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.KeyboardArrowDown, "Move down", tint = Dim, modifier = Modifier.size(18.dp))
-                        }
-                    }
-                    Box(
+                    var dragAccumPx by remember(idx, track.id) { mutableFloatStateOf(0f) }
+                    val stepPx = with(density) { 52.dp.toPx() }
+                    Row(
                         Modifier
-                            .size(30.dp)
-                            .clip(CircleShape)
-                            .clickable { onRemoveItem(track) },
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .height(62.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable { onPlayTrack(track) }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.Close, "Remove", tint = Dim, modifier = Modifier.size(16.dp))
+                        ArtworkThumb(
+                            artUri = track.artUri,
+                            paletteKey = track.paletteKey,
+                            contentDescription = track.title,
+                            shape = RoundedCornerShape(7.dp),
+                            modifier = Modifier.size(46.dp),
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                track.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                track.artist,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                color = Dim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .pointerInput(idx, upNext.size) {
+                                    detectDragGestures(
+                                        onDragStart = { dragAccumPx = 0f },
+                                        onDragEnd = { dragAccumPx = 0f },
+                                        onDragCancel = { dragAccumPx = 0f },
+                                        onDrag = { change, dragAmount ->
+                                            change.consume()
+                                            dragAccumPx += dragAmount.y
+                                            if (dragAccumPx <= -stepPx && idx > 0) {
+                                                dragAccumPx = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onMoveItem(idx, idx - 1)
+                                            } else if (dragAccumPx >= stepPx && idx < upNext.lastIndex) {
+                                                dragAccumPx = 0f
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onMoveItem(idx, idx + 1)
+                                            }
+                                        },
+                                    )
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DragHandle,
+                                contentDescription = "Drag to reorder",
+                                tint = Dim,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -2341,10 +2389,9 @@ private fun QueueToggle(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val primary = MaterialTheme.colorScheme.primary
-    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val onAccent = if (accent.luminance() > 0.36f) Color(0xFF141418) else Color.White
     val fg by animateColorAsState(
-        if (active) onPrimary else Color.White,
+        if (active) onAccent else Color.White,
         LocalCadenceMotion.current.fastEffects(),
         label = "qfg",
     )
@@ -2356,7 +2403,7 @@ private fun QueueToggle(
         activeCorner = 12.dp,
         containerColor = Color.White.copy(alpha = 0.14f),
         pressedContainerColor = Color.White.copy(alpha = 0.28f),
-        activeContainerColor = primary,
+        activeContainerColor = accent,
         pressedScale = 0.94f,
         modifier = modifier.height(44.dp),
     ) {

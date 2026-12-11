@@ -292,7 +292,7 @@ fun PearBlurredImage(
     layer: GraphicsLayerScope.() -> Unit = {},
 ) {
     val context = LocalContext.current
-    val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
+    val data: Any? = artUri?.takeIf { it.isNotBlank() }
     val request = remember(data) {
         ImageRequest.Builder(context)
             .data(data)
@@ -332,6 +332,10 @@ fun rememberPearArtworkPalette(
     var target by remember { mutableStateOf(DefaultPearPalette) }
 
     LaunchedEffect(data) {
+        if (data == null) {
+            target = DefaultPearPalette
+            return@LaunchedEffect
+        }
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val request = ImageRequest.Builder(context)

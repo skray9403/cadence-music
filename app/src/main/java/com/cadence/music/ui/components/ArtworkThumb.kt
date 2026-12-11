@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import androidx.compose.material.icons.rounded.MusicNote
 import com.cadence.music.R
 import com.cadence.music.ui.theme.LocalCadenceMotion
 
@@ -100,7 +101,7 @@ fun ArtworkThumb(
     shape: Shape = RoundedCornerShape(14.dp),
     showHairlineBorder: Boolean = false
 ) {
-    val fallbackRes = editorialCoverRes(paletteKey)
+    val neutralSurface = Color(0xFF1D1D22)
     val borderMod = if (showHairlineBorder) {
         Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
     } else {
@@ -110,18 +111,19 @@ fun ArtworkThumb(
     Box(
         modifier = modifier
             .clip(shape)
-            .then(borderMod)
+            .background(neutralSurface)
+            .then(borderMod),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         if (artUri.isNullOrBlank()) {
-            Image(
-                painter = painterResource(id = fallbackRes),
+            androidx.compose.material3.Icon(
+                imageVector = androidx.compose.material.icons.Icons.Rounded.MusicNote,
                 contentDescription = contentDescription,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                tint = Color.White.copy(alpha = 0.22f),
+                modifier = Modifier.fillMaxSize(0.42f),
             )
         } else {
             val context = LocalContext.current
-            val fallbackPainter = painterResource(id = fallbackRes)
             val request = remember(artUri) {
                 ImageRequest.Builder(context)
                     .data(artUri)
@@ -133,8 +135,8 @@ fun ArtworkThumb(
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
-                placeholder = lastPainter ?: fallbackPainter,
-                error = lastPainter ?: fallbackPainter,
+                placeholder = lastPainter,
+                error = lastPainter,
                 onSuccess = { lastPainter = it.painter },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),

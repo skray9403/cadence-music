@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -75,8 +76,10 @@ fun NectarLinkInlinePanel(
     onReturnToPhone: () -> Unit,
     onRescan: () -> Unit,
     onManualConnect: (String) -> Unit,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
     modifier: Modifier = Modifier,
 ) {
+    val onAccentColor = if (accentColor.luminance() > 0.36f) Color(0xFF141418) else Color.White
     val context = LocalContext.current
     var manualHostPort by remember { mutableStateOf("") }
     var showManualIp by remember { mutableStateOf(false) }
@@ -114,7 +117,7 @@ fun NectarLinkInlinePanel(
                         )
                         if (state.isScanning) {
                             CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = accentColor,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(14.dp),
                             )
@@ -182,7 +185,7 @@ fun NectarLinkInlinePanel(
                     Icon(
                         imageVector = Icons.Rounded.Speaker,
                         contentDescription = null,
-                        tint = if (phoneActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                        tint = if (phoneActive) accentColor else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(22.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -208,13 +211,13 @@ fun NectarLinkInlinePanel(
                             modifier = Modifier
                                 .size(24.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary),
+                                .background(accentColor),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = "Active output",
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = onAccentColor,
                                 modifier = Modifier.size(15.dp),
                             )
                         }
@@ -242,7 +245,7 @@ fun NectarLinkInlinePanel(
                             text = if (state.isScanning) "Scanning Wi-Fi for nearby devices…" else "No nearby devices found · Open NectarLink on the same Wi-Fi network",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.62f),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -268,7 +271,7 @@ fun NectarLinkInlinePanel(
                                     NectarPlatform.UNKNOWN -> Icons.Rounded.Devices
                                 },
                                 contentDescription = null,
-                                tint = if (isActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                                tint = if (isActive) accentColor else Color.White.copy(alpha = 0.85f),
                                 modifier = Modifier.size(22.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -291,7 +294,7 @@ fun NectarLinkInlinePanel(
                             }
                             when {
                                 isTransferring -> CircularProgressIndicator(
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = accentColor,
                                     strokeWidth = 2.dp,
                                     modifier = Modifier.size(18.dp),
                                 )
@@ -299,13 +302,13 @@ fun NectarLinkInlinePanel(
                                     modifier = Modifier
                                         .size(24.dp)
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary),
+                                        .background(accentColor),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Active output",
-                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        tint = onAccentColor,
                                         modifier = Modifier.size(15.dp),
                                     )
                                 }
@@ -370,14 +373,14 @@ fun NectarLinkInlinePanel(
                                 onValueChange = { manualHostPort = it },
                                 singleLine = true,
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                cursorBrush = SolidColor(accentColor),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primary)
+                                .background(accentColor)
                                 .clickable {
                                     if (manualHostPort.isNotBlank()) {
                                         onManualConnect(manualHostPort.trim())
@@ -389,7 +392,7 @@ fun NectarLinkInlinePanel(
                             Text(
                                 text = "Link",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onPrimary,
+                                color = onAccentColor,
                             )
                         }
                     }

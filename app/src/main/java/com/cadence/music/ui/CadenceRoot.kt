@@ -731,10 +731,8 @@ fun CadenceRoot(
                     )
                 }
 
-                val isFlyingSharedArt = uiState.currentTrack != null &&
-                    uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
-                    sheetProgress.value in 0.005f..0.995f &&
-                    miniArtBounds != Rect.Zero
+                // Keep artwork anchored inside NowPlayingSheet so cover + backdrop move as one unified solid sheet
+                val isFlyingSharedArt = false
 
                 // Layer 3: Opaque iOS Sheet-Stack slide + continuous 0dp->36dp corner rounding (zero ghosting)
                 if (isPlayerVisible) {

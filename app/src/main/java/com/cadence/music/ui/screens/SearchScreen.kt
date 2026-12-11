@@ -111,7 +111,7 @@ fun SearchScreen(
             .nestedScroll(scrollConnection)
             .statusBarsPadding()
             .imePadding(),
-        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 92.dp),
+        contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 132.dp),
     ) {
         item(key = "header") {
             Text(
