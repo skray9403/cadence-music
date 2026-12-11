@@ -8,6 +8,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import com.cadence.music.model.YtCollection
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
@@ -549,6 +550,47 @@ object AppleMusicMatcher {
         val unescaped = found?.replace("\\/", "/")?.replace("\\u002F", "/")
         motionCache.put(albumUrl, unescaped ?: NO_MOTION)
         return unescaped
+    }
+
+
+    suspend fun searchEditorialPlaylists(query: String): List<YtCollection> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext emptyList()
+        val encoded = URLEncoder.encode(q, "UTF-8")
+        val html = httpGet("https://music.apple.com/in/search?term=$encoded", acceptHtml = true)
+            ?: return@withContext emptyList()
+        val results = LinkedHashMap<String, YtCollection>()
+        val urlRegex = Regex("""https://music\.apple\.com/[a-z]{2}/playlist/([^/"]+)/pl\.[A-Za-z0-9_-]+""")
+        val titleAfterUrl = Regex(""""title"\s*:\s*"([^"]{2,90})"""")
+        val curatorRegex = Regex(""""(?:curatorName|subtitle)"\s*:\s*"([^"]{2,70})"""")
+        val artRegex = Regex("""https://is[0-9]-ssl\.mzstatic\.com/image/thumb/[^"\s]+?/(?:\{w\}x\{h\}|[0-9]+x[0-9]+)[^"\s]*\.(?:jpg|webp|png)""")
+
+        for (m in urlRegex.findAll(html)) {
+            val url = m.value
+            if (results.containsKey(url)) continue
+            val start = (m.range.first - 600).coerceAtLeast(0)
+            val end = (m.range.last + 600).coerceAtMost(html.length)
+            val window = html.substring(start, end)
+            val slugTitle = m.groupValues[1].replace("-", " ")
+                .split(" ").joinToString(" ") { w -> w.replaceFirstChar { it.uppercase() } }
+            val title = titleAfterUrl.find(window)?.groupValues?.getOrNull(1)
+                ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() && !it.startsWith("http") }
+                ?: slugTitle
+            val curator = curatorRegex.find(window)?.groupValues?.getOrNull(1)
+                ?.replace("\\u0026", "&")?.takeIf { it.isNotBlank() }
+                ?: "Apple Music"
+            val art = artRegex.find(window)?.value
+                ?.replace("{w}", "600")?.replace("{h}", "600")?.replace("{f}", "jpg")
+            results[url] = YtCollection(
+                browseId = "APPLE_PL:$url",
+                title = title,
+                subtitle = curator,
+                artUri = art,
+                type = "PLAYLIST",
+            )
+            if (results.size >= 8) break
+        }
+        results.values.toList()
     }
 
     private fun httpGet(url: String, acceptHtml: Boolean = false): String? = runCatching {

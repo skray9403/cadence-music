@@ -182,6 +182,8 @@ import com.cadence.music.ui.components.editorialCoverRes
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.SwipeToDismissBox
@@ -585,6 +587,15 @@ fun NowPlayingSheet(
                                 artModifier = headerArt,
                             ) {
                                 CircleButton(
+                                    icon = if (lyricsFull) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                                    description = if (lyricsFull) "Show player controls" else "Hide controls for full-screen lyrics",
+                                    onClick = {
+                                        lyricsFull = !lyricsFull
+                                        lyricsTouchTick++
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                CircleButton(
                                     icon = Icons.Rounded.Mic,
                                     description = "Sing vocal reduction",
                                     onClick = {
@@ -701,8 +712,12 @@ fun NowPlayingSheet(
                                     onSeek(frac)
                                 },
                                 onTapBackground = {
-                                    lyricsControlsVisible = !lyricsControlsVisible
-                                    if (lyricsControlsVisible) lyricsTouchTick++
+                                    if (lyricsFull) {
+                                        lyricsFull = false
+                                    } else {
+                                        lyricsControlsVisible = !lyricsControlsVisible
+                                    }
+                                    lyricsTouchTick++
                                 },
                                 onLongPressLine = { idx ->
                                     lyricsTouchTick++
@@ -753,7 +768,7 @@ fun NowPlayingSheet(
                     }
                 }
 
-                val showBottomDeck = true
+                val showBottomDeck = !(mode == PanelMode.Lyrics && lyricsFull)
                 AnimatedVisibility(
                     visible = showBottomDeck,
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
@@ -863,69 +878,114 @@ fun NowPlayingSheet(
                     uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.displayName}"
                     else -> "System output"
                 }
-                AlertDialog(
+                @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                ModalBottomSheet(
                     onDismissRequest = { showSignalPathSheet = false },
-                    containerColor = Color(0xFF211F26),
-                    titleContentColor = Color.White,
-                    textContentColor = Color.White.copy(alpha = 0.85f),
-                    title = { Text("Audio effects & signal path", fontWeight = FontWeight.Bold) },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Source: $sourceCodec", fontSize = 13.sp)
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Color(0xFF1C1C22),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    val onAlbumAccent = if (albumAccent.luminance() > 0.36f) Color(0xFF141418) else Color.White
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 22.dp, vertical = 6.dp)
+                            .padding(bottom = 18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Text(
+                            text = "Audio effects & signal path",
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.07f))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("Source · $sourceCodec", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.90f))
                             Text(
-                                "DSP Engine: ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)}dB · Treble ${"%.1f".format(dspState.trebleDb)}dB)" else "Off"}",
-                                fontSize = 13.sp,
+                                "Audio effects · ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)} dB · Treble ${"%.1f".format(dspState.trebleDb)} dB)" else "Off"}",
+                                fontSize = 13.5.sp,
+                                color = Color.White.copy(alpha = 0.84f),
                             )
-                            Text("Output: $outputRoute", fontSize = 13.sp)
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                            Text("Quick preset", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                listOf("Flat", "Warm bass", "Clarity & air", "Late night").forEach { preset ->
-                                    val selected = when (preset) {
-                                        "Flat" -> !dspState.enabled
-                                        "Warm bass" -> dspState.enabled && dspState.bassDb > 1.5f && dspState.trebleDb < 0f
-                                        "Clarity & air" -> dspState.enabled && dspState.clarityEnabled
-                                        "Late night" -> dspState.enabled && dspState.bassDb >= 4.0f
-                                        else -> false
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
-                                            .clickable {
-                                                val nextCfg = when (preset) {
-                                                    "Warm bass" -> dspState.copy(enabled = true, bassDb = 2.5f, trebleDb = -1.0f, clarityEnabled = false)
-                                                    "Clarity & air" -> dspState.copy(enabled = true, bassDb = -0.5f, trebleDb = 2.0f, clarityEnabled = true)
-                                                    "Late night" -> dspState.copy(enabled = true, bassDb = 4.5f, trebleDb = 0.5f, clarityEnabled = false)
-                                                    else -> dspState.copy(enabled = false, bassDb = 0f, trebleDb = 0f, clarityEnabled = false)
-                                                }
-                                                CadenceDspStore.update(nextCfg)
-                                                showSignalPathSheet = false
+                            Text("Output · $outputRoute", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.84f))
+                        }
+                        Text("Quick preset", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            listOf("Flat", "Warm bass", "Clarity & air", "Late night").forEach { preset ->
+                                val selected = when (preset) {
+                                    "Flat" -> !dspState.enabled
+                                    "Warm bass" -> dspState.enabled && dspState.bassDb > 1.5f && dspState.trebleDb < 0f
+                                    "Clarity & air" -> dspState.enabled && dspState.clarityEnabled
+                                    "Late night" -> dspState.enabled && dspState.bassDb >= 4.0f
+                                    else -> false
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) albumAccent else Color.White.copy(alpha = 0.10f))
+                                        .clickable {
+                                            val nextCfg = when (preset) {
+                                                "Warm bass" -> dspState.copy(enabled = true, bassDb = 2.5f, trebleDb = -1.0f, clarityEnabled = false)
+                                                "Clarity & air" -> dspState.copy(enabled = true, bassDb = -0.5f, trebleDb = 2.0f, clarityEnabled = true)
+                                                "Late night" -> dspState.copy(enabled = true, bassDb = 4.5f, trebleDb = 0.5f, clarityEnabled = false)
+                                                else -> dspState.copy(enabled = false, bassDb = 0f, trebleDb = 0f, clarityEnabled = false)
                                             }
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(preset, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                                    }
+                                            CadenceDspStore.update(nextCfg)
+                                            showSignalPathSheet = false
+                                        }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        preset,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) onAlbumAccent else Color.White,
+                                        maxLines = 1,
+                                    )
                                 }
                             }
                         }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            showSignalPathSheet = false
-                            mode = PanelMode.NectarLink
-                        }) {
-                            Text("Output Switcher", color = Color(0xFFD0BCFF))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .clickable { showSignalPathSheet = false }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Close", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(CircleShape)
+                                    .background(albumAccent)
+                                    .clickable {
+                                        showSignalPathSheet = false
+                                        mode = PanelMode.NectarLink
+                                    }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text("Output switcher", color = onAlbumAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
                         }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showSignalPathSheet = false }) {
-                            Text("Close", color = Color.White.copy(alpha = 0.72f))
-                        }
-                    },
-                )
+                    }
+                }
             }
 
             if (showSleepSpeedDialog) {

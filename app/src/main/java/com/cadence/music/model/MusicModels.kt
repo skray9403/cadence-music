@@ -152,6 +152,7 @@ data class PlayerUiState(
     val ytSearchResults: List<Track> = emptyList(),
     val ytSearchArtists: List<YtCollection> = emptyList(),
     val ytSearchAlbums: List<YtCollection> = emptyList(),
+    val appleSearchPlaylists: List<YtCollection> = emptyList(),
     val ytQueue: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
     val isLoadingYtHome: Boolean = false,

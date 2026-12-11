@@ -640,23 +640,7 @@ fun CadenceRoot(
                     animationSpec = motion.defaultEffects(),
                     label = "dockVignetteSurface",
                 )
-                Box(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .height(navInset + 132.dp)
-                        .graphicsLayer {
-                            alpha = (1f - sheetProgress.value * 2.5f).coerceIn(0f, 1f)
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color.Transparent,
-                                0.42f to dockVignetteSurface.copy(alpha = 0.72f),
-                                0.78f to dockVignetteSurface.copy(alpha = 0.94f),
-                                1.0f to dockVignetteSurface,
-                            ),
-                        ),
-                )
+                // Bottom vignette removed so Artist/Album/Settings/Search stay crisp without white fog
 
                 // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
                 if (!showSettings && activeAlbumDetailId == null) {

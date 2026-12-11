@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Button
@@ -203,23 +204,17 @@ fun SettingsScreen(
                             )
                             Text(
                                 text = if (uiState.isYtLoggedIn) {
-                                    uiState.ytAccountHandle ?: "Personalized library, playlists & recommendations active"
+                                    uiState.ytAccountHandle ?: "Library & recommendations synced"
                                 } else {
-                                    "Sign in to sync your YouTube Music library & recommendations"
+                                    "Sign in to sync your library"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
-
-                    if (uiState.isYtLoggedIn) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
+                        if (uiState.isYtLoggedIn) {
                             FilledTonalButton(
                                 onClick = onYouTubeSignOut,
                                 shape = RoundedCornerShape(14.dp),
@@ -227,7 +222,9 @@ fun SettingsScreen(
                                 Text("Sign out", fontWeight = FontWeight.SemiBold)
                             }
                         }
-                    } else {
+                    }
+
+                    if (!uiState.isYtLoggedIn) {
                         Button(
                             onClick = { showLoginDialog = true },
                             colors = ButtonDefaults.buttonColors(
@@ -244,6 +241,57 @@ fun SettingsScreen(
             }
         }
 
+        // Theme Mode Picker (System / Light / Dark / AMOLED)
+        item(key = "themeModeCard") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Appearance",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppThemeMode.entries.forEach { mode ->
+                            val selected = prefs.themeMode == mode
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    )
+                                    .clickable { onSelectThemeMode(mode) }
+                                    .padding(vertical = 10.dp, horizontal = 4.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = mode.label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+
         // Display & Catalog segmented group (Android 16 M3E 24dp/6dp corners, 3dp inner gap)
         item(key = "displayCatalogGroup") {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -257,9 +305,15 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.BlurOn,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Fluid backdrop",
                             style = MaterialTheme.typography.titleMedium,
@@ -432,55 +486,6 @@ fun SettingsScreen(
             }
         }
 
-        // Theme Mode Picker (System / Light / Dark / AMOLED)
-        item(key = "themeModeCard") {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Appearance",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppThemeMode.entries.forEach { mode ->
-                            val selected = prefs.themeMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    )
-                                    .clickable { onSelectThemeMode(mode) }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
 
         // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
         item(key = "playbackEngineCard") {

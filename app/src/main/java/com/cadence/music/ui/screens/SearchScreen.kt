@@ -224,6 +224,37 @@ fun SearchScreen(
                 }
             }
 
+            // 1.5 Apple Music Editorial & Curated Playlists shelf
+            if (uiState.appleSearchPlaylists.isNotEmpty()) {
+                item(key = "apple-playlists-header") {
+                    Text(
+                        "Apple Music playlists",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                    )
+                }
+                item(key = "apple-playlists-row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(uiState.appleSearchPlaylists, key = { "am-pl-${it.browseId}" }) { pl ->
+                            SearchAlbumCard(
+                                title = pl.title,
+                                subtitle = pl.subtitle,
+                                artUri = pl.artUri,
+                                onClick = { onOpenYtCollection(pl.browseId) },
+                            )
+                        }
+                    }
+                }
+            }
+
             // 2. Albums shelf (YouTube Music + matching local albums)
             if (uiState.ytSearchAlbums.isNotEmpty() || localAlbums.isNotEmpty()) {
                 item(key = "albums-header") {

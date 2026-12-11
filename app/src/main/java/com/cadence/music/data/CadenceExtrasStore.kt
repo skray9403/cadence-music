@@ -239,9 +239,12 @@ object PlaylistImporter {
     private val appleTrackRegex = Regex(""""trackName"\s*:\s*"([^"]{2,90})"[^\}]{0,200}?"artistName"\s*:\s*"([^"]{2,70})"""")
     private val ytListRegex = Regex("""[?&]list=([A-Za-z0-9_-]+)""")
 
+    private val imageTagRegex = Regex("""<meta\s+(?:property="og:image"|name="twitter:image")\s+content="([^"]+)"""")
+
     data class ParsedPlaylist(
         val playlistName: String,
         val ytBrowseId: String? = null,
+        val artUri: String? = null,
         val trackQueries: List<String> = emptyList(),
     )
 
@@ -288,6 +291,8 @@ object PlaylistImporter {
             }
             if (queries.size >= 15) break
         }
-        ParsedPlaylist(playlistName = name, trackQueries = queries.toList())
+        val artUri = imageTagRegex.find(html)?.groupValues?.getOrNull(1)
+            ?.replace("{w}", "1200")?.replace("{h}", "1200")?.replace("{f}", "jpg")
+        ParsedPlaylist(playlistName = name, artUri = artUri, trackQueries = queries.toList())
     }
 }

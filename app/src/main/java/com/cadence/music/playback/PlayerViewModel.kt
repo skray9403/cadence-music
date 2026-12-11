@@ -287,6 +287,47 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openYtCollection(browseId: String) {
+        if (browseId.startsWith("APPLE_PL:")) {
+            val appleUrl = browseId.removePrefix("APPLE_PL:")
+            val cachedCard = _uiState.value.appleSearchPlaylists.firstOrNull { it.browseId == browseId }
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        isLoadingYtBrowse = true,
+                        activeYtCollection = YtCollectionDetail(
+                            browseId = browseId,
+                            title = cachedCard?.title ?: "Loading…",
+                            subtitle = cachedCard?.subtitle ?: "Apple Music",
+                            meta = "Apple Music Playlist",
+                            artUri = cachedCard?.artUri,
+                            type = "PLAYLIST",
+                        ),
+                    )
+                }
+                val detail = withContext(Dispatchers.IO) {
+                    val parsed = PlaylistImporter.parseUrl(appleUrl)
+                    val resolved = mutableListOf<Track>()
+                    val queries = parsed?.trackQueries.orEmpty().take(35)
+                    for (q in queries) {
+                        val hit = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
+                        if (hit != null && resolved.none { it.ytVideoId == hit.ytVideoId }) {
+                            resolved.add(hit)
+                        }
+                    }
+                    YtCollectionDetail(
+                        browseId = browseId,
+                        title = parsed?.playlistName ?: cachedCard?.title ?: "Apple Music Playlist",
+                        subtitle = cachedCard?.subtitle ?: "Apple Music",
+                        meta = "${resolved.size} songs · Apple Music",
+                        artUri = parsed?.artUri ?: cachedCard?.artUri,
+                        type = "PLAYLIST",
+                        tracks = resolved,
+                    )
+                }
+                _uiState.update { it.copy(activeYtCollection = detail, isLoadingYtBrowse = false) }
+            }
+            return
+        }
         val ctx = getApplication<Application>()
         viewModelScope.launch {
             _uiState.update {
@@ -963,6 +1004,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ytSearchResults = emptyList(),
                     ytSearchArtists = emptyList(),
                     ytSearchAlbums = emptyList(),
+                    appleSearchPlaylists = emptyList(),
                     isSearchingYt = false,
                 )
             }
@@ -1012,11 +1054,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     Triple(fallbackSongs, emptyList(), emptyList())
                 }
             }
+            val applePlaylists = runCatching {
+                AppleMusicMatcher.searchEditorialPlaylists(trimmed)
+            }.getOrDefault(emptyList())
             _uiState.update {
                 it.copy(
                     ytSearchResults = bundle.first,
                     ytSearchArtists = bundle.second,
                     ytSearchAlbums = bundle.third,
+                    appleSearchPlaylists = applePlaylists,
                     isSearchingYt = false,
                 )
             }

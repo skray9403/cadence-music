@@ -217,31 +217,23 @@ fun CadenceBottomDock(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.BottomCenter,
     ) {
-        // Tight bottom gradient scrim aligned strictly with the floating bar (never bleeds above it, follows IME)
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .imePadding()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.32f to colorScheme.surface.copy(alpha = if (isSearchActive) 0.94f else 0.82f),
-                        1.0f to colorScheme.surface.copy(alpha = 0.99f),
+        // Touch-blocking bar backdrop only during active Search (no tall white haze over Artist/Album/Home screens)
+        if (isSearchActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .height(BarHeight + 14.dp)
+                    .background(colorScheme.surface.copy(alpha = 0.92f))
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
                     ),
-                )
-                .navigationBarsPadding()
-                .height(BarHeight + 12.dp)
-                .then(
-                    if (isSearchActive) {
-                        Modifier.clickable(
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        )
-                    } else Modifier
-                ),
-        )
+            )
+        }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -677,22 +669,18 @@ private fun CadenceMiniPlayer(
             .background(baseBg)
             .drawBehind {
                 val fillFrac = if (isVolumeMode) volumeFraction else smoothProgress
-                val fillColor = if (isVolumeMode) volumeTint else progressTint
+                val twoShadeFill = if (baseBg.luminance() > 0.45f) {
+                    lerp(baseBg, Color.Black, 0.09f)
+                } else {
+                    lerp(baseBg, Color.White, 0.11f)
+                }
+                val fillColor = if (isVolumeMode) volumeTint else twoShadeFill
                 if (fillFrac > 0.001f) {
-                    if (isVolumeMode) {
-                        drawRect(
-                            color = fillColor,
-                            topLeft = Offset.Zero,
-                            size = Size(size.width * fillFrac.coerceIn(0f, 1f), size.height),
-                        )
-                    } else {
-                        val barH = 2.dp.toPx()
-                        drawRect(
-                            color = onBaseBg.copy(alpha = 0.28f),
-                            topLeft = Offset(0f, size.height - barH),
-                            size = Size(size.width * fillFrac.coerceIn(0f, 1f), barH),
-                        )
-                    }
+                    drawRect(
+                        color = fillColor,
+                        topLeft = Offset.Zero,
+                        size = Size(size.width * fillFrac.coerceIn(0f, 1f), size.height),
+                    )
                 }
             }
             .padding(start = 8.dp, end = 6.dp),
