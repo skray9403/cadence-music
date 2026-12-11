@@ -139,7 +139,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     positionMs = st.positionMs,
                     durationMs = st.durationMs,
                     isFavorite = cur != null && cur.id in st.favoriteIds,
-                    lockscreenPlayerEnabled = st.preferences.lockscreenPlayerEnabled,
                 )
                 CadenceWidgetProvider.updateAll(appCtx, cur?.title, cur?.artist, st.isPlaying)
                 val cfSec = st.preferences.crossfadeSeconds
@@ -1172,9 +1171,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             ),
         )
     }
-
-    fun setLockscreenPlayerEnabled(enabled: Boolean) {
-        viewModelScope.launch { prefsRepo.setLockscreenPlayerEnabled(enabled) }
     }
 
     fun setCrossfadeSeconds(seconds: Int) {

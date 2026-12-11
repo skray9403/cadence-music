@@ -40,6 +40,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -99,6 +103,9 @@ fun SearchScreen(
             .take(6)
         dynamic.ifEmpty { listOf("Arijit Singh", "AR Rahman", "Pritam", "Shreya Ghoshal", "Sonu Nigam") }
     }
+
+    var searchScope by rememberSaveable { mutableStateOf(0) } // 0 = Catalog, 1 = Your library
+    var searchCategory by rememberSaveable { mutableStateOf(0) } // 0 = Top results, 1 = Artists, 2 = Albums, 3 = Playlists, 4 = Songs
 
     Box(
         modifier = Modifier
@@ -195,8 +202,86 @@ fun SearchScreen(
                 }
             }
         } else {
+            // Scope tabs: Catalog | Your library
+            item(key = "scope-tabs") {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                    ) {
+                        listOf("Catalog", "Your library").forEachIndexed { idx, label ->
+                            val selected = searchScope == idx
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { searchScope = idx }
+                                    .padding(top = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = label.uppercase(),
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        letterSpacing = 0.6.sp,
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(2.5.dp)
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f), thickness = 0.5.dp)
+                }
+            }
+
+            if (searchScope == 0) {
+                // Category filter tabs: Top results | Artists | Albums | Playlists | Songs
+                item(key = "category-tabs") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    ) {
+                        val cats = listOf("Top results", "Artists", "Albums", "Playlists", "Songs")
+                        itemsIndexed(cats) { idx, label ->
+                            val selected = searchCategory == idx
+                            Column(
+                                modifier = Modifier.clickable { searchCategory = idx },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                Text(
+                                    text = label.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                        letterSpacing = 0.5.sp,
+                                    ),
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 6.dp),
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(28.dp)
+                                        .height(2.dp)
+                                        .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            val showArtists = searchScope == 0 && (searchCategory == 0 || searchCategory == 1)
+            val showPlaylists = searchScope == 0 && (searchCategory == 0 || searchCategory == 3)
+            val showAlbums = (searchScope == 0 && (searchCategory == 0 || searchCategory == 2)) || searchScope == 1
+            val showCatalogSongs = searchScope == 0 && (searchCategory == 0 || searchCategory == 4)
+            val showLibrarySongs = searchScope == 1 || (searchScope == 0 && searchCategory == 0)
+
             // 1. Artists shelf
-            if (uiState.ytSearchArtists.isNotEmpty()) {
+            if (showArtists && uiState.ytSearchArtists.isNotEmpty()) {
                 item(key = "artists-header") {
                     Text(
                         "Artists",
@@ -224,30 +309,31 @@ fun SearchScreen(
                 }
             }
 
-            // 1.5 Apple Music Editorial & Curated Playlists shelf
-            if (uiState.appleSearchPlaylists.isNotEmpty()) {
-                item(key = "apple-playlists-header") {
+            // Unified Playlists shelf (no separate provider split)
+            if (showPlaylists && uiState.appleSearchPlaylists.isNotEmpty()) {
+                item(key = "playlists-header") {
                     Text(
-                        "Apple Music playlists",
+                        "Playlists",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
                     )
                 }
-                item(key = "apple-playlists-row") {
+                item(key = "playlists-row") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(uiState.appleSearchPlaylists, key = { "am-pl-${it.browseId}" }) { pl ->
+                        items(uiState.appleSearchPlaylists, key = { "pl-${it.browseId}" }) { pl ->
                             SearchAlbumCard(
                                 title = pl.title,
                                 subtitle = pl.subtitle,
                                 artUri = pl.artUri,
+                                paletteKey = "cobalt",
                                 onClick = { onOpenYtCollection(pl.browseId) },
                             )
                         }
@@ -256,7 +342,7 @@ fun SearchScreen(
             }
 
             // 2. Albums shelf (YouTube Music + matching local albums)
-            if (uiState.ytSearchAlbums.isNotEmpty() || localAlbums.isNotEmpty()) {
+            if (showAlbums && ((searchScope == 0 && uiState.ytSearchAlbums.isNotEmpty()) || localAlbums.isNotEmpty())) {
                 item(key = "albums-header") {
                     Text(
                         "Albums",
@@ -274,7 +360,7 @@ fun SearchScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(uiState.ytSearchAlbums, key = { "yt-alb-${it.browseId}" }) { album ->
+                        if (searchScope == 0) items(uiState.ytSearchAlbums, key = { "yt-alb-${it.browseId}" }) { album ->
                             SearchAlbumCard(
                                 title = album.title,
                                 subtitle = album.subtitle,
@@ -297,7 +383,7 @@ fun SearchScreen(
             }
 
             // 3. Songs list
-            if (uiState.ytSearchResults.isNotEmpty()) {
+            if (showCatalogSongs && uiState.ytSearchResults.isNotEmpty()) {
                 item(key = "yt-results-header") {
                     Text(
                         "Songs",
@@ -322,7 +408,7 @@ fun SearchScreen(
                 }
             }
 
-            if (localResults.isNotEmpty()) {
+            if (showLibrarySongs && localResults.isNotEmpty()) {
                 item(key = "local-results-header") {
                     Text(
                         "Library",

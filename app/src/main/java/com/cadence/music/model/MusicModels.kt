@@ -38,7 +38,6 @@ data class CadencePreferences(
     val ytCookie: String = "",
     val dspConfigJson: String = "",
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
-    val lockscreenPlayerEnabled: Boolean = false,
     val breathingBackdropEnabled: Boolean = true,
     val crossfadeSeconds: Int = 0,
     val gaplessPlayback: Boolean = true,

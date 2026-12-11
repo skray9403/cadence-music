@@ -42,56 +42,6 @@ fun editorialCoverRes(paletteKey: String): Int = when (paletteKey) {
     else -> R.drawable.cover_eclipse
 }
 
-fun editorialAuraColors(paletteKey: String): Pair<Color, Color> = when (paletteKey) {
-    "cobalt" -> Color(0xFFFF375F) to Color(0xFF2563EB)
-    "amber" -> Color(0xFFF59E0B) to Color(0xFFB45309)
-    "sage" -> Color(0xFF10B981) to Color(0xFF065F46)
-    else -> Color(0xFFD946EF) to Color(0xFF4F46E5)
-}
-
-fun editorialBadgeLabel(paletteKey: String): String = when (paletteKey) {
-    "cobalt" -> "SPATIAL AUDIO"
-    "amber" -> "HI-RES MASTER"
-    "sage" -> "ESSENTIAL MIX"
-    else -> "EDITOR PICK"
-}
-
-@Composable
-fun LivingAuraBackdrop(
-    paletteKey: String,
-    modifier: Modifier = Modifier
-) {
-    val (target1, target2) = editorialAuraColors(paletteKey)
-    val motion = LocalCadenceMotion.current
-    val aura1 by animateColorAsState(target1, motion.defaultEffects(), label = "aura1")
-    val aura2 by animateColorAsState(target2, motion.defaultEffects(), label = "aura2")
-
-    Box(modifier = modifier.fillMaxSize()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(aura1.copy(alpha = 0.36f), Color.Transparent),
-                        center = Offset(180f, 80f),
-                        radius = 780f
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(aura2.copy(alpha = 0.34f), Color.Transparent),
-                        center = Offset(920f, 360f),
-                        radius = 720f
-                    )
-                )
-        )
-    }
-}
-
 @Composable
 fun ArtworkThumb(
     artUri: String?,

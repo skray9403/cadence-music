@@ -171,7 +171,6 @@ fun CadenceRoot(
     val sheetSpring = remember { spring<Float>(dampingRatio = 0.94f, stiffness = 320f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
-    var heroArtBounds by remember { mutableStateOf(Rect.Zero) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
 
     // Pre-warm the diffused Now Playing backdrop as soon as a track loads so expanding has zero Frame-1 decode hitch
@@ -635,11 +634,6 @@ fun CadenceRoot(
                 } else {
                     MaterialTheme.colorScheme.surface
                 }
-                val dockVignetteSurface by animateColorAsState(
-                    targetValue = targetVignetteSurface,
-                    animationSpec = motion.defaultEffects(),
-                    label = "dockVignetteSurface",
-                )
                 // Bottom vignette removed so Artist/Album/Settings/Search stay crisp without white fog
 
                 // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
@@ -664,9 +658,13 @@ fun CadenceRoot(
                                 viewModel.closeYtCollection()
                             }
                             activeAlbumDetailId = null
+                            viewModel.setSearchQuery("")
                             isSearchActive = true
                         },
-                        onCloseSearch = { isSearchActive = false },
+                        onCloseSearch = {
+                            isSearchActive = false
+                            viewModel.setSearchQuery("")
+                        },
                         onSearchQueryChange = viewModel::setSearchQuery,
                         onTogglePlayPause = viewModel::togglePlayPause,
                         onSkipNext = viewModel::skipNext,
@@ -715,8 +713,6 @@ fun CadenceRoot(
                     )
                 }
 
-                // Keep artwork anchored inside NowPlayingSheet so cover + backdrop move as one unified solid sheet
-                val isFlyingSharedArt = false
 
                 // Layer 3: Opaque iOS Sheet-Stack slide + continuous 0dp->36dp corner rounding (zero ghosting)
                 if (isPlayerVisible) {
@@ -773,14 +769,7 @@ fun CadenceRoot(
                                 activeAlbumDetailId = null
                                 viewModel.openAlbumForTrack(track)
                             },
-                            artModifier = Modifier
-                                .onGloballyPositioned { coords ->
-                                    val r = coords.boundsInRoot()
-                                    if (sheetProgress.value >= 0.98f && r.width > 0f && r.height > 0f) {
-                                        heroArtBounds = r
-                                    }
-                                }
-                                .graphicsLayer { alpha = if (isFlyingSharedArt) 0f else 1f },
+                            artModifier = Modifier,
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
@@ -830,47 +819,6 @@ fun CadenceRoot(
                     }
                 }
 
-                // Layer 4: Decoupled shared-element artwork flight (mini 42dp circle <-> hero 1:1 rounded square)
-                val flyingTrack = uiState.currentTrack
-                if (isFlyingSharedArt && flyingTrack != null) {
-                    val p = sheetProgress.value.coerceIn(0f, 1f)
-                    val targetHero = if (heroArtBounds != Rect.Zero) {
-                        heroArtBounds
-                    } else if (rootBounds != Rect.Zero) {
-                        val hPadPx = with(density) { 28.dp.toPx() }
-                        val side = (rootBounds.width - hPadPx * 2f).coerceAtLeast(120f)
-                        val topPx = with(density) { (WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 56.dp).toPx() }
-                        Rect(
-                            left = rootBounds.left + hPadPx,
-                            top = rootBounds.top + topPx,
-                            right = rootBounds.left + hPadPx + side,
-                            bottom = rootBounds.top + topPx + side,
-                        )
-                    } else {
-                        miniArtBounds
-                    }
-                    val curRect = lerp(miniArtBounds, targetHero, p)
-                    val cornerDp = (21f + (18f - 21f) * p).dp
-                    val elevDp = (8f + 14f * p).dp
-                    val flyShape = RoundedCornerShape(cornerDp)
-                    val widthDp = with(density) { curRect.width.coerceAtLeast(1f).toDp() }
-                    val heightDp = with(density) { curRect.height.coerceAtLeast(1f).toDp() }
-                    ArtworkThumb(
-                        artUri = flyingTrack.artUri,
-                        paletteKey = flyingTrack.paletteKey,
-                        contentDescription = null,
-                        shape = flyShape,
-                        modifier = Modifier
-                            .offset { IntOffset(curRect.left.roundToInt(), curRect.top.roundToInt()) }
-                            .size(width = widthDp, height = heightDp)
-                            .shadow(
-                                elevation = elevDp,
-                                shape = flyShape,
-                                ambientColor = Color.Black.copy(alpha = 0.40f),
-                                spotColor = Color.Black.copy(alpha = 0.50f),
-                            ),
-                    )
-                }
             }
         }
     }

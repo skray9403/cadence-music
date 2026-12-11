@@ -32,7 +32,6 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.cadence.music.audio.dsp.CadenceDspProcessor
 import com.cadence.music.model.Track
-import com.cadence.music.ui.lockscreen.LockscreenPlayerActivity
 import com.cadence.music.widget.CadenceWidgetProvider
 import com.enes.innertube.InnerTube
 import com.enes.innertube.models.StreamInfo
@@ -47,23 +46,6 @@ class CadencePlaybackService : MediaLibraryService() {
 
     private var mediaLibrarySession: MediaLibrarySession? = null
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
-
-    private val screenOnReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_SCREEN_ON) return
-            val snap = CadencePlaybackBridge.snapshot.value
-            return // Lockscreen album overlay disabled per user preference
-            val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
-            if (km.isKeyguardLocked) {
-                runCatching {
-                    val launch = Intent(context, LockscreenPlayerActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    startActivity(launch)
-                }
-            }
-        }
-    }
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -189,10 +171,6 @@ class CadencePlaybackService : MediaLibraryService() {
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback)
             .setCustomLayout(ImmutableList.of(favButton))
             .build()
-
-        runCatching {
-            registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON))
-        }
     }
 
     private fun folderItem(id: String, title: String): MediaItem = MediaItem.Builder()
@@ -250,7 +228,7 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        runCatching { unregisterReceiver(screenOnReceiver) }
+        runCatching { un
         mediaLibrarySession?.run {
             player.release()
             release()

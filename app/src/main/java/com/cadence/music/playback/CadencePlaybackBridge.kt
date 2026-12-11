@@ -11,7 +11,6 @@ data class LivePlaybackSnapshot(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
     val isFavorite: Boolean = false,
-    val lockscreenPlayerEnabled: Boolean = false,
 )
 
 object CadencePlaybackBridge {
@@ -33,7 +32,6 @@ object CadencePlaybackBridge {
         positionMs: Long,
         durationMs: Long,
         isFavorite: Boolean,
-        lockscreenPlayerEnabled: Boolean,
     ) {
         _snapshot.value = LivePlaybackSnapshot(
             track = track,
@@ -41,7 +39,6 @@ object CadencePlaybackBridge {
             positionMs = positionMs,
             durationMs = durationMs,
             isFavorite = isFavorite,
-            lockscreenPlayerEnabled = lockscreenPlayerEnabled,
         )
     }
 }

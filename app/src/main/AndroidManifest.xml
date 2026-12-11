@@ -37,14 +37,6 @@
         </activity>
 
         <activity
-            android:name=".ui.lockscreen.LockscreenPlayerActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:launchMode="singleTop"
-            android:showWhenLocked="true"
-            android:theme="@style/Theme.Cadence" />
-
-        <activity
             android:name=".xr.ProjectedGlassesActivity"
             android:exported="true"
             android:requiredDisplayCategory="android.hardware.display.category.XR_PROJECTED">

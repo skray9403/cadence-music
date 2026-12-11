@@ -27,7 +27,6 @@ class PreferencesRepository(private val context: Context) {
         val YT_COOKIE = stringPreferencesKey("yt_cookie")
         val DSP_CONFIG_JSON = stringPreferencesKey("dsp_config_json")
         val THEME_MODE = stringPreferencesKey("theme_mode")
-        val LOCKSCREEN_PLAYER = booleanPreferencesKey("lockscreen_player_enabled")
         val BREATHING_BACKDROP = booleanPreferencesKey("breathing_backdrop_enabled")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         val GAPLESS_PLAYBACK = booleanPreferencesKey("gapless_playback")
@@ -46,7 +45,6 @@ class PreferencesRepository(private val context: Context) {
             ytCookie = prefs[Keys.YT_COOKIE].orEmpty(),
             dspConfigJson = prefs[Keys.DSP_CONFIG_JSON].orEmpty(),
             themeMode = themeMode,
-            lockscreenPlayerEnabled = false,
             breathingBackdropEnabled = prefs[Keys.BREATHING_BACKDROP] ?: true,
             crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
             gaplessPlayback = prefs[Keys.GAPLESS_PLAYBACK] ?: true,
@@ -83,9 +81,6 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setBreathingBackdropEnabled(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.BREATHING_BACKDROP] = enabled }
     }
-
-    suspend fun setLockscreenPlayerEnabled(enabled: Boolean) {
-        context.cadenceDataStore.edit { it[Keys.LOCKSCREEN_PLAYER] = enabled }
     }
 
     suspend fun setCrossfadeSeconds(seconds: Int) {
