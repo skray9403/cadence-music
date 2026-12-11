@@ -288,8 +288,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openYtCollection(browseId: String) {
-        if (browseId.startsWith("APPLE_LIB_PL:")) {
-            val plId = browseId.removePrefix("APPLE_LIB_PL:")
+        if (browseId.startsWith("APPLE_LIB_PL:") || browseId.startsWith("APPLE_LIB_ALB:")) {
+            val isAlbum = browseId.startsWith("APPLE_LIB_ALB:")
+            val plId = browseId.removePrefix("APPLE_LIB_PL:").removePrefix("APPLE_LIB_ALB:")
             val token = _uiState.value.preferences.appleMusicToken
             val cachedCard = _uiState.value.ytAlbums.firstOrNull { it.browseId == browseId }
             viewModelScope.launch {
@@ -307,7 +308,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 val detail = withContext(Dispatchers.IO) {
-                    val queries = AppleMusicMatcher.fetchLibraryPlaylistTracks(token, plId).take(50)
+                    val queries = AppleMusicMatcher.fetchLibraryPlaylistTracks(token, plId, isAlbum = isAlbum).take(50)
                     val resolved = mutableListOf<Track>()
                     for (q in queries) {
                         val hit = runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
@@ -1220,7 +1221,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (cleaned.isBlank()) {
                 _uiState.update { state ->
                     state.copy(
-                        ytAlbums = state.ytAlbums.filterNot { it.browseId.startsWith("APPLE_LIB_PL:") },
+                        ytAlbums = state.ytAlbums.filterNot { it.browseId.startsWith("APPLE_LIB_PL:") || it.browseId.startsWith("APPLE_LIB_ALB:") },
                         toastMessage = "Apple Music disconnected",
                     )
                 }
@@ -1238,15 +1239,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val playlists = AppleMusicMatcher.fetchLibraryPlaylists(token)
             if (playlists.isNotEmpty()) {
                 _uiState.update { state ->
-                    val merged = (playlists + state.ytAlbums.filterNot { it.browseId.startsWith("APPLE_LIB_PL:") })
+                    val merged = (playlists + state.ytAlbums.filterNot { it.browseId.startsWith("APPLE_LIB_PL:") || it.browseId.startsWith("APPLE_LIB_ALB:") })
                         .distinctBy { it.browseId }
                     state.copy(
                         ytAlbums = merged,
-                        toastMessage = "Synced ${playlists.size} Apple Music playlists",
+                        toastMessage = "Synced ${playlists.size} Apple Music library items",
                     )
                 }
             } else {
-                _uiState.update { it.copy(toastMessage = "Could not sync Apple Music token") }
+                _uiState.update { it.copy(toastMessage = AppleMusicMatcher.lastAppleLibraryError ?: "No Apple Music playlists or albums found") }
             }
             delay(2600L)
             _uiState.update { it.copy(toastMessage = null) }
