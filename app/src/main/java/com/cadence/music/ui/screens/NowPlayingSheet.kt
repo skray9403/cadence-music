@@ -111,6 +111,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -345,8 +346,63 @@ fun NowPlayingSheet(
                     val headerArt = if (mode != PanelMode.Artwork) artModifier else Modifier
                     when (panel) {
                         PanelMode.Artwork -> Column(Modifier.fillMaxSize()) {
-                            Spacer(Modifier.weight(1f))
                             val context = LocalContext.current
+                            val hasMotionHero = !current.motionPosterUrl.isNullOrBlank()
+                            if (hasMotionHero) {
+                                Spacer(Modifier.weight(1f))
+                            } else {
+                                val staticArtScale by animateFloatAsState(
+                                    targetValue = if (uiState.isPlaying) 1f else 0.90f,
+                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
+                                    label = "staticArtScale",
+                                )
+                                val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
+                                val cardRequest = remember(artData) {
+                                    ImageRequest.Builder(context)
+                                        .data(artData)
+                                        .size(1080)
+                                        .transformations(TrimBlackBarsTransformation())
+                                        .crossfade(true)
+                                        .build()
+                                }
+                                var lastCardPainter by remember { mutableStateOf<Painter?>(null) }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .padding(vertical = 12.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    val cardShape = RoundedCornerShape(18.dp)
+                                    Box(
+                                        modifier = artModifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .graphicsLayer {
+                                                scaleX = staticArtScale
+                                                scaleY = staticArtScale
+                                            }
+                                            .shadow(
+                                                elevation = 22.dp,
+                                                shape = cardShape,
+                                                ambientColor = Color.Black.copy(alpha = 0.45f),
+                                                spotColor = Color.Black.copy(alpha = 0.55f),
+                                            )
+                                            .clip(cardShape)
+                                            .background(palette.top),
+                                    ) {
+                                        AsyncImage(
+                                            model = cardRequest,
+                                            contentDescription = current.title,
+                                            placeholder = lastCardPainter,
+                                            error = lastCardPainter,
+                                            onSuccess = { lastCardPainter = it.painter },
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+                            }
                             val dspCfg = remember { CadenceDspStore.current() }
                             var showMoreMenu by remember { mutableStateOf(false) }
                             val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg) {
@@ -916,65 +972,66 @@ private fun FullBleedArtwork(
             modifier = Modifier.fillMaxSize(),
         )
 
-        val heroAspect = if (!motionPosterUrl.isNullOrBlank()) CoverAspect else 1f
-        val fgRequest = remember(data) {
-            ImageRequest.Builder(context)
-                .data(data)
-                .size(1080)
-                .transformations(TrimBlackBarsTransformation())
-                .crossfade(true)
-                .build()
-        }
-        Box(
-            artModifier
-                .fillMaxWidth()
-                .aspectRatio(heroAspect)
-                .graphicsLayer {
-                    alpha = sharpAlpha
-                    compositingStrategy = CompositingStrategy.Offscreen
-                }
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        Brush.verticalGradient(
-                            0f to Color.Black,
-                            0.56f to Color.Black,
-                            0.74f to Color.Black.copy(alpha = 0.48f),
-                            0.88f to Color.Black.copy(alpha = 0.08f),
-                            0.96f to Color.Transparent,
-                            1f to Color.Transparent,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                },
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            AsyncImage(
-                model = fgRequest,
-                contentDescription = null,
-                placeholder = lastFgPainter,
-                error = lastFgPainter,
-                onSuccess = { lastFgPainter = it.painter },
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            // Soft top scrim so status bar icons remain legible over bright artwork
+        if (!motionPosterUrl.isNullOrBlank()) {
+            val fgRequest = remember(data) {
+                ImageRequest.Builder(context)
+                    .data(data)
+                    .size(1080)
+                    .transformations(TrimBlackBarsTransformation())
+                    .crossfade(true)
+                    .build()
+            }
             Box(
-                Modifier
+                artModifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent),
-                        ),
-                    ),
-            )
-            if (!motionPosterUrl.isNullOrBlank() && sharp) {
-                MotionPosterLayer(
-                    url = motionPosterUrl,
+                    .aspectRatio(CoverAspect)
+                    .graphicsLayer {
+                        alpha = sharpAlpha
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(
+                            Brush.verticalGradient(
+                                0f to Color.Black,
+                                0.56f to Color.Black,
+                                0.74f to Color.Black.copy(alpha = 0.48f),
+                                0.88f to Color.Black.copy(alpha = 0.08f),
+                                0.96f to Color.Transparent,
+                                1f to Color.Transparent,
+                            ),
+                            blendMode = BlendMode.DstIn,
+                        )
+                    },
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                AsyncImage(
+                    model = fgRequest,
+                    contentDescription = null,
+                    placeholder = lastFgPainter,
+                    error = lastFgPainter,
+                    onSuccess = { lastFgPainter = it.painter },
+                    contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // Soft top scrim so status bar icons remain legible over tall motion artwork
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent),
+                            ),
+                        ),
+                )
+                if (sharp) {
+                    MotionPosterLayer(
+                        url = motionPosterUrl,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
