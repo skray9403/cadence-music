@@ -120,6 +120,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -883,10 +884,16 @@ private fun FullBleedArtwork(
             .build()
     }
 
+    var lastBgPainter by remember { mutableStateOf<Painter?>(null) }
+    var lastFgPainter by remember { mutableStateOf<Painter?>(null) }
+
     Box(Modifier.fillMaxSize().background(palette.bottom)) {
         AsyncImage(
             model = backdrop,
             contentDescription = null,
+            placeholder = lastBgPainter,
+            error = lastBgPainter,
+            onSuccess = { lastBgPainter = it.painter },
             contentScale = ContentScale.FillWidth,
             alignment = Alignment.TopCenter,
             filterQuality = FilterQuality.High,
@@ -929,6 +936,9 @@ private fun FullBleedArtwork(
             AsyncImage(
                 model = fgRequest,
                 contentDescription = null,
+                placeholder = lastFgPainter,
+                error = lastFgPainter,
+                onSuccess = { lastFgPainter = it.painter },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )

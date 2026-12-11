@@ -21,6 +21,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -123,11 +126,13 @@ fun ArtworkThumb(
                     .crossfade(true)
                     .build()
             }
+            var lastPainter by remember { mutableStateOf<Painter?>(null) }
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
-                placeholder = fallbackPainter,
-                error = fallbackPainter,
+                placeholder = lastPainter ?: fallbackPainter,
+                error = lastPainter ?: fallbackPainter,
+                onSuccess = { lastPainter = it.painter },
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
