@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 
 class PlayerViewModel(application: Application) : AndroidViewModel(application) {
@@ -179,6 +180,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             enrichAppleArtInBackground(allSongs.take(18))
+            enrichCollectionsAppleArtInBackground(allCollections.take(16))
         }
     }
 
@@ -196,8 +198,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         tracks = state.tracks.map(::patch),
                         ytHomeTracks = state.ytHomeTracks.map(::patch),
                         ytRecommendedTracks = state.ytRecommendedTracks.map(::patch),
+                        ytSearchResults = state.ytSearchResults.map(::patch),
                         ytHomeShelves = state.ytHomeShelves.map { sh -> sh.copy(tracks = sh.tracks.map(::patch)) },
                         currentTrack = state.currentTrack?.let(::patch),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun enrichCollectionsAppleArtInBackground(candidates: List<YtCollection>) {
+        if (!_uiState.value.preferences.appleMusicCrossMatch) return
+        viewModelScope.launch {
+            for (c in candidates) {
+                val isArtist = c.type.equals("ARTIST", ignoreCase = true)
+                val cached = AppleMusicMatcher.cachedCollectionArtworkUrl(c.title, c.subtitle, isArtist)
+                val art = cached ?: AppleMusicMatcher.resolveCollectionArtworkOnly(c.title, c.subtitle, isArtist) ?: continue
+                if (art == c.artUri) continue
+                fun patchCol(col: YtCollection): YtCollection =
+                    if (col.browseId == c.browseId) col.copy(artUri = art) else col
+                _uiState.update { state ->
+                    state.copy(
+                        ytAlbums = state.ytAlbums.map(::patchCol),
+                        ytSearchAlbums = state.ytSearchAlbums.map(::patchCol),
+                        ytSearchArtists = state.ytSearchArtists.map(::patchCol),
+                        ytHomeShelves = state.ytHomeShelves.map { sh -> sh.copy(collections = sh.collections.map(::patchCol)) },
                     )
                 }
             }
@@ -472,9 +497,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             track
         }
 
+        val appleEnabled = _uiState.value.preferences.appleMusicCrossMatch
+        val cachedAppleArt = if (appleEnabled) {
+            AppleMusicMatcher.cachedArtworkUrl(resolvedTrack.title, resolvedTrack.artist, resolvedTrack.ytVideoId)
+        } else null
+        val initialDisplayTrack = when {
+            cachedAppleArt != null -> resolvedTrack.copy(artUri = cachedAppleArt)
+            appleEnabled -> resolvedTrack.copy(artUri = null)
+            else -> resolvedTrack
+        }
+
         _uiState.update {
             it.copy(
-                currentTrack = resolvedTrack,
+                currentTrack = initialDisplayTrack,
                 positionMs = 0L,
                 durationMs = resolvedTrack.durationMs,
                 isPlaying = true,
@@ -531,6 +566,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun crossMatchWithAppleMusic(track: Track) {
         appleMatchJob?.cancel()
         appleMatchJob = viewModelScope.launch {
+            val quickAppleArt = withTimeoutOrNull(850L) {
+                AppleMusicMatcher.resolveArtworkOnly(track)
+            }
+            val resolvedArt = quickAppleArt ?: track.artUri
+            if (resolvedArt != null) {
+                _uiState.update { state ->
+                    val isSame = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
+                    if (isSame && state.currentTrack?.artUri != resolvedArt) {
+                        state.copy(currentTrack = state.currentTrack?.copy(artUri = resolvedArt))
+                    } else state
+                }
+            }
             val matched = AppleMusicMatcher.match(track) ?: return@launch
             val upgraded = track.copy(
                 title = matched.title,
@@ -866,6 +913,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     isSearchingYt = false,
                 )
             }
+            enrichAppleArtInBackground(bundle.first.take(12))
+            enrichCollectionsAppleArtInBackground((bundle.third + bundle.second).take(10))
         }
     }
 

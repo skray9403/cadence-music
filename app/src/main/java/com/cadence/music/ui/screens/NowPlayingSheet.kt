@@ -876,11 +876,15 @@ private fun FullBleedArtwork(
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
     val quantizedBlur = (blurStrength * 1000f).roundToInt() / 1000f
-    val backdrop = remember(data, quantizedBlur) {
+    val effectiveBackdropBlur = quantizedBlur.coerceAtLeast(0.11f)
+    val backdrop = remember(data, effectiveBackdropBlur) {
         ImageRequest.Builder(context)
             .data(data)
             .size(544)
-            .transformations(ProgressiveArtTransformation(CoverAspect, blurFraction = quantizedBlur))
+            .transformations(
+                TrimBlackBarsTransformation(),
+                ProgressiveArtTransformation(CoverAspect, blurFraction = effectiveBackdropBlur),
+            )
             .build()
     }
 

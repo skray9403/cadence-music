@@ -252,6 +252,82 @@ object AppleMusicMatcher {
     }
 
 
+    private fun collectionCacheKey(title: String, subtitle: String, isArtist: Boolean): String {
+        val cleanName = cleanTitle(title)
+        return "col|${if (isArtist) "artist" else "album"}|${cleanName.lowercase()}|${subtitle.lowercase()}"
+    }
+
+    fun cachedCollectionArtworkUrl(
+        title: String,
+        subtitle: String = "",
+        isArtist: Boolean = false,
+    ): String? {
+        val cleanName = cleanTitle(title)
+        if (cleanName.isBlank()) return null
+        val cKey = collectionCacheKey(title, subtitle, isArtist)
+        return diskArtCache[cKey]
+    }
+
+    suspend fun resolveCollectionArtworkOnly(
+        title: String,
+        subtitle: String = "",
+        isArtist: Boolean = false,
+    ): String? = withContext(Dispatchers.IO) {
+        val cleanName = cleanTitle(title)
+        if (cleanName.isBlank()) return@withContext null
+        val lowerTitle = cleanName.lowercase()
+        val lowerSub = subtitle.lowercase()
+        if (lowerTitle == "liked music" || lowerSub.contains("auto playlist") || lowerSub.contains("youtube music")) {
+            return@withContext null
+        }
+        val cKey = collectionCacheKey(title, subtitle, isArtist)
+        diskArtCache[cKey]?.let { return@withContext it }
+        if (cKey in missedArtKeys) return@withContext null
+
+        val entity = if (isArtist) "musicArtist" else "album"
+        val cleanSub = subtitle.substringBefore("·").substringBefore("•").trim()
+        val query = if (isArtist) cleanName else "$cleanName $cleanSub".trim()
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=$entity&limit=5"
+        val body = httpGet(url) ?: return@withContext null
+        val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
+            ?: return@withContext null
+        if (results.length() == 0) {
+            missedArtKeys.add(cKey)
+            return@withContext null
+        }
+
+        var bestArt: String? = null
+        var bestScore = 0
+        for (i in 0 until results.length()) {
+            val item = results.optJSONObject(i) ?: continue
+            val candidateName = (if (isArtist) item.optString("artistName") else item.optString("collectionName")).trim()
+            if (candidateName.isBlank()) continue
+            var score = 0
+            val cl = candidateName.lowercase()
+            if (cl == lowerTitle) score += 60 else if (cl.contains(lowerTitle) || lowerTitle.contains(cl)) score += 38
+            if (!isArtist && cleanSub.isNotBlank()) {
+                val aName = item.optString("artistName").lowercase()
+                val sl = cleanSub.lowercase()
+                if (aName == sl) score += 35 else if (aName.contains(sl) || sl.contains(aName)) score += 20
+            }
+            val rawArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }
+                ?.replace("100x100bb", "1200x1200bb")
+                ?.replace("100x100", "1200x1200")
+            if (score > bestScore && !rawArt.isNullOrBlank()) {
+                bestScore = score
+                bestArt = rawArt
+            }
+        }
+        if (bestScore >= 38 && !bestArt.isNullOrBlank()) {
+            saveArtworkToDisk(cKey, null, bestArt)
+            bestArt
+        } else {
+            missedArtKeys.add(cKey)
+            null
+        }
+    }
+
     suspend fun matchCollection(
         title: String,
         subtitle: String = "",
