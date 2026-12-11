@@ -43,8 +43,10 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -758,7 +760,11 @@ fun YtCollectionDetailScreen(
             }
         }
 
-        // Floating M3E shape-morphing top chrome: [Back] ... [Share] [More]
+        // Opaque M3E FilledTonalIconButton top bar: [Back] ... [Share] [More]
+        val topBtnColors = IconButtonDefaults.filledTonalIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -767,24 +773,20 @@ fun YtCollectionDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            M3eMorphButton(
+            FilledTonalIconButton(
                 onClick = onBack,
-                restCorner = 19.dp,
-                pressedCorner = 10.dp,
-                containerColor = Color.Black.copy(alpha = 0.36f),
-                pressedContainerColor = Color.White.copy(alpha = 0.24f),
-                modifier = Modifier.size(38.dp),
+                colors = topBtnColors,
+                modifier = Modifier.size(40.dp),
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                M3eMorphButton(
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalIconButton(
                     onClick = {
                         val shareText = buildString {
                             append(detail.title)
@@ -802,36 +804,28 @@ fun YtCollectionDetailScreen(
                             )
                         }
                     },
-                    restCorner = 19.dp,
-                    pressedCorner = 10.dp,
-                    containerColor = Color.Black.copy(alpha = 0.36f),
-                    pressedContainerColor = Color.White.copy(alpha = 0.24f),
-                    modifier = Modifier.size(38.dp),
+                    colors = topBtnColors,
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.Rounded.Share,
                         contentDescription = "Share",
-                        tint = Color.White,
                         modifier = Modifier.size(19.dp),
                     )
                 }
-                M3eMorphButton(
+                FilledTonalIconButton(
                     onClick = {
                         if (detail.tracks.isNotEmpty()) {
                             val shuffled = detail.tracks.shuffled()
                             onPlayTracks(shuffled, shuffled.first())
                         }
                     },
-                    restCorner = 19.dp,
-                    pressedCorner = 10.dp,
-                    containerColor = Color.Black.copy(alpha = 0.36f),
-                    pressedContainerColor = Color.White.copy(alpha = 0.24f),
-                    modifier = Modifier.size(38.dp),
+                    colors = topBtnColors,
+                    modifier = Modifier.size(40.dp),
                 ) {
                     Icon(
                         Icons.Rounded.MoreVert,
                         contentDescription = "More",
-                        tint = Color.White,
                         modifier = Modifier.size(20.dp),
                     )
                 }

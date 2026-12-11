@@ -1,7 +1,10 @@
 package com.cadence.music.catalog
 
+import android.content.Context
 import android.util.LruCache
 import com.cadence.music.model.Track
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,6 +35,111 @@ object AppleMusicMatcher {
     private val cache = LruCache<String, AppleMusicMatch>(256)
     private val motionCache = LruCache<String, String>(128)
     private const val NO_MOTION = "__NONE__"
+    private val diskArtCache = ConcurrentHashMap<String, String>()
+    private val missedArtKeys = ConcurrentHashMap.newKeySet<String>()
+    @Volatile
+    private var diskCacheFile: File? = null
+    private val diskWriteLock = Any()
+
+    fun init(context: Context) {
+        val file = File(context.applicationContext.filesDir, "apple_art_cache.json")
+        diskCacheFile = file
+        if (!file.exists()) return
+        runCatching {
+            val obj = JSONObject(file.readText())
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = obj.optString(k)
+                if (v.isNotBlank()) diskArtCache[k] = v
+            }
+        }
+    }
+
+    private fun cacheKey(title: String, artist: String): String {
+        val cleanedTitle = cleanTitle(title)
+        val primaryArtist = artist.split(",", "&", "feat.", "ft.", "x", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty()
+        return "${cleanedTitle.lowercase()}|${primaryArtist.lowercase()}"
+    }
+
+    fun cachedArtworkUrl(title: String, artist: String, ytVideoId: String? = null): String? {
+        if (!ytVideoId.isNullOrBlank()) {
+            diskArtCache["yt:$ytVideoId"]?.let { return it }
+        }
+        val key = cacheKey(title, artist)
+        cache.get(key)?.artworkUrl?.takeIf { it.isNotBlank() }?.let { return it }
+        return diskArtCache[key]
+    }
+
+    private fun saveArtworkToDisk(key: String, ytVideoId: String?, artUrl: String?) {
+        if (artUrl.isNullOrBlank()) return
+        var changed = false
+        if (diskArtCache.put(key, artUrl) != artUrl) changed = true
+        if (!ytVideoId.isNullOrBlank() && diskArtCache.put("yt:$ytVideoId", artUrl) != artUrl) changed = true
+        if (!changed) return
+        val file = diskCacheFile ?: return
+        synchronized(diskWriteLock) {
+            runCatching {
+                val obj = JSONObject()
+                for ((k, v) in diskArtCache) {
+                    obj.put(k, v)
+                }
+                val tmp = File(file.parentFile, "apple_art_cache.json.tmp")
+                tmp.writeText(obj.toString())
+                tmp.renameTo(file)
+            }
+        }
+    }
+
+    suspend fun resolveArtworkOnly(track: Track): String? = withContext(Dispatchers.IO) {
+        cachedArtworkUrl(track.title, track.artist, track.ytVideoId)?.let { return@withContext it }
+        val key = cacheKey(track.title, track.artist)
+        if (key in missedArtKeys) return@withContext null
+
+        val cleanedTitle = cleanTitle(track.title)
+        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", "x", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty()
+        val query = "$cleanedTitle $primaryArtist".trim()
+        if (query.isBlank()) return@withContext null
+
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=5"
+        val body = httpGet(url) ?: return@withContext null
+        val results = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull()
+            ?: return@withContext null
+
+        var bestArt: String? = null
+        var bestScore = 0
+        for (i in 0 until results.length()) {
+            val item = results.optJSONObject(i) ?: continue
+            val tName = item.optString("trackName").trim()
+            val aName = item.optString("artistName").trim()
+            if (tName.isBlank() || aName.isBlank()) continue
+            var score = 0
+            val tl = tName.lowercase()
+            val cl = cleanedTitle.lowercase()
+            if (tl == cl) score += 60 else if (tl.contains(cl) || cl.contains(tl)) score += 38
+            val al = aName.lowercase()
+            val pl = primaryArtist.lowercase()
+            if (pl.isNotBlank()) {
+                if (al == pl) score += 45 else if (al.contains(pl) || pl.contains(al)) score += 28
+            }
+            if (score > bestScore) {
+                bestScore = score
+                bestArt = item.optString("artworkUrl100").takeIf { it.isNotBlank() }
+                    ?.replace("100x100bb", "1200x1200bb")
+                    ?.replace("100x100", "1200x1200")
+            }
+        }
+        if (bestScore >= 55 && !bestArt.isNullOrBlank()) {
+            saveArtworkToDisk(key, track.ytVideoId, bestArt)
+            bestArt
+        } else {
+            missedArtKeys.add(key)
+            null
+        }
+    }
 
     private val noiseRegex = Regex(
         """(?i)\s*[\(\[](official\s*(music\s*)?video|official\s*audio|lyric\s*video|lyrics|audio|hd|4k|hq|visualizer|full\s*song|full\s*video|video\s*song|explicit|clean)[^\)\]]*[\)\]]""",
@@ -136,6 +244,7 @@ object AppleMusicMatcher {
             val motionUrl = bestMatch.albumUrl?.let { fetchMotionPosterM3u8(it) }
             val enriched = bestMatch.copy(motionPosterUrl = motionUrl)
             cache.put(key, enriched)
+            saveArtworkToDisk(key, track.ytVideoId, enriched.artworkUrl)
             enriched
         } else {
             null

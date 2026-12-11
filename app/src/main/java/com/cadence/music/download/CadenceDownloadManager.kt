@@ -35,10 +35,10 @@ data class DownloadedTrackEntry(
         albumId = albumId,
         durationMs = durationMs,
         contentUri = Uri.fromFile(File(filePath)).toString(),
-        artUri = artUri,
+        artUri = com.cadence.music.catalog.AppleMusicMatcher.cachedArtworkUrl(title, artist, videoId) ?: artUri,
         paletteKey = "cobalt",
         codecLabel = "$codecLabel · Offline",
-        isLossless = true,
+        isLossless = false,
         ytVideoId = videoId,
     )
 }

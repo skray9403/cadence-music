@@ -248,9 +248,14 @@ fun LibraryScreen(
             }
         }
 
-        uiState.ytHomeShelves.take(5).forEachIndexed { shelfIdx, shelf ->
+        val uniqueShelves = uiState.ytHomeShelves
+            .distinctBy { it.title.trim().lowercase() }
+            .take(3)
+        uniqueShelves.forEachIndexed { shelfIdx, shelf ->
+            val cardSize = if (shelfIdx == 0) 154.dp else 132.dp
+            val cardRadius = if (shelfIdx == 0) 16.dp else 12.dp
             item(key = "yt_shelf_${shelfIdx}_${shelf.title}") {
-                Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
+                Column(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)) {
                     Text(
                         text = shelf.title,
                         style = MaterialTheme.typography.titleLarge,
@@ -261,20 +266,20 @@ fun LibraryScreen(
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }) { ytTrack ->
                             Column(
                                 modifier = Modifier
-                                    .width(136.dp)
+                                    .width(cardSize)
                                     .clickable { onPlayTrack(ytTrack) }
                             ) {
                                 ArtworkThumb(
                                     artUri = ytTrack.artUri,
                                     paletteKey = ytTrack.paletteKey,
                                     contentDescription = null,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.size(136.dp)
+                                    shape = RoundedCornerShape(cardRadius),
+                                    modifier = Modifier.size(cardSize)
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(

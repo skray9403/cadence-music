@@ -10,6 +10,11 @@ import coil3.memory.MemoryCache
 import coil3.request.crossfade
 
 class CadenceApp : Application(), SingletonImageLoader.Factory {
+    override fun onCreate() {
+        super.onCreate()
+        com.cadence.music.catalog.AppleMusicMatcher.init(this)
+    }
+
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         return ImageLoader.Builder(context)
             .memoryCache {

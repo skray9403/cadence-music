@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -95,7 +96,7 @@ fun SettingsScreen(
             start = 18.dp,
             end = 18.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item(key = "settingsHeader") {
             Row(
@@ -132,7 +133,7 @@ fun SettingsScreen(
         // YouTube Music Account
         item(key = "ytAccount") {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -204,8 +205,11 @@ fun SettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End,
                         ) {
-                            TextButton(onClick = onYouTubeSignOut) {
-                                Text("Sign Out", color = MaterialTheme.colorScheme.primary)
+                            FilledTonalButton(
+                                onClick = onYouTubeSignOut,
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text("Sign Out", fontWeight = FontWeight.SemiBold)
                             }
                         }
                     } else {
@@ -225,12 +229,13 @@ fun SettingsScreen(
             }
         }
 
-        // Now Playing Blur Radius Slider
-        item(key = "blurControl") {
+        // Display & Catalog segmented group (Android 16 M3E 24dp/6dp corners, 3dp inner gap)
+        item(key = "displayCatalogGroup") {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val pct = (prefs.nowPlayingBlurStrength * 100f).roundToInt()
             val pxApprox = (360f * prefs.nowPlayingBlurStrength).roundToInt()
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -274,12 +279,8 @@ fun SettingsScreen(
                     )
                 }
             }
-        }
-
-        // Apple Music Catalog Cross-Matching
-        item(key = "appleCrossMatch") {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -327,6 +328,7 @@ fun SettingsScreen(
                     )
                 }
             }
+            }
         }
 
         // Cadence DSP Engine (64-bit Biquad, ISO 226, BS2B, Clarity & AutoEQ)
@@ -358,7 +360,7 @@ fun SettingsScreen(
                 }
             }
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {

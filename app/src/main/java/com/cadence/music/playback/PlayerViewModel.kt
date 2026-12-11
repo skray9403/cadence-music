@@ -178,6 +178,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     isLoadingYtHome = false,
                 )
             }
+            enrichAppleArtInBackground(allSongs.take(18))
+        }
+    }
+
+    private fun enrichAppleArtInBackground(candidates: List<Track>) {
+        if (!_uiState.value.preferences.appleMusicCrossMatch) return
+        viewModelScope.launch {
+            for (t in candidates) {
+                val cached = AppleMusicMatcher.cachedArtworkUrl(t.title, t.artist, t.ytVideoId)
+                val art = cached ?: AppleMusicMatcher.resolveArtworkOnly(t) ?: continue
+                if (art == t.artUri) continue
+                fun patch(item: Track): Track =
+                    if (item.id == t.id && item.ytVideoId == t.ytVideoId) item.copy(artUri = art) else item
+                _uiState.update { state ->
+                    state.copy(
+                        tracks = state.tracks.map(::patch),
+                        ytHomeTracks = state.ytHomeTracks.map(::patch),
+                        ytRecommendedTracks = state.ytRecommendedTracks.map(::patch),
+                        ytHomeShelves = state.ytHomeShelves.map { sh -> sh.copy(tracks = sh.tracks.map(::patch)) },
+                        currentTrack = state.currentTrack?.let(::patch),
+                    )
+                }
+            }
         }
     }
 
@@ -540,6 +563,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ytQueue = if (appleArt != null) state.ytQueue.map(::applyAppleArt) else state.ytQueue,
                     ytRecommendedTracks = if (appleArt != null) state.ytRecommendedTracks.map(::applyAppleArt) else state.ytRecommendedTracks,
                     ytHomeTracks = if (appleArt != null) state.ytHomeTracks.map(::applyAppleArt) else state.ytHomeTracks,
+                    ytHomeShelves = if (appleArt != null) state.ytHomeShelves.map { sh -> sh.copy(tracks = sh.tracks.map(::applyAppleArt)) } else state.ytHomeShelves,
                 )
             }
             if (shouldRefreshLyrics) {
@@ -1053,10 +1077,11 @@ private fun SongItem.toCadenceTrack(): Track {
         albumId = (albumId ?: id).hashCode().toLong(),
         durationMs = durMs,
         contentUri = CadencePlaybackService.ytPlaceholderUri(id),
-        artUri = thumbnailUrl?.let { hiResThumbnail(it, 544) },
+        artUri = AppleMusicMatcher.cachedArtworkUrl(title, artists.ifBlank { "YouTube Music" }, id)
+            ?: thumbnailUrl?.let { hiResThumbnail(it, 544) },
         paletteKey = "cobalt",
         codecLabel = "YT Music",
-        isLossless = true,
+        isLossless = false,
         lyrics = emptyList(),
         ytVideoId = id,
         syncedLyrics = emptyList(),

@@ -43,7 +43,7 @@ data class Track(
     val artUri: String?,
     val paletteKey: String = "terracotta",
     val codecLabel: String = "YT Music",
-    val isLossless: Boolean = true,
+    val isLossless: Boolean = false,
     val lyrics: List<String> = emptyList(),
     val ytVideoId: String? = null,
     val syncedLyrics: List<Pair<Long, String>> = emptyList(),

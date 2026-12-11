@@ -23,15 +23,19 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,23 +134,21 @@ fun SearchScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(quickQueries) { chip ->
-                        Box(
-                            Modifier
-                                .tactilePress(0.93f)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                .clickable { onQueryChange(chip) }
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        ) {
-                            Text(
-                                chip,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = Color.White.copy(alpha = 0.88f),
-                            )
-                        }
+                        SuggestionChip(
+                            onClick = { onQueryChange(chip) },
+                            label = {
+                                Text(
+                                    chip,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            border = null,
+                            colors = SuggestionChipDefaults.suggestionChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                labelColor = MaterialTheme.colorScheme.onSurface,
+                            ),
+                        )
                     }
                 }
             }
@@ -509,14 +511,17 @@ private fun SearchTrackRow(
                         }
                     }
                     else -> {
-                        IconButton(
+                        FilledTonalIconButton(
                             onClick = onDownload,
-                            modifier = Modifier.size(32.dp).tactilePress(0.88f),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                            modifier = Modifier.size(34.dp),
                         ) {
                             Icon(
-                                Icons.Rounded.Download,
+                                Icons.Rounded.DownloadForOffline,
                                 contentDescription = "Download",
-                                tint = Color.White.copy(alpha = 0.65f),
                                 modifier = Modifier.size(18.dp),
                             )
                         }

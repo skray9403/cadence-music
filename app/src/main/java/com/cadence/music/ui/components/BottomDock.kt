@@ -283,7 +283,6 @@ fun CadenceBottomDock(
                             )
                             .clip(boxShape)
                             .background(dockSurface)
-                            .border(1.dp, dockBorder, boxShape)
                             .padding(4.dp),
                     ) {
                         val count = BAR_TABS.size
@@ -424,7 +423,6 @@ private fun BottomHazySearchBar(
                 )
                 .clip(searchShape)
                 .background(backgroundColor)
-                .border(1.2.dp, colorScheme.primary.copy(alpha = 0.34f), searchShape)
                 .padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -555,7 +553,6 @@ private fun CadenceMiniPlayer(
             )
             .clip(miniShape)
             .background(baseBg)
-            .border(1.dp, borderColor, miniShape)
             .drawBehind {
                 val fillFrac = if (isVolumeMode) volumeFraction else smoothProgress
                 val fillColor = if (isVolumeMode) volumeTint else progressTint
