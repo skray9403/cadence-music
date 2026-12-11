@@ -89,8 +89,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
-import coil.imageLoader
-import coil.request.ImageRequest
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.transformations
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.CadenceBottomDock
 import com.cadence.music.ui.components.ProgressiveArtTransformation
@@ -172,11 +173,11 @@ fun CadenceRoot(
     LaunchedEffect(uiState.currentTrack?.artUri, uiState.currentTrack?.paletteKey) {
         val t = uiState.currentTrack ?: return@LaunchedEffect
         val artData: Any = t.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(t.paletteKey)
-        prewarmContext.imageLoader.enqueue(
+        SingletonImageLoader.get(prewarmContext).enqueue(
             ImageRequest.Builder(prewarmContext)
                 .data(artData)
                 .size(256)
-                .transformations(ProgressiveArtTransformation())
+                .transformations(ProgressiveArtTransformation(0.76f))
                 .build(),
         )
     }
