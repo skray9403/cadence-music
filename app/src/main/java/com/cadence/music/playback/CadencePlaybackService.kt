@@ -228,7 +228,6 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        runCatching { un
         mediaLibrarySession?.run {
             player.release()
             release()
