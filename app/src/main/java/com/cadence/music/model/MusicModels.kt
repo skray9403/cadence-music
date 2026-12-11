@@ -177,6 +177,8 @@ data class PlayerUiState(
     val playbackPitch: Float = 1.0f,
     val pinnedCollections: List<YtCollection> = emptyList(),
     val listeningStats: ListeningStatsSnapshot = ListeningStatsSnapshot(),
+    val isAutoMixing: Boolean = false,
+    val toastMessage: String? = null,
     val importStatusMessage: String? = null,
 ) {
     val isYtLoggedIn: Boolean
