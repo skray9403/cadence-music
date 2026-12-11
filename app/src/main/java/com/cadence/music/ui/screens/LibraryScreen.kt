@@ -452,7 +452,7 @@ fun LibraryScreen(
         val isInitialEmptyLoading = (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) &&
             uiState.ytRecommendedTracks.isEmpty() &&
             uiState.ytHomeShelves.isEmpty() &&
-            uiState.ytPlaylists.isEmpty() &&
+            uiState.ytAlbums.isEmpty() &&
             uiState.tracks.isEmpty()
 
         if (isInitialEmptyLoading) {
