@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.lerp
+import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -524,8 +527,22 @@ fun CadenceRoot(
                     }
                 }
 
-                // Bottom vignette haze behind the floating M3E dock (matches SearchScreen fade, draw-phase alpha)
-                val dockVignetteSurface = MaterialTheme.colorScheme.surface
+                // Bottom vignette haze behind the floating M3E dock — matches active album/playlist color when open
+                val activeDetailArt = (uiState.activeYtCollection ?: renderedYtCollection)?.let { it.upgradedArtUri ?: it.artUri }
+                val activeDetailPalette = rememberPearArtworkPalette(activeDetailArt, "slate")
+                val activeDetailBg = remember(activeDetailPalette.bottom, activeDetailPalette.top) {
+                    lerp(lerp(activeDetailPalette.bottom, activeDetailPalette.top, 0.22f), Color(0xFF0A0D12), 0.34f)
+                }
+                val targetVignetteSurface = if (hasYtDetail && !isSearchActive && !showSettings) {
+                    activeDetailBg
+                } else {
+                    MaterialTheme.colorScheme.surface
+                }
+                val dockVignetteSurface by animateColorAsState(
+                    targetValue = targetVignetteSurface,
+                    animationSpec = motion.defaultEffects(),
+                    label = "dockVignetteSurface",
+                )
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)

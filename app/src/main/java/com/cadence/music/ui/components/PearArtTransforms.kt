@@ -51,7 +51,7 @@ class ProgressiveArtTransformation(
 
     private val clampedBlur = blurFraction.coerceIn(0.015f, 0.24f)
 
-    override val cacheKey: String = "apple-luminous-pockets-v12-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
+    override val cacheKey: String = "apple-luminous-mesh-v13-$coverAspect-${(clampedBlur * 1000).roundToInt()}-$width-$heightRatio"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val src = if (input.config == Bitmap.Config.HARDWARE) {
@@ -104,12 +104,37 @@ class ProgressiveArtTransformation(
         val matteG = (((sumG / n).toInt() * 0.48f) + 12f).roundToInt().coerceIn(14, 92)
         val matteB = (((sumB / n).toInt() * 0.48f) + 14f).roundToInt().coerceIn(16, 96)
 
-        // Rich multi-color Apple Music luminous diffused field:
-        // 1) Downscale cover to 10x10 so distinct regional color pockets stay separated (zero muddying, zero faces)
-        // 2) Boost regional chroma (1.42x) + gentle 2-pass blur to preserve warm/cool color contrast
-        // 3) Bilinear-upscale smoothly across the full backdrop height with zero flat grey matte veil
-        val tinyW = 10
-        val tinyH = 10
+        // Apple Music-style luminous chromatic mesh:
+        // 1) Extract dominant saturated chromatic anchor so dark shadows/coats never muddy into grey-brown
+        // 2) Downscale to a silky 5x5 color mesh, boost chroma (1.62x), and lift muddy dark cells toward the dominant hue
+        // 3) Smoothly diffuse & bilinearly upscale across the full backdrop height
+        var domR = 0f
+        var domG = 0f
+        var domB = 0f
+        var domW = 0f
+        for (i in coverPx.indices step 7) {
+            val c = coverPx[i]
+            val r = ((c shr 16) and 0xFF).toFloat()
+            val g = ((c shr 8) and 0xFF).toFloat()
+            val b = (c and 0xFF).toFloat()
+            val mx = maxOf(r, g, b)
+            val mn = minOf(r, g, b)
+            val chroma = (mx - mn) / 255f
+            val lum = (mx + mn) * 0.5f / 255f
+            // Prefer richly saturated mid-tone pixels (skip pure black/white)
+            val weight = (chroma * chroma * 3.5f + 0.04f) * (if (lum in 0.14f..0.88f) 1f else 0.2f)
+            domR += r * weight
+            domG += g * weight
+            domB += b * weight
+            domW += weight
+        }
+        val safeW = domW.coerceAtLeast(0.001f)
+        val anchorR = (domR / safeW).coerceIn(24f, 220f)
+        val anchorG = (domG / safeW).coerceIn(24f, 220f)
+        val anchorB = (domB / safeW).coerceIn(24f, 220f)
+
+        val tinyW = 5
+        val tinyH = 5
         val tiny = Bitmap.createScaledBitmap(crop, tinyW, tinyH, true)
         val tinyPx = IntArray(tinyW * tinyH)
         tiny.getPixels(tinyPx, 0, tinyW, 0, 0, tinyW, tinyH)
@@ -118,19 +143,32 @@ class ProgressiveArtTransformation(
         val tb = IntArray(tinyW * tinyH)
         for (i in tinyPx.indices) {
             val c = tinyPx[i]
-            val r0 = ((c shr 16) and 0xFF).toFloat()
-            val g0 = ((c shr 8) and 0xFF).toFloat()
-            val b0 = (c and 0xFF).toFloat()
+            var r0 = ((c shr 16) and 0xFF).toFloat()
+            var g0 = ((c shr 8) and 0xFF).toFloat()
+            var b0 = (c and 0xFF).toFloat()
+            val mx = maxOf(r0, g0, b0)
+            val mn = minOf(r0, g0, b0)
+            val chroma = (mx - mn) / 255f
+            // Pull low-chroma / dark muddy cells toward the dominant vibrant album hue
+            val pull = ((0.32f - chroma) * 1.45f).coerceIn(0.18f, 0.62f)
+            r0 = r0 * (1f - pull) + anchorR * pull
+            g0 = g0 * (1f - pull) + anchorG * pull
+            b0 = b0 * (1f - pull) + anchorB * pull
+
             val avg = (r0 + g0 + b0) / 3f
-            // Rich chroma separation + controlled luminance for crisp white controls readability
-            val sat = 1.42f
-            val lum = if (avg > 155f) 0.72f else 0.86f
-            tr[i] = ((avg + (r0 - avg) * sat) * lum).roundToInt().coerceIn(10, 220)
-            tg[i] = ((avg + (g0 - avg) * sat) * lum).roundToInt().coerceIn(10, 220)
-            tb[i] = ((avg + (b0 - avg) * sat) * lum).roundToInt().coerceIn(10, 220)
+            val sat = 1.62f
+            // Control ceiling luminance for crisp white text without washing out into grey
+            val lumScale = when {
+                avg > 175f -> 0.62f
+                avg > 130f -> 0.74f
+                else -> 0.84f
+            }
+            tr[i] = ((avg + (r0 - avg) * sat) * lumScale).roundToInt().coerceIn(14, 215)
+            tg[i] = ((avg + (g0 - avg) * sat) * lumScale).roundToInt().coerceIn(14, 215)
+            tb[i] = ((avg + (b0 - avg) * sat) * lumScale).roundToInt().coerceIn(14, 215)
         }
         val tinyRad = IntArray(tinyH) { 1 }
-        repeat(2) {
+        repeat(3) {
             for (ch2 in arrayOf(tr, tg, tb)) {
                 blurRows(ch2, tinyW, tinyH, tinyRad)
                 blurColumns(ch2, tinyW, tinyH, tinyRad)
@@ -141,11 +179,7 @@ class ProgressiveArtTransformation(
         }
         val fieldSmall = Bitmap.createBitmap(tinyPx, tinyW, tinyH, Bitmap.Config.ARGB_8888)
         val fieldFull = Bitmap.createScaledBitmap(fieldSmall, w, h, true)
-        val fieldPx = IntArray(w * h)
-        fieldFull.getPixels(fieldPx, 0, w, 0, 0, w, h)
-
-        // Return pure diffused luminous color field (zero duplicate sharp cover baked into backdrop)
-        return Bitmap.createBitmap(fieldPx, w, h, Bitmap.Config.ARGB_8888)
+        return fieldFull
     }
 
     private fun smooth(t: Float): Float {

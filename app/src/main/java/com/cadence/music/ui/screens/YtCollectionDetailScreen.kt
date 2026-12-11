@@ -22,6 +22,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -111,12 +116,25 @@ fun YtCollectionDetailScreen(
         label = "upgradedArtFade",
     )
 
+    val listState = rememberLazyListState()
+    val scrollBlurDp by remember {
+        derivedStateOf {
+            val fraction = if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / 460f).coerceIn(0f, 1f)
+            }
+            (fraction * 22f).dp
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(ambientBg),
     ) {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomInsetPadding + 36.dp),
         ) {
@@ -124,8 +142,20 @@ fun YtCollectionDetailScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(0.84f),
+                        .aspectRatio(0.84f)
+                        .clipToBounds(),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (scrollBlurDp > 0.5.dp) {
+                                    Modifier.blur(scrollBlurDp, BlurredEdgeTreatment.Unbounded)
+                                } else {
+                                    Modifier
+                                },
+                            ),
+                    ) {
                     if (!detail.artUri.isNullOrBlank()) {
                         AsyncImage(
                             model = detail.artUri,
@@ -159,6 +189,8 @@ fun YtCollectionDetailScreen(
                             url = detail.motionPosterUrl,
                             modifier = Modifier.fillMaxSize(),
                         )
+                    }
+
                     }
 
                     // Top protective status bar fade + seamless bottom dissolve into extracted ambient color

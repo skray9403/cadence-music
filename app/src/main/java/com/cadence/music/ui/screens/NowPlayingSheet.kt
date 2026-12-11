@@ -1036,16 +1036,16 @@ private fun FullBleedArtwork(
         }
 
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
-        val dim = 0.12f + 0.34f * bright
+        val dim = 0.06f + 0.14f * bright
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.24f),
-                        0.11f to Color.Transparent,
-                        0.45f to Color.Transparent,
-                        0.64f to Color.Black.copy(alpha = dim * 0.6f),
+                        0f to Color.Black.copy(alpha = 0.14f),
+                        0.12f to Color.Transparent,
+                        0.50f to Color.Transparent,
+                        0.72f to Color.Black.copy(alpha = dim * 0.55f),
                         1f to Color.Black.copy(alpha = dim),
                     ),
                 )
