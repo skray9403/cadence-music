@@ -263,7 +263,6 @@ fun NowPlayingSheet(
                 .testTag("now_playing_sheet")
                 .background(palette.bottom)
                 .pointerInput(mode) {
-                    if (mode != PanelMode.Artwork) return@pointerInput
                     val velocityTracker = VelocityTracker()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -310,7 +309,20 @@ fun NowPlayingSheet(
                     .navigationBarsPadding()
                     .padding(horizontal = 24.dp),
             ) {
-                // Top drag handle intentionally removed (Apple Music full-bleed top edge; swipe down anywhere to dismiss)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp, bottom = 2.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.28f)),
+                    )
+                }
                 var lyricsControlsVisible by remember { mutableStateOf(true) }
                 var lyricsTouchTick by remember { mutableLongStateOf(0L) }
                 LaunchedEffect(mode, uiState.isPlaying, lyricsTouchTick) {

@@ -420,12 +420,16 @@ fun CadenceRoot(
                     }
                 }
 
+                var renderedYtCollection by remember { mutableStateOf(uiState.activeYtCollection) }
+                if (uiState.activeYtCollection != null) {
+                    renderedYtCollection = uiState.activeYtCollection
+                }
                 AnimatedVisibility(
                     visible = hasYtDetail,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
-                    uiState.activeYtCollection?.let { detail ->
+                    (uiState.activeYtCollection ?: renderedYtCollection)?.let { detail ->
                         PredictiveBackContainer(
                             enabled = !isSearchActive && !showSettings && !isPlayerExpanded,
                             onBack = viewModel::closeYtCollection,
@@ -539,9 +543,19 @@ fun CadenceRoot(
                         searchQuery = uiState.searchQuery,
                         isSearchingYt = uiState.isSearchingYt,
                         onSelectPage = { idx ->
+                            if (uiState.activeYtCollection != null) {
+                                viewModel.closeYtCollection()
+                            }
+                            activeAlbumDetailId = null
                             scope.launch { pagerState.animateScrollToPage(idx, animationSpec = motion.defaultSpatial()) }
                         },
-                        onOpenSearch = { isSearchActive = true },
+                        onOpenSearch = {
+                            if (uiState.activeYtCollection != null) {
+                                viewModel.closeYtCollection()
+                            }
+                            activeAlbumDetailId = null
+                            isSearchActive = true
+                        },
                         onCloseSearch = { isSearchActive = false },
                         onSearchQueryChange = viewModel::setSearchQuery,
                         onTogglePlayPause = viewModel::togglePlayPause,

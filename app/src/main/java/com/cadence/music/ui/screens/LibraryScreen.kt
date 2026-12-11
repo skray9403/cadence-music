@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
+import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.model.LibraryFilter
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
@@ -194,7 +195,13 @@ fun LibraryScreen(
                         )
                     }
                     val recColumns = remember(uiState.ytRecommendedTracks) {
-                        uiState.ytRecommendedTracks.chunked(2)
+                        uiState.ytRecommendedTracks
+                            .distinctBy { t ->
+                                val normTitle = AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+                                val normArtist = t.artist.substringBefore(",").substringBefore("·").trim().lowercase()
+                                "$normTitle|$normArtist"
+                            }
+                            .chunked(2)
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
@@ -442,48 +449,74 @@ fun LibraryScreen(
             }
         }
 
-        // Apple Music / Pear Music Category List Rows
-        item(key = "category_rows") {
-            Column(modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                LibraryCategoryRow(
-                    icon = Icons.Rounded.Album,
-                    label = "Albums",
-                    trailingCount = (uiState.ytAlbums.size + uiState.albums.size).toString(),
-                    dividerColor = dividerColor,
-                    onClick = onOpenAlbums
-                )
-                LibraryCategoryRow(
-                    icon = Icons.Rounded.MusicNote,
-                    label = "Songs",
-                    trailingCount = uiState.tracks.size.toString(),
-                    isSelected = uiState.activeFilter == LibraryFilter.ALL,
-                    dividerColor = dividerColor,
-                    onClick = { onSelectFilter(LibraryFilter.ALL) }
-                )
-                LibraryCategoryRow(
-                    icon = Icons.Rounded.GraphicEq,
-                    label = "Lossless",
-                    trailingCount = losslessCount.toString(),
-                    isSelected = uiState.activeFilter == LibraryFilter.LOSSLESS,
-                    dividerColor = dividerColor,
-                    onClick = { onSelectFilter(LibraryFilter.LOSSLESS) }
-                )
-                LibraryCategoryRow(
-                    icon = Icons.Rounded.Favorite,
-                    label = "Favorites",
-                    trailingCount = uiState.favoriteIds.size.toString(),
-                    isSelected = uiState.activeFilter == LibraryFilter.FAVORITES,
-                    dividerColor = dividerColor,
-                    onClick = { onSelectFilter(LibraryFilter.FAVORITES) }
-                )
-                LibraryCategoryRow(
-                    icon = Icons.Rounded.Shuffle,
-                    label = "Shuffle All",
-                    trailingCount = null,
-                    showDivider = false,
-                    dividerColor = dividerColor,
-                    onClick = onShuffleAll
-                )
+        val isInitialEmptyLoading = (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) &&
+            uiState.ytRecommendedTracks.isEmpty() &&
+            uiState.ytHomeShelves.isEmpty() &&
+            uiState.ytPlaylists.isEmpty() &&
+            uiState.tracks.isEmpty()
+
+        if (isInitialEmptyLoading) {
+            item(key = "initial_loading") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(340.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LoadingIndicator(
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(52.dp),
+                    )
+                }
+            }
+        } else {
+            // M3 Expressive gap-grouped segmented category rows
+            item(key = "category_rows") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    LibraryCategoryRow(
+                        icon = Icons.Rounded.Album,
+                        label = "Albums",
+                        trailingCount = (uiState.ytAlbums.size + uiState.albums.size).toString(),
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                        onClick = onOpenAlbums
+                    )
+                    LibraryCategoryRow(
+                        icon = Icons.Rounded.MusicNote,
+                        label = "Songs",
+                        trailingCount = uiState.tracks.size.toString(),
+                        isSelected = uiState.activeFilter == LibraryFilter.ALL && uiState.tracks.isNotEmpty(),
+                        shape = RoundedCornerShape(6.dp),
+                        onClick = { onSelectFilter(LibraryFilter.ALL) }
+                    )
+                    LibraryCategoryRow(
+                        icon = Icons.Rounded.GraphicEq,
+                        label = "Lossless",
+                        trailingCount = losslessCount.toString(),
+                        isSelected = uiState.activeFilter == LibraryFilter.LOSSLESS,
+                        shape = RoundedCornerShape(6.dp),
+                        onClick = { onSelectFilter(LibraryFilter.LOSSLESS) }
+                    )
+                    LibraryCategoryRow(
+                        icon = Icons.Rounded.Favorite,
+                        label = "Favorites",
+                        trailingCount = uiState.favoriteIds.size.toString(),
+                        isSelected = uiState.activeFilter == LibraryFilter.FAVORITES,
+                        shape = RoundedCornerShape(6.dp),
+                        onClick = { onSelectFilter(LibraryFilter.FAVORITES) }
+                    )
+                    LibraryCategoryRow(
+                        icon = Icons.Rounded.Shuffle,
+                        label = "Shuffle All",
+                        trailingCount = null,
+                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                        onClick = onShuffleAll
+                    )
+                }
             }
         }
 
@@ -537,8 +570,9 @@ fun LibraryScreen(
             }
         }
 
-        // Songs List Section
-        item(key = "songs_header") {
+        // Songs List Section (only when local tracks exist)
+        if (filteredTracks.isNotEmpty()) {
+            item(key = "songs_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -561,6 +595,7 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
         }
 
         items(
@@ -588,53 +623,49 @@ private fun LibraryCategoryRow(
     icon: ImageVector,
     label: String,
     trailingCount: String?,
-    dividerColor: Color,
+    shape: RoundedCornerShape,
     isSelected: Boolean = false,
-    showDivider: Boolean = true,
     onClick: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.secondaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val contentColor = if (isSelected) {
+        MaterialTheme.colorScheme.onSecondaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(containerColor)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = contentColor,
+            modifier = Modifier.weight(1f)
+        )
+        if (trailingCount != null) {
             Text(
-                text = label,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp,
-                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                ),
-                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.weight(1f)
-            )
-            if (trailingCount != null) {
-                Text(
-                    text = trailingCount,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(20.dp)
-            )
-        }
-        if (showDivider) {
-            HorizontalDivider(
-                modifier = Modifier.padding(start = 58.dp, end = 20.dp),
-                thickness = 0.5.dp,
-                color = dividerColor
+                text = trailingCount,
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

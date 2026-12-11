@@ -374,6 +374,139 @@ fun YtCollectionDetailScreen(
                             Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
+                        val playPrimary = MaterialTheme.colorScheme.primary
+                        val playOnPrimary = MaterialTheme.colorScheme.onPrimary
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .width(156.dp)
+                                .tactilePress(0.95f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(playPrimary)
+                                .clickable(enabled = detail.tracks.isNotEmpty()) {
+                                    if (detail.tracks.isNotEmpty()) {
+                                        onPlayTracks(detail.tracks, detail.tracks.first())
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Rounded.PlayArrow, null, tint = playOnPrimary, modifier = Modifier.size(22.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play", color = playOnPrimary, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            }
+                        }
+
+                        M3eMorphButton(
+                            onClick = { savedToLibrary = !savedToLibrary },
+                            active = savedToLibrary,
+                            restCorner = 23.dp,
+                            pressedCorner = 12.dp,
+                            activeCorner = 14.dp,
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                            activeContainerColor = Color.White.copy(alpha = 0.26f),
+                            modifier = Modifier.size(46.dp),
+                        ) {
+                            Icon(
+                                if (savedToLibrary) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = "Favorite Artist",
+                                tint = Color.White,
+                                modifier = Modifier.size(21.dp),
+                            )
+                        }
+                    }
+
+                    val featured = detail.albums.firstOrNull()
+                    if (featured != null) {
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp)
+                                .tactilePress(0.97f)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable { onOpenSubCollection(featured.browseId) }
+                                .padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            AsyncImage(
+                                model = featured.artUri,
+                                contentDescription = featured.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(72.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "Featured Release",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.60f),
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = featured.title,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.5.sp,
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = featured.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.64f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            M3eMorphButton(
+                                onClick = { onOpenSubCollection(featured.browseId) },
+                                restCorner = 18.dp,
+                                pressedCorner = 10.dp,
+                                containerColor = Color.White.copy(alpha = 0.14f),
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(Icons.Rounded.Add, "Open release", tint = Color.White, modifier = Modifier.size(20.dp))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        M3eMorphButton(
+                            onClick = {
+                                if (detail.tracks.isNotEmpty()) {
+                                    val shuffled = detail.tracks.shuffled()
+                                    onPlayTracks(shuffled, shuffled.first())
+                                }
+                            },
+                            enabled = detail.tracks.isNotEmpty(),
+                            restCorner = 24.dp,
+                            pressedCorner = 12.dp,
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+
                         var splitMenuOpen by remember { mutableStateOf(false) }
                         val chevronRot by animateFloatAsState(
                             targetValue = if (splitMenuOpen) 180f else 0f,
@@ -528,11 +661,6 @@ fun YtCollectionDetailScreen(
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(
-                        modifier = Modifier.padding(horizontal = 20.dp),
-                        thickness = 0.5.dp,
-                        color = Color.White.copy(alpha = 0.14f),
-                    )
                 }
             }
 
@@ -584,14 +712,36 @@ fun YtCollectionDetailScreen(
             ) { index, track ->
                 val isActive = track.id == activeTrackId
                 var menuOpen by remember { mutableStateOf(false) }
+                val totalTracks = detail.tracks.size
+                val rowShape = when {
+                    totalTracks <= 1 -> RoundedCornerShape(20.dp)
+                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                    index == totalTracks - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                    else -> RoundedCornerShape(6.dp)
+                }
+                val rowBg = if (isActive) {
+                    lerp(palette.tint, ambientBg, 0.55f).copy(alpha = 0.72f)
+                } else {
+                    Color.White.copy(alpha = 0.08f)
+                }
 
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (index == 0) 0.dp else 2.dp,
+                        ),
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .tactilePress(0.98f)
+                            .clip(rowShape)
+                            .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
-                            .padding(horizontal = 20.dp, vertical = 11.dp),
+                            .padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (isArtist) {
@@ -651,11 +801,11 @@ fun YtCollectionDetailScreen(
                         Box {
                             M3eMorphButton(
                                 onClick = { menuOpen = true },
-                                restCorner = 17.dp,
-                                pressedCorner = 9.dp,
+                                restCorner = 22.dp,
+                                pressedCorner = 10.dp,
                                 containerColor = Color.Transparent,
                                 pressedContainerColor = Color.White.copy(alpha = 0.16f),
-                                modifier = Modifier.size(34.dp),
+                                modifier = Modifier.size(44.dp),
                             ) {
                                 Icon(
                                     Icons.Rounded.MoreVert,
@@ -760,11 +910,27 @@ fun YtCollectionDetailScreen(
             }
         }
 
-        // Opaque M3E FilledTonalIconButton top bar: [Back] ... [Share] [More]
-        val topBtnColors = IconButtonDefaults.filledTonalIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+        // Subtle top scrim for status bar legibility over bright/pastel covers
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(92.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.44f),
+                            Color.Black.copy(alpha = 0.14f),
+                            Color.Transparent,
+                        ),
+                    ),
+                ),
         )
+
+        // Album-tinted M3E top bar: circular [Back] on left, connected [Download all | Share] pill cluster on right
+        val topPillBg = remember(palette.tint, ambientBg) {
+            lerp(palette.tint, ambientBg, 0.48f).copy(alpha = 0.90f)
+        }
+        val topPillFg = Color.White
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -773,60 +939,77 @@ fun YtCollectionDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalIconButton(
-                onClick = onBack,
-                colors = topBtnColors,
-                modifier = Modifier.size(40.dp),
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .tactilePress(0.92f)
+                    .clip(CircleShape)
+                    .background(topPillBg)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = "Back",
+                    tint = topPillFg,
                     modifier = Modifier.size(20.dp),
                 )
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalIconButton(
-                    onClick = {
-                        val shareText = buildString {
-                            append(detail.title)
-                            if (detail.subtitle.isNotBlank()) append(" — ${detail.subtitle}")
-                        }
-                        runCatching {
-                            context.startActivity(
-                                Intent.createChooser(
-                                    Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, shareText)
-                                    },
-                                    "Share",
-                                ),
-                            )
-                        }
-                    },
-                    colors = topBtnColors,
-                    modifier = Modifier.size(40.dp),
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .width(48.dp)
+                        .tactilePress(0.92f)
+                        .clip(RoundedCornerShape(topStart = 22.dp, bottomStart = 22.dp, topEnd = 6.dp, bottomEnd = 6.dp))
+                        .background(topPillBg)
+                        .clickable(enabled = detail.tracks.isNotEmpty()) {
+                            detail.tracks.forEach { onDownloadTrack(it) }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Rounded.DownloadForOffline,
+                        contentDescription = "Download all",
+                        tint = topPillFg,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .width(48.dp)
+                        .tactilePress(0.92f)
+                        .clip(RoundedCornerShape(topStart = 6.dp, bottomStart = 6.dp, topEnd = 22.dp, bottomEnd = 22.dp))
+                        .background(topPillBg)
+                        .clickable {
+                            val shareText = buildString {
+                                append(detail.title)
+                                if (detail.subtitle.isNotBlank()) append(" — ${detail.subtitle}")
+                            }
+                            runCatching {
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_TEXT, shareText)
+                                        },
+                                        "Share",
+                                    ),
+                                )
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Rounded.Share,
                         contentDescription = "Share",
+                        tint = topPillFg,
                         modifier = Modifier.size(19.dp),
-                    )
-                }
-                FilledTonalIconButton(
-                    onClick = {
-                        if (detail.tracks.isNotEmpty()) {
-                            val shuffled = detail.tracks.shuffled()
-                            onPlayTracks(shuffled, shuffled.first())
-                        }
-                    },
-                    colors = topBtnColors,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        Icons.Rounded.MoreVert,
-                        contentDescription = "More",
-                        modifier = Modifier.size(20.dp),
                     )
                 }
             }

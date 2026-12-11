@@ -3,6 +3,7 @@ package com.cadence.music.ui.components
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -78,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -149,10 +151,35 @@ fun CadenceBottomDock(
         PearArtworkPalette(top = Color(0xFF3A3A3C), bottom = Color(0xFF141418), tint = Color.White)
     }
     val colorScheme = MaterialTheme.colorScheme
-    val dockSurface = lerp(colorScheme.surfaceContainerHigh, palette.bottom, 0.20f)
+    val motion = LocalCadenceMotion.current
+    // Content-driven M3E tonal colors derived from playing album art, clamped for >= 4.5:1 text/icon contrast
+    val rawDockSurface = if (track != null) {
+        val darkAnchored = lerp(palette.bottom, Color(0xFF141418), if (palette.bottom.luminance() > 0.22f) 0.56f else 0.34f)
+        lerp(colorScheme.surfaceContainerHigh, darkAnchored, 0.78f)
+    } else colorScheme.surfaceContainerHigh
+    val rawNavSurface = if (track != null) {
+        val darkAccent = lerp(palette.bottom, Color(0xFF1A1A20), if (palette.bottom.luminance() > 0.25f) 0.50f else 0.26f)
+        lerp(colorScheme.secondaryContainer, darkAccent, 0.72f)
+    } else colorScheme.secondaryContainer
+    val rawSearchSurface = if (track != null) {
+        val richAccent = lerp(palette.top, palette.bottom, 0.42f)
+        val safeAccent = if (richAccent.luminance() > 0.36f) lerp(richAccent, Color(0xFF18181E), 0.45f) else richAccent
+        lerp(colorScheme.primaryContainer, safeAccent, 0.75f)
+    } else colorScheme.primaryContainer
+    val rawPlaySurface = if (track != null) {
+        val playTint = lerp(palette.tint, palette.top, 0.35f)
+        if (playTint.luminance() < 0.35f) lerp(playTint, Color.White, 0.35f) else playTint
+    } else colorScheme.primaryContainer
+
+    val dockSurface by animateColorAsState(rawDockSurface, motion.defaultEffects(), label = "dockSurface")
+    val navSurface by animateColorAsState(rawNavSurface, motion.defaultEffects(), label = "navSurface")
+    val searchSurface by animateColorAsState(rawSearchSurface, motion.defaultEffects(), label = "searchSurface")
+    val playSurface by animateColorAsState(rawPlaySurface, motion.defaultEffects(), label = "playSurface")
+    val onNavSurface = if (navSurface.luminance() > 0.42f) Color(0xFF121216) else Color.White
+    val onSearchSurface = if (searchSurface.luminance() > 0.42f) Color(0xFF121216) else Color.White
+    val onPlaySurface = if (playSurface.luminance() > 0.42f) Color(0xFF121216) else Color.White
     val dockBorder = colorScheme.outlineVariant.copy(alpha = 0.28f)
     val boxShape = CircleShape
-    val motion = LocalCadenceMotion.current
 
     val activePage = if (pagerPosition >= 0.5f) 1 else 0
     val nextPage = if (activePage == 0) 1 else 0
@@ -194,13 +221,13 @@ fun CadenceBottomDock(
                     horizontalArrangement = Arrangement.spacedBy(ChromeGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Left: M3E Tonal Nav Box (Library <-> Albums)
+                    // Left: Content-tinted M3E Nav Circle (Library <-> Albums)
                     M3eMorphButton(
                         onClick = { onSelectPage(nextPage) },
                         restCorner = 29.dp,
                         pressedCorner = 14.dp,
-                        containerColor = colorScheme.secondaryContainer,
-                        pressedContainerColor = lerp(colorScheme.secondaryContainer, colorScheme.primary, 0.22f),
+                        containerColor = navSurface,
+                        pressedContainerColor = lerp(navSurface, Color.White, 0.14f),
                         modifier = Modifier
                             .size(BarHeight)
                             .shadow(
@@ -213,7 +240,7 @@ fun CadenceBottomDock(
                         Icon(
                             imageVector = nextTab.icon,
                             contentDescription = nextTab.label,
-                            tint = colorScheme.onSecondaryContainer,
+                            tint = onNavSurface,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -225,7 +252,8 @@ fun CadenceBottomDock(
                         progress = progress,
                         palette = palette,
                         baseBg = dockSurface,
-                        borderColor = dockBorder,
+                        playBg = playSurface,
+                        onPlayBg = onPlaySurface,
                         onExpand = onOpenNowPlaying,
                         onTogglePlayPause = onTogglePlayPause,
                         onSkipNext = onSkipNext,
@@ -239,13 +267,13 @@ fun CadenceBottomDock(
                             .graphicsLayer { alpha = miniAlpha },
                     )
 
-                    // Right: M3E Primary Tonal Search FAB Box
+                    // Right: Content-tinted M3E Search Circle
                     M3eMorphButton(
                         onClick = onOpenSearch,
                         restCorner = 29.dp,
                         pressedCorner = 14.dp,
-                        containerColor = colorScheme.primaryContainer,
-                        pressedContainerColor = colorScheme.primary,
+                        containerColor = searchSurface,
+                        pressedContainerColor = lerp(searchSurface, Color.White, 0.16f),
                         modifier = Modifier
                             .size(BarHeight)
                             .shadow(
@@ -258,7 +286,7 @@ fun CadenceBottomDock(
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = "Search",
-                            tint = colorScheme.onPrimaryContainer,
+                            tint = onSearchSurface,
                             modifier = Modifier.size(24.dp),
                         )
                     }
@@ -488,7 +516,8 @@ private fun CadenceMiniPlayer(
     progress: Float,
     palette: PearArtworkPalette,
     baseBg: Color,
-    borderColor: Color,
+    playBg: Color,
+    onPlayBg: Color,
     onExpand: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipNext: () -> Unit,
@@ -564,112 +593,7 @@ private fun CadenceMiniPlayer(
                     )
                 }
             }
-            .pointerInput(track.id) {
-                val velocityTracker = VelocityTracker()
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    velocityTracker.resetTracking()
-                    velocityTracker.addPointerInputChange(down)
-
-                    var verticalDrag: Boolean? = null
-                    var sawSlop = false
-                    var releasedEarly = false
-                    val slopResult = withTimeoutOrNull(240L) {
-                        val c = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
-                            sawSlop = true
-                            val dir = if (overSlop == Offset.Zero) change.position - down.position else overSlop
-                            verticalDrag = abs(dir.y) > abs(dir.x)
-                            change.consume()
-                            if (verticalDrag == true) {
-                                velocityTracker.addPointerInputChange(change)
-                                onDragExpandDelta(overSlop.y)
-                            } else {
-                                scope.launch { swipe.snapTo(swipe.value + overSlop.x) }
-                            }
-                        }
-                        if (c == null) releasedEarly = true
-                        c
-                    }
-
-                    if (releasedEarly) {
-                        onExpand()
-                        return@awaitEachGesture
-                    }
-
-                    if (!sawSlop && slopResult == null) {
-                        // Finger held still for 240ms -> Volume scrub mode!
-                        val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                        var currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxV.toFloat()
-                        volumeFraction = currentVol
-                        isVolumeMode = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        var lastStep = (currentVol * maxV).roundToInt()
-                        var lastX = down.position.x
-
-                        try {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (!change.pressed) break
-                                val dx = change.position.x - lastX
-                                lastX = change.position.x
-                                if (abs(dx) > 0.5f) {
-                                    change.consume()
-                                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                                    currentVol = (currentVol + dx / (widthPx * 0.78f)).coerceIn(0f, 1f)
-                                    volumeFraction = currentVol
-                                    val step = (currentVol * maxV).roundToInt().coerceIn(0, maxV)
-                                    if (step != lastStep) {
-                                        lastStep = step
-                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                }
-                            }
-                        } finally {
-                            isVolumeMode = false
-                        }
-                        return@awaitEachGesture
-                    }
-
-                    if (slopResult == null) return@awaitEachGesture
-
-                    if (verticalDrag == true) {
-                        try {
-                            drag(slopResult.id) { change ->
-                                velocityTracker.addPointerInputChange(change)
-                                onDragExpandDelta(change.positionChange().y)
-                                change.consume()
-                            }
-                        } finally {
-                            val vy = -velocityTracker.calculateVelocity().y
-                            onDragExpandEnd(vy)
-                        }
-                    } else {
-                        drag(slopResult.id) { change ->
-                            change.consume()
-                            scope.launch { swipe.snapTo(swipe.value + change.positionChange().x) }
-                        }
-                        val dx = swipe.value
-                        scope.launch {
-                            when {
-                                dx < -swipeThreshold -> {
-                                    swipe.animateTo(-size.width.toFloat() * 0.55f, tween(130))
-                                    onSkipNext()
-                                    swipe.snapTo(size.width * 0.35f)
-                                }
-                                dx > swipeThreshold -> {
-                                    swipe.animateTo(size.width.toFloat() * 0.55f, tween(130))
-                                    onSkipPrevious()
-                                    swipe.snapTo(-size.width * 0.35f)
-                                }
-                            }
-                            swipe.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 460f))
-                        }
-                    }
-                }
-            }
-            .padding(start = 8.dp, end = 8.dp),
+            .padding(start = 8.dp, end = 6.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         AnimatedContent(
@@ -712,73 +636,187 @@ private fun CadenceMiniPlayer(
                 }
             } else {
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            translationX = swipe.value
-                            alpha = 1f - (abs(swipe.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.7f)
-                        },
+                    Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ArtworkThumb(
-                        artUri = track.artUri,
-                        paletteKey = track.paletteKey,
-                        contentDescription = track.title,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            track.title,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 14.sp,
-                                letterSpacing = (-0.2).sp,
-                            ),
-                            color = colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                    // Track artwork + title/artist area ONLY handles tap-to-expand, swipe-to-skip, drag-to-expand & hold-to-volume
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .pointerInput(track.id) {
+                                val velocityTracker = VelocityTracker()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = true)
+                                    velocityTracker.resetTracking()
+                                    velocityTracker.addPointerInputChange(down)
+
+                                    var verticalDrag: Boolean? = null
+                                    var sawSlop = false
+                                    var releasedEarly = false
+                                    val slopResult = withTimeoutOrNull(360L) {
+                                        val c = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                                            sawSlop = true
+                                            val dir = if (overSlop == Offset.Zero) change.position - down.position else overSlop
+                                            verticalDrag = abs(dir.y) > abs(dir.x)
+                                            change.consume()
+                                            if (verticalDrag == true) {
+                                                velocityTracker.addPointerInputChange(change)
+                                                onDragExpandDelta(overSlop.y)
+                                            } else {
+                                                scope.launch { swipe.snapTo(swipe.value + overSlop.x) }
+                                            }
+                                        }
+                                        if (c == null) releasedEarly = true
+                                        c
+                                    }
+
+                                    if (releasedEarly) {
+                                        onExpand()
+                                        return@awaitEachGesture
+                                    }
+
+                                    if (!sawSlop && slopResult == null) {
+                                        val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                        var currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxV.toFloat()
+                                        volumeFraction = currentVol
+                                        isVolumeMode = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        var lastStep = (currentVol * maxV).roundToInt()
+                                        var lastX = down.position.x
+                                        try {
+                                            while (true) {
+                                                val event = awaitPointerEvent()
+                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                if (!change.pressed) break
+                                                val dx = change.position.x - lastX
+                                                lastX = change.position.x
+                                                if (abs(dx) > 0.5f) {
+                                                    change.consume()
+                                                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                                                    currentVol = (currentVol + dx / (widthPx * 0.78f)).coerceIn(0f, 1f)
+                                                    volumeFraction = currentVol
+                                                    val step = (currentVol * maxV).roundToInt().coerceIn(0, maxV)
+                                                    if (step != lastStep) {
+                                                        lastStep = step
+                                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                }
+                                            }
+                                        } finally {
+                                            isVolumeMode = false
+                                        }
+                                        return@awaitEachGesture
+                                    }
+
+                                    if (slopResult == null) return@awaitEachGesture
+
+                                    if (verticalDrag == true) {
+                                        try {
+                                            drag(slopResult.id) { change ->
+                                                velocityTracker.addPointerInputChange(change)
+                                                onDragExpandDelta(change.positionChange().y)
+                                                change.consume()
+                                            }
+                                        } finally {
+                                            val vy = -velocityTracker.calculateVelocity().y
+                                            onDragExpandEnd(vy)
+                                        }
+                                    } else {
+                                        drag(slopResult.id) { change ->
+                                            change.consume()
+                                            scope.launch { swipe.snapTo(swipe.value + change.positionChange().x) }
+                                        }
+                                        val dx = swipe.value
+                                        scope.launch {
+                                            when {
+                                                dx < -swipeThreshold -> {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    swipe.animateTo(-size.width.toFloat() * 0.55f, tween(120))
+                                                    onSkipNext()
+                                                    swipe.snapTo(size.width * 0.35f)
+                                                }
+                                                dx > swipeThreshold -> {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    swipe.animateTo(size.width.toFloat() * 0.55f, tween(120))
+                                                    onSkipPrevious()
+                                                    swipe.snapTo(-size.width * 0.35f)
+                                                }
+                                            }
+                                            swipe.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 460f))
+                                        }
+                                    }
+                                }
+                            }
+                            .graphicsLayer {
+                                translationX = swipe.value
+                                alpha = 1f - (abs(swipe.value) / size.width.coerceAtLeast(1f)).coerceIn(0f, 0.7f)
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        // Concentric optical curvature: 29dp capsule - 8dp padding = 21dp (CircleShape on 42dp art)
+                        ArtworkThumb(
+                            artUri = track.artUri,
+                            paletteKey = track.paletteKey,
+                            contentDescription = track.title,
+                            shape = CircleShape,
+                            modifier = Modifier.size(42.dp),
                         )
-                        Text(
-                            track.artist,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                track.title,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    letterSpacing = (-0.2).sp,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                track.artist,
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Spacer(Modifier.width(4.dp))
+                    // Play/Pause & Next are completely isolated from onExpand()
                     M3eMorphButton(
                         onClick = onTogglePlayPause,
                         active = isPlaying,
-                        restCorner = 19.dp,
+                        restCorner = 20.dp,
                         activeCorner = 12.dp,
                         pressedCorner = 10.dp,
-                        containerColor = colorScheme.primaryContainer,
-                        activeContainerColor = colorScheme.primaryContainer,
-                        pressedContainerColor = colorScheme.primary,
-                        modifier = Modifier.size(38.dp),
+                        containerColor = playBg,
+                        activeContainerColor = playBg,
+                        pressedContainerColor = lerp(playBg, Color.White, 0.16f),
+                        modifier = Modifier.size(40.dp),
                     ) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = colorScheme.onPrimaryContainer,
+                            tint = onPlayBg,
                             modifier = Modifier.size(22.dp),
                         )
                     }
                     Box(
                         Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .tactilePress(0.86f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(CircleShape)
                             .clickable(onClick = onSkipNext),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
-                            tint = colorScheme.onSurface,
+                            tint = Color.White,
                             modifier = Modifier.size(22.dp),
                         )
                     }

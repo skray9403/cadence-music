@@ -2,6 +2,11 @@ package com.cadence.music.nectar
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,19 +14,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Speaker
@@ -47,9 +54,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val CardSurface = Color.White.copy(alpha = 0.11f)
-private val ActiveSurface = Color.White.copy(alpha = 0.20f)
-private val ActiveGreen = Color(0xFF30D158)
+private val SegmentSurface = Color.White.copy(alpha = 0.10f)
+private val ActiveSegmentSurface = Color.White.copy(alpha = 0.22f)
+
+private fun segmentShape(index: Int, total: Int): RoundedCornerShape {
+    val outer = 20.dp
+    val inner = 6.dp
+    return when {
+        total <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        index == total - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
+    }
+}
 
 @Composable
 fun NectarLinkInlinePanel(
@@ -62,10 +79,17 @@ fun NectarLinkInlinePanel(
 ) {
     val context = LocalContext.current
     var manualHostPort by remember { mutableStateOf("") }
+    var showManualIp by remember { mutableStateOf(false) }
+
+    // Total rows in the segmented output group:
+    // Row 0 = This Phone & Bluetooth, Rows 1..N = discovered peers (or 1 compact status row when empty)
+    val peerRowCount = if (state.peers.isEmpty()) 1 else state.peers.size
+    val totalSegments = 1 + peerRowCount
+    val phoneActive = state.activePeer == null
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(key = "nl_header") {
@@ -80,11 +104,11 @@ fun NectarLinkInlinePanel(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
-                            text = "NectarLink",
+                            text = "Output & NectarLink",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 20.sp,
-                                letterSpacing = (-0.4).sp,
+                                fontSize = 19.sp,
+                                letterSpacing = (-0.35).sp,
                             ),
                             color = Color.White,
                         )
@@ -100,54 +124,21 @@ fun NectarLinkInlinePanel(
                         Text(
                             text = "${state.deviceName} · ${state.localEndpoint}",
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = Color.White.copy(alpha = 0.6f),
+                            color = Color.White.copy(alpha = 0.56f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                IconButton(onClick = onRescan) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Rescan NectarLink",
-                        tint = Color.White.copy(alpha = 0.85f),
-                    )
-                }
-            }
-        }
-
-        if (state.activePeer != null) {
-            item(key = "nl_active") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.24f))
-                        .clickable { onReturnToPhone() }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                IconButton(
+                    onClick = onRescan,
+                    modifier = Modifier.size(44.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CastConnected,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp),
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Rescan devices",
+                        tint = Color.White.copy(alpha = 0.85f),
                     )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Streaming to ${state.activePeer.displayName}",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "Tap to return playback to this phone",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.78f),
-                        )
-                    }
                 }
             }
         }
@@ -157,188 +148,251 @@ fun NectarLinkInlinePanel(
                 Text(
                     text = err,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }
 
-        item(key = "nl_label") {
-            Text(
-                text = "NEARBY NECTARLINK DEVICES",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.8.sp,
-                ),
-                color = Color.White.copy(alpha = 0.55f),
-            )
-        }
-
-        if (state.peers.isEmpty()) {
-            item(key = "nl_empty") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(CardSurface)
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                ) {
-                    Text(
-                        text = if (state.isScanning) {
-                            "Scanning Wi-Fi for NectarLink & Syncotube devices…"
-                        } else {
-                            "No NectarLink devices found on Wi-Fi yet. Open NectarLink on another device or connect directly below."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.68f),
-                    )
-                }
-            }
-        } else {
-            items(state.peers, key = { it.deviceId }) { peer ->
-                val isActive = state.activePeer?.deviceId == peer.deviceId
-                val isTransferring = state.transferringDeviceId == peer.deviceId
+        item(key = "nl_segmented_outputs") {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                // Segment 0: This Phone & Bluetooth
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isActive) ActiveSurface else CardSurface)
-                        .clickable { onSelectPeer(peer) }
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                        .clip(segmentShape(0, totalSegments))
+                        .background(if (phoneActive) ActiveSegmentSurface else SegmentSurface)
+                        .clickable {
+                            if (!phoneActive) {
+                                onReturnToPhone()
+                            } else {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                    )
+                                }
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Icon(
-                        imageVector = when (peer.platform) {
-                            NectarPlatform.ANDROID -> Icons.Rounded.PhoneAndroid
-                            NectarPlatform.WINDOWS, NectarPlatform.LINUX -> Icons.Rounded.Computer
-                            NectarPlatform.TIZEN -> Icons.Rounded.Tv
-                            NectarPlatform.UNKNOWN -> Icons.Rounded.Devices
-                        },
+                        imageVector = Icons.Rounded.Speaker,
                         contentDescription = null,
-                        tint = if (isActive) ActiveGreen else Color.White.copy(alpha = 0.9f),
+                        tint = if (phoneActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
                         modifier = Modifier.size(22.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = peer.displayName,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            text = "This Phone & Bluetooth",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontWeight = if (phoneActive) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
                             color = Color.White,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = "${peer.transportLabel} · ${peer.host}:${peer.port}",
+                            text = if (phoneActive) "Active · Tap for Android audio routing" else "Tap to return playback here",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.62f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    when {
-                        isTransferring -> CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        isActive -> Box(
+                    if (phoneActive) {
+                        Box(
                             modifier = Modifier
-                                .size(8.dp)
+                                .size(24.dp)
                                 .clip(CircleShape)
-                                .background(ActiveGreen),
-                        )
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = "Active output",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
                     }
                 }
-            }
-        }
 
-        item(key = "nl_manual") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(CardSurface)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (manualHostPort.isEmpty()) {
+                // Segments 1..N: Nearby NectarLink peers or compact 1-line empty state
+                if (state.peers.isEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(segmentShape(1, totalSegments))
+                            .background(SegmentSurface)
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Devices,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.45f),
+                            modifier = Modifier.size(20.dp),
+                        )
                         Text(
-                            text = "Direct connect (e.g. 192.168.1.42:41234)",
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.45f),
+                            text = if (state.isScanning) "Scanning Wi-Fi for nearby devices…" else "No nearby Wi-Fi devices found",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.62f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    BasicTextField(
-                        value = manualHostPort,
-                        onValueChange = { manualHostPort = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = Color.White,
-                            fontSize = 14.sp,
-                        ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primary)
-                        .clickable {
-                            if (manualHostPort.isNotBlank()) {
-                                onManualConnect(manualHostPort)
-                                manualHostPort = ""
+                } else {
+                    state.peers.forEachIndexed { idx, peer ->
+                        val isActive = state.activePeer?.deviceId == peer.deviceId
+                        val isTransferring = state.transferringDeviceId == peer.deviceId
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(segmentShape(idx + 1, totalSegments))
+                                .background(if (isActive) ActiveSegmentSurface else SegmentSurface)
+                                .clickable { onSelectPeer(peer) }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                imageVector = when (peer.platform) {
+                                    NectarPlatform.ANDROID -> Icons.Rounded.PhoneAndroid
+                                    NectarPlatform.WINDOWS, NectarPlatform.LINUX -> Icons.Rounded.Computer
+                                    NectarPlatform.TIZEN -> Icons.Rounded.Tv
+                                    NectarPlatform.UNKNOWN -> Icons.Rounded.Devices
+                                },
+                                contentDescription = null,
+                                tint = if (isActive) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f),
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = peer.displayName,
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                    ),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${peer.transportLabel} · ${peer.host}:${peer.port}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.60f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            when {
+                                isTransferring -> CircularProgressIndicator(
+                                    color = MaterialTheme.colorScheme.primary,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                isActive -> Box(
+                                    modifier = Modifier
+                                        .size(24.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Active output",
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
                             }
                         }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        text = "Link",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White,
-                    )
+                    }
                 }
             }
         }
 
-        item(key = "nl_output") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(CardSurface)
-                    .clickable {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        // Expandable "Connect by IP" tonal chip
+        item(key = "nl_manual_toggle") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (showManualIp) ActiveSegmentSurface else SegmentSurface)
+                        .clickable { showManualIp = !showManualIp }
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lan,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "Connect by IP",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White.copy(alpha = 0.9f),
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showManualIp,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(SegmentSurface)
+                            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (manualHostPort.isEmpty()) {
+                                Text(
+                                    text = "192.168.1.42:41234",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.42f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = manualHostPort,
+                                onValueChange = { manualHostPort = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                                .clickable {
+                                    if (manualHostPort.isNotBlank()) {
+                                        onManualConnect(manualHostPort.trim())
+                                        manualHostPort = ""
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = "Link",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
                         }
                     }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Speaker,
-                    contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Phone & Bluetooth Output",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                        color = Color.White,
-                    )
-                    Text(
-                        text = "Open Android audio routing & speakers",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.6f),
-                    )
                 }
             }
         }
