@@ -91,7 +91,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -479,9 +481,23 @@ private fun BottomHazySearchBar(
                         color = colorScheme.onSurfaceVariant,
                     )
                 }
+                var tfv by remember {
+                    mutableStateOf(TextFieldValue(text = query, selection = TextRange(query.length)))
+                }
+                LaunchedEffect(query) {
+                    if (tfv.text != query) {
+                        tfv = TextFieldValue(text = query, selection = TextRange(query.length))
+                    }
+                }
+                LaunchedEffect(Unit) {
+                    tfv = tfv.copy(selection = TextRange(tfv.text.length))
+                }
                 BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
+                    value = tfv,
+                    onValueChange = { next ->
+                        tfv = next
+                        if (next.text != query) onQueryChange(next.text)
+                    },
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(
                         color = colorScheme.onSurface,
@@ -599,11 +615,20 @@ private fun CadenceMiniPlayer(
                 val fillFrac = if (isVolumeMode) volumeFraction else smoothProgress
                 val fillColor = if (isVolumeMode) volumeTint else progressTint
                 if (fillFrac > 0.001f) {
-                    drawRect(
-                        color = fillColor,
-                        topLeft = Offset.Zero,
-                        size = Size(size.width * fillFrac.coerceIn(0f, 1f), size.height),
-                    )
+                    if (isVolumeMode) {
+                        drawRect(
+                            color = fillColor,
+                            topLeft = Offset.Zero,
+                            size = Size(size.width * fillFrac.coerceIn(0f, 1f), size.height),
+                        )
+                    } else {
+                        val barH = 2.dp.toPx()
+                        drawRect(
+                            color = onBaseBg.copy(alpha = 0.28f),
+                            topLeft = Offset(0f, size.height - barH),
+                            size = Size(size.width * fillFrac.coerceIn(0f, 1f), barH),
+                        )
+                    }
                 }
             }
             .padding(start = 8.dp, end = 6.dp),
@@ -746,12 +771,12 @@ private fun CadenceMiniPlayer(
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Concentric optical curvature: 29dp capsule - 8dp padding = 21dp (CircleShape on 42dp art)
+                        // Rounded-square cover matching Now Playing hero artwork for seamless flight
                         ArtworkThumb(
                             artUri = track.artUri,
                             paletteKey = track.paletteKey,
                             contentDescription = track.title,
-                            shape = CircleShape,
+                            shape = RoundedCornerShape(10.dp),
                             modifier = Modifier
                                 .size(42.dp)
                                 .onGloballyPositioned { coords ->

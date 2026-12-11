@@ -1104,6 +1104,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefsRepo.setThemeMode(mode) }
     }
 
+    private var toastJob: kotlinx.coroutines.Job? = null
+
+    fun showToast(message: String) {
+        _uiState.update { it.copy(toastMessage = message) }
+        toastJob?.cancel()
+        toastJob = viewModelScope.launch {
+            kotlinx.coroutines.delay(2200L)
+            _uiState.update { if (it.toastMessage == message) it.copy(toastMessage = null) else it }
+        }
+    }
+
+    fun setBreathingBackdropEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setBreathingBackdropEnabled(enabled) }
+    }
+
+    fun setVocalReduction(amount: Float) {
+        com.cadence.music.audio.dsp.CadenceDspStore.update {
+            it.copy(vocalReductionAmount = amount.coerceIn(0f, 1f))
+        }
+    }
+
     fun setLockscreenPlayerEnabled(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setLockscreenPlayerEnabled(enabled) }
     }
@@ -1184,6 +1205,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playNextInQueue(track: Track) {
+        showToast("Playing Next · ${track.title}")
         _uiState.update { st ->
             val list = st.ytQueue.filterNot { it.id == track.id && it.ytVideoId == track.ytVideoId }.toMutableList()
             val cur = st.currentTrack

@@ -40,6 +40,7 @@ data class CadenceDspConfig(
     val manualPreampDb: Float = 0f,
     val limiterEnabled: Boolean = true,
     val channelBalance: Float = 0f,
+    val vocalReductionAmount: Float = 0f,
     val graphicBandsDb: List<Float> = List(9) { 0f },
     val peqProfileName: String? = null,
     val peqPreampDb: Float = 0f,
@@ -160,6 +161,7 @@ object AutoEqParser {
 }
 
 object CadenceDspStore {
+    @Volatile var lastRmsDb: Float = -60f
     val GRAPHIC_FREQS = doubleArrayOf(63.0, 125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0, 16000.0)
     val GRAPHIC_LABELS = listOf("63", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
 

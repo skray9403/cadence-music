@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Album
@@ -170,6 +171,7 @@ import com.cadence.music.audio.dsp.CadenceDspStore
 import androidx.media3.exoplayer.ExoPlayer
 import com.cadence.music.nectar.NectarLinkInlinePanel
 import com.cadence.music.nectar.NectarPeer
+import com.cadence.music.ui.components.AgslFluidNowPlayingBackdrop
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.PearArtworkPalette
 import com.cadence.music.ui.components.PearBlurredImage
@@ -251,6 +253,7 @@ fun NowPlayingSheet(
     onMoveQueueItem: (Int, Int) -> Unit = { _, _ -> },
     onRemoveFromQueue: (Track) -> Unit = {},
     onStartSongRadio: (Track) -> Unit = {},
+    onSetVocalReduction: (Float) -> Unit = {},
 ) {
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
@@ -315,7 +318,8 @@ fun NowPlayingSheet(
                 paletteKey = current.paletteKey,
                 palette = palette,
                 sharp = mode == PanelMode.Artwork,
-                blurStrength = uiState.preferences.nowPlayingBlurStrength,
+                isPlaying = uiState.isPlaying,
+                breathingBackdropEnabled = uiState.preferences.breathingBackdropEnabled,
                 artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
             )
 
@@ -368,7 +372,7 @@ fun NowPlayingSheet(
                                 Spacer(Modifier.weight(1f))
                             } else {
                                 val staticArtScale by animateFloatAsState(
-                                    targetValue = if (uiState.isPlaying) 1f else 0.90f,
+                                    targetValue = if (!uiState.preferences.breathingBackdropEnabled || uiState.isPlaying) 1f else 0.88f,
                                     animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
                                     label = "staticArtScale",
                                 )
@@ -421,7 +425,8 @@ fun NowPlayingSheet(
                             }
                             val dspCfg = remember { CadenceDspStore.current() }
                             var showMoreMenu by remember { mutableStateOf(false) }
-                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg) {
+                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing) {
+                                if (uiState.isAutoMixing) return@remember "Mixing… · AutoMix"
                                 val codec = when {
                                     current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
                                     current.ytVideoId != null -> "Opus 160k"
@@ -564,12 +569,25 @@ fun NowPlayingSheet(
                             val context = LocalContext.current
                             var showLyricsMenu by remember { mutableStateOf(false) }
                             val doc = uiState.lyricsDoc
+                            var showSingSlider by remember { mutableStateOf(false) }
+                            val dspLive by CadenceDspStore.state.collectAsState()
+                            val singAmount = dspLive.vocalReductionAmount
                             CompactHeader(
                                 track = current,
                                 isFavorite = isFavorite,
                                 onFavorite = { onToggleFavorite(current.id) },
                                 artModifier = headerArt,
                             ) {
+                                CircleButton(
+                                    icon = Icons.Rounded.Mic,
+                                    description = "Sing vocal reduction",
+                                    onClick = {
+                                        lyricsTouchTick++
+                                        showSingSlider = !showSingSlider
+                                        if (showSingSlider && singAmount < 0.05f) onSetVocalReduction(0.65f)
+                                    },
+                                )
+                                Spacer(Modifier.width(8.dp))
                                 Box {
                                     CircleButton(
                                         icon = Icons.Rounded.MoreHoriz,
@@ -636,6 +654,33 @@ fun NowPlayingSheet(
                                 Spacer(Modifier.width(10.dp))
                             }
 
+                            if (showSingSlider) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 6.dp, bottom = 2.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.Black.copy(alpha = 0.28f))
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Mic, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Text("Vocals", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    androidx.compose.material3.Slider(
+                                        value = 1f - singAmount,
+                                        onValueChange = { onSetVocalReduction((1f - it).coerceIn(0f, 1f)) },
+                                        valueRange = 0.12f..1f,
+                                        modifier = Modifier.weight(1f),
+                                        colors = androidx.compose.material3.SliderDefaults.colors(
+                                            thumbColor = Color.White,
+                                            activeTrackColor = Color.White,
+                                            inactiveTrackColor = Color.White.copy(alpha = 0.26f),
+                                        ),
+                                    )
+                                    Text("${((1f - singAmount) * 100f).roundToInt()}%", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
+                                }
+                            }
                             LyricsPanel(
                                 doc = doc,
                                 isLoading = uiState.isLoadingLyrics,
@@ -1138,14 +1183,14 @@ private fun FullBleedArtwork(
     paletteKey: String,
     palette: PearArtworkPalette,
     sharp: Boolean,
-    blurStrength: Float,
+    isPlaying: Boolean,
+    breathingBackdropEnabled: Boolean,
     artModifier: Modifier,
 ) {
     val sharpAlpha by animateFloatAsState(if (sharp) 1f else 0f, tween(420), label = "sharp")
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
-    val quantizedBlur = (blurStrength * 1000f).roundToInt() / 1000f
-    val effectiveBackdropBlur = quantizedBlur.coerceAtLeast(0.11f)
+    val effectiveBackdropBlur = 0.068f
     val backdrop = remember(data, effectiveBackdropBlur) {
         ImageRequest.Builder(context)
             .data(data)
@@ -1171,6 +1216,16 @@ private fun FullBleedArtwork(
             alignment = Alignment.TopCenter,
             filterQuality = FilterQuality.High,
             modifier = Modifier.fillMaxSize(),
+        )
+        AgslFluidNowPlayingBackdrop(
+            topColor = palette.top,
+            bottomColor = palette.bottom,
+            accentColor = palette.tint,
+            isPlaying = isPlaying,
+            animateMotion = breathingBackdropEnabled,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = if (breathingBackdropEnabled) 0.64f else 0.42f },
         )
 
         if (!motionPosterUrl.isNullOrBlank()) {
@@ -1237,16 +1292,15 @@ private fun FullBleedArtwork(
         }
 
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
-        val dim = 0.06f + 0.14f * bright
+        val dim = 0.34f + 0.24f * bright
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.14f),
-                        0.12f to Color.Transparent,
-                        0.50f to Color.Transparent,
-                        0.72f to Color.Black.copy(alpha = dim * 0.55f),
+                        0f to Color.Black.copy(alpha = 0.28f),
+                        0.22f to Color.Black.copy(alpha = 0.14f),
+                        0.56f to Color.Black.copy(alpha = dim * 0.65f),
                         1f to Color.Black.copy(alpha = dim),
                     ),
                 )
@@ -1567,66 +1621,126 @@ private fun PillSlider(
 ) {
     var dragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(value) }
+    var startY by remember { mutableFloatStateOf(0f) }
+    var scrubMode by remember { mutableStateOf<String?>(null) }
+    var overshoot by remember { mutableFloatStateOf(0f) }
     val change by rememberUpdatedState(onValueChange)
     val finish by rememberUpdatedState(onValueChangeFinished)
     val shown = if (dragging) dragValue else value
     val trackHeight by animateDpAsState(if (dragging) 12.dp else 7.dp, label = "track")
+    val elasticScaleX by animateFloatAsState(
+        targetValue = 1f + abs(overshoot).coerceIn(0f, 0.035f),
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+        label = "elasticScale",
+    )
+    val elasticShiftX by animateFloatAsState(
+        targetValue = overshoot * 140f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+        label = "elasticShift",
+    )
     val tint = LocalTint.current
     val haptic = LocalHapticFeedback.current
     var lastHapticBucket by remember { mutableIntStateOf(-1) }
+    var hitEdge by remember { mutableStateOf(false) }
 
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(28.dp)
-            .pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragStart = { o ->
-                        dragging = true
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        dragValue = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        lastHapticBucket = (dragValue * 20f).toInt()
-                        change(dragValue)
-                    },
-                    onDragEnd = {
-                        dragging = false
-                        finish(dragValue)
-                    },
-                    onDragCancel = { dragging = false },
-                ) { pointer, amount ->
-                    pointer.consume()
-                    dragValue = (dragValue + amount / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    val bucket = (dragValue * 20f).toInt()
-                    if (bucket != lastHapticBucket) {
-                        lastHapticBucket = bucket
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    change(dragValue)
-                }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures { o ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    val v = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                    change(v)
-                    finish(v)
-                }
-            },
-        contentAlignment = Alignment.CenterStart,
-    ) {
+    Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (dragging && scrubMode != null) {
+            Text(
+                text = scrubMode.orEmpty(),
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .padding(bottom = 2.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.34f))
+                    .padding(horizontal = 10.dp, vertical = 2.dp),
+            )
+        }
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(trackHeight)
-                .clip(CircleShape)
-                .background(tint.copy(alpha = 0.24f)),
+                .height(28.dp)
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { o ->
+                            dragging = true
+                            startY = o.y
+                            scrubMode = null
+                            overshoot = 0f
+                            hitEdge = false
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            dragValue = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            lastHapticBucket = (dragValue * 20f).toInt()
+                            change(dragValue)
+                        },
+                        onDragEnd = {
+                            dragging = false
+                            scrubMode = null
+                            overshoot = 0f
+                            finish(dragValue)
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            scrubMode = null
+                            overshoot = 0f
+                        },
+                    ) { pointer, amount ->
+                        pointer.consume()
+                        val dy = abs(pointer.position.y - startY)
+                        val speed = when {
+                            dy > 180f -> { scrubMode = "Fine Scrubbing"; 0.25f }
+                            dy > 85f -> { scrubMode = "Half-Speed"; 0.50f }
+                            else -> { scrubMode = null; 1.0f }
+                        }
+                        val rawNext = dragValue + (amount * speed) / size.width.coerceAtLeast(1)
+                        if (rawNext < 0f || rawNext > 1f) {
+                            overshoot = (rawNext - rawNext.coerceIn(0f, 1f)).coerceIn(-0.04f, 0.04f)
+                            if (!hitEdge) {
+                                hitEdge = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        } else {
+                            overshoot = 0f
+                            hitEdge = false
+                        }
+                        dragValue = rawNext.coerceIn(0f, 1f)
+                        val bucket = (dragValue * 20f).toInt()
+                        if (bucket != lastHapticBucket) {
+                            lastHapticBucket = bucket
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        change(dragValue)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures { o ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        val v = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        change(v)
+                        finish(v)
+                    }
+                },
+            contentAlignment = Alignment.CenterStart,
         ) {
             Box(
                 Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(shown.coerceIn(0f, 1f))
-                    .background(if (dragging) Color.White else tint.copy(alpha = 0.92f)),
-            )
+                    .fillMaxWidth()
+                    .height(trackHeight)
+                    .graphicsLayer {
+                        scaleX = elasticScaleX
+                        translationX = elasticShiftX
+                    }
+                    .clip(CircleShape)
+                    .background(tint.copy(alpha = 0.24f)),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(shown.coerceIn(0f, 1f))
+                        .background(if (dragging) Color.White else tint.copy(alpha = 0.92f)),
+                )
+            }
         }
     }
 }

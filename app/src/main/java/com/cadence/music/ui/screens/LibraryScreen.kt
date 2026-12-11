@@ -8,7 +8,9 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +83,7 @@ import com.cadence.music.model.LibraryFilter
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
+import com.cadence.music.ui.components.LiveEqualizerOverlay
 import com.cadence.music.ui.navigation.LibraryRoute
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -105,6 +108,7 @@ fun LibraryScreen(
 ) {
     val listState = rememberLazyListState()
     var showStatsDialog by remember { mutableStateOf(false) }
+    var peekTrack by remember { mutableStateOf<Track?>(null) }
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
         uiState.filteredTracks
     }
@@ -127,7 +131,7 @@ fun LibraryScreen(
             .background(MaterialTheme.colorScheme.surface)
             .nestedScroll(scrollConnection)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomInsetPadding)
+        contentPadding = PaddingValues(top = 12.dp, bottom = bottomInsetPadding + 48.dp)
     ) {
         // Bold Apple/Pear Library Header
         item(key = "header") {
@@ -167,6 +171,21 @@ fun LibraryScreen(
                             )
                         }
                     }
+                    if (uiState.listeningStats.totalPlays > 0) {
+                        FilledTonalIconButton(
+                            onClick = { showStatsDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.BarChart,
+                                contentDescription = "Listening Recap",
+                            )
+                        }
+                    }
                     FilledTonalIconButton(
                         onClick = onOpenSettings,
                         shapes = IconButtonDefaults.shapes(),
@@ -179,42 +198,6 @@ fun LibraryScreen(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Settings",
                         )
-                    }
-                }
-            }
-        }
-
-        item(key = "moodMixer") {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
-            ) {
-                items(listOf("Focus", "Late Night", "Workout", "Acoustic"), key = { it }) { mood ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onStartMoodStation(mood) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Text(
-                                text = mood,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
                     }
                 }
             }
@@ -289,53 +272,6 @@ fun LibraryScreen(
             }
         }
 
-        if (uiState.listeningStats.totalPlays > 0) {
-            item(key = "listeningStatsCard") {
-                val stats = uiState.listeningStats
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .clickable { showStatsDialog = true },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Rounded.BarChart, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "Listening Recap · ${stats.totalMinutes} min",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            val topArtist = stats.topArtists.firstOrNull()?.name ?: "Private on-device"
-                            Text(
-                                text = "${stats.totalPlays} plays · ${stats.streakDays}d streak · Top: $topArtist",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
         if (uiState.ytRecommendedTracks.isNotEmpty()) {
             item(key = "yt_recommended_shelf") {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
@@ -377,21 +313,34 @@ fun LibraryScreen(
                             ) {
                                 pair.forEach { ytTrack ->
                                     val primaryArtist = ytTrack.artist.substringBefore(",").substringBefore("·").trim()
+                                    val isCurrent = uiState.currentTrack?.id == ytTrack.id
+                                    @OptIn(ExperimentalFoundationApi::class)
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onPlayTrack(ytTrack) }
+                                            .combinedClickable(
+                                                onClick = { onPlayTrack(ytTrack) },
+                                                onLongClick = { peekTrack = ytTrack },
+                                            )
                                             .padding(vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        ArtworkThumb(
-                                            artUri = ytTrack.artUri,
-                                            paletteKey = ytTrack.paletteKey,
-                                            contentDescription = null,
-                                            shape = RoundedCornerShape(8.dp),
-                                            modifier = Modifier.size(52.dp),
-                                        )
+                                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))) {
+                                            ArtworkThumb(
+                                                artUri = ytTrack.artUri,
+                                                paletteKey = ytTrack.paletteKey,
+                                                contentDescription = null,
+                                                shape = RoundedCornerShape(8.dp),
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            if (isCurrent) {
+                                                LiveEqualizerOverlay(
+                                                    isPlaying = uiState.isPlaying,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                        }
                                         Spacer(Modifier.width(12.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(
@@ -418,8 +367,23 @@ fun LibraryScreen(
             }
         }
 
+        val recNormKeys = remember(uiState.ytRecommendedTracks) {
+            uiState.ytRecommendedTracks.map { t ->
+                AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+            }.toSet()
+        }
         val uniqueShelves = uiState.ytHomeShelves
             .distinctBy { it.title.trim().lowercase() }
+            .map { shelf ->
+                val filtered = shelf.items.filterNot { item ->
+                    AppleMusicMatcher.cleanTitle(item.title).lowercase().trim() in recNormKeys
+                }
+                shelf.copy(items = if (filtered.size >= 2) filtered else shelf.items)
+            }
+            .filterNot { shelf ->
+                shelf.title.contains("listen again", ignoreCase = true) &&
+                    shelf.items.all { AppleMusicMatcher.cleanTitle(it.title).lowercase().trim() in recNormKeys }
+            }
             .take(3)
         uniqueShelves.forEachIndexed { shelfIdx, shelf ->
             val cardSize = if (shelfIdx == 0) 154.dp else 132.dp
@@ -779,6 +743,65 @@ fun LibraryScreen(
                 color = dividerColor
             )
         }
+    }
+
+
+    peekTrack?.let { pt ->
+        val isFav = pt.id in uiState.favoriteIds
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { peekTrack = null },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = RoundedCornerShape(28.dp),
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ArtworkThumb(
+                        artUri = pt.artUri,
+                        paletteKey = pt.paletteKey,
+                        contentDescription = pt.title,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.size(56.dp),
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(pt.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(pt.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            onPlayTrack(pt); peekTrack = null
+                        },
+                    ) {
+                        Text("Play Now", modifier = Modifier.padding(14.dp), fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            onPlayNext(pt); peekTrack = null
+                        },
+                    ) {
+                        Text("Play Next", modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            onToggleFavorite(pt.id); peekTrack = null
+                        },
+                    ) {
+                        Text(if (isFav) "Remove from Favorites" else "Add to Favorites", modifier = Modifier.padding(14.dp), color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { peekTrack = null }) { Text("Close") }
+            },
+        )
     }
 
     if (showStatsDialog) {

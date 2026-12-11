@@ -118,6 +118,8 @@ class CadenceDspProcessor : BaseAudioProcessor() {
     private var clarityDynamics = 0.0
     private var envFast = 0.0
     private var envSlow = 0.0
+    private var vocalReduction = 0.0
+    private var vocalSubLp = 0.0
 
     private var limiterEnabled = true
     private var processingEnabled = false
@@ -148,6 +150,7 @@ class CadenceDspProcessor : BaseAudioProcessor() {
         val bypassUsb = cfg.bypassOnBitPerfectUsb && CadenceDspStore.isUsbBitPerfectActive()
         processingEnabled = cfg.enabled && !bypassUsb
         if (!processingEnabled) {
+            CadenceDspStore.lastRmsDb = -18f
             biquads = emptyList()
             crossfeedActive = false
             clarityDynamics = 0.0
@@ -230,6 +233,8 @@ class CadenceDspProcessor : BaseAudioProcessor() {
 
         val out = replaceOutputBuffer(remaining)
         val isFloat = inputAudioFormat.encoding == C.ENCODING_PCM_FLOAT
+        var rmsSumSq = 0.0
+        var rmsCount = 0
         val chain = biquads
         val chainSize = chain.size
 
@@ -240,6 +245,7 @@ class CadenceDspProcessor : BaseAudioProcessor() {
                 var r = inputBuffer.float.toDouble()
                 l = processFrameSample(l, r, chain, chainSize, true)
                 r = lastProcessedR
+                rmsSumSq += 0.5 * (l * l + r * r); rmsCount++
                 out.putFloat(l.toFloat())
                 out.putFloat(r.toFloat())
             }
@@ -250,11 +256,16 @@ class CadenceDspProcessor : BaseAudioProcessor() {
                 var r = inputBuffer.short.toDouble() / 32768.0
                 l = processFrameSample(l, r, chain, chainSize, false)
                 r = lastProcessedR
+                rmsSumSq += 0.5 * (l * l + r * r); rmsCount++
                 out.putShort((l.coerceIn(-1.0, 0.999969) * 32767.0).toInt().toShort())
                 out.putShort((r.coerceIn(-1.0, 0.999969) * 32767.0).toInt().toShort())
             }
         }
 
+        if (rmsCount > 0) {
+            val rms = sqrt(rmsSumSq / rmsCount).coerceAtLeast(1e-6)
+            CadenceDspStore.lastRmsDb = (20.0 * kotlin.math.log10(rms)).toFloat()
+        }
         out.flip()
     }
 
@@ -288,6 +299,17 @@ class CadenceDspProcessor : BaseAudioProcessor() {
             val lift = 1.0 + transient * clarityDynamics * 2.0
             l *= lift
             r *= lift
+        }
+
+        // Apple Music Sing-style mid-side center vocal attenuation (keeps sub-bass <220Hz intact)
+        if (vocalReduction > 0.01) {
+            val mid = 0.5 * (l + r)
+            val side = 0.5 * (l - r)
+            vocalSubLp += (mid - vocalSubLp) * 0.028
+            val vocalMid = mid - vocalSubLp
+            val reducedMid = vocalSubLp + vocalMid * (1.0 - vocalReduction * 0.88)
+            l = reducedMid + side
+            r = reducedMid - side
         }
 
         // BS2B 700 Hz crossfeed
@@ -326,6 +348,7 @@ class CadenceDspProcessor : BaseAudioProcessor() {
         cfLpR = 0.0
         envFast = 0.0
         envSlow = 0.0
+        vocalSubLp = 0.0
     }
 
     override fun onReset() {

@@ -52,7 +52,7 @@ class CadencePlaybackService : MediaLibraryService() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_SCREEN_ON) return
             val snap = CadencePlaybackBridge.snapshot.value
-            if (!snap.lockscreenPlayerEnabled || !snap.isPlaying || snap.track == null) return
+            return // Lockscreen album overlay disabled per user preference
             val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager ?: return
             if (km.isKeyguardLocked) {
                 runCatching {

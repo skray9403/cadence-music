@@ -78,6 +78,10 @@ class PreferencesRepository(private val context: Context) {
         context.cadenceDataStore.edit { it[Keys.THEME_MODE] = mode.name }
     }
 
+    suspend fun setBreathingBackdropEnabled(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[KEY_BREATHING_BACKDROP] = enabled }
+    }
+
     suspend fun setLockscreenPlayerEnabled(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.LOCKSCREEN_PLAYER] = enabled }
     }

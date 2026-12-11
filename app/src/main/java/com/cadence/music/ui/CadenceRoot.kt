@@ -229,6 +229,8 @@ fun CadenceRoot(
                     onRefreshYouTube = viewModel::refreshYouTubeHome,
                     onStartMoodStation = viewModel::startMoodStation,
                     onTogglePinCollection = viewModel::togglePinCollection,
+                    onPlayNext = viewModel::playNextInQueue,
+                    onToggleFavorite = viewModel::toggleFavorite,
                 )
             }
         }
@@ -284,7 +286,7 @@ fun CadenceRoot(
                     dspConfig = dspConfig,
                     onUpdateDspConfig = viewModel::updateDspConfig,
                                 onSelectThemeMode = viewModel::setThemeMode,
-                                onToggleLockscreenPlayer = viewModel::setLockscreenPlayerEnabled,
+                                onToggleBreathingBackdrop = viewModel::setBreathingBackdropEnabled,
                                 onSelectCrossfadeSeconds = viewModel::setCrossfadeSeconds,
                                 onToggleGaplessPlayback = viewModel::setGaplessPlayback,
                                 onToggleCleanStudioGuard = viewModel::setCleanStudioGuard,
@@ -359,6 +361,7 @@ fun CadenceRoot(
                             onMoveQueueItem = viewModel::moveQueueItem,
                             onRemoveFromQueue = viewModel::removeFromQueue,
                             onStartSongRadio = viewModel::startSongRadio,
+                            onSetVocalReduction = viewModel::setVocalReduction,
                     )
                 }
             }
@@ -437,7 +440,17 @@ fun CadenceRoot(
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = sheetProgress.value.coerceIn(0f, 1f)
+                            val sScale = 1f - 0.055f * p
+                            scaleX = sScale
+                            scaleY = sScale
+                            val r = 24.dp.toPx() * p
+                            shape = RoundedCornerShape(r)
+                            clip = p > 0.005f
+                        },
                     userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && isPlayerSettledCollapsed,
                 ) { page ->
                     when (page) {
@@ -460,6 +473,8 @@ fun CadenceRoot(
                                 onRefreshYouTube = viewModel::refreshYouTubeHome,
                     onStartMoodStation = viewModel::startMoodStation,
                     onTogglePinCollection = viewModel::togglePinCollection,
+                    onPlayNext = viewModel::playNextInQueue,
+                    onToggleFavorite = viewModel::toggleFavorite,
                             )
                         }
                         else -> OpaqueRouteContainer(surfaceBg) {
@@ -589,7 +604,7 @@ fun CadenceRoot(
                                 dspConfig = dspConfig,
                                 onUpdateDspConfig = viewModel::updateDspConfig,
                                 onSelectThemeMode = viewModel::setThemeMode,
-                                onToggleLockscreenPlayer = viewModel::setLockscreenPlayerEnabled,
+                                onToggleBreathingBackdrop = viewModel::setBreathingBackdropEnabled,
                                 onSelectCrossfadeSeconds = viewModel::setCrossfadeSeconds,
                                 onToggleGaplessPlayback = viewModel::setGaplessPlayback,
                                 onToggleCleanStudioGuard = viewModel::setCleanStudioGuard,
@@ -712,23 +727,20 @@ fun CadenceRoot(
                     sheetProgress.value in 0.005f..0.995f &&
                     miniArtBounds != Rect.Zero
 
-                // Layer 3: Apple Music-style fluid sheet dissolve + gentle travel (100% draw-phase)
+                // Layer 3: Opaque iOS Sheet-Stack slide + continuous 0dp->36dp corner rounding (zero ghosting)
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
-                                val scale = 0.94f + 0.06f * p
-                                scaleX = scale
-                                scaleY = scale
                                 translationX = 0f
-                                translationY = (1f - p) * size.height * 0.20f
+                                translationY = (1f - p) * size.height
                                 val settled = p >= 0.995f
-                                val corner = if (settled) 0f else (miniCornerPx + (deviceCornerPx - miniCornerPx) * p)
+                                val corner = if (settled) 0f else (36.dp.toPx() * (1f - p) + 18.dp.toPx() * p).coerceAtLeast(0f)
                                 shape = RoundedCornerShape(corner)
                                 clip = !settled
-                                alpha = (p * 1.25f).coerceIn(0f, 1f)
+                                alpha = 1f
                             },
                     ) {
                         NowPlayingSheet(
@@ -759,6 +771,7 @@ fun CadenceRoot(
                             onMoveQueueItem = viewModel::moveQueueItem,
                             onRemoveFromQueue = viewModel::removeFromQueue,
                             onStartSongRadio = viewModel::startSongRadio,
+                            onSetVocalReduction = viewModel::setVocalReduction,
                             onGoToArtist = { track ->
                                 collapsePlayer()
                                 activeAlbumDetailId = null
@@ -795,6 +808,33 @@ fun CadenceRoot(
                                     sheetProgress.animateTo(target, sheetSpring)
                                 }
                             },
+                        )
+                    }
+                }
+
+
+                // Top Capsule Toast Pill (Apple Music style)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !uiState.toastMessage.isNullOrBlank(),
+                    enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.slideInVertically { -it },
+                    exit = androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically { -it },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 10.dp),
+                ) {
+                    androidx.compose.material3.Surface(
+                        color = Color(0xFF1E1E24).copy(alpha = 0.94f),
+                        shape = CircleShape,
+                        shadowElevation = 10.dp,
+                    ) {
+                        androidx.compose.material3.Text(
+                            text = uiState.toastMessage.orEmpty(),
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                         )
                     }
                 }

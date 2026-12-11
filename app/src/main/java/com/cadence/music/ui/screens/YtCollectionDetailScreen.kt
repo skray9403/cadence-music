@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Share
@@ -111,6 +112,7 @@ fun YtCollectionDetailScreen(
     }
     var savedToLibrary by remember(detail.browseId, isPinned) { mutableStateOf(isPinned) }
     var sheetTrack by remember { mutableStateOf<Track?>(null) }
+    var showArtistInfoSheet by remember { mutableStateOf(false) }
     var upgradedLoaded by remember(detail.upgradedArtUri) { mutableStateOf(false) }
     val upgradedAlpha by animateFloatAsState(
         targetValue = if (upgradedLoaded && !detail.upgradedArtUri.isNullOrBlank()) 1f else 0f,
@@ -119,16 +121,13 @@ fun YtCollectionDetailScreen(
     )
 
     val listState = rememberLazyListState()
-    val scrollBlurDp by remember {
+    val scrollFraction by remember {
         derivedStateOf {
-            val fraction = if (listState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                (listState.firstVisibleItemScrollOffset / 460f).coerceIn(0f, 1f)
-            }
-            (fraction * 22f).dp
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else ((listState.firstVisibleItemScrollOffset - 160f) / 380f).coerceIn(0f, 1f)
         }
     }
+    val scrollBlurDp = (scrollFraction * 18f).dp
 
     Box(
         modifier = Modifier
@@ -201,11 +200,11 @@ fun YtCollectionDetailScreen(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0.00f to Color.Black.copy(alpha = 0.30f),
-                                    0.14f to Color.Transparent,
-                                    0.48f to Color.Transparent,
-                                    0.72f to ambientBg.copy(alpha = 0.60f),
-                                    0.88f to ambientBg.copy(alpha = 0.94f),
+                                    0.00f to Color.Black.copy(alpha = 0.24f),
+                                    0.12f to Color.Transparent,
+                                    0.66f to Color.Transparent,
+                                    0.80f to ambientBg.copy(alpha = 0.56f),
+                                    0.93f to ambientBg.copy(alpha = 0.94f),
                                     1.00f to ambientBg,
                                 ),
                             ),
@@ -247,7 +246,7 @@ fun YtCollectionDetailScreen(
                         }
                         val metaLine = detail.meta?.takeIf { it.isNotBlank() }
                             ?: if (detail.tracks.isNotEmpty() && !isArtist) "${detail.tracks.size} songs" else null
-                        if (!metaLine.isNullOrBlank()) {
+                        if (!metaLine.isNullOrBlank() && !isArtist) {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = metaLine,
@@ -261,84 +260,78 @@ fun YtCollectionDetailScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (isArtist) {
+                            Spacer(Modifier.height(14.dp))
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                M3eMorphButton(
+                                    onClick = { showArtistInfoSheet = true },
+                                    restCorner = 23.dp,
+                                    pressedCorner = 12.dp,
+                                    containerColor = Color.Black.copy(alpha = 0.36f),
+                                    pressedContainerColor = Color.Black.copy(alpha = 0.54f),
+                                    modifier = Modifier.size(46.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Info, "Artist Info", tint = Color.White, modifier = Modifier.size(21.dp))
+                                }
+
+                                M3eMorphButton(
+                                    onClick = {
+                                        if (detail.tracks.isNotEmpty()) {
+                                            onPlayTracks(detail.tracks, detail.tracks.first())
+                                        }
+                                    },
+                                    enabled = detail.tracks.isNotEmpty(),
+                                    restCorner = 32.dp,
+                                    pressedCorner = 18.dp,
+                                    containerColor = Color.White,
+                                    pressedContainerColor = Color.White.copy(alpha = 0.88f),
+                                    pressedScale = 0.91f,
+                                    modifier = Modifier.size(64.dp),
+                                ) {
+                                    Icon(Icons.Rounded.PlayArrow, "Play", tint = ambientBg, modifier = Modifier.size(34.dp))
+                                }
+
+                                M3eMorphButton(
+                                    onClick = {
+                                        savedToLibrary = !savedToLibrary
+                                        onTogglePin(
+                                            YtCollection(
+                                                browseId = detail.browseId,
+                                                title = detail.title,
+                                                subtitle = detail.subtitle,
+                                                artUri = detail.upgradedArtUri ?: detail.artUri,
+                                                type = detail.type,
+                                            ),
+                                        )
+                                    },
+                                    active = savedToLibrary,
+                                    restCorner = 23.dp,
+                                    pressedCorner = 12.dp,
+                                    activeCorner = 14.dp,
+                                    containerColor = Color.Black.copy(alpha = 0.36f),
+                                    pressedContainerColor = Color.Black.copy(alpha = 0.54f),
+                                    activeContainerColor = Color.White.copy(alpha = 0.28f),
+                                    modifier = Modifier.size(46.dp),
+                                ) {
+                                    Icon(
+                                        if (savedToLibrary) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                        contentDescription = "Favorite Artist",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(21.dp),
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(6.dp))
+                        }
                     }
                 }
             }
 
             item(key = "actions") {
                 if (isArtist) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        M3eMorphButton(
-                            onClick = {
-                                if (detail.tracks.isNotEmpty()) {
-                                    val shuffled = detail.tracks.shuffled()
-                                    onPlayTracks(shuffled, shuffled.first())
-                                }
-                            },
-                            enabled = detail.tracks.isNotEmpty(),
-                            restCorner = 23.dp,
-                            pressedCorner = 12.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
-                            modifier = Modifier.size(46.dp),
-                        ) {
-                            Icon(Icons.Rounded.Shuffle, "Shuffle Artist", tint = Color.White, modifier = Modifier.size(21.dp))
-                        }
-
-                        M3eMorphButton(
-                            onClick = {
-                                if (detail.tracks.isNotEmpty()) {
-                                    onPlayTracks(detail.tracks, detail.tracks.first())
-                                }
-                            },
-                            enabled = detail.tracks.isNotEmpty(),
-                            restCorner = 32.dp,
-                            pressedCorner = 18.dp,
-                            containerColor = Color.White,
-                            pressedContainerColor = Color.White.copy(alpha = 0.88f),
-                            pressedScale = 0.91f,
-                            modifier = Modifier.size(64.dp),
-                        ) {
-                            Icon(Icons.Rounded.PlayArrow, "Play", tint = ambientBg, modifier = Modifier.size(34.dp))
-                        }
-
-                        M3eMorphButton(
-                            onClick = {
-                                savedToLibrary = !savedToLibrary
-                                onTogglePin(
-                                    YtCollection(
-                                        browseId = detail.browseId,
-                                        title = detail.title,
-                                        subtitle = detail.subtitle,
-                                        artUri = detail.upgradedArtUri ?: detail.artUri,
-                                        type = detail.type,
-                                    ),
-                                )
-                            },
-                            active = savedToLibrary,
-                            restCorner = 23.dp,
-                            pressedCorner = 12.dp,
-                            activeCorner = 14.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
-                            activeContainerColor = Color.White.copy(alpha = 0.26f),
-                            modifier = Modifier.size(46.dp),
-                        ) {
-                            Icon(
-                                if (savedToLibrary) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "Favorite Artist",
-                                tint = Color.White,
-                                modifier = Modifier.size(21.dp),
-                            )
-                        }
-                    }
-
                     val featured = detail.albums.firstOrNull()
                     if (featured != null) {
                         Spacer(Modifier.height(14.dp))
@@ -772,6 +765,49 @@ fun YtCollectionDetailScreen(
                 }
             }
         }
+        if (showArtistInfoSheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showArtistInfoSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = detail.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (detail.subtitle.isNotBlank()) {
+                        Text(
+                            text = detail.subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                    Text(
+                        text = "Catalog · ${detail.tracks.size} top tracks · ${detail.albums.size} releases",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Audio Pipeline · Opus 160 kbps / 48 kHz · Apple Music High-Res Artwork & Metadata",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+        }
+
         sheetTrack?.let { selected ->
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             val sheetBg = remember(ambientBg) {

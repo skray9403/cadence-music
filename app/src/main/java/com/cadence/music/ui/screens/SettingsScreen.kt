@@ -76,7 +76,7 @@ fun SettingsScreen(
     dspConfig: CadenceDspConfig = CadenceDspConfig(),
     onUpdateDspConfig: (CadenceDspConfig) -> Unit = {},
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
-    onToggleLockscreenPlayer: (Boolean) -> Unit = {},
+    onToggleBreathingBackdrop: (Boolean) -> Unit = {},
     onSelectCrossfadeSeconds: (Int) -> Unit = {},
     onToggleGaplessPlayback: (Boolean) -> Unit = {},
     onToggleCleanStudioGuard: (Boolean) -> Unit = {},
@@ -242,50 +242,39 @@ fun SettingsScreen(
         // Display & Catalog segmented group (Android 16 M3E 24dp/6dp corners, 3dp inner gap)
         item(key = "displayCatalogGroup") {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val pct = (prefs.nowPlayingBlurStrength * 100f).roundToInt()
-            val pxApprox = (360f * prefs.nowPlayingBlurStrength).roundToInt()
             Surface(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Now Playing Blur Radius",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "$pct% (~${pxApprox}px behind controls)",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(onClick = { onSelectBlurStrength(0.085f) }) {
-                            Text("Reset", color = MaterialTheme.colorScheme.primary)
-                        }
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Breathing Fluid Backdrop",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Animated GPU color mesh & play/pause artwork breathing on Now Playing",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    Slider(
-                        value = prefs.nowPlayingBlurStrength.coerceIn(0.02f, 0.22f),
-                        onValueChange = onSelectBlurStrength,
-                        valueRange = 0.02f..0.22f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    Switch(
+                        checked = prefs.breathingBackdropEnabled,
+                        onCheckedChange = onToggleBreathingBackdrop,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -483,29 +472,6 @@ fun SettingsScreen(
                                 )
                             }
                         }
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "Apple-Style Lockscreen Player",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Show full-screen motion art & glass controls over lockscreen while playing.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Switch(
-                            checked = prefs.lockscreenPlayerEnabled,
-                            onCheckedChange = onToggleLockscreenPlayer,
-                        )
                     }
                 }
             }

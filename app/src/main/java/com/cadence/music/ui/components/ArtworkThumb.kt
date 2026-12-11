@@ -1,4 +1,7 @@
 package com.cadence.music.ui.components
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.animation.core.animateFloat
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
@@ -136,6 +139,70 @@ fun ArtworkThumb(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+    }
+}
+
+
+@androidx.compose.runtime.Composable
+fun LiveEqualizerOverlay(
+    isPlaying: Boolean,
+    modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier,
+) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "liveEqBars")
+    val b1 = if (isPlaying) {
+        transition.animateFloat(
+            initialValue = 0.25f,
+            targetValue = 0.95f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(380),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "eq1",
+        ).value
+    } else 0.22f
+    val b2 = if (isPlaying) {
+        transition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 0.20f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(460),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "eq2",
+        ).value
+    } else 0.22f
+    val b3 = if (isPlaying) {
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.88f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                animation = androidx.compose.animation.core.tween(320),
+                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse,
+            ),
+            label = "eq3",
+        ).value
+    } else 0.22f
+
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier
+            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.48f)),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        androidx.compose.foundation.layout.Row(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.5.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.Bottom,
+            modifier = androidx.compose.ui.Modifier.height(16.dp),
+        ) {
+            listOf(b1, b2, b3).forEach { frac ->
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier
+                        .width(3.dp)
+                        .height((16f * frac).dp)
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(1.5.dp))
+                        .background(androidx.compose.ui.graphics.Color.White),
+                )
+            }
         }
     }
 }
