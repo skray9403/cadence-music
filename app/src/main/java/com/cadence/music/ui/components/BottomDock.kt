@@ -838,12 +838,12 @@ private fun CadenceMiniPlayer(
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Rounded-square cover matching Now Playing hero artwork for seamless flight
+                        // Circular cover concentric with the floating pill dock boundary
                         ArtworkThumb(
                             artUri = track.artUri,
                             paletteKey = track.paletteKey,
                             contentDescription = track.title,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = CircleShape,
                             modifier = Modifier
                                 .size(42.dp)
                                 .onGloballyPositioned { coords ->

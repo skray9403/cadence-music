@@ -635,6 +635,31 @@ object AppleMusicMatcher {
         }.getOrDefault(emptyList())
     }
 
+    suspend fun fetchCatalogPlaylistMotionVideo(playlistIdOrUrl: String): String? = withContext(Dispatchers.IO) {
+        val plId = Regex("""(pl\.[A-Za-z0-9._-]+)""").find(playlistIdOrUrl)?.groupValues?.getOrNull(1)
+            ?: playlistIdOrUrl.trim().takeIf { it.isNotBlank() }
+            ?: return@withContext null
+        val cacheKey = "pl_motion:$plId"
+        motionCache.get(cacheKey)?.let { cached ->
+            return@withContext if (cached == NO_MOTION) null else cached
+        }
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/playlists/$plId?extend=editorialVideo")
+            ?: return@withContext null
+        val videoUrl = runCatching {
+            val ev = JSONObject(body)
+                .optJSONArray("data")
+                ?.optJSONObject(0)
+                ?.optJSONObject("attributes")
+                ?.optJSONObject("editorialVideo")
+            listOf("motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1")
+                .firstNotNullOfOrNull { k ->
+                    ev?.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+                }
+        }.getOrNull()
+        motionCache.put(cacheKey, videoUrl ?: NO_MOTION)
+        videoUrl
+    }
+
     suspend fun fetchCatalogPlaylistTracks(playlistIdOrUrl: String): List<String> = withContext(Dispatchers.IO) {
         val plId = Regex("""(pl\.[A-Za-z0-9._-]+)""").find(playlistIdOrUrl)?.groupValues?.getOrNull(1)
             ?: playlistIdOrUrl.trim().takeIf { it.isNotBlank() }

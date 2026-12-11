@@ -127,10 +127,10 @@ fun YtCollectionDetailScreen(
     val scrollFraction by remember {
         derivedStateOf {
             if (listState.firstVisibleItemIndex > 0) 1f
-            else (listState.firstVisibleItemScrollOffset / 380f).coerceIn(0f, 1f)
+            else ((listState.firstVisibleItemScrollOffset - 220f) / 420f).coerceIn(0f, 1f)
         }
     }
-    val scrollBlurDp = (scrollFraction * 26f).dp
+    val scrollBlurDp = (scrollFraction * 22f).dp
 
     Box(
         modifier = Modifier
@@ -153,10 +153,7 @@ fun YtCollectionDetailScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = (1f - scrollFraction * 0.90f).coerceIn(0f, 1f)
-                                val s = 1f - scrollFraction * 0.08f
-                                scaleX = s
-                                scaleY = s
+                                alpha = (1f - scrollFraction * 0.78f).coerceIn(0.22f, 1f)
                             }
                             .then(
                                 if (scrollBlurDp > 0.5.dp) {

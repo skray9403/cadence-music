@@ -1768,63 +1768,65 @@ private fun PillSlider(
                 .fillMaxWidth()
                 .height(28.dp)
                 .pointerInput(Unit) {
-                    detectHorizontalDragGestures(
-                        onDragStart = { o ->
-                            dragging = true
-                            startY = o.y
-                            scrubMode = null
-                            overshoot = 0f
-                            hitEdge = false
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            dragValue = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            lastHapticBucket = (dragValue * 20f).toInt()
-                            change(dragValue)
-                        },
-                        onDragEnd = {
-                            dragging = false
-                            scrubMode = null
-                            overshoot = 0f
-                            finish(dragValue)
-                        },
-                        onDragCancel = {
-                            dragging = false
-                            scrubMode = null
-                            overshoot = 0f
-                        },
-                    ) { pointer, amount ->
-                        pointer.consume()
-                        val dy = abs(pointer.position.y - startY)
-                        val speed = when {
-                            dy > 180f -> { scrubMode = "Fine Scrubbing"; 0.25f }
-                            dy > 85f -> { scrubMode = "Half-Speed"; 0.50f }
-                            else -> { scrubMode = null; 1.0f }
-                        }
-                        val rawNext = dragValue + (amount * speed) / size.width.coerceAtLeast(1)
-                        if (rawNext < 0f || rawNext > 1f) {
-                            overshoot = (rawNext - rawNext.coerceIn(0f, 1f)).coerceIn(-0.04f, 0.04f)
-                            if (!hitEdge) {
-                                hitEdge = true
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                        } else {
-                            overshoot = 0f
-                            hitEdge = false
-                        }
-                        dragValue = rawNext.coerceIn(0f, 1f)
-                        val bucket = (dragValue * 20f).toInt()
-                        if (bucket != lastHapticBucket) {
-                            lastHapticBucket = bucket
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        down.consume()
+                        dragging = true
+                        startY = down.position.y
+                        scrubMode = null
+                        overshoot = 0f
+                        hitEdge = false
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val w = size.width.coerceAtLeast(1).toFloat()
+                        dragValue = (down.position.x / w).coerceIn(0f, 1f)
+                        lastHapticBucket = (dragValue * 20f).toInt()
                         change(dragValue)
-                    }
-                }
-                .pointerInput(Unit) {
-                    detectTapGestures { o ->
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        val v = (o.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        change(v)
-                        finish(v)
+
+                        var cancelled = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pt = event.changes.firstOrNull { it.id == down.id }
+                                ?: event.changes.firstOrNull()
+                                ?: break
+                            if (!pt.pressed) {
+                                pt.consume()
+                                break
+                            }
+                            val dx = pt.position.x - pt.previousPosition.x
+                            val dy = abs(pt.position.y - startY)
+                            val speed = when {
+                                dy > 180f -> { scrubMode = "Fine Scrubbing"; 0.25f }
+                                dy > 85f -> { scrubMode = "Half-Speed"; 0.50f }
+                                else -> { scrubMode = null; 1.0f }
+                            }
+                            if (dx != 0f || dy > 6f) {
+                                pt.consume()
+                            }
+                            if (dx != 0f) {
+                                val rawNext = dragValue + (dx * speed) / w
+                                if (rawNext < 0f || rawNext > 1f) {
+                                    overshoot = (rawNext - rawNext.coerceIn(0f, 1f)).coerceIn(-0.04f, 0.04f)
+                                    if (!hitEdge) {
+                                        hitEdge = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                } else {
+                                    overshoot = 0f
+                                    hitEdge = false
+                                }
+                                dragValue = rawNext.coerceIn(0f, 1f)
+                                val bucket = (dragValue * 20f).toInt()
+                                if (bucket != lastHapticBucket) {
+                                    lastHapticBucket = bucket
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                change(dragValue)
+                            }
+                        }
+                        dragging = false
+                        scrubMode = null
+                        overshoot = 0f
+                        if (!cancelled) finish(dragValue)
                     }
                 },
             contentAlignment = Alignment.CenterStart,

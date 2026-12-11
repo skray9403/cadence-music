@@ -361,7 +361,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 val detail = withContext(Dispatchers.IO) {
-                    val apiQueries = AppleMusicMatcher.fetchCatalogPlaylistTracks(appleUrl)
+                    val (apiQueries, motionUrl) = coroutineScope {
+                        val qDef = async { AppleMusicMatcher.fetchCatalogPlaylistTracks(appleUrl) }
+                        val mDef = async { AppleMusicMatcher.fetchCatalogPlaylistMotionVideo(appleUrl) }
+                        qDef.await() to mDef.await()
+                    }
+                    if (!motionUrl.isNullOrBlank()) {
+                        _uiState.update { state ->
+                            val cur = state.activeYtCollection
+                            if (cur != null && cur.browseId == browseId) {
+                                state.copy(activeYtCollection = cur.copy(motionPosterUrl = motionUrl))
+                            } else state
+                        }
+                    }
                     val parsed = if (apiQueries.isEmpty() && appleUrl.startsWith("http")) PlaylistImporter.parseUrl(appleUrl) else null
                     val queries = (if (apiQueries.isNotEmpty()) apiQueries else parsed?.trackQueries.orEmpty()).take(60)
                     val resolved = mutableListOf<Track>()
@@ -383,6 +395,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         subtitle = cachedCard?.subtitle ?: "Apple Music",
                         meta = "${resolved.size} songs · Apple Music",
                         artUri = parsed?.artUri ?: cachedCard?.artUri,
+                        motionPosterUrl = motionUrl,
                         type = "PLAYLIST",
                         tracks = resolved,
                     )
