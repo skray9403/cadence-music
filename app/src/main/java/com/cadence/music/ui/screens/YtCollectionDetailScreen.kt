@@ -812,7 +812,7 @@ fun YtCollectionDetailScreen(
                                     .fillMaxWidth()
                                     .clip(itemShape)
                                     .background(segBg)
-                                    .clickable(onClick = action)
+                                    .clickable { action() }
                                     .padding(horizontal = 16.dp, vertical = 15.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
