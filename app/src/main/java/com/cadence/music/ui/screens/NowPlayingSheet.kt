@@ -561,6 +561,7 @@ fun NowPlayingSheet(
                         }
 
                         PanelMode.Lyrics -> Column(Modifier.fillMaxSize()) {
+                            val context = LocalContext.current
                             var showLyricsMenu by remember { mutableStateOf(false) }
                             val doc = uiState.lyricsDoc
                             CompactHeader(
