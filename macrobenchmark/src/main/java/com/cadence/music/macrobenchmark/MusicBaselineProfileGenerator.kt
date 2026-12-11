@@ -48,6 +48,9 @@ class MusicBaselineProfileGenerator {
         SystemClock.sleep(350L)
 
         device.pressBack()
+        SystemClock.sleep(350L)
+        device.pressBack()
+        SystemClock.sleep(350L)
         device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
     }
 }
