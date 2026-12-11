@@ -1,6 +1,7 @@
 package com.cadence.music.macrobenchmark
 
 import android.content.Intent
+import android.os.SystemClock
 import android.graphics.Point
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -32,18 +33,18 @@ class MusicBaselineProfileGenerator {
         playlist.setGestureMargin(device.displayWidth / 5)
         repeat(2) {
             playlist.fling(Direction.DOWN)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         }
 
         device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER).click()
         val sheet = device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
-        device.waitForIdle()
+        SystemClock.sleep(450L)
 
         device.waitForTag(BenchmarkTargets.TAG_LYRICS_TAB).click()
         val lyrics = device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
         lyrics.setGestureMargin(device.displayWidth / 5)
         lyrics.fling(Direction.DOWN)
-        device.waitForIdle()
+        SystemClock.sleep(450L)
 
         device.pressBack()
         device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)

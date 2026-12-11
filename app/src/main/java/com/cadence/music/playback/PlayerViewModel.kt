@@ -31,6 +31,7 @@ import com.cadence.music.lyrics.LyricsRomanizer
 import com.cadence.music.lyrics.SyncedLyricLine
 import com.cadence.music.model.Album
 import com.cadence.music.model.LibraryFilter
+import com.cadence.music.model.PlaybackPosition
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
@@ -67,6 +68,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(PlayerUiState())
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
+    private val _playbackPosition = MutableStateFlow(PlaybackPosition())
+    val playbackPosition: StateFlow<PlaybackPosition> = _playbackPosition.asStateFlow()
+
     private var controller: MediaController? = null
     private var searchJob: Job? = null
     private var lyricsJob: Job? = null
@@ -88,18 +92,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     init {
-        val downloaded = CadenceDownloadManager.loadDownloadedTracks(application.applicationContext)
-        _uiState.update {
-            it.copy(
-                tracks = downloaded,
-                albums = buildAlbums(downloaded),
-                currentTrack = downloaded.firstOrNull(),
-                durationMs = downloaded.firstOrNull()?.durationMs ?: 0L,
-                downloadedTracks = downloaded,
-            )
+        val appCtx = application.applicationContext
+        // Offload startup disk I/O off the main thread so cold start TTID/TTFD is unblocked
+        viewModelScope.launch {
+            val (downloaded, pins, stats) = withContext(Dispatchers.IO) {
+                Triple(
+                    CadenceDownloadManager.loadDownloadedTracks(appCtx),
+                    CadenceExtrasStore.loadPins(appCtx),
+                    CadenceExtrasStore.loadStats(appCtx),
+                )
+            }
+            _uiState.update { st ->
+                val combined = if (st.tracks.isEmpty()) downloaded else (st.tracks + downloaded).distinctBy { t -> t.ytVideoId ?: t.id }
+                val cur = st.currentTrack ?: downloaded.firstOrNull()
+                st.copy(
+                    tracks = combined,
+                    albums = if (st.tracks.isEmpty()) buildAlbums(combined) else st.albums,
+                    currentTrack = cur,
+                    durationMs = if (st.durationMs > 0L) st.durationMs else (cur?.durationMs ?: 0L),
+                    downloadedTracks = downloaded,
+                    pinnedCollections = pins,
+                    listeningStats = stats,
+                )
+            }
+            val first = _uiState.value.currentTrack
+            if (first != null && _playbackPosition.value.durationMs == 0L) {
+                _playbackPosition.value = PlaybackPosition(0L, first.durationMs)
+            }
+            if (first != null && _uiState.value.lyricsDoc == null) {
+                resolveLyricsForTrack(first)
+            }
         }
 
-        downloaded.firstOrNull()?.let { resolveLyricsForTrack(it) }
         observePreferences()
         connectMediaController()
         startProgressTicker()
@@ -116,13 +140,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(usbAudio = usbState) }
             }
         }
-        val appCtx = application.applicationContext
-        _uiState.update {
-            it.copy(
-                pinnedCollections = CadenceExtrasStore.loadPins(appCtx),
-                listeningStats = CadenceExtrasStore.loadStats(appCtx),
-            )
-        }
         CadencePlaybackBridge.onTogglePlayPause = { togglePlayPause() }
         CadencePlaybackBridge.onSkipNext = { skipNext() }
         CadencePlaybackBridge.onSkipPrevious = { skipPrevious() }
@@ -131,36 +148,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         CadencePlaybackBridge.onSeek = { frac -> seekTo(frac) }
         viewModelScope.launch {
+            var lastWidgetKey: Triple<String?, String?, Boolean>? = null
             _uiState.collect { st ->
                 val cur = st.currentTrack
+                val pos = _playbackPosition.value
                 CadencePlaybackBridge.librarySnapshot = st.tracks
                 CadencePlaybackBridge.favoritesSnapshot = st.tracks.filter { it.id in st.favoriteIds }
                 CadencePlaybackBridge.downloadsSnapshot = st.downloadedTracks
                 CadencePlaybackBridge.publish(
                     track = cur,
                     isPlaying = st.isPlaying,
-                    positionMs = st.positionMs,
-                    durationMs = st.durationMs,
+                    positionMs = pos.positionMs,
+                    durationMs = pos.durationMs.coerceAtLeast(st.durationMs),
                     isFavorite = cur != null && cur.id in st.favoriteIds,
                 )
-                CadenceWidgetProvider.updateAll(appCtx, cur?.title, cur?.artist, st.isPlaying)
-                val cfSec = st.preferences.crossfadeSeconds
-                val mediaCtrl = controller
-                if (cfSec > 0 && st.isPlaying && st.durationMs > 20_000L && mediaCtrl != null && cur != null) {
-                    val remainingMs = st.durationMs - st.positionMs
-                    val cfMs = cfSec * 1000L
-                    val trackKey = cur.ytVideoId ?: cur.id.toString()
-                    if (remainingMs in 1..cfMs) {
-                        val frac = (remainingMs.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1f)
-                        mediaCtrl.volume = frac
-                        if (remainingMs <= 450L && crossfadeTriggeredTrackKey != trackKey) {
-                            crossfadeTriggeredTrackKey = trackKey
-                            skipNext()
-                            mediaCtrl.volume = 1f
-                        }
-                    } else if (mediaCtrl.volume < 0.99f) {
-                        mediaCtrl.volume = 1f
-                    }
+                val widgetKey = Triple(cur?.title, cur?.artist, st.isPlaying)
+                if (widgetKey != lastWidgetKey) {
+                    lastWidgetKey = widgetKey
+                    CadenceWidgetProvider.updateAll(appCtx, cur?.title, cur?.artist, st.isPlaying)
                 }
             }
         }
@@ -615,17 +620,45 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(250L)
                 val state = _uiState.value
                 val track = state.currentTrack ?: continue
+                val prev = _playbackPosition.value
+                var nextPos = prev.positionMs
+                var nextDur = prev.durationMs.coerceAtLeast(track.durationMs)
                 if (track.contentUri != null && controller != null) {
-                    val pos = (controller?.currentPosition ?: state.positionMs).coerceAtLeast(0L)
+                    if (!state.isPlaying && prev.durationMs > 0L) continue
+                    nextPos = (controller?.currentPosition ?: prev.positionMs).coerceAtLeast(0L)
                     val rawDur = controller?.duration ?: -1L
-                    val dur = if (rawDur > 0L) rawDur else track.durationMs.coerceAtLeast(1L)
-                    _uiState.update { it.copy(positionMs = pos, durationMs = dur) }
+                    nextDur = if (rawDur > 0L) rawDur else track.durationMs.coerceAtLeast(1L)
+                    if (nextPos != prev.positionMs || nextDur != prev.durationMs) {
+                        _playbackPosition.value = PlaybackPosition(nextPos, nextDur)
+                    }
                 } else if (state.isPlaying) {
-                    val nextPos = state.positionMs + 250L
-                    if (nextPos >= track.durationMs) {
+                    nextPos = prev.positionMs + 250L
+                    nextDur = track.durationMs.coerceAtLeast(1L)
+                    if (nextPos >= nextDur) {
                         skipNext()
+                        continue
                     } else {
-                        _uiState.update { it.copy(positionMs = nextPos) }
+                        _playbackPosition.value = PlaybackPosition(nextPos, nextDur)
+                    }
+                } else {
+                    continue
+                }
+                val cfSec = state.preferences.crossfadeSeconds
+                val mediaCtrl = controller
+                if (cfSec > 0 && state.isPlaying && nextDur > 20_000L && mediaCtrl != null) {
+                    val remainingMs = nextDur - nextPos
+                    val cfMs = cfSec * 1000L
+                    val trackKey = track.ytVideoId ?: track.id.toString()
+                    if (remainingMs in 1..cfMs) {
+                        val frac = (remainingMs.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1f)
+                        mediaCtrl.volume = frac
+                        if (remainingMs <= 450L && crossfadeTriggeredTrackKey != trackKey) {
+                            crossfadeTriggeredTrackKey = trackKey
+                            skipNext()
+                            mediaCtrl.volume = 1f
+                        }
+                    } else if (mediaCtrl.volume < 0.99f) {
+                        mediaCtrl.volume = 1f
                     }
                 }
             }
@@ -690,6 +723,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> resolvedTrack
         }
 
+        _playbackPosition.value = PlaybackPosition(0L, resolvedTrack.durationMs)
         _uiState.update {
             it.copy(
                 currentTrack = initialDisplayTrack,
@@ -1047,7 +1081,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val cur = state.currentTrack
         val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
         if (list.isEmpty()) return
-        if (state.positionMs > 3_500L) {
+        if (_playbackPosition.value.positionMs > 3_500L) {
             seekTo(0f)
             return
         }
@@ -1062,9 +1096,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun seekTo(fraction: Float) {
-        val dur = _uiState.value.durationMs.coerceAtLeast(1L)
+        val dur = _playbackPosition.value.durationMs.coerceAtLeast(_uiState.value.durationMs).coerceAtLeast(1L)
         val targetMs = (fraction.coerceIn(0f, 1f) * dur).toLong()
-        _uiState.update { it.copy(positionMs = targetMs) }
+        _playbackPosition.value = PlaybackPosition(targetMs, dur)
         if (_uiState.value.nectarLink.activePeer != null) {
             nectarLinkManager.sendRemoteCommand("seek", targetMs)
             return
@@ -1203,7 +1237,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         nectarLinkManager.handoffToPeer(
             peer = peer,
             currentTrack = state.currentTrack,
-            positionMs = state.positionMs,
+            positionMs = _playbackPosition.value.positionMs,
             isPlaying = state.isPlaying,
             queue = state.upNextTracks,
             onHandoffAccepted = {
@@ -1506,6 +1540,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 isLoadingYtHome = false,
             )
         }
+        _playbackPosition.value = PlaybackPosition(12_500L, 215_000L)
     }
 
     private fun handleIncomingNectarHandoff(handoff: IncomingHandoff) {
@@ -1533,7 +1568,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (handoff.positionMs > 0L) {
                 delay(400L)
                 controller?.seekTo(handoff.positionMs)
-                _uiState.update { it.copy(positionMs = handoff.positionMs) }
+                _playbackPosition.value = _playbackPosition.value.copy(positionMs = handoff.positionMs)
             }
             if (!handoff.isPlaying) {
                 controller?.pause()

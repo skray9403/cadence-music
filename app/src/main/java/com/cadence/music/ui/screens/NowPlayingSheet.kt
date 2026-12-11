@@ -159,7 +159,10 @@ import coil3.request.crossfade
 import coil3.request.transformations
 import com.cadence.music.lyrics.LyricsDocument
 import com.cadence.music.lyrics.SyncedLyricLine
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cadence.music.model.PlaybackPosition
 import com.cadence.music.model.PlayerUiState
+import kotlinx.coroutines.flow.StateFlow
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
 import android.os.Build
@@ -230,6 +233,7 @@ private const val CoverAspect = 0.76f
 @Composable
 fun NowPlayingSheet(
     uiState: PlayerUiState,
+    playbackPositionFlow: StateFlow<PlaybackPosition>,
     @Suppress("UNUSED_PARAMETER") isTabletop: Boolean,
     onDismiss: () -> Unit,
     onTogglePlayPause: () -> Unit,
@@ -653,7 +657,7 @@ fun NowPlayingSheet(
                                                 leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                 onClick = {
                                                     showLyricsMenu = false
-                                                    val quote = uiState.activeLyricLine.ifBlank { current.title }
+                                                    val quote = uiState.activeLyricLineAt(playbackPositionFlow.value.positionMs, playbackPositionFlow.value.durationMs.coerceAtLeast(current.durationMs)).ifBlank { current.title }
                                                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                                         type = "text/plain"
                                                         putExtra(Intent.EXTRA_TEXT, "$quote — ${current.title} (${current.artist})")
@@ -701,14 +705,15 @@ fun NowPlayingSheet(
                                     Text("${((1f - singAmount) * 100f).roundToInt()}%", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                                 }
                             }
+                            val lyricsPos by playbackPositionFlow.collectAsStateWithLifecycle()
                             LyricsPanel(
                                 doc = doc,
                                 isLoading = uiState.isLoadingLyrics,
                                 fallbackLines = current.lyrics,
                                 fallbackSynced = current.syncedLyrics,
                                 showPronunciation = uiState.showPronunciation,
-                                positionMs = uiState.positionMs,
-                                durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
+                                positionMs = lyricsPos.positionMs,
+                                durationMs = lyricsPos.durationMs.coerceAtLeast(current.durationMs),
                                 isPlaying = uiState.isPlaying,
                                 onSeek = { frac ->
                                     lyricsTouchTick++
@@ -740,9 +745,10 @@ fun NowPlayingSheet(
                 ) {
                     Column {
                         Spacer(Modifier.height(18.dp))
+                        val scrubberPos by playbackPositionFlow.collectAsStateWithLifecycle()
                         Scrubber(
-                            positionProvider = { uiState.positionMs },
-                            durationMs = uiState.durationMs.coerceAtLeast(current.durationMs),
+                            positionProvider = { scrubberPos.positionMs },
+                            durationMs = scrubberPos.durationMs.coerceAtLeast(current.durationMs),
                             onSeek = {
                                 lyricsTouchTick++
                                 onSeek(it)

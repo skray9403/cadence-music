@@ -341,6 +341,7 @@ fun CadenceRoot(
                 ) {
                     NowPlayingSheet(
                         uiState = uiState,
+                        playbackPositionFlow = viewModel.playbackPosition,
                         isTabletop = false,
                         onDismiss = {},
                         onTogglePlayPause = viewModel::togglePlayPause,
@@ -644,7 +645,7 @@ fun CadenceRoot(
                         pagerPosition = pagerState.currentPage + pagerState.currentPageOffsetFraction,
                         track = uiState.currentTrack,
                         isPlaying = uiState.isPlaying,
-                        progress = uiState.progress,
+                        playbackPositionFlow = viewModel.playbackPosition,
                         isSearchActive = isSearchActive,
                         showBottomFade = uiState.activeYtCollection == null,
                         searchQuery = uiState.searchQuery,
@@ -735,6 +736,7 @@ fun CadenceRoot(
                     ) {
                         NowPlayingSheet(
                             uiState = uiState,
+                            playbackPositionFlow = viewModel.playbackPosition,
                             isTabletop = isTabletop,
                             onDismiss = { collapsePlayer() },
                             onTogglePlayPause = viewModel::togglePlayPause,

@@ -134,6 +134,14 @@ data class YtShelf(
 )
 
 @Immutable
+data class PlaybackPosition(
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+) {
+    val progress: Float
+        get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
 data class PlayerUiState(
     val tracks: List<Track> = emptyList(),
     val albums: List<Album> = emptyList(),
@@ -191,37 +199,67 @@ data class PlayerUiState(
     val progress: Float
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 
-    val activeLyricIndex: Int
-        get() {
-            val doc = lyricsDoc
-            if (doc != null && doc.lines.isNotEmpty()) {
-                val adj = (positionMs - doc.offsetMs).coerceAtLeast(0L)
-                return doc.lines.indexOfLast { it.startMs <= adj + 300L }.coerceAtLeast(0)
+    fun activeLyricIndexAt(posMs: Long, durMs: Long = durationMs): Int {
+        val doc = lyricsDoc
+        if (doc != null && doc.lines.isNotEmpty()) {
+            val target = (posMs - doc.offsetMs).coerceAtLeast(0L) + 300L
+            var lo = 0
+            var hi = doc.lines.lastIndex
+            var ans = 0
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                if (doc.lines[mid].startMs <= target) {
+                    ans = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
             }
-            val track = currentTrack ?: return -1
-            if (track.syncedLyrics.isNotEmpty()) {
-                return track.syncedLyrics.indexOfLast { it.first <= positionMs + 300L }.coerceAtLeast(0)
-            }
-            if (track.lyrics.isEmpty()) return -1
-            return ((progress * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
+            return ans
         }
+        val track = currentTrack ?: return -1
+        if (track.syncedLyrics.isNotEmpty()) {
+            val target = posMs + 300L
+            var lo = 0
+            var hi = track.syncedLyrics.lastIndex
+            var ans = 0
+            while (lo <= hi) {
+                val mid = (lo + hi) ushr 1
+                if (track.syncedLyrics[mid].first <= target) {
+                    ans = mid
+                    lo = mid + 1
+                } else {
+                    hi = mid - 1
+                }
+            }
+            return ans
+        }
+        if (track.lyrics.isEmpty()) return -1
+        val frac = if (durMs > 0L) (posMs.toFloat() / durMs.toFloat()).coerceIn(0f, 1f) else 0f
+        return ((frac * track.lyrics.size).toInt()).coerceIn(0, track.lyrics.lastIndex)
+    }
+
+    fun activeLyricLineAt(posMs: Long, durMs: Long = durationMs): String {
+        val doc = lyricsDoc
+        if (doc != null && doc.lines.isNotEmpty()) {
+            val idx = activeLyricIndexAt(posMs, durMs)
+            return doc.lines.getOrNull(idx)?.text ?: currentTrack?.codecLabel.orEmpty()
+        }
+        val track = currentTrack ?: return ""
+        if (track.syncedLyrics.isNotEmpty()) {
+            val idx = activeLyricIndexAt(posMs, durMs)
+            return track.syncedLyrics.getOrNull(idx)?.second ?: track.codecLabel
+        }
+        val idx = activeLyricIndexAt(posMs, durMs)
+        if (idx < 0) return track.codecLabel
+        return track.lyrics[idx]
+    }
+
+    val activeLyricIndex: Int
+        get() = activeLyricIndexAt(positionMs, durationMs)
 
     val activeLyricLine: String
-        get() {
-            val doc = lyricsDoc
-            if (doc != null && doc.lines.isNotEmpty()) {
-                val idx = activeLyricIndex
-                return doc.lines.getOrNull(idx)?.text ?: currentTrack?.codecLabel.orEmpty()
-            }
-            val track = currentTrack ?: return ""
-            if (track.syncedLyrics.isNotEmpty()) {
-                val idx = activeLyricIndex
-                return track.syncedLyrics.getOrNull(idx)?.second ?: track.codecLabel
-            }
-            val idx = activeLyricIndex
-            if (idx < 0) return track.codecLabel
-            return track.lyrics[idx]
-        }
+        get() = activeLyricLineAt(positionMs, durationMs)
 
     val filteredTracks: List<Track>
         get() = when (activeFilter) {

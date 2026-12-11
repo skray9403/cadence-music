@@ -100,7 +100,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.cadence.music.model.PlaybackPosition
 import com.cadence.music.model.Track
+import kotlinx.coroutines.flow.StateFlow
 import com.cadence.music.ui.navigation.AlbumsRoute
 import com.cadence.music.ui.navigation.LibraryRoute
 import com.cadence.music.ui.theme.LocalCadenceMotion
@@ -130,7 +133,7 @@ fun CadenceBottomDock(
     pagerPosition: Float,
     track: Track?,
     isPlaying: Boolean,
-    progress: Float,
+    playbackPositionFlow: StateFlow<PlaybackPosition>,
     isSearchActive: Boolean,
     showBottomFade: Boolean = true,
     searchQuery: String,
@@ -319,7 +322,7 @@ fun CadenceBottomDock(
                     CadenceMiniPlayer(
                         track = track,
                         isPlaying = isPlaying,
-                        progress = progress,
+                        playbackPositionFlow = playbackPositionFlow,
                         palette = palette,
                         baseBg = dockSurface,
                         onBaseBg = onDockSurface,
@@ -610,7 +613,7 @@ private fun BottomHazySearchBar(
 private fun CadenceMiniPlayer(
     track: Track,
     isPlaying: Boolean,
-    progress: Float,
+    playbackPositionFlow: StateFlow<PlaybackPosition>,
     palette: PearArtworkPalette,
     baseBg: Color,
     onBaseBg: Color,
@@ -653,8 +656,9 @@ private fun CadenceMiniPlayer(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
         label = "miniVolScale",
     )
+    val playbackPos by playbackPositionFlow.collectAsStateWithLifecycle()
     val smoothProgress by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
+        targetValue = playbackPos.progress.coerceIn(0f, 1f),
         animationSpec = tween(180),
         label = "miniProg",
     )

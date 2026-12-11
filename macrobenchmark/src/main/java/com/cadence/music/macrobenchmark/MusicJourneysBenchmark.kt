@@ -1,6 +1,7 @@
 package com.cadence.music.macrobenchmark
 
 import android.content.Intent
+import android.os.SystemClock
 import android.graphics.Point
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
@@ -47,11 +48,11 @@ class MusicJourneysBenchmark {
 
         repeat(3) {
             list.fling(Direction.DOWN)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         }
         repeat(2) {
             list.fling(Direction.UP)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         }
     }
 
@@ -75,7 +76,7 @@ class MusicJourneysBenchmark {
             val miniPlayer = device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
             miniPlayer.click()
             device.waitForTag(BenchmarkTargets.TAG_NOW_PLAYING_SHEET)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
 
             if (idx < 2) {
                 device.swipe(
@@ -89,7 +90,7 @@ class MusicJourneysBenchmark {
                 device.pressBack()
             }
             device.waitForTag(BenchmarkTargets.TAG_MINI_PLAYER)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         }
     }
 
@@ -114,7 +115,7 @@ class MusicJourneysBenchmark {
 
             device.waitForTag(BenchmarkTargets.TAG_LYRICS_TAB).click()
             device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         },
     ) {
         val lyrics = device.waitForTag(BenchmarkTargets.TAG_LYRICS_LIST)
@@ -122,11 +123,11 @@ class MusicJourneysBenchmark {
 
         repeat(3) {
             lyrics.fling(Direction.DOWN)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         }
         repeat(2) {
             lyrics.fling(Direction.UP)
-            device.waitForIdle()
+            SystemClock.sleep(450L)
         }
     }
 }
