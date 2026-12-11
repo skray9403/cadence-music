@@ -888,7 +888,7 @@ fun LibraryScreen(
                                 modifier = Modifier.weight(1f).padding(end = 10.dp),
                             )
                             Text(
-                                text = "${a.playCount} $pWord · ${a.minutes} min",
+                                text = "${a.playCount} $pWord · ${(a.totalMs / 60_000L).toInt()} min",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -942,9 +942,9 @@ fun LibraryScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    if (!uiState.playlistImportStatus.isNullOrBlank()) {
+                    if (!uiState.importStatusMessage.isNullOrBlank()) {
                         Text(
-                            text = uiState.playlistImportStatus.orEmpty(),
+                            text = uiState.importStatusMessage.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
                         )

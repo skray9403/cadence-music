@@ -445,7 +445,7 @@ fun CadenceRoot(
                     },
             ) {
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
-                val bgHiddenForA11y = isPlayerVisible || isSearchActive || activeYtDetail != null || activeAlbumDetailId != null
+                val bgHiddenForA11y = isPlayerVisible || isSearchActive || uiState.activeYtCollection != null || activeAlbumDetailId != null
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
@@ -762,7 +762,6 @@ fun CadenceRoot(
                             onSkipPrevious = viewModel::skipPrevious,
                             onSeek = viewModel::seekTo,
                             onToggleFavorite = viewModel::toggleFavorite,
-                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
                             onToggleShuffle = viewModel::toggleShuffle,
                             onCycleRepeat = viewModel::cycleRepeatMode,
                             onPlayTrack = viewModel::playTrack,
