@@ -541,7 +541,7 @@ private fun SearchTrackRow(
             HorizontalDivider(
                 modifier = Modifier.padding(start = 82.dp, end = 20.dp),
                 thickness = 0.5.dp,
-                color = SearchDivider,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
             )
         }
     }
