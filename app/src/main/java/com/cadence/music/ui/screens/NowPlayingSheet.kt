@@ -142,6 +142,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import coil3.request.crossfade
 import coil3.request.transformations
 import com.cadence.music.lyrics.LyricsDocument
 import com.cadence.music.lyrics.SyncedLyricLine
@@ -169,6 +170,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.cadence.music.ui.theme.tactilePress
+import com.cadence.music.ui.theme.LocalCadenceMotion
 import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.R
 import android.view.LayoutInflater

@@ -325,7 +325,7 @@ fun CadenceRoot(
 
             // Back from Albums tab returns smoothly to Library instead of exiting the app
             BackHandler(
-                enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && !hasYtDetail && expand <= 0.25f,
+                enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && uiState.activeYtCollection == null && expand <= 0.25f,
             ) {
                 scope.launch { pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial()) }
             }
