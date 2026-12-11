@@ -405,3 +405,55 @@ private fun Color.darkenTo(maxLuminance: Float): Color {
     }
     return c
 }
+
+
+/**
+ * Strips baked-in black pillarbox (left/right) or letterbox (top/bottom) bars from YouTube
+ * video thumbnails so ContentScale.Crop displays clean edge-to-edge album art with zero stretching.
+ */
+class TrimBlackBarsTransformation : Transformation() {
+    override val cacheKey: String = "TrimBlackBarsTransformation:v1"
+
+    override suspend fun transform(input: Bitmap, size: Size): Bitmap {
+        val w = input.width
+        val h = input.height
+        if (w < 64 || h < 64) return input
+
+        fun isDarkPixel(px: Int): Boolean {
+            val r = AndroidColor.red(px)
+            val g = AndroidColor.green(px)
+            val b = AndroidColor.blue(px)
+            return r < 22 && g < 22 && b < 22
+        }
+
+        val sampleYs = IntArray(8) { i -> ((i + 1) * h) / 9 }
+        val sampleXs = IntArray(8) { i -> ((i + 1) * w) / 9 }
+
+        fun isDarkCol(x: Int): Boolean = sampleYs.all { y -> isDarkPixel(input.getPixel(x, y)) }
+        fun isDarkRow(y: Int): Boolean = sampleXs.all { x -> isDarkPixel(input.getPixel(x, y)) }
+
+        var left = 0
+        val maxTrimX = (w * 0.28f).toInt()
+        while (left < maxTrimX && isDarkCol(left)) left++
+
+        var right = w - 1
+        while (right > w - 1 - maxTrimX && isDarkCol(right)) right--
+
+        var top = 0
+        val maxTrimY = (h * 0.24f).toInt()
+        while (top < maxTrimY && isDarkRow(top)) top++
+
+        var bottom = h - 1
+        while (bottom > h - 1 - maxTrimY && isDarkRow(bottom)) bottom--
+
+        // Only crop if meaningful symmetric/edge black bars were found
+        val newW = right - left + 1
+        val newH = bottom - top + 1
+        val trimmedEnough = (left > 8 || (w - 1 - right) > 8 || top > 8 || (h - 1 - bottom) > 8)
+        if (!trimmedEnough || newW < w * 0.45f || newH < h * 0.45f) return input
+
+        return runCatching {
+            Bitmap.createBitmap(input, left, top, newW, newH)
+        }.getOrDefault(input)
+    }
+}

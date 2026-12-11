@@ -164,6 +164,7 @@ import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.PearArtworkPalette
 import com.cadence.music.ui.components.PearBlurredImage
 import com.cadence.music.ui.components.ProgressiveArtTransformation
+import com.cadence.music.ui.components.TrimBlackBarsTransformation
 import com.cadence.music.ui.components.editorialCoverRes
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.ui.draw.blur
@@ -892,13 +893,12 @@ private fun FullBleedArtwork(
             modifier = Modifier.fillMaxSize(),
         )
 
-        var naturalAspect by remember(data) { mutableFloatStateOf(1f) }
-        val isWideVideoThumb = motionPosterUrl.isNullOrBlank() && naturalAspect > 1.22f
         val heroAspect = if (!motionPosterUrl.isNullOrBlank()) CoverAspect else 1f
         val fgRequest = remember(data) {
             ImageRequest.Builder(context)
                 .data(data)
                 .size(1080)
+                .transformations(TrimBlackBarsTransformation())
                 .crossfade(true)
                 .build()
         }
@@ -912,46 +912,37 @@ private fun FullBleedArtwork(
                 }
                 .drawWithContent {
                     drawContent()
-                    if (isWideVideoThumb) {
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.18f to Color.Black,
-                                0.66f to Color.Black,
-                                0.84f to Color.Black.copy(alpha = 0.22f),
-                                0.95f to Color.Transparent,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    } else {
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.Black,
-                                0.56f to Color.Black,
-                                0.74f to Color.Black.copy(alpha = 0.48f),
-                                0.88f to Color.Black.copy(alpha = 0.08f),
-                                0.96f to Color.Transparent,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    }
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to Color.Black,
+                            0.56f to Color.Black,
+                            0.74f to Color.Black.copy(alpha = 0.48f),
+                            0.88f to Color.Black.copy(alpha = 0.08f),
+                            0.96f to Color.Transparent,
+                            1f to Color.Transparent,
+                        ),
+                        blendMode = BlendMode.DstIn,
+                    )
                 },
-            contentAlignment = if (isWideVideoThumb) Alignment.Center else Alignment.TopCenter,
+            contentAlignment = Alignment.TopCenter,
         ) {
             AsyncImage(
                 model = fgRequest,
                 contentDescription = null,
-                // Fit wide 16:9 YT thumbnails inside 1:1 frame so they never stretch; Crop square/portrait cleanly
-                contentScale = if (isWideVideoThumb) ContentScale.Fit else ContentScale.Crop,
-                onSuccess = { state ->
-                    val img = state.result.image
-                    if (img.width > 0 && img.height > 0) {
-                        naturalAspect = img.width.toFloat() / img.height.toFloat()
-                    }
-                },
-                modifier = if (isWideVideoThumb) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // Soft top scrim so status bar icons remain legible over bright artwork
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent),
+                        ),
+                    ),
             )
             if (!motionPosterUrl.isNullOrBlank() && sharp) {
                 MotionPosterLayer(
@@ -1074,7 +1065,7 @@ private fun TitleRow(
                     onClick = onDownload,
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(2.dp))
         }
         Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             val favPrimary = MaterialTheme.colorScheme.primary
@@ -1099,7 +1090,7 @@ private fun TitleRow(
                 )
             }
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(2.dp))
         Box {
             CircleButton(
                 icon = Icons.Rounded.MoreHoriz,
@@ -1235,10 +1226,7 @@ private fun Scrubber(
             exit = fadeOut(),
         ) {
             Row(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(Icons.Rounded.GraphicEq, null, tint = Dim, modifier = Modifier.size(12.dp))
@@ -1427,11 +1415,11 @@ private fun MorphTransportButton(
     )
     val bg by animateColorAsState(
         when {
-            pressed -> Color.White.copy(alpha = 0.32f)
-            isPrimary -> Color.White.copy(alpha = 0.22f)
+            pressed -> Color.White.copy(alpha = 0.40f)
+            isPrimary -> Color.White.copy(alpha = 0.30f)
             else -> Color.White.copy(alpha = 0.12f)
         },
-        tween(150),
+        LocalCadenceMotion.current.fastEffects(),
         label = "mtBg",
     )
     Box(
@@ -1508,7 +1496,7 @@ private fun ToggleIcon(
     val tint by animateColorAsState(
         when {
             active -> onPrimary
-            dimmed -> LocalTint.current.copy(alpha = 0.36f)
+            dimmed -> Color.White.copy(alpha = 0.52f)
             else -> Color.White.copy(alpha = 0.88f)
         },
         LocalCadenceMotion.current.fastEffects(),
@@ -1521,7 +1509,7 @@ private fun ToggleIcon(
             restCorner = 20.dp,
             pressedCorner = 10.dp,
             activeCorner = 12.dp,
-            containerColor = if (dimmed) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.14f),
+            containerColor = if (dimmed) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.14f),
             pressedContainerColor = Color.White.copy(alpha = 0.28f),
             activeContainerColor = primary,
             pressedScale = 0.88f,
