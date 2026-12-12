@@ -14,7 +14,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -118,12 +117,13 @@ class AppleMusicWrapperClient(
         }
     }
 
-    private suspend inline fun <T> withWorkerRetry(crossinline block: suspend () -> T): T {
-        return workerMutex.withLock {
+    private suspend fun <T> withWorkerRetry(block: suspend () -> T): T {
+        workerMutex.lock()
+        try {
             var last: Throwable? = null
             for (attempt in 0..3) {
                 try {
-                    return@withLock block()
+                    return block()
                 } catch (error: WrapperApiException) {
                     if (error.statusCode != 503 || attempt == 3) throw error
                     last = error
@@ -131,6 +131,8 @@ class AppleMusicWrapperClient(
                 }
             }
             throw last ?: IllegalStateException("Wrapper request did not complete")
+        } finally {
+            workerMutex.unlock()
         }
     }
 
