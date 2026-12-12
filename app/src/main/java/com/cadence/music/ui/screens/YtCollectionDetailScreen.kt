@@ -427,7 +427,7 @@ fun YtCollectionDetailScreen(
                             Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
-                        MorphingPillButton(
+                        M3eMorphButton(
                             onClick = {
                                 if (detail.tracks.isNotEmpty()) {
                                     musicDl.onDownloadAllTracks(detail.tracks, detail.title)
