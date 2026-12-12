@@ -250,8 +250,14 @@ class AppleMusicPlaybackRuntime(
         }
     }
 
-    private fun extractKeyUri(line: String): String? =
-        Regex("URI=\\\"([^\\"]+)\\\"").find(line)?.groupValues?.getOrNull(1)
+    private fun extractKeyUri(line: String): String? {
+        val marker = "URI=\""
+        val start = line.indexOf(marker)
+        if (start < 0) return null
+        val valueStart = start + marker.length
+        val end = line.indexOf('"', valueStart)
+        return line.substring(valueStart, end.takeIf { it > valueStart } ?: return null)
+    }
 
     private fun keyMethod(line: String): String? =
         Regex("""METHOD=([^,]+)""").find(line)?.groupValues?.getOrNull(1)
