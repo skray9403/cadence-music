@@ -1,7 +1,10 @@
 package com.cadence.music.nectar
 
 import com.cadence.music.ui.theme.tactilePress
+import android.content.Context
 import android.content.Intent
+import android.media.MediaRouter2
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -173,11 +176,7 @@ fun NectarLinkInlinePanel(
                             if (!phoneActive) {
                                 onReturnToPhone()
                             } else {
-                                runCatching {
-                                    context.startActivity(
-                                        Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }
+                                openSystemMediaOutputSwitcher(context)
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -201,7 +200,7 @@ fun NectarLinkInlinePanel(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (phoneActive) "Active" else "Switch playback here",
+                            text = if (phoneActive) "Active · Tap to switch audio device" else "Switch playback here",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.62f),
                             maxLines = 1,
@@ -321,29 +320,57 @@ fun NectarLinkInlinePanel(
             }
         }
 
-        // Expandable "Connect by IP" tonal chip
+        // Action chips: Android System Audio Output Switcher + Connect by IP
         item(key = "nl_manual_toggle") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(if (showManualIp) ActiveSegmentSurface else SegmentSurface)
-                        .tactilePress(pressedScale = 0.97f).clickable { showManualIp = !showManualIp }
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lan,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = "Connect by IP",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = Color.White.copy(alpha = 0.9f),
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(SegmentSurface)
+                            .tactilePress(pressedScale = 0.97f)
+                            .clickable { openSystemMediaOutputSwitcher(context) }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Speaker,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Audio devices",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White.copy(alpha = 0.9f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (showManualIp) ActiveSegmentSurface else SegmentSurface)
+                            .tactilePress(pressedScale = 0.97f).clickable { showManualIp = !showManualIp }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Lan,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.85f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "Connect by IP",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White.copy(alpha = 0.9f),
+                        )
+                    }
                 }
 
                 AnimatedVisibility(
@@ -400,6 +427,21 @@ fun NectarLinkInlinePanel(
                     }
                 }
             }
+        }
+    }
+}
+
+private fun openSystemMediaOutputSwitcher(context: Context) {
+    val shown = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        runCatching { MediaRouter2.getInstance(context).showSystemOutputSwitcher() }.getOrDefault(false)
+    } else {
+        false
+    }
+    if (!shown) {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
         }
     }
 }
