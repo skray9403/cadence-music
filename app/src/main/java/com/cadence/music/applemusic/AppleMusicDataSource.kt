@@ -88,7 +88,8 @@ class AppleMusicDataSource(
         while (true) {
             val count = source.read(chunk, 0, chunk.size)
             if (count == C.RESULT_END_OF_INPUT) break
-            if (count <= 0) continue
+            if (count == 0) throw IOException("Media source returned no data while a read was pending")
+            if (count < 0) throw IOException("Media source returned an unexpected negative read result")
             if (output.size() + count > MAX_BUFFERED_RESOURCE_BYTES) {
                 throw IOException("Apple Music HLS resource exceeds the 32 MiB safety limit")
             }
@@ -250,7 +251,7 @@ class AppleMusicPlaybackRuntime(
     }
 
     private fun extractKeyUri(line: String): String? =
-        Regex("""URI="([^"]+)"""").find(line)?.groupValues?.getOrNull(1)
+        Regex("URI=\\\"([^\\"]+)\\\"").find(line)?.groupValues?.getOrNull(1)
 
     private fun keyMethod(line: String): String? =
         Regex("""METHOD=([^,]+)""").find(line)?.groupValues?.getOrNull(1)
