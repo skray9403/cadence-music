@@ -27,7 +27,7 @@ class AppleMusicPlaybackRepository(
     private val wrapper: AppleMusicWrapperClient,
 ) {
     suspend fun resolve(adamId: String): AppleMusicPlayback {
-        require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit)) {
+        require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all { it in '0'..'9' }) {
             "Apple Music catalog ID must be numeric"
         }
         val response = wrapper.getPlayback(adamId)
