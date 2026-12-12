@@ -4,12 +4,19 @@ import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import com.cadence.music.catalog.AppleMusicMatch
+import com.cadence.music.model.Track
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
 data class AppleMusicPlayback(
     val adamId: String,
     val playlistUri: Uri,
+)
+
+/** One Cadence queue entry paired with its Apple catalog identifier. */
+data class AppleMusicQueueEntry(
+    val track: Track,
+    val adamId: String,
 )
 
 /**
@@ -54,12 +61,14 @@ class AppleMusicPlaybackRepository(
             adamId: String,
             title: String,
             artist: String,
+            album: String? = null,
             artworkUrl: String? = null,
         ): MediaItem {
             require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit))
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
+                .setAlbumTitle(album)
                 .apply { artworkUrl?.let { setArtworkUri(Uri.parse(it)) } }
                 .build()
             return MediaItem.Builder()
@@ -99,6 +108,7 @@ fun AppleMusicMatch.toAppleMusicMediaItem(): MediaItem {
         adamId = id,
         title = title,
         artist = artist,
+        album = album,
         artworkUrl = artworkUrl,
     )
 }
