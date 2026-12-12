@@ -20,10 +20,10 @@ fn throw(env: &mut JNIEnv, message: &str) {
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder_nativeCreate(
-    mut env: JNIEnv,
-    _this: JObject,
-    context_json: JString,
+pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder_nativeCreate<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
+    context_json: JString<'local>,
     fixed_prefetch: jboolean,
 ) -> jlong {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<*mut DecoderSession, String> {
@@ -72,11 +72,11 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder_nativeProcess(
-    mut env: JNIEnv,
-    _this: JObject,
+pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder_nativeProcess<'local>(
+    mut env: JNIEnv<'local>,
+    _this: JObject<'local>,
     handle: jlong,
-    input: JByteArray,
+    input: JByteArray<'local>,
 ) -> jbyteArray {
     if handle == 0 {
         throw(&mut env, "Native FairPlay decoder is not initialized");
@@ -116,8 +116,8 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
 
 #[no_mangle]
 pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder_nativeRelease(
-    _env: JNIEnv,
-    _this: JObject,
+    _env: JNIEnv<'_>,
+    _this: JObject<'_>,
     handle: jlong,
 ) {
     if handle != 0 {
