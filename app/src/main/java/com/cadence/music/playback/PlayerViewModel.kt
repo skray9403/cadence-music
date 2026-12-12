@@ -837,14 +837,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun cycleRepeatMode() {
-        _uiState.update { state ->
-            val next = when (state.repeatMode) {
-                RepeatMode.OFF -> RepeatMode.ALL
-                RepeatMode.ALL -> RepeatMode.ONE
-                RepeatMode.ONE -> RepeatMode.OFF
-            }
-            state.copy(repeatMode = next)
+        val next = when (_uiState.value.repeatMode) {
+            RepeatMode.OFF -> RepeatMode.ALL
+            RepeatMode.ALL -> RepeatMode.ONE
+            RepeatMode.ONE -> RepeatMode.OFF
         }
+        _uiState.update { it.copy(repeatMode = next) }
         if (activeAppleQueueEntries.isNotEmpty()) {
             controller?.repeatMode = when (next) {
                 RepeatMode.OFF -> Player.REPEAT_MODE_OFF
@@ -857,8 +855,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun skipPrevious() {
         val state = _uiState.value
         val cur = state.currentTrack
-        val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
-        if (list.isEmpty()) return
         if (state.positionMs > 3_500L) {
             seekTo(0f)
             return
@@ -867,6 +863,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             controller?.seekToPreviousMediaItem()
             return
         }
+        val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
+        if (list.isEmpty()) return
         val curIdx = list.indexOfFirst { it.id == cur?.id }
         playTrack(list[(curIdx - 1).mod(list.size)])
     }
