@@ -67,27 +67,36 @@ validation.
 
 ## Connect and play
 
-Add AppleMusicConnectPanel() to the existing Settings destination. The panel
-stores only the Wrapper base URL. It does not write the Apple Account password
+The AppleMusicConnectPanel() connection panel is already inserted into Cadence's
+Settings screen. It stores only the Wrapper base URL. It does not write the Apple Account password
 or one-time code to preferences or saved instance state. The password is sent
 to the configured Wrapper server for login, so use a trusted server and HTTPS
 when it is remote.
 
-After authentication, hand an existing Apple matcher result to the current
-player/controller:
+The PlayerViewModel now exposes direct entry points for one Apple track,
+an Apple queue, or an existing matcher result:
 
 ```kotlin
-val match = AppleMusicMatcher.match(track) ?: return
-val appleItem = match.toAppleMusicMediaItem()
+// A single library item. Your library integration supplies the catalog ID.
+viewModel.playAppleMusicTrack(track, adamId)
 
-player.setMediaItem(appleItem)
-player.prepare()
-player.play()
+// An Apple queue. Media3 owns next/previous and the MediaSession state.
+viewModel.playAppleMusicQueue(
+    entries = appleTracks.map { entry ->
+        AppleMusicQueueEntry(track = entry.track, adamId = entry.catalogId)
+    },
+    startIndex = 0,
+)
+
+// Or explicitly switch a matched Cadence track from its YouTube source
+// to the matched Apple catalog recording.
+val match = AppleMusicMatcher.match(track) ?: return
+viewModel.playAppleMusicMatch(track, match)
 ```
 
-A match without a numeric catalog adamId is metadata-only and is rejected by
-the conversion helper. The existing catalog matching and artwork code remains
-in AppleMusicMatcher.
+A match without a numeric catalog adamId is metadata-only and cannot be
+played through Wrapper. The existing cross-match setting remains metadata-only;
+it does not silently replace YouTube playback.
 
 ## Build the Android FairPlay bridge
 
