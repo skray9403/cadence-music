@@ -76,7 +76,7 @@ composeCompiler {
 }
 
 dependencies {
-    implementation("com.druware:musickit")
+    implementation(project(":musickit"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
