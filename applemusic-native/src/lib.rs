@@ -44,7 +44,8 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
                 false,
                 false,
             )
-            .map_err(str::to_string)?;
+            .map_err(str::to_string)?
+            .ok_or_else(|| "Native decoder did not initialize".to_string())?;
             (None, decryptor)
         } else {
             if context_raw.is_empty() {
@@ -53,7 +54,8 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
             let template = temari::template_from_json(&context_raw)
                 .map_err(|_| "Wrapper returned an invalid Temari context".to_string())?;
             let decryptor = Mp4Decryptor::new(None, None, enhanced_hls != 0, true, false, false)
-                .map_err(str::to_string)?;
+                .map_err(str::to_string)?
+                .ok_or_else(|| "Native decoder did not initialize".to_string())?;
             (Some(template), decryptor)
         };
         Ok(Box::into_raw(Box::new(DecoderSession { decryptor, template })))
