@@ -19,6 +19,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import java.net.URI
 
 /**
@@ -77,7 +80,7 @@ class AppleMusicWrapperClient(
             contentType(ContentType.Application.Json)
             setBody(WrapperChallengeRequest(challengeId, code))
         }
-        if (response.status != HttpStatusCode.OK) {
+        if (response.status != HttpStatusCode.OK && response.status != HttpStatusCode.Accepted) {
             throw response.toWrapperException(json)
         }
         return response.readJson(json)
@@ -97,7 +100,7 @@ class AppleMusicWrapperClient(
     }
 
     suspend fun getPlayback(adamId: String): WrapperPlayback {
-        require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit)) {
+        require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all { it in '0'..'9' }) {
             "Apple Music catalog ID must be numeric"
         }
         return withWorkerRetry {
@@ -110,10 +113,25 @@ class AppleMusicWrapperClient(
         require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit))
         require(keyUri.startsWith("skd://") && keyUri.length > "skd://".length)
         return withWorkerRetry {
-            http.get(url("/key")) {
+            val context = http.get(url("/key")) {
                 parameter("adamId", adamId)
                 parameter("uri", keyUri)
-            }.readJson<JsonObject>(json).jsonObject
+            }.readJson<JsonObject>(json)
+
+            val expectedProfile = when (getInfo().architecture) {
+                "x86_64" -> "apple-music-1109-x86_64"
+                "arm64-v8a" -> "apple-music-1109-arm64-v8a"
+                else -> throw IllegalStateException("Unsupported Wrapper architecture")
+            }
+            require(context["profile"]?.jsonPrimitive?.contentOrNull == expectedProfile)
+            require(!context["ctx"]?.jsonPrimitive?.contentOrNull.isNullOrBlank())
+            require(!context["state"]?.jsonPrimitive?.contentOrNull.isNullOrBlank())
+            if (expectedProfile.endsWith("x86_64")) {
+                require(listOf("bl", "r9b").all { field ->
+                    context[field]?.jsonPrimitive?.intOrNull in 0..255
+                })
+            }
+            context
         }
     }
 
