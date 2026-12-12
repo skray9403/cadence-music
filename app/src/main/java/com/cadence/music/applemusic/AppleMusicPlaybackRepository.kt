@@ -3,6 +3,7 @@ package com.cadence.music.applemusic
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.MimeTypes
 import com.cadence.music.catalog.AppleMusicMatch
 import com.cadence.music.model.Track
 import java.net.URI
@@ -55,7 +56,7 @@ class AppleMusicPlaybackRepository(
             album: String? = null,
             artworkUrl: String? = null,
         ): MediaItem {
-            require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit))
+            require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all { it in '0'..'9' })
             val metadata = MediaMetadata.Builder()
                 .setTitle(title)
                 .setArtist(artist)
@@ -70,7 +71,7 @@ class AppleMusicPlaybackRepository(
                     .appendPath("track")
                     .appendPath("$adamId.m3u8")
                     .build())
-                .setMimeType("application/vnd.apple.mpegurl")
+                .setMimeType(MimeTypes.APPLICATION_M3U8)
                 .setMediaMetadata(metadata)
                 .build()
         }
@@ -78,7 +79,7 @@ class AppleMusicPlaybackRepository(
         fun adamIdFromPlaceholder(uri: Uri): String? {
             if (uri.host != PLACEHOLDER_HOST) return null
             return uri.lastPathSegment?.removeSuffix(".m3u8")
-                ?.takeIf { it.isNotBlank() && it.all(Char::isDigit) && it.length <= 20 }
+                ?.takeIf { it.isNotBlank() && it.all { character -> character in '0'..'9' } && it.length <= 20 }
         }
 
         fun isFairPlayUri(value: String): Boolean =
