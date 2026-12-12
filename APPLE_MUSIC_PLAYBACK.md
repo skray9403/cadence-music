@@ -1,161 +1,106 @@
-# Apple Music authentication and playback in Cadence
+# Apple Music in Cadence: direct MusicKit integration
 
-This branch adds an experimental Apple Music playback route to Cadence's existing Media3 player. It does not open the Apple Music app.
+Cadence has a direct Apple Music path that does not require Wrapper, Docker, a
+Linux host, or a playback server.
 
-## Architecture
+## Requirements and first-time setup
 
-AppleMusicMatcher (iTunes Search metadata + artwork)
-  -> AppleMusicMatch.adamId
-  -> AppleMusicPlaybackRepository.mediaItem(...)
-  -> existing Cadence MediaSession / ExoPlayer
-  -> ResolvingDataSource swaps the placeholder URL for Wrapper /playback HLS
-  -> AppleMusicDataSource inspects HLS manifests and FairPlay CMAF media
-  -> Wrapper /key returns a Temari context
-  -> JNI bridge invokes Temari + the fragmented-MP4 CBCS processor
-  -> Media3 extractor, renderer and existing Cadence DSP
+Apple MusicKit requires a developer token signed with an Apple Media Services
+private key. You need:
 
-The existing YouTube resolver remains in the same player pipeline. Normal
-non-Apple audio is streamed directly through the upstream DataSource. Only HLS
-playlists and media after a FairPlay key is discovered are buffered.
+1. An active Apple Developer Program membership.
+2. A Media Services private key with MusicKit enabled.
+3. Your 10-character Team ID, 10-character Key ID, and downloaded `.p8` file.
+4. An active Apple Music subscription for protected music playback.
 
-## Included
+In Cadence:
 
-- Ktor client for Wrapper info, session, restore, login, 2FA, logout, playback
-  dispatch and FairPlay context requests.
-- Wrapper protocol/capability/profile checks before authentication.
-- Compose connection panel with server URL, Apple Account email/password,
-  six-digit 2FA, reconnect and disconnect.
-- Matcher now retains iTunes trackId as adamId.
-- AppleMusicMatch.toAppleMusicMediaItem() maps a match into a Media3 item.
-- Existing MediaSessionService resolves the item to Wrapper's authenticated HLS.
-- FairPlay playlist parsing, generic enhanced-HLS prefetch-key selection,
-  Wrapper context requests and CMAF fragment processing.
-- JNI bridge to Temari and the MIT-licensed fragmented-MP4 parser derived from
-  glomatico/gamdl.
+1. Open **Settings → Apple Music · Direct**.
+2. Enter the Team ID and Media Services Key ID.
+3. Paste the contents of the `.p8` file and select **Save key and continue**.
+4. Select **Authorize with Apple** and complete Apple's authorization window.
+5. Search for a song. Apple Music catalog results appear in a separate Apple
+   Music section; tapping one starts playback through MusicKit.
 
-## Wrapper deployment
+The developer key is encrypted with AES-GCM using a key stored in Android
+Keystore. Cadence signs short-lived ES256 developer tokens locally. The
+Apple Account password is entered only in Apple's authorization UI. The Music
+User Token stays inside MusicKit's WebView origin and is not returned to
+Cadence's Kotlin code.
 
-Wrapper v2 is a separate Linux/Docker service, not an Android library. It
-requires a locally supplied Apple Music 3.6.0-beta build 1109 package for the
-target runtime ABI. Neither that package nor Apple's proprietary libraries
-are included in this repository.
+Do not share your `.p8` private key, Team ID/Key ID combination, or Apple
+Account credentials with anyone. Android Keystore encryption protects the
+stored key at rest, but a rooted or compromised device can still expose
+credentials while the app is using them. For a multi-user public app, use a
+properly controlled developer-token service rather than asking every user to
+install your private key.
 
-The Wrapper project's README reports successful fresh login, 2FA, session
-restore, playback and context requests on x86_64. It explicitly marks the
-complete live ARM64 login/playback/context path as unverified. Cadence's
-Android client/native library can be ARM64 while Wrapper runs on a separate
-Linux x86_64 host.
+Apple documentation:
+- [Generating Developer Tokens](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens)
+- [User Authentication for MusicKit](https://developer.apple.com/documentation/applemusicapi/user-authentication-for-musickit)
 
-Keep Wrapper on loopback by default. Cadence defaults to
-http://localhost:8080. For a remote Linux host, put Wrapper behind an
-authenticated HTTPS gateway reachable only over your private network (for
-example, a Tailscale-restricted reverse proxy). Do not expose Wrapper directly
-to the Internet: its HTTP API has no built-in authentication or TLS and
-includes a credentials-export endpoint.
+## Playback architecture
 
-Check the local server:
+- Cadence signs a short-lived Apple developer JWT on-device.
+- Druware MusicKit for Android hosts Apple's MusicKit JS inside an
+  origin-scoped Android System WebView bridge.
+- MusicKit performs Apple Account authorization and retains the Music User
+  Token in its WebView origin storage.
+- Cadence calls the Apple Music catalog API through MusicKit and maps returned
+  catalog metadata into the Cadence search results.
+- Selected Apple Music tracks are queued and played by MusicKit's own protected
+  playback pipeline inside WebView.
+- Local audio and YouTube Music remain on Cadence's existing Media3 service.
+  The Media3 service no longer creates or connects to an Apple Wrapper client
+  at startup.
 
-```bash
-curl -fsS http://127.0.0.1:8080/health
-curl -fsS http://127.0.0.1:8080/info
-curl -fsS http://127.0.0.1:8080/session
-```
-
-Set the HTTPS gateway URL in Cadence Settings when Wrapper runs on another
-machine. The Wrapper profile and context support must pass Cadence's /info
-validation.
-
-## Connect and play
-
-The AppleMusicConnectPanel() connection panel is already inserted into Cadence's
-Settings screen. It stores only the Wrapper base URL. It does not write the Apple Account password
-or one-time code to preferences or saved instance state. The password is sent
-to the configured Wrapper server for login, so use a trusted server and HTTPS
-when it is remote.
-
-The PlayerViewModel now exposes direct entry points for one Apple track,
-an Apple queue, or an existing matcher result:
-
-```kotlin
-// A single library item. Your library integration supplies the catalog ID.
-viewModel.playAppleMusicTrack(track, adamId)
-
-// An Apple queue. Media3 owns next/previous and the MediaSession state.
-viewModel.playAppleMusicQueue(
-    entries = appleTracks.map { entry ->
-        AppleMusicQueueEntry(track = entry.track, adamId = entry.catalogId)
-    },
-    startIndex = 0,
-)
-
-// Or explicitly switch a matched Cadence track from its YouTube source
-// to the matched Apple catalog recording.
-val match = AppleMusicMatcher.match(track) ?: return
-viewModel.playAppleMusicMatch(track, match)
-```
-
-A match without a numeric catalog adamId is metadata-only and cannot be
-played through Wrapper. The existing cross-match setting remains metadata-only;
-it does not silently replace YouTube playback.
-
-## Build the Android FairPlay bridge
-
-Install Rust, Android NDK and cargo-ndk. Ensure the NDK is configured for the
-Rust Android target, then build:
-
-```bash
-cargo install cargo-ndk
-bash tools/build-applemusic-native.sh
-./gradlew :app:assembleDebug
-```
-
-The native build emits
-app/src/main/jniLibs/arm64-v8a/libcadence_applemusic_native.so. The binary is
-intentionally not committed. Without it, authentication can work, but
-FairPlay playback fails clearly instead of passing encrypted media to the
-decoder.
-
-The MP4 parser is derived from MIT-licensed glomatico/gamdl. Its notice is
-preserved in applemusic-native/LICENSE-GAMDL. Temari is pinned to commit
-1e887b0c21ee2cc79ff88c48c3d2e40dbee9899c.
+The MusicKit Android source is vendored in `musickit/` and its upstream license
+notices are preserved in `third_party/MusicKit.android/`. The upstream source
+revision used is `5eb97299a5428cb5cacc5d4ee9eac0d7dd490a15`.
 
 ## Current coverage and limits
 
-This is a first integration, not a verified all-catalogue player.
+Implemented in the current branch:
+- Local ES256 developer-token signing and automatic token refresh.
+- Android Keystore encryption of developer credentials at rest.
+- Apple authorization through MusicKit JS.
+- Catalog song search integrated into Cadence Search.
+- Direct MusicKit playback for a selected catalog song.
+- Direct MusicKit queue support for catalog/library songs with IDs.
+- Basic Play/Pause and Next controls routed to MusicKit.
 
-- Targets audio delivered as fragmented MP4/CMAF with supported FairPlay CBCS
-  sample metadata.
-- Temari handles eligible non-pattern CBCS audio. Enhanced-HLS generic
-  prefetch has a separate fixed-key path.
-- Does not implement encrypted music videos, arbitrary transport-stream or
-  SAMPLE-AES layouts, multiple distinct SKD keys in one media playlist,
-  multiple protected tracks, sample-group encryption overrides, or every CBCS
-  pattern.
-- Buffers one transformed HLS resource up to 32 MiB. A production performance
-  pass should move to incremental processing after live validation.
-- Replays the init section into a fresh native decoder for each CMAF fragment
-  so seeks/retries do not share mutable decryptor state. Validate byte-offset
-  behavior against actual Apple manifests and media fragments.
-- Artwork and motion artwork remain metadata assets, not playback sources.
-- Personal-library enumeration and library-item resolution are not included.
-  This player path currently takes a numeric catalog Adam ID.
+Not yet implemented or validated:
+- Dedicated Apple Music library, playlist and album browsing UI. The
+  underlying MusicKit bridge exposes library playlist APIs, but Cadence does
+  not yet surface a full Library screen for them.
+- Previous-track queue navigation and seeking. The current Android bridge does
+  not expose those controls; Cadence's previous action restarts the current
+  Apple track.
+- Android MediaSession, lock-screen/notification controls and reliable
+  background playback for WebView-owned audio.
+- Cadence DSP processing for Apple Music. MusicKit renders the protected audio
+  inside WebView, so it does not pass through Cadence's ExoPlayer DSP chain.
+- Live playback validation against a real Apple Music subscription on a
+  Widevine-capable Android System WebView device.
 
-## Validation checklist
+A successful Gradle build does not prove that protected playback works. The
+MusicKit setup probes Widevine availability, but actual playback still needs
+manual verification on a supported device.
 
-1. Build Wrapper x86_64 with the locally supplied build-1109 Apple Music
-   package. Verify health, info and session endpoints.
-2. Log in with a test Apple Account, complete 2FA, restart Wrapper, verify
-   session restoration.
-3. Confirm playback dispatch returns an HTTPS HLS playlist for a catalog ID.
-4. Confirm the media playlist exposes a supported SKD key URI and Wrapper
-   /key returns a valid Temari context.
-5. Build and package the Android arm64 JNI library.
-6. Test AAC playback, enhanced HLS, pause/resume, next/previous, process
-   recreation, seek, CDN redirect, network loss/retry and switching between
-   Apple and YouTube tracks.
-7. Test on Pixel 8a/ARM64 and inspect logcat for any unsupported encryption
-   layout.
+## Build
 
-A Kotlin compile alone is not sufficient. Mark playback complete only after
-audio output, seeking/retry and long-session behavior pass against live Wrapper
-data.
+The MusicKit Android module is included as a normal Gradle subproject, aligned
+to Cadence's Android Gradle Plugin version. Build with:
+
+```bash
+gradle :app:assembleDebug
+```
+
+The MusicKit Android source is dual-licensed by its author under LGPL-2.1-or-
+later or a commercial license. Its `LICENSE` and `LICENSE.LGPL-2.1` notices
+are preserved in `third_party/MusicKit.android/`. Review the license and
+distribution obligations before publishing Cadence binaries.
+
+The old Wrapper/FairPlay bridge source is still present as legacy code, but it
+is no longer used by the new direct Settings or Search playback path and is
+not initialized by CadencePlaybackService.

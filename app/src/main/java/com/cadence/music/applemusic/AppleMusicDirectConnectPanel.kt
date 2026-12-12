@@ -124,7 +124,7 @@ fun AppleMusicDirectConnectPanel(
                     onClick = { scope.launch { manager.connectSavedCredentials() } },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Retry") }
-                TextButton(onClick = { manager.clearSavedCredentials() }) { Text("Remove saved key") }
+                TextButton(onClick = { scope.launch { manager.clearSavedCredentials() } }) { Text("Remove saved key") }
             }
         }
 

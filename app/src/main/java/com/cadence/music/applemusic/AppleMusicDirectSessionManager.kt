@@ -219,8 +219,21 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         play(song)
     }
 
-    fun clearSavedCredentials() {
+    suspend fun clearSavedCredentials() {
+        val activeHost = host
+        host = null
+        if (activeHost != null) {
+            runCatching { activeHost.unauthorize() }
+            runCatching { activeHost.close() }
+        }
+        currentSongJob?.cancel()
+        playbackStateJob?.cancel()
+        playbackErrorJob?.cancel()
+        mutableCurrentSong.value = null
+        mutablePlaybackState.value = MusicPlaybackState.None
+        mutablePlaybackError.value = null
         store.clear()
+        restoreAttempted = false
         mutableState.value = AppleMusicDirectState.NotConfigured
     }
 

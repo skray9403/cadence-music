@@ -15,7 +15,6 @@ import androidx.media3.session.SessionToken
 import com.cadence.music.audio.UsbAudioController
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.CadenceDspStore
-import com.cadence.music.applemusic.AppleMusicPlaybackRepository
 import com.cadence.music.applemusic.AppleMusicQueueEntry
 import com.cadence.music.applemusic.AppleMusicDirectSessionManager
 import com.cadence.music.applemusic.AppleMusicDirectState
@@ -672,26 +671,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         entries: List<AppleMusicQueueEntry>,
         startIndex: Int = 0,
     ) {
-        val mediaController = controller ?: return
         if (entries.isEmpty() || startIndex !in entries.indices) return
-
-        val mediaItems = entries.map { entry ->
-            AppleMusicPlaybackRepository.mediaItem(
-                adamId = entry.adamId,
-                title = entry.track.title,
-                artist = entry.track.artist,
-                album = entry.track.album,
-                artworkUrl = entry.track.artUri,
+        val manager = appleMusicDirectManager
+        if (manager == null || !manager.isReadyForCatalog) {
+            Toast.makeText(getApplication(), "Connect Apple Music in Settings first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val tracks = entries.map { entry ->
+            entry.track.copy(
+                appleMusicCatalogId = entry.adamId,
+                codecLabel = "Apple Music · MusicKit",
             )
         }
-        activeAppleQueueEntries = entries.toList()
-        mediaController.shuffleModeEnabled = _uiState.value.isShuffleEnabled
-        mediaController.repeatMode = when (_uiState.value.repeatMode) {
-            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
-            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
-            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
-        }
-        val selectedTrack = entries[startIndex].track
+        activeAppleQueueEntries = emptyList()
+        controller?.stop()
+        controller?.clearMediaItems()
+        val selectedTrack = tracks[startIndex]
         _uiState.update {
             it.copy(
                 currentTrack = selectedTrack,
@@ -701,10 +696,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 lyricsDoc = null,
             )
         }
-        mediaController.setMediaItems(mediaItems, startIndex, 0L)
-        mediaController.prepare()
-        mediaController.play()
         resolveLyricsForTrack(selectedTrack)
+        viewModelScope.launch {
+            runCatching { manager.playQueue(tracks, startIndex) }.onFailure { error ->
+                _uiState.update { it.copy(isPlaying = false) }
+                Toast.makeText(
+                    getApplication(),
+                    error.message ?: "Apple Music queue failed",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
     }
 
     private fun resolveLyricsForTrack(track: Track) {
