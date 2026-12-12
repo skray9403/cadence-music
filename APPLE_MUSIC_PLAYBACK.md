@@ -1,105 +1,85 @@
-# Apple Music in Cadence: direct MusicKit integration
+# Apple Music in Cadence: no-key MusicDL-style session
 
-Cadence has a direct Apple Music path that does not require Wrapper, Docker, a
-Linux host, or a playback server.
+Cadence's Apple Music connection is built around the Apple Music web session.
+It does not ask the user to join the Apple Developer Program or provide a
+developer private key.
 
-## Requirements and first-time setup
-
-Apple MusicKit requires a developer token signed with an Apple Media Services
-private key. You need:
-
-1. An active Apple Developer Program membership.
-2. A Media Services private key with MusicKit enabled.
-3. Your 10-character Team ID, 10-character Key ID, and downloaded `.p8` file.
-4. An active Apple Music subscription for protected music playback.
-
-In Cadence:
+## First-time setup
 
 1. Open **Settings → Apple Music · Direct**.
-2. Enter the Team ID and Media Services Key ID.
-3. Paste the contents of the `.p8` file and select **Save key and continue**.
-4. Select **Authorize with Apple** and complete Apple's authorization window.
-5. Open the Library screen to load your Apple Music playlists, or search for a
-   song. Search separates catalog matches from matches already in your personal
-   library; tapping either result starts MusicKit playback.
+2. Tap **Connect Apple Music**.
+3. Sign in on the embedded music.apple.com page. Password and any Apple
+   verification steps are entered on Apple's page, not into a Cadence form.
+4. After sign-in, tap **Use this Apple Music session**.
+5. Cadence reads the media-user-token cookie and validates it against
+   Apple's account endpoint.
+6. Tap **Enable protected playback** if Cadence asks for a MusicKit playback
+   authorization. The existing web session may allow Apple to complete this
+   without asking for the password again.
 
-The developer key is encrypted with AES-GCM using a key stored in Android
-Keystore. Cadence signs short-lived ES256 developer tokens locally. The
-Apple Account password is entered only in Apple's authorization UI. The Music
-User Token stays inside MusicKit's WebView origin and is not returned to
-Cadence's Kotlin code.
+There is no Team ID, Media Services Key ID, .p8 file, Wrapper server, Docker
+container or separate backend to configure.
 
-Do not share your `.p8` private key, Team ID/Key ID combination, or Apple
-Account credentials with anyone. Android Keystore encryption protects the
-stored key at rest, but a rooted or compromised device can still expose
-credentials while the app is using them. For a multi-user public app, use a
-properly controlled developer-token service rather than asking every user to
-install your private key.
+## Authentication and API architecture
 
-Apple documentation:
-- [Generating Developer Tokens](https://developer.apple.com/documentation/applemusicapi/generating-developer-tokens)
-- [User Authentication for MusicKit](https://developer.apple.com/documentation/applemusicapi/user-authentication-for-musickit)
+- Cadence captures only the media-user-token cookie from the Apple Music
+  web session. The cookie value is encrypted at rest with AES-GCM using a key
+  stored by Android Keystore.
+- Cadence fetches Apple's music.apple.com homepage and its current
+  /assets/index…js bundle. It discovers the short-lived Bearer JWT shipped
+  with that Apple web app and refreshes it as needed. The user never sees or
+  supplies this token.
+- Catalog and personal-library requests go directly from Cadence to
+  amp-api.music.apple.com using the Bearer JWT and the media-user-token cookie,
+  following musicdl's no-Wrapper authentication model.
+- Search covers catalog songs and the user's library songs. Library playlists
+  and their tracks are loaded from Apple's library endpoints.
+- MusicKit JS is retained for protected playback, queue control and browser
+  DRM. It receives a runtime-discovered Apple web token; no private signing
+  key is embedded in Cadence.
 
-## Playback architecture
+The web-bundle token discovery is based on an implementation detail of Apple's
+website, not a stable, documented public endpoint. Apple can rename or change
+its web assets or token packaging. When that happens, Cadence will need an
+update to the discovery logic. A failed token refresh should be shown as an
+authentication error, not silently treated as an empty library.
 
-- Cadence signs a short-lived Apple developer JWT on-device.
-- Druware MusicKit for Android hosts Apple's MusicKit JS inside an
-  origin-scoped Android System WebView bridge.
-- MusicKit performs Apple Account authorization and retains the Music User
-  Token in its WebView origin storage.
-- Cadence calls the Apple Music catalog API through MusicKit and maps returned
-  catalog metadata into the Cadence search results.
-- Selected Apple Music tracks are queued and played by MusicKit's own protected
-  playback pipeline inside WebView.
-- Local audio and YouTube Music remain on Cadence's existing Media3 service.
-  The Media3 service no longer creates or connects to an Apple Wrapper client
-  at startup.
+## Playback and DRM boundary
 
-The MusicKit Android source is vendored in `musickit/` and its upstream license
-notices are preserved in `third_party/MusicKit.android/`. The upstream source
-revision used is `5eb97299a5428cb5cacc5d4ee9eac0d7dd490a15`.
+MusicDL's AAC Legacy flow also performs a Widevine license exchange and
+decrypts protected media using a software CDM/device credential. Cadence does
+not copy that device credential or extract content keys. The no-key branch
+uses MusicKit JS in Android System WebView for protected playback instead.
 
-## Current coverage and limits
+This means Apple Music audio is rendered by the WebView DRM pipeline. It is
+not a clear AAC URL for ExoPlayer, does not pass through the ExoPlayer audio
+processor chain, and may require a separate MusicKit playback authorization.
+The branch retains Cadence's MediaSession/background/lock-screen bridge and
+WebView DSP bridge, but successful playback still depends on Apple's service,
+an active subscription and a compatible Android System WebView/Widevine
+implementation.
 
-Implemented in the current branch:
-- Local ES256 developer-token signing and automatic token refresh.
-- Android Keystore encryption of developer credentials at rest.
-- Apple authorization through MusicKit JS.
-- Catalog search and authenticated personal-library song search integrated
-  into Cadence Search.
-- Direct MusicKit playback for catalog and library songs.
-- Apple Music library playlist list and track browsing in Cadence Library.
-- Playlist queue playback, including starting from a selected track.
-- Play/Pause, Next, Previous and seek controls routed through MusicKit.
-- Live playback position and duration updates for the in-app progress bar.
+## Implemented in this branch
 
-Not yet implemented or validated:
-- Full Apple Music library parity, including dedicated album browsing and a
-  first-class saved-songs/favorites collection.
-- Full library browsing for every saved song and album; currently the Library
-  surfaces playlists and playlist contents, while Search can query library
-  songs directly.
-- Live playback validation against a real Apple Music subscription on a
-  Widevine-capable Android System WebView device.
+- Embedded Apple Music web sign-in and media-user-token capture.
+- AES-GCM encryption of the saved session cookie using Android Keystore.
+- Runtime discovery and refresh of Apple's web Bearer token, with no user
+  supplied developer credentials.
+- Cookie-authenticated Apple Music account validation.
+- Catalog song search and personal-library song search.
+- Library playlist listing and playlist-track loading.
+- MusicKit JS protected playback, queue control, seeking and position tracking.
+- Existing Cadence MediaSession, background playback and lock-screen bridge.
 
-A successful Gradle build does not prove that protected playback works. The
-MusicKit setup probes Widevine availability, but actual playback still needs
-manual verification on a supported device.
+The former Wrapper client, Wrapper sign-in panel, FairPlay media transformer,
+Temari native decoder and their native build workflow are removed from this
+branch. Local audio and YouTube Music retain their existing Media3 playback.
 
 ## Build
-
-The MusicKit Android module is included as a normal Gradle subproject, aligned
-to Cadence's Android Gradle Plugin version. Build with:
 
 ```bash
 gradle :app:assembleDebug
 ```
 
-The MusicKit Android source is dual-licensed by its author under LGPL-2.1-or-
-later or a commercial license. Its `LICENSE` and `LICENSE.LGPL-2.1` notices
-are preserved in `third_party/MusicKit.android/`. Review the license and
-distribution obligations before publishing Cadence binaries.
-
-The old Wrapper/FairPlay bridge source is still present as legacy code, but it
-is no longer used by the new direct Settings or Search playback path and is
-not initialized by CadencePlaybackService.
+The implementation makes direct requests to Apple's web and API endpoints.
+It does not run a local or remote Wrapper service.

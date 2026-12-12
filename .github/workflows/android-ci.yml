@@ -2,9 +2,9 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main", "apple-music-auth-playback" ]
+    branches: [ "main", "apple-music-auth-playback", "apple-music-musicdl-direct" ]
   pull_request:
-    branches: [ "main", "apple-music-auth-playback" ]
+    branches: [ "main", "apple-music-auth-playback", "apple-music-musicdl-direct" ]
   workflow_dispatch:
 
 jobs:

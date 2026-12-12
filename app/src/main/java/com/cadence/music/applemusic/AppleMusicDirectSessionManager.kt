@@ -1,14 +1,16 @@
 package com.cadence.music.applemusic
 
 import android.app.Activity
+import android.webkit.CookieManager
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.audio.dsp.WebViewDspBridge
 import com.cadence.music.model.Track
+import com.druware.musickit.DeveloperTokenProvider
 import com.druware.musickit.MusicAuthorizationStatus
 import com.druware.musickit.MusicKitHost
 import com.druware.musickit.MusicKitOptions
-import com.druware.musickit.MusicPlaybackState
 import com.druware.musickit.MusicPlaybackPosition
+import com.druware.musickit.MusicPlaybackState
 import com.druware.musickit.MusicPlaylist
 import com.druware.musickit.MusicSong
 import kotlinx.coroutines.CancellationException
@@ -16,10 +18,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
@@ -29,204 +31,180 @@ sealed interface AppleMusicDirectState {
     data object Connecting : AppleMusicDirectState
     data object NeedsAuthorization : AppleMusicDirectState
     data object Authorizing : AppleMusicDirectState
-    data class Connected(val storefront: String?) : AppleMusicDirectState
+    data class Connected(
+        val storefront: String?,
+        val subscriptionActive: Boolean? = null,
+        val playbackAuthorized: Boolean = false,
+    ) : AppleMusicDirectState
     data class Failed(val message: String) : AppleMusicDirectState
 }
 
 /**
- * Activity-owned bridge to MusicKit JS. The Music User Token stays inside
- * Apple's WebView origin; the native side receives only status and metadata.
+ * Apple Music no-key session:
+ *
+ * - media-user-token is captured from music.apple.com and encrypted with Android Keystore.
+ * - Apple's current short-lived Bearer token is read from Apple's own web bundle
+ *   (the same no-developer-key discovery used by musicdl).
+ * - Catalog and personal-library API calls use those two values directly.
+ * - Protected audio is still played by Apple's MusicKit JS/WebView player, not
+ *   by extracting Widevine/FairPlay content keys.
  */
 class AppleMusicDirectSessionManager(private val activity: Activity) {
-    private val store = AppleMusicDeveloperKeyStore(activity)
+    private val cookieStore = AppleMusicMediaUserTokenStore(activity)
+    private val webTokenProvider = AppleMusicWebTokenProvider()
+    private val api = AppleMusicMusicDlApiClient(webTokenProvider)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
     private val mutableState = MutableStateFlow<AppleMusicDirectState>(AppleMusicDirectState.NotConfigured)
     private val mutableCurrentSong = MutableStateFlow<MusicSong?>(null)
     private val mutablePlaybackState = MutableStateFlow(MusicPlaybackState.None)
     private val mutablePlaybackError = MutableStateFlow<String?>(null)
+    private val mutableWidevineReport = MutableStateFlow(WidevineDiagnostics.probeDevice(activity))
 
     val state: StateFlow<AppleMusicDirectState> = mutableState.asStateFlow()
     val currentSong: StateFlow<MusicSong?> = mutableCurrentSong.asStateFlow()
     val playbackState: StateFlow<MusicPlaybackState> = mutablePlaybackState.asStateFlow()
     val playbackError: StateFlow<String?> = mutablePlaybackError.asStateFlow()
-
-    private val mutableWidevineReport = MutableStateFlow(WidevineDiagnostics.probeDevice(activity))
     val widevineReport: StateFlow<WidevineDeviceReport> = mutableWidevineReport.asStateFlow()
 
     @Volatile private var host: MusicKitHost? = null
-    private var dspConfigJob: kotlinx.coroutines.Job? = null
-    private var mediaSyncJob: kotlinx.coroutines.Job? = null
-    private var lastReportedPositionMs: Long = 0L
-    private var lastReportedDurationMs: Long = 0L
+    @Volatile private var storefrontId: String? = null
+    @Volatile private var subscriptionActive: Boolean? = null
     private var restoreAttempted = false
     private var currentSongJob: kotlinx.coroutines.Job? = null
     private var playbackStateJob: kotlinx.coroutines.Job? = null
     private var playbackErrorJob: kotlinx.coroutines.Job? = null
+    private var dspConfigJob: kotlinx.coroutines.Job? = null
+    private var mediaSyncJob: kotlinx.coroutines.Job? = null
+    private var lastReportedPositionMs: Long = 0L
+    private var lastReportedDurationMs: Long = 0L
 
-    val isReadyForCatalog: Boolean get() = host != null
+    val isReadyForCatalog: Boolean
+        get() = cookieStore.hasToken() && !storefrontId.isNullOrBlank()
+
+    val isPlaybackAuthorized: Boolean
+        get() = host?.authorizationStatus?.value == MusicAuthorizationStatus.Authorized
 
     suspend fun restoreIfConfigured() {
         if (restoreAttempted) return
         restoreAttempted = true
-        if (!store.hasCredentials()) {
+        val saved = runCatching { cookieStore.load() }.getOrNull()
+        if (saved.isNullOrBlank()) {
             mutableState.value = AppleMusicDirectState.NotConfigured
             return
         }
-        connectSavedCredentials()
+        connectWithMediaUserToken(saved, persist = false)
     }
 
-    suspend fun saveCredentialsAndConnect(teamId: String, keyId: String, privateKeyPem: String) {
-        store.save(AppleMusicDeveloperCredentials(teamId.trim(), keyId.trim(), privateKeyPem.trim()))
-        restoreAttempted = true
-        connectSavedCredentials()
-    }
+    suspend fun connectWithMediaUserToken(token: String) =
+        connectWithMediaUserToken(token, persist = true)
 
-    suspend fun connectSavedCredentials() {
-        val existing = host
-        if (existing != null) {
-            updateAuthorizationState(existing)
+    private suspend fun connectWithMediaUserToken(token: String, persist: Boolean) {
+        val cleanToken = token.trim()
+        if (cleanToken.isBlank()) {
+            mutableState.value = AppleMusicDirectState.Failed("Apple Music did not provide a media-user-token cookie.")
             return
         }
 
         mutableState.value = AppleMusicDirectState.Connecting
         try {
-            val credentials = store.load()
-                ?: throw IllegalStateException("Add your Apple Music developer key first.")
-            val provider = AppleMusicDeveloperTokenProvider(credentials)
-            val created = MusicKitHost.create(
-                MusicKitOptions(
-                    developerTokenProvider = provider,
-                    activity = activity,
-                    appName = "Cadence",
-                    appBuild = "1.0",
-                ),
+            if (persist) cookieStore.save(cleanToken)
+
+            // Make the web session available to the MusicKit authorization popup too.
+            CookieManager.getInstance().setAcceptCookie(true)
+            CookieManager.getInstance().setCookie(
+                MUSIC_HOME,
+                "media-user-token=$cleanToken; Domain=.music.apple.com; Path=/; Secure; HttpOnly",
             )
-            host = created
-            currentSongJob?.cancel()
-            playbackStateJob?.cancel()
-            playbackErrorJob?.cancel()
-            AppleMusicMediaBridge.commandHandler = object : AppleMusicCommandHandler {
-                override fun onPlay() { scope.launch { runCatching { resume() } } }
-                override fun onPause() { scope.launch { runCatching { pause() } } }
-                override fun onNext() { scope.launch { runCatching { skipToNext() } } }
-                override fun onPrevious() { scope.launch { runCatching { skipToPrevious() } } }
-                override fun onSeekTo(positionMs: Long) { scope.launch { runCatching { seekTo(positionMs) } } }
-                override fun onStop() { scope.launch { runCatching { stop() } } }
-            }
+            CookieManager.getInstance().flush()
 
-            currentSongJob = scope.launch {
-                created.player.currentSong.collect { song ->
-                    mutableCurrentSong.value = song
-                    pushBridgeAndDspState(created)
-                }
-            }
-            playbackStateJob = scope.launch {
-                created.player.state.collect { state ->
-                    mutablePlaybackState.value = state
-                    pushBridgeAndDspState(created)
-                }
-            }
-            playbackErrorJob = scope.launch {
-                created.player.playbackError.collect { mutablePlaybackError.value = it }
-            }
-            dspConfigJob?.cancel()
-            dspConfigJob = scope.launch {
-                CadenceDspStore.config.collect { cfg ->
-                    WebViewDspBridge.onConfigUpdated(cfg)
-                }
-            }
-            mediaSyncJob?.cancel()
-            mediaSyncJob = scope.launch {
-                while (isActive) {
-                    delay(1000L)
-                    if (mutablePlaybackState.value == MusicPlaybackState.Playing) {
-                        val pos = runCatching { created.player.playbackPosition() }.getOrNull()
-                        if (pos != null) {
-                            lastReportedPositionMs = (pos.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
-                            lastReportedDurationMs = (pos.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
-                            pushBridgeAndDspState(created)
-                        }
-                    }
-                }
-            }
+            val account = api.getAccount(cleanToken)
+            storefrontId = account.storefront
+            subscriptionActive = account.subscriptionActive
 
-            val widevineAvailable = runCatching { created.probeWidevine() }.getOrDefault(false)
-            mutableWidevineReport.value = WidevineDiagnostics.probeDevice(activity, webViewEmeReady = widevineAvailable)
-            if (!widevineAvailable) {
+            val activeHost = runCatching { ensureMusicKitHost() }.getOrNull()
+            val playbackAuthorized = activeHost?.authorizationStatus?.value == MusicAuthorizationStatus.Authorized
+            mutableState.value = AppleMusicDirectState.Connected(
+                storefront = account.storefront,
+                subscriptionActive = account.subscriptionActive,
+                playbackAuthorized = playbackAuthorized,
+            )
+            if (activeHost == null) {
                 mutablePlaybackError.value =
-                    "Android System WebView did not report Widevine support. Catalog search may work, but protected playback may not."
+                    "Library access is connected. Protected playback could not initialize the Android System WebView MusicKit player."
             }
-            updateAuthorizationState(created)
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
+            if (persist) cookieStore.clear()
             mutableState.value = AppleMusicDirectState.Failed(
-                error.message?.takeIf { it.isNotBlank() } ?: "Could not initialize Apple Music.",
+                error.message?.takeIf { it.isNotBlank() } ?: "Apple Music session could not be validated.",
             )
         }
     }
 
     suspend fun authorize() {
-        val activeHost = host ?: run {
-            connectSavedCredentials()
-            host
-        } ?: return
+        val previous = mutableState.value as? AppleMusicDirectState.Connected
         mutableState.value = AppleMusicDirectState.Authorizing
         try {
+            val activeHost = ensureMusicKitHost()
             val status = activeHost.requestAuthorization()
             mutableState.value = if (status == MusicAuthorizationStatus.Authorized) {
-                AppleMusicDirectState.Connected(activeHost.storefrontId)
+                AppleMusicDirectState.Connected(
+                    storefront = storefrontId ?: previous?.storefront,
+                    subscriptionActive = subscriptionActive,
+                    playbackAuthorized = true,
+                )
             } else {
-                AppleMusicDirectState.NeedsAuthorization
+                previous?.copy(playbackAuthorized = false) ?: AppleMusicDirectState.NeedsAuthorization
             }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
             mutableState.value = AppleMusicDirectState.Failed(
-                error.message?.takeIf { it.isNotBlank() } ?: "Apple Music authorization failed.",
+                error.message?.takeIf { it.isNotBlank() } ?: "Apple Music playback authorization failed.",
             )
         }
     }
 
     suspend fun disconnect() {
-        val activeHost = host ?: return
-        runCatching { activeHost.unauthorize() }
+        host?.let { active ->
+            runCatching { active.player.stop() }
+            runCatching { active.unauthorize() }
+        }
+        cookieStore.clear()
+        CookieManager.getInstance().setCookie(
+            MUSIC_HOME,
+            "media-user-token=; Domain=.music.apple.com; Path=/; Max-Age=0; Secure; HttpOnly",
+        )
+        CookieManager.getInstance().flush()
+        storefrontId = null
+        subscriptionActive = null
         mutableCurrentSong.value = null
         mutablePlaybackState.value = MusicPlaybackState.None
-        mutableState.value = AppleMusicDirectState.NeedsAuthorization
+        mutablePlaybackError.value = null
+        WebViewDspBridge.setActive(false)
+        AppleMusicMediaBridge.deactivate()
+        mutableState.value = AppleMusicDirectState.NotConfigured
     }
 
     suspend fun searchCatalogSongs(query: String, limit: Int = 12): List<MusicSong> {
         require(query.isNotBlank()) { "Enter a search term." }
-        val activeHost = host ?: throw IllegalStateException("Configure Apple Music in Settings first.")
-        return activeHost.searchCatalogSongs(query.trim(), limit.coerceIn(1, 25))
+        val token = requireMediaUserToken()
+        return api.searchCatalogSongs(token, storefrontId ?: "us", query.trim(), limit)
     }
 
     suspend fun searchLibrarySongs(query: String, limit: Int = 12): List<MusicSong> {
         require(query.isNotBlank()) { "Enter a search term." }
-        val activeHost = host ?: throw IllegalStateException("Connect Apple Music first.")
-        check(activeHost.authorizationStatus.value == MusicAuthorizationStatus.Authorized) {
-            "Authorize Apple Music to search your personal library."
-        }
-        return activeHost.searchLibrarySongs(query.trim(), limit.coerceIn(1, 25))
+        return api.searchLibrarySongs(requireMediaUserToken(), query.trim(), limit)
     }
 
-    suspend fun getLibraryPlaylists(): List<MusicPlaylist> {
-        val activeHost = host ?: throw IllegalStateException("Connect Apple Music first.")
-        check(activeHost.authorizationStatus.value == MusicAuthorizationStatus.Authorized) {
-            "Authorize Apple Music to access your library."
-        }
-        return activeHost.getLibraryPlaylists()
-    }
+    suspend fun getLibraryPlaylists(): List<MusicPlaylist> =
+        api.getLibraryPlaylists(requireMediaUserToken())
 
-    suspend fun getLibraryPlaylistTracks(playlistId: String): List<MusicSong> {
-        val activeHost = host ?: throw IllegalStateException("Connect Apple Music first.")
-        check(activeHost.authorizationStatus.value == MusicAuthorizationStatus.Authorized) {
-            "Authorize Apple Music to access your library."
-        }
-        return activeHost.getLibraryPlaylistTracks(playlistId)
-    }
+    suspend fun getLibraryPlaylistTracks(playlistId: String): List<MusicSong> =
+        api.getLibraryPlaylistTracks(requireMediaUserToken(), playlistId)
 
     suspend fun play(song: MusicSong) {
-        val activeHost = host ?: throw IllegalStateException("Connect Apple Music in Settings first.")
+        val activeHost = requirePlaybackAuthorization()
         activeHost.player.setQueue(listOf(song))
         activeHost.player.play()
     }
@@ -249,8 +227,8 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     }
 
     suspend fun playQueue(songs: List<MusicSong>, startIndex: Int = 0) {
-        val activeHost = host ?: throw IllegalStateException("Connect Apple Music in Settings first.")
         require(songs.isNotEmpty() && startIndex in songs.indices) { "The Apple Music queue is empty." }
+        val activeHost = requirePlaybackAuthorization()
         activeHost.player.setQueue(songs, startIndex)
         activeHost.player.play()
     }
@@ -275,7 +253,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     }
 
     suspend fun resume() {
-        host?.player?.play() ?: throw IllegalStateException("Apple Music is not connected.")
+        requirePlaybackAuthorization().player.play()
     }
 
     suspend fun pause() {
@@ -291,52 +269,23 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     }
 
     suspend fun skipToNext() {
-        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
-        activeHost.player.skipToNext()
+        requirePlaybackAuthorization().player.skipToNext()
     }
 
     suspend fun skipToPrevious() {
-        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
-        activeHost.player.skipToPrevious()
+        requirePlaybackAuthorization().player.skipToPrevious()
     }
 
     suspend fun seekTo(positionMs: Long) {
-        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
-        activeHost.player.seekTo(positionMs.coerceAtLeast(0L) / 1000.0)
+        requirePlaybackAuthorization().player.seekTo(positionMs.coerceAtLeast(0L) / 1000.0)
     }
 
-    suspend fun playbackPosition(): MusicPlaybackPosition {
-        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
-        return activeHost.player.playbackPosition()
-    }
+    suspend fun playbackPosition(): MusicPlaybackPosition =
+        requirePlaybackAuthorization().player.playbackPosition()
 
-    suspend fun restart(song: MusicSong) {
-        play(song)
-    }
+    fun hasSavedCredentials(): Boolean = cookieStore.hasToken()
 
-    suspend fun clearSavedCredentials() {
-        val activeHost = host
-        host = null
-        if (activeHost != null) {
-            runCatching { activeHost.unauthorize() }
-            runCatching { activeHost.close() }
-        }
-        currentSongJob?.cancel()
-        playbackStateJob?.cancel()
-        playbackErrorJob?.cancel()
-        dspConfigJob?.cancel()
-        mediaSyncJob?.cancel()
-        WebViewDspBridge.release()
-        AppleMusicMediaBridge.deactivate()
-        mutableCurrentSong.value = null
-        mutablePlaybackState.value = MusicPlaybackState.None
-        mutablePlaybackError.value = null
-        store.clear()
-        restoreAttempted = false
-        mutableState.value = AppleMusicDirectState.NotConfigured
-    }
-
-    fun hasSavedCredentials(): Boolean = store.hasCredentials()
+    suspend fun clearSavedCredentials() = disconnect()
 
     fun dispose() {
         scope.launch {
@@ -354,12 +303,95 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         }
     }
 
-    private fun updateAuthorizationState(activeHost: MusicKitHost) {
-        mutableState.value = when (activeHost.authorizationStatus.value) {
-            MusicAuthorizationStatus.Authorized -> AppleMusicDirectState.Connected(activeHost.storefrontId)
-            MusicAuthorizationStatus.NotDetermined,
-            MusicAuthorizationStatus.NotAuthorized -> AppleMusicDirectState.NeedsAuthorization
+    private fun requireMediaUserToken(): String =
+        cookieStore.load()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("Sign in to Apple Music first.")
+
+    private suspend fun requirePlaybackAuthorization(): MusicKitHost {
+        val activeHost = ensureMusicKitHost()
+        if (activeHost.authorizationStatus.value != MusicAuthorizationStatus.Authorized) {
+            val result = activeHost.requestAuthorization()
+            if (result != MusicAuthorizationStatus.Authorized) {
+                updatePlaybackAuthorization(false)
+                throw IllegalStateException("Authorize Apple Music playback to start this track.")
+            }
         }
+        updatePlaybackAuthorization(true)
+        return activeHost
+    }
+
+    private suspend fun ensureMusicKitHost(): MusicKitHost {
+        host?.let { return it }
+        val created = MusicKitHost.create(
+            MusicKitOptions(
+                developerTokenProvider = webTokenProvider,
+                activity = activity,
+                appName = "Cadence",
+                appBuild = "1.0",
+            ),
+        )
+        host = created
+
+        AppleMusicMediaBridge.commandHandler = object : AppleMusicCommandHandler {
+            override fun onPlay() { scope.launch { runCatching { resume() } } }
+            override fun onPause() { scope.launch { runCatching { pause() } } }
+            override fun onNext() { scope.launch { runCatching { skipToNext() } } }
+            override fun onPrevious() { scope.launch { runCatching { skipToPrevious() } } }
+            override fun onSeekTo(positionMs: Long) { scope.launch { runCatching { seekTo(positionMs) } } }
+            override fun onStop() { scope.launch { runCatching { stop() } } }
+        }
+
+        currentSongJob?.cancel()
+        playbackStateJob?.cancel()
+        playbackErrorJob?.cancel()
+        currentSongJob = scope.launch {
+            created.player.currentSong.collect { song ->
+                mutableCurrentSong.value = song
+                pushBridgeAndDspState(created)
+            }
+        }
+        playbackStateJob = scope.launch {
+            created.player.state.collect { state ->
+                mutablePlaybackState.value = state
+                pushBridgeAndDspState(created)
+            }
+        }
+        playbackErrorJob = scope.launch {
+            created.player.playbackError.collect { mutablePlaybackError.value = it }
+        }
+        dspConfigJob?.cancel()
+        dspConfigJob = scope.launch {
+            CadenceDspStore.config.collect { config ->
+                WebViewDspBridge.onConfigUpdated(config)
+            }
+        }
+        mediaSyncJob?.cancel()
+        mediaSyncJob = scope.launch {
+            while (isActive) {
+                delay(1000L)
+                if (mutablePlaybackState.value == MusicPlaybackState.Playing) {
+                    val position = runCatching { created.player.playbackPosition() }.getOrNull()
+                    if (position != null) {
+                        lastReportedPositionMs = (position.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                        lastReportedDurationMs = (position.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                        pushBridgeAndDspState(created)
+                    }
+                }
+            }
+        }
+
+        val widevineAvailable = runCatching { created.probeWidevine() }.getOrDefault(false)
+        mutableWidevineReport.value = WidevineDiagnostics.probeDevice(activity, webViewEmeReady = widevineAvailable)
+        if (!widevineAvailable) {
+            mutablePlaybackError.value =
+                "Android System WebView did not report Widevine support. Catalog and library access may work, but protected playback may not."
+        }
+        return created
+    }
+
+    private fun updatePlaybackAuthorization(authorized: Boolean) {
+        val current = mutableState.value as? AppleMusicDirectState.Connected ?: return
+        mutableState.value = current.copy(playbackAuthorized = authorized)
     }
 
     private fun pushBridgeAndDspState(activeHost: MusicKitHost) {
@@ -397,5 +429,9 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
                 durationMs = durationMs,
             ),
         )
+    }
+
+    private companion object {
+        const val MUSIC_HOME = "https://music.apple.com"
     }
 }
