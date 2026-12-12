@@ -6,6 +6,7 @@ import com.druware.musickit.MusicAuthorizationStatus
 import com.druware.musickit.MusicKitHost
 import com.druware.musickit.MusicKitOptions
 import com.druware.musickit.MusicPlaybackState
+import com.druware.musickit.MusicPlaybackPosition
 import com.druware.musickit.MusicPlaylist
 import com.druware.musickit.MusicSong
 import kotlinx.coroutines.CancellationException
@@ -231,7 +232,23 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     }
 
     suspend fun skipToNext() {
-        host?.player?.skipToNext()
+        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
+        activeHost.player.skipToNext()
+    }
+
+    suspend fun skipToPrevious() {
+        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
+        activeHost.player.skipToPrevious()
+    }
+
+    suspend fun seekTo(positionMs: Long) {
+        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
+        activeHost.player.seekTo(positionMs.coerceAtLeast(0L) / 1000.0)
+    }
+
+    suspend fun playbackPosition(): MusicPlaybackPosition {
+        val activeHost = host ?: throw IllegalStateException("Apple Music is not connected.")
+        return activeHost.player.playbackPosition()
     }
 
     suspend fun restart(song: MusicSong) {

@@ -79,3 +79,9 @@ data class NowPlayingItem(
     val catalogId: String?,
     val libraryId: String?,
 )
+
+/** Current MusicKit playhead and item duration, both expressed in seconds. */
+data class MusicPlaybackPosition(
+    val positionSeconds: Double,
+    val durationSeconds: Double,
+)

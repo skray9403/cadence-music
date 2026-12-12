@@ -497,7 +497,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(250L)
                 val state = _uiState.value
                 val track = state.currentTrack ?: continue
-                if (track.isAppleMusicTrack) continue
+                if (track.isAppleMusicTrack) {
+                    val manager = appleMusicDirectManager ?: continue
+                    val position = runCatching { manager.playbackPosition() }.getOrNull() ?: continue
+                    val positionMs = (position.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                    val durationMs = (position.durationSeconds * 1000.0).toLong()
+                        .takeIf { it > 0L } ?: track.durationMs
+                    _uiState.update {
+                        if (it.currentTrack?.id == track.id && it.currentTrack.isAppleMusicTrack) {
+                            it.copy(positionMs = positionMs, durationMs = durationMs)
+                        } else it
+                    }
+                    continue
+                }
                 if (controller?.currentMediaItem != null) {
                     val pos = (controller?.currentPosition ?: state.positionMs).coerceAtLeast(0L)
                     val rawDur = controller?.duration ?: -1L
@@ -984,7 +996,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val state = _uiState.value
         val cur = state.currentTrack
         if (cur?.isAppleMusicTrack == true) {
-            viewModelScope.launch { runCatching { appleMusicDirectManager?.play(cur) } }
+            val manager = appleMusicDirectManager ?: return
+            viewModelScope.launch {
+                runCatching {
+                    if (state.positionMs > 3_500L) manager.seekTo(0L)
+                    else manager.skipToPrevious()
+                }.onFailure {
+                    Toast.makeText(getApplication(), it.message ?: "Could not go to previous track", Toast.LENGTH_SHORT).show()
+                }
+            }
             return
         }
         if (state.positionMs > 3_500L) {
@@ -1008,8 +1028,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun seekTo(fraction: Float) {
-        if (_uiState.value.currentTrack?.isAppleMusicTrack == true) {
-            Toast.makeText(getApplication(), "Seeking is not exposed by the current MusicKit Android bridge", Toast.LENGTH_SHORT).show()
+        val state = _uiState.value
+        if (state.currentTrack?.isAppleMusicTrack == true) {
+            val targetMs = (fraction.coerceIn(0f, 1f) * state.durationMs.coerceAtLeast(1L)).toLong()
+            _uiState.update { it.copy(positionMs = targetMs) }
+            val manager = appleMusicDirectManager ?: return
+            viewModelScope.launch {
+                runCatching { manager.seekTo(targetMs) }.onFailure {
+                    Toast.makeText(getApplication(), it.message ?: "Could not seek in Apple Music", Toast.LENGTH_SHORT).show()
+                }
+            }
             return
         }
         val dur = _uiState.value.durationMs.coerceAtLeast(1L)

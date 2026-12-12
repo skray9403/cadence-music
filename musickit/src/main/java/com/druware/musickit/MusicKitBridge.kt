@@ -157,6 +157,12 @@ private data class QueueState(
     @SerialName("count") val count: Int = 0,
 )
 
+@Serializable
+internal data class PlaybackPositionResult(
+    @SerialName("positionSeconds") val positionSeconds: Double = 0.0,
+    @SerialName("durationSeconds") val durationSeconds: Double = 0.0,
+)
+
 /**
  * The typed Kotlin half of the bridge to `musickit-host.js`.
  *
@@ -371,6 +377,26 @@ internal class MusicKitBridge(
      */
     suspend fun skipToNext(): SkipResult =
         decode(invoke("skipToNext", null, callTimeout), "SkipResult")
+
+    /** Skips to the previous queued item. */
+    suspend fun skipToPrevious(): SkipResult =
+        decode(invoke("skipToPrevious", null, callTimeout), "SkipResult")
+
+    /** Moves the MusicKit playhead to the requested position, in seconds. */
+    suspend fun seekTo(positionSeconds: Double) {
+        require(positionSeconds.isFinite() && positionSeconds >= 0.0) {
+            "Playback position must be a finite, non-negative number."
+        }
+        invoke(
+            "seekTo",
+            buildJsonObject { put("seconds", positionSeconds) },
+            callTimeout,
+        )
+    }
+
+    /** Reads the current MusicKit playhead and duration, in seconds. */
+    suspend fun playbackPosition(): PlaybackPositionResult =
+        decode(invoke("playbackPosition", null, callTimeout), "PlaybackPositionResult")
 
     /** Asks the page whether this WebView build can start Widevine EME at all. */
     suspend fun probeWidevine(): WidevineProbeResult =

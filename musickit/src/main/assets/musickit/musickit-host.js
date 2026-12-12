@@ -325,8 +325,34 @@
 
     skipToNext: async function () {
       var instance = requireInstance();
-      await instance.skipToNextItem();
+      await instance.player.skipToNextItem();
       return { playbackState: stateName(instance.playbackState), item: summarise(instance.nowPlayingItem) };
+    },
+
+    skipToPrevious: async function () {
+      var instance = requireInstance();
+      await instance.player.skipToPreviousItem();
+      return { playbackState: stateName(instance.playbackState), item: summarise(instance.nowPlayingItem) };
+    },
+
+    seekTo: async function (args) {
+      var instance = requireInstance();
+      var seconds = Number(args.seconds);
+      if (!Number.isFinite(seconds) || seconds < 0) {
+        throw new Error('A non-negative playback position is required.');
+      }
+      await instance.player.seekToTime(seconds);
+      return { positionSeconds: Number(instance.player.currentPlaybackTime) || seconds };
+    },
+
+    playbackPosition: function () {
+      var player = requireInstance().player;
+      var position = Number(player.currentPlaybackTime);
+      var duration = Number(player.currentPlaybackDuration);
+      return {
+        positionSeconds: Number.isFinite(position) && position > 0 ? position : 0,
+        durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : 0
+      };
     },
 
     nowPlaying: function () {

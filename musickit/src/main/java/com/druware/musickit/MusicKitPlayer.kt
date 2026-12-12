@@ -148,6 +148,46 @@ class MusicKitPlayer internal constructor(
         bridge.play()
     }
 
+    /** Goes to the previous queue item, or restarts the first item. */
+    suspend fun skipToPrevious() {
+        if (currentIndexState.value <= 0) {
+            bridge.seekTo(0.0)
+            return
+        }
+
+        if (!host.rotateIfNeeded(RotationTrigger.Skip)) {
+            bridge.skipToPrevious()
+            return
+        }
+
+        val previous = currentIndexState.value - 1
+        if (previous < 0) {
+            bridge.seekTo(0.0)
+            return
+        }
+
+        reapplyFrom(previous)
+        requestAudioFocus()
+        bridge.play()
+    }
+
+    /** Seeks the current MusicKit item to a position in seconds. */
+    suspend fun seekTo(positionSeconds: Double) {
+        require(positionSeconds.isFinite() && positionSeconds >= 0.0) {
+            "Playback position must be a finite, non-negative number."
+        }
+        bridge.seekTo(positionSeconds)
+    }
+
+    /** Returns the current playhead and duration, in seconds. */
+    suspend fun playbackPosition(): MusicPlaybackPosition {
+        val position = bridge.playbackPosition()
+        return MusicPlaybackPosition(
+            positionSeconds = position.positionSeconds.coerceAtLeast(0.0),
+            durationSeconds = position.durationSeconds.coerceAtLeast(0.0),
+        )
+    }
+
     /**
      * Records a state change reported by the page.
      *
