@@ -109,7 +109,8 @@ object AppleMusicMediaBridge {
         mutableSnapshot.value = stamped
 
         if (stamped.active && (stamped.isPlaying || stamped.isBuffering)) {
-            requestAudioFocus(ctx)
+            // Do not call requestAudioFocus(ctx) here: Chromium's WebView AudioFocusDelegate
+            // already owns AudioFocus for MusicKit <audio>; requesting it again evicts Chromium.
             registerNoisyReceiver(ctx)
             acquireWakeLock(ctx)
         } else {

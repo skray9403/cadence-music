@@ -299,26 +299,9 @@ class MusicKitPlayer internal constructor(
      * be worse than saying so.
      */
     private fun requestAudioFocus() {
-        val manager = audioManager ?: return
-        if (focusRequest != null) {
-            return
-        }
-
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build(),
-            )
-            .setOnAudioFocusChangeListener { change -> diagnose("audio focus changed: $change") }
-            .build()
-
-        focusRequest = request
-
-        if (manager.requestAudioFocus(request) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            diagnose("audio focus was refused; another app holds it")
-        }
+        // Chromium's AudioFocusDelegate inside WebView already acquires and manages Android
+        // AudioFocus for HTML5 <audio>. Requesting AUDIOFOCUS_GAIN separately from Kotlin
+        // evicts Chromium's own delegate with AUDIOFOCUS_LOSS (-1), causing instant auto-pause.
     }
 
     private fun abandonAudioFocus() {
