@@ -17,6 +17,11 @@ import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.applemusic.AppleMusicPlaybackRepository
 import com.cadence.music.applemusic.AppleMusicQueueEntry
+import com.cadence.music.applemusic.AppleMusicDirectSessionManager
+import com.cadence.music.applemusic.AppleMusicDirectState
+import com.druware.musickit.MusicPlaybackState
+import com.druware.musickit.MusicSong
+import com.druware.musickit.artworkUrl
 import com.cadence.music.catalog.AppleMusicMatch
 import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.MediaStoreScanner
@@ -66,6 +71,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var lyricsJob: Job? = null
     private var radioJob: Job? = null
     private var appleMatchJob: Job? = null
+    private var appleMusicSearchJob: Job? = null
+    private var appleMusicStateJob: Job? = null
+    private var appleMusicPlayerJob: Job? = null
+    private var appleMusicSongJob: Job? = null
+    private var appleMusicDirectManager: AppleMusicDirectSessionManager? = null
     private var localTracks: List<Track> = emptyList()
     private var lastAppliedCookie: String? = null
     private var dspRestored = false
@@ -106,6 +116,71 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             usbAudioController.state.collect { usbState ->
                 CadenceDspStore.setUsbBitPerfectActive(usbState.isBitPerfectActive)
                 _uiState.update { it.copy(usbAudio = usbState) }
+            }
+        }
+    }
+
+
+    fun attachAppleMusicDirectManager(manager: AppleMusicDirectSessionManager) {
+        if (appleMusicDirectManager === manager) return
+        appleMusicDirectManager = manager
+        appleMusicStateJob?.cancel()
+        appleMusicPlayerJob?.cancel()
+        appleMusicSongJob?.cancel()
+
+        appleMusicStateJob = viewModelScope.launch {
+            manager.state.collect { connection ->
+                _uiState.update { it.copy(isAppleMusicConnected = connection is AppleMusicDirectState.Connected) }
+                if (connection !is AppleMusicDirectState.Connected) {
+                    _uiState.update { it.copy(appleSearchResults = emptyList(), isSearchingAppleMusic = false) }
+                } else {
+                    val query = _uiState.value.searchQuery.trim()
+                    if (query.length >= 2) searchAppleMusicCatalog(query)
+                }
+            }
+        }
+        appleMusicPlayerJob = viewModelScope.launch {
+            manager.playbackState.collect { playback ->
+                if (_uiState.value.currentTrack?.isAppleMusicTrack == true) {
+                    _uiState.update {
+                        it.copy(isPlaying = playback == MusicPlaybackState.Playing ||
+                            playback == MusicPlaybackState.Loading ||
+                            playback == MusicPlaybackState.Waiting)
+                    }
+                }
+            }
+        }
+        appleMusicSongJob = viewModelScope.launch {
+            manager.currentSong.collect { song ->
+                if (song != null && _uiState.value.currentTrack?.isAppleMusicTrack == true) {
+                    val track = song.toAppleCadenceTrack()
+                    _uiState.update {
+                        if (it.currentTrack?.isAppleMusicTrack == true) {
+                            it.copy(currentTrack = track, durationMs = track.durationMs)
+                        } else it
+                    }
+                }
+            }
+        }
+    }
+
+    private fun searchAppleMusicCatalog(query: String) {
+        appleMusicSearchJob?.cancel()
+        val manager = appleMusicDirectManager
+        if (manager == null || !manager.isReadyForCatalog || query.length < 2) {
+            _uiState.update { it.copy(appleSearchResults = emptyList(), isSearchingAppleMusic = false) }
+            return
+        }
+        appleMusicSearchJob = viewModelScope.launch {
+            delay(250L)
+            _uiState.update { it.copy(isSearchingAppleMusic = true) }
+            val results = runCatching {
+                manager.searchCatalogSongs(query, 12).map { it.toAppleCadenceTrack() }
+            }.getOrDefault(emptyList())
+            if (_uiState.value.searchQuery.trim() == query) {
+                _uiState.update {
+                    it.copy(appleSearchResults = results, isSearchingAppleMusic = false)
+                }
             }
         }
     }
@@ -377,7 +452,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             controller = mediaController
             mediaController.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (_uiState.value.currentTrack != null) {
+                    if (_uiState.value.currentTrack != null && _uiState.value.currentTrack?.isAppleMusicTrack != true) {
                         _uiState.update { it.copy(isPlaying = isPlaying) }
                     }
                 }
@@ -423,6 +498,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(250L)
                 val state = _uiState.value
                 val track = state.currentTrack ?: continue
+                if (track.isAppleMusicTrack) continue
                 if (controller?.currentMediaItem != null) {
                     val pos = (controller?.currentPosition ?: state.positionMs).coerceAtLeast(0L)
                     val rawDur = controller?.duration ?: -1L
@@ -468,6 +544,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playTrack(track: Track) {
+        if (track.isAppleMusicTrack) {
+            playDirectAppleMusicTrack(track)
+            return
+        }
         activeAppleQueueEntries = emptyList()
         controller?.shuffleModeEnabled = false
         controller?.repeatMode = Player.REPEAT_MODE_OFF
@@ -523,6 +603,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+
+    private fun playDirectAppleMusicTrack(track: Track) {
+        val manager = appleMusicDirectManager
+        if (manager == null || !manager.isReadyForCatalog) {
+            Toast.makeText(getApplication(), "Connect Apple Music in Settings first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        activeAppleQueueEntries = emptyList()
+        controller?.stop()
+        controller?.clearMediaItems()
+        _uiState.update {
+            it.copy(
+                currentTrack = track,
+                positionMs = 0L,
+                durationMs = track.durationMs,
+                isPlaying = true,
+                lyricsDoc = null,
+            )
+        }
+        resolveLyricsForTrack(track)
+        viewModelScope.launch {
+            runCatching { manager.play(track) }.onFailure { error ->
+                _uiState.update { it.copy(isPlaying = false) }
+                Toast.makeText(
+                    getApplication(),
+                    error.message ?: "Apple Music playback failed",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
+
     /**
      * Play an Apple Music catalog track through the existing MediaSession.
      *
@@ -544,11 +656,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             motionPosterUrl = match.motionPosterUrl ?: track.motionPosterUrl,
             durationMs = if (match.durationMs > 0L) match.durationMs else track.durationMs,
         )
-        playAppleMusicTrack(appleTrack, adamId)
+        playTrack(appleTrack.copy(appleMusicCatalogId = adamId, codecLabel = "Apple Music · MusicKit"))
     }
 
     fun playAppleMusicTrack(track: Track, adamId: String) {
-        playAppleMusicQueue(listOf(AppleMusicQueueEntry(track, adamId)))
+        playTrack(track.copy(appleMusicCatalogId = adamId, codecLabel = "Apple Music · MusicKit"))
     }
 
     /**
@@ -786,6 +898,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun togglePlayPause() {
         val current = _uiState.value.currentTrack ?: _uiState.value.tracks.firstOrNull() ?: return
+        if (current.isAppleMusicTrack) {
+            val manager = appleMusicDirectManager ?: return
+            viewModelScope.launch {
+                if (_uiState.value.isPlaying) manager.pause() else manager.resume()
+            }
+            return
+        }
         if (_uiState.value.currentTrack == null) {
             playTrack(current)
             return
@@ -803,6 +922,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun skipNext() {
         val state = _uiState.value
+        if (state.currentTrack?.isAppleMusicTrack == true) {
+            viewModelScope.launch {
+                runCatching { appleMusicDirectManager?.skipToNext() }
+                    .onFailure { Toast.makeText(getApplication(), it.message ?: "Could not skip track", Toast.LENGTH_SHORT).show() }
+            }
+            return
+        }
         if (activeAppleQueueEntries.isNotEmpty()) {
             if (state.repeatMode == RepeatMode.ONE) {
                 controller?.seekToDefaultPosition()
@@ -855,6 +981,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun skipPrevious() {
         val state = _uiState.value
         val cur = state.currentTrack
+        if (cur?.isAppleMusicTrack == true) {
+            viewModelScope.launch { runCatching { appleMusicDirectManager?.play(cur) } }
+            return
+        }
         if (state.positionMs > 3_500L) {
             seekTo(0f)
             return
@@ -876,6 +1006,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun seekTo(fraction: Float) {
+        if (_uiState.value.currentTrack?.isAppleMusicTrack == true) {
+            Toast.makeText(getApplication(), "Seeking is not exposed by the current MusicKit Android bridge", Toast.LENGTH_SHORT).show()
+            return
+        }
         val dur = _uiState.value.durationMs.coerceAtLeast(1L)
         val targetMs = (fraction.coerceIn(0f, 1f) * dur).toLong()
         _uiState.update { it.copy(positionMs = targetMs) }
@@ -897,8 +1031,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         searchJob?.cancel()
         val trimmed = query.trim()
         if (trimmed.length < 2) {
+            appleMusicSearchJob?.cancel()
             _uiState.update {
                 it.copy(
+                    appleSearchResults = emptyList(),
+                    isSearchingAppleMusic = false,
                     ytSearchResults = emptyList(),
                     ytSearchArtists = emptyList(),
                     ytSearchAlbums = emptyList(),
@@ -960,6 +1097,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
         }
+        searchAppleMusicCatalog(trimmed)
     }
 
     fun toggleFavorite(trackId: Long) {
@@ -1198,3 +1336,27 @@ private fun CollectionItem.toYtCollection(): YtCollection = YtCollection(
     artUri = thumbnailUrl?.let { hiResThumbnail(it, 544) },
     type = type.name,
 )
+
+private fun MusicSong.toAppleCadenceTrack(): Track {
+    val identity = catalogId ?: libraryId ?: id
+    val numericId = (identity.hashCode().toLong() and 0x7FFFFFFFL) or 0x60000000L
+    val resolvedCatalogId = catalogId ?: id.takeIf { !it.startsWith("i.") }
+    val resolvedLibraryId = libraryId ?: id.takeIf { it.startsWith("i.") }
+    val duration = duration?.inWholeMilliseconds ?: 0L
+    return Track(
+        id = numericId,
+        title = title,
+        artist = artistName.ifBlank { "Apple Music" },
+        album = albumName ?: "Apple Music",
+        albumId = (albumName.orEmpty() + artistName).hashCode().toLong(),
+        durationMs = duration,
+        contentUri = null,
+        artUri = artworkUrl(1200),
+        paletteKey = "cobalt",
+        codecLabel = "Apple Music · MusicKit",
+        isLossless = false,
+        appleMusicCatalogId = resolvedCatalogId,
+        appleMusicLibraryId = resolvedLibraryId,
+    )
+}
+

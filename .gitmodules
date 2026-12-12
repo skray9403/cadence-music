@@ -1,0 +1,4 @@
+[submodule "third_party/MusicKit.android"]
+	path = third_party/MusicKit.android
+	url = https://github.com/Druware/MusicKit.android.git
+	branch = main

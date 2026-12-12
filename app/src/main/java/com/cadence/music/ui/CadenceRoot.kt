@@ -70,6 +70,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.applemusic.AppleMusicDirectSessionManager
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.components.CadenceBottomDock
@@ -121,6 +122,7 @@ private class PlayerSheetClipShape(
 fun CadenceRoot(
     uiState: PlayerUiState,
     viewModel: PlayerViewModel,
+    appleMusicManager: AppleMusicDirectSessionManager,
     isExpandedWidth: Boolean,
     isTabletop: Boolean,
     onRequestAudioPermission: () -> Unit,
@@ -229,6 +231,7 @@ fun CadenceRoot(
             OpaqueRouteContainer(surfaceBg) {
                 SettingsScreen(
                     uiState = uiState,
+                    appleMusicManager = appleMusicManager,
                     bottomInsetPadding = bottomDockClearance,
                     onBack = navigator::goBack,
                     onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,

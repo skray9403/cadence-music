@@ -176,6 +176,43 @@ fun SearchScreen(
                 }
             }
         } else {
+            // Apple Music catalog search uses MusicKit directly.
+            if (uiState.isSearchingAppleMusic && uiState.appleSearchResults.isEmpty()) {
+                item(key = "apple-search-loading") {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            if (uiState.appleSearchResults.isNotEmpty()) {
+                item(key = "apple-results-header") {
+                    Text(
+                        "Apple Music",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                    )
+                }
+                items(uiState.appleSearchResults, key = { "apple-" + (it.appleMusicCatalogId ?: it.id.toString()) }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.isAppleMusicTrack == true &&
+                            uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+
             // 1. Artists shelf
             if (uiState.ytSearchArtists.isNotEmpty()) {
                 item(key = "artists-header") {

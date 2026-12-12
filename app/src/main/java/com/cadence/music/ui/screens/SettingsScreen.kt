@@ -49,7 +49,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.cadence.music.applemusic.AppleMusicConnectPanel
+import com.cadence.music.applemusic.AppleMusicDirectConnectPanel
+import com.cadence.music.applemusic.AppleMusicDirectSessionManager
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
@@ -62,6 +63,7 @@ private val ActiveGreen = Color(0xFF30D158)
 @Composable
 fun SettingsScreen(
     uiState: PlayerUiState,
+    appleMusicManager: AppleMusicDirectSessionManager,
     bottomInsetPadding: Dp,
     onBack: () -> Unit,
     onSelectBlurStrength: (Float) -> Unit,
@@ -226,14 +228,15 @@ fun SettingsScreen(
             }
         }
 
-        // Apple Music Account + private Wrapper connection
+        // Apple Music direct MusicKit connection
         item(key = "appleMusicAccount") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = SettingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                AppleMusicConnectPanel(
+                AppleMusicDirectConnectPanel(
+                    manager = appleMusicManager,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),

@@ -48,7 +48,12 @@ data class Track(
     val ytVideoId: String? = null,
     val syncedLyrics: List<Pair<Long, String>> = emptyList(),
     val motionPosterUrl: String? = null,
+    val appleMusicCatalogId: String? = null,
+    val appleMusicLibraryId: String? = null,
 ) {
+    val isAppleMusicTrack: Boolean
+        get() = appleMusicCatalogId != null || appleMusicLibraryId != null
+
     val formattedDuration: String
         get() {
             if (durationMs <= 0L) return ""
@@ -121,6 +126,9 @@ data class PlayerUiState(
     val ytQueue: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
     val isLoadingYtHome: Boolean = false,
+    val appleSearchResults: List<Track> = emptyList(),
+    val isSearchingAppleMusic: Boolean = false,
+    val isAppleMusicConnected: Boolean = false,
     val ytHomeShelves: List<YtShelf> = emptyList(),
     val ytRecommendedTracks: List<Track> = emptyList(),
     val ytAlbums: List<YtCollection> = emptyList(),

@@ -23,12 +23,16 @@ import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
 import com.cadence.music.playback.PlayerViewModel
+import com.cadence.music.applemusic.AppleMusicDirectSessionManager
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.cadence.music.ui.CadenceRoot
 import com.cadence.music.ui.theme.CadenceTheme
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
+    private lateinit var appleMusicManager: AppleMusicDirectSessionManager
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -42,6 +46,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        appleMusicManager = AppleMusicDirectSessionManager(this)
+        viewModel.attachAppleMusicDirectManager(appleMusicManager)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
@@ -77,12 +83,23 @@ class MainActivity : ComponentActivity() {
                 CadenceRoot(
                     uiState = uiState,
                     viewModel = viewModel,
+                    appleMusicManager = appleMusicManager,
                     isExpandedWidth = isExpandedWidth,
                     isTabletop = isTabletop,
                     onRequestAudioPermission = { audioPermissionLauncher.launch(requiredAudioPermission()) }
                 )
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { appleMusicManager.restoreIfConfigured() }
+    }
+
+    override fun onDestroy() {
+        if (::appleMusicManager.isInitialized) appleMusicManager.dispose()
+        super.onDestroy()
     }
 
     private fun requiredAudioPermission(): String =
