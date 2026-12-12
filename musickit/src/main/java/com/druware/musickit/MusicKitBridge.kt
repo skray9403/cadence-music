@@ -355,6 +355,16 @@ internal class MusicKitBridge(
             "QueueState",
         ).count
 
+    /** Selects and starts the queue item at the given zero-based index. */
+    suspend fun changeToMediaAtIndex(index: Int) {
+        require(index >= 0) { "Queue index must not be negative." }
+        invoke(
+            "changeToMediaAtIndex",
+            buildJsonObject { put("index", index) },
+            callTimeout,
+        )
+    }
+
     /** Starts or resumes playback. */
     suspend fun play() {
         invoke("play", null, callTimeout)
