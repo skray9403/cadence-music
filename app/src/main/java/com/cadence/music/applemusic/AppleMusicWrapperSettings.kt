@@ -9,7 +9,7 @@ import android.content.Context
 object AppleMusicWrapperSettings {
     private const val PREFERENCES = "apple_music_settings"
     private const val BASE_URL_KEY = "wrapper_base_url"
-    const val DEFAULT_BASE_URL = "http://127.0.0.1:8080"
+    const val DEFAULT_BASE_URL = "http://localhost:8080"
 
     fun getBaseUrl(context: Context): String =
         context.applicationContext
