@@ -141,6 +141,7 @@ class AppleMusicPlaybackRuntime(
         keyUri = null
         contextJson = null
         fixedPrefetch = false
+        enhancedHls = false
         originalInitSegment = null
     }
 
@@ -157,7 +158,7 @@ class AppleMusicPlaybackRuntime(
     }
 
     private fun rewritePlaylist(raw: ByteArray): ByteArray {
-        val text = raw.toString(StandardCharsets.UTF_8)
+        val text = raw.toString(StandardCharsets.UTF_8).removePrefix("\uFEFF")
         if (!text.startsWith("#EXTM3U")) return raw
 
         if (text.lineSequence().any { it.startsWith("#EXT-X-STREAM-INF:") && it.contains("AUDIO=") }) {
