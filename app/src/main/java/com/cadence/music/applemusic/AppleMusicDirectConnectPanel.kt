@@ -176,7 +176,7 @@ private fun AppleMusicCookieLoginDialog(
         onDispose {
             webView?.stopLoading()
             webView?.webChromeClient = null
-            webView?.webViewClient = null
+            webView?.webViewClient = WebViewClient()
             webView?.destroy()
         }
     }
