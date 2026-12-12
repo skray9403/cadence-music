@@ -280,10 +280,6 @@ class AppleMusicPlaybackRuntime(
     private fun keyMethod(line: String): String? =
         Regex("""METHOD=([^,]+)""").find(line)?.groupValues?.getOrNull(1)
 
-    private fun isMediaSegmentUri(uri: Uri): Boolean =
-        uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase() in
-            setOf("ts", "aac", "mp4", "m4s", "m4v", "cmfv")
-
     private fun isPlaylist(bytes: ByteArray): Boolean =
         bytes.size >= 7 && bytes.toString(StandardCharsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r').startsWith("#EXTM3U")
 
