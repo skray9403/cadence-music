@@ -539,10 +539,10 @@ fun YtCollectionDetailScreen(
                     index == totalTracks - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
                     else -> RoundedCornerShape(6.dp)
                 }
-                val rowBg = when {
-                    isActive -> Color.White.copy(alpha = 0.16f)
-                    isArtist -> Color.White.copy(alpha = 0.07f)
-                    else -> Color.Transparent
+                val rowBg = if (isActive) {
+                    Color.White.copy(alpha = 0.18f)
+                } else {
+                    Color.White.copy(alpha = 0.075f)
                 }
 
                 Column(
@@ -550,26 +550,19 @@ fun YtCollectionDetailScreen(
                         .fillMaxWidth()
                         .padding(
                             start = if (isArtist) 16.dp else 12.dp,
-                            end = if (isArtist) 16.dp else 8.dp,
-                            top = if (isArtist && index > 0) 2.dp else 0.dp,
+                            end = if (isArtist) 16.dp else 12.dp,
+                            top = if (index > 0) 2.dp else 0.dp,
                         ),
                 ) {
-                    if (!isArtist && index == 0) {
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.12f),
-                            thickness = 0.5.dp,
-                            modifier = Modifier.padding(horizontal = 8.dp),
-                        )
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .tactilePress(0.98f)
-                            .clip(if (isArtist) rowShape else RoundedCornerShape(12.dp))
+                            .clip(rowShape)
                             .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
                             .padding(
-                                start = if (isArtist) 14.dp else 10.dp,
+                                start = if (isArtist) 14.dp else 12.dp,
                                 end = 4.dp,
                                 top = if (isArtist) 9.dp else 10.dp,
                                 bottom = if (isArtist) 9.dp else 10.dp,
@@ -645,13 +638,6 @@ fun YtCollectionDetailScreen(
                                 modifier = Modifier.size(19.dp),
                             )
                         }
-                    }
-                    if (!isArtist && index < totalTracks - 1) {
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.11f),
-                            thickness = 0.5.dp,
-                            modifier = Modifier.padding(start = 38.dp, end = 8.dp),
-                        )
                     }
                 }
             }

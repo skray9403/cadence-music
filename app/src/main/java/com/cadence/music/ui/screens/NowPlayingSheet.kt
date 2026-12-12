@@ -104,6 +104,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -1412,14 +1420,14 @@ private fun FullBleedArtwork(
         }
 
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
-        val dim = 0.34f + 0.24f * bright
+        val dim = 0.12f + 0.14f * bright
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.28f),
-                        0.22f to Color.Black.copy(alpha = 0.14f),
+                        0f to Color.Black.copy(alpha = 0.16f),
+                        0.22f to Color.Black.copy(alpha = 0.04f),
                         0.56f to Color.Black.copy(alpha = dim * 0.65f),
                         1f to Color.Black.copy(alpha = dim),
                     ),
@@ -1427,19 +1435,67 @@ private fun FullBleedArtwork(
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.50f to Color.Transparent,
-                        0.75f to palette.bottom.copy(alpha = 0.22f * (1f - bright)),
-                        1f to palette.bottom.copy(alpha = 0.50f * (1f - bright)),
+                        0.52f to Color.Transparent,
+                        0.76f to palette.bottom.copy(alpha = 0.26f),
+                        1f to palette.bottom.copy(alpha = 0.44f),
                     ),
                 ),
         )
 
         if (sharpAlpha < 1f) {
-            val panelDarkAlpha = (0.36f + 0.30f * bright).coerceIn(0.36f, 0.68f)
+            val panelDarkAlpha = (0.14f + 0.14f * bright).coerceIn(0.14f, 0.28f)
+            val meshTransition = rememberInfiniteTransition(label = "lyricsMesh")
+            val rot1State = meshTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 32_000, easing = LinearEasing),
+                    repeatMode = AnimRepeatMode.Restart,
+                ),
+                label = "meshRot1",
+            )
+            val rot2State = meshTransition.animateFloat(
+                initialValue = 360f,
+                targetValue = 0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 44_000, easing = LinearEasing),
+                    repeatMode = AnimRepeatMode.Restart,
+                ),
+                label = "meshRot2",
+            )
+            val driftXState = meshTransition.animateFloat(
+                initialValue = -48f,
+                targetValue = 48f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 19_000, easing = LinearEasing),
+                    repeatMode = AnimRepeatMode.Reverse,
+                ),
+                label = "meshDriftX",
+            )
+            val driftYState = meshTransition.animateFloat(
+                initialValue = 36f,
+                targetValue = -36f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 23_000, easing = LinearEasing),
+                    repeatMode = AnimRepeatMode.Reverse,
+                ),
+                label = "meshDriftY",
+            )
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - sharpAlpha }) {
                 PearBlurredImage(artUri, paletteKey, Modifier.fillMaxSize()) {
-                    scaleX = 1.3f
-                    scaleY = 1.3f
+                    scaleX = 1.65f
+                    scaleY = 1.65f
+                    if (isPlaying) rotationZ = rot1State.value
+                }
+                PearBlurredImage(artUri, paletteKey, Modifier.fillMaxSize()) {
+                    scaleX = 1.90f
+                    scaleY = 1.90f
+                    alpha = 0.65f
+                    if (isPlaying) {
+                        rotationZ = rot2State.value
+                        translationX = driftXState.value
+                        translationY = driftYState.value
+                    }
                 }
                 Box(
                     Modifier
@@ -1447,9 +1503,9 @@ private fun FullBleedArtwork(
                         .background(Color.Black.copy(alpha = panelDarkAlpha))
                         .background(
                             Brush.verticalGradient(
-                                0f to palette.bottom.copy(alpha = 0.34f),
-                                0.5f to palette.bottom.copy(alpha = 0.40f),
-                                1f to palette.bottom.copy(alpha = 0.58f),
+                                0f to palette.top.copy(alpha = 0.14f),
+                                0.5f to Color.Transparent,
+                                1f to palette.bottom.copy(alpha = 0.28f),
                             ),
                         ),
                 )
@@ -2200,28 +2256,59 @@ private fun LyricsPanel(
             val isActive = i == active
             val distance = abs(i - active)
             val isManualScrolling = dragged || userPausedFollow
-            val alpha by animateFloatAsState(
+            val alphaState = animateFloatAsState(
                 when {
                     isActive -> 1f
-                    isManualScrolling -> 0.68f
-                    i < active -> 0.28f
-                    distance == 1 -> 0.42f
-                    distance == 2 -> 0.32f
-                    else -> 0.24f
+                    isManualScrolling -> 0.76f
+                    i < active -> 0.34f
+                    distance == 1 -> 0.52f
+                    distance == 2 -> 0.40f
+                    else -> 0.30f
                 },
-                spring(dampingRatio = 0.90f, stiffness = 300f),
+                spring(dampingRatio = 0.88f, stiffness = 260f),
                 label = "la",
             )
-            val scale by animateFloatAsState(
-                if (isActive) 1.0f else 0.96f,
-                spring(dampingRatio = 0.78f, stiffness = 240f),
+            val scaleState = animateFloatAsState(
+                if (isActive) 1.02f else 0.96f,
+                spring(dampingRatio = 0.72f, stiffness = 210f),
                 label = "ls",
             )
-            val liftY by animateFloatAsState(
-                if (isActive) -3f else 0f,
-                spring(dampingRatio = 0.76f, stiffness = 220f),
+            val liftYState = animateFloatAsState(
+                if (isActive) -4f else 0f,
+                spring(dampingRatio = 0.70f, stiffness = 200f),
                 label = "ly",
             )
+            val blurDpState = animateDpAsState(
+                targetValue = when {
+                    isActive || isManualScrolling -> 0.dp
+                    distance == 1 -> 1.6.dp
+                    distance == 2 -> 3.0.dp
+                    else -> 4.4.dp
+                },
+                animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
+                label = "lblur",
+            )
+
+            // Draw-phase-only 60-120fps fluid karaoke clock (zero Compose recompositions per frame)
+            val karaokeTickState = remember { mutableLongStateOf(0L) }
+            val anchorPosMs = remember { mutableLongStateOf(0L) }
+            val anchorUptimeMs = remember { mutableLongStateOf(0L) }
+            LaunchedEffect(isActive, isPlaying) {
+                if (!isActive || !isPlaying) return@LaunchedEffect
+                var lastSeenPos = -1L
+                while (true) {
+                    withFrameMillis {
+                        val curPos = playbackPosState.value.positionMs
+                        val nowUp = android.os.SystemClock.uptimeMillis()
+                        if (curPos != lastSeenPos) {
+                            lastSeenPos = curPos
+                            anchorPosMs.longValue = curPos
+                            anchorUptimeMs.longValue = nowUp
+                        }
+                        karaokeTickState.longValue = nowUp
+                    }
+                }
+            }
 
             Column(
                 Modifier
@@ -2229,11 +2316,17 @@ private fun LyricsPanel(
                     .testTag("lyric_line_$i")
                     .tactilePress(0.98f)
                     .graphicsLayer {
-                        this.alpha = alpha
-                        scaleX = scale
-                        scaleY = scale
-                        translationY = liftY
+                        this.alpha = alphaState.value
+                        scaleX = scaleState.value
+                        scaleY = scaleState.value
+                        translationY = liftYState.value
                         transformOrigin = TransformOrigin(0f, 0.5f)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val bPx = blurDpState.value.toPx()
+                            renderEffect = if (bPx > 0.5f) {
+                                BlurEffect(bPx, bPx, TileMode.Decal)
+                            } else null
+                        }
                     }
                     .combinedClickable(
                         onClick = {
@@ -2249,28 +2342,89 @@ private fun LyricsPanel(
                     )
                     .padding(vertical = 14.dp),
             ) {
-                val displayAnnotated = if (isActive) {
-                    val karaokePos by remember(offsetMs) {
-                        derivedStateOf {
-                            ((playbackPosState.value.positionMs - offsetMs).coerceAtLeast(0L) / 500L) * 500L
+                var layoutResult by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
+                val sweepModifier = if (isActive && line.text.isNotBlank()) {
+                    Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                        .drawWithContent {
+                            drawContent()
+                            val tickNow = karaokeTickState.longValue
+                            val basePos = playbackPosState.value.positionMs
+                            val interpolatedPos = if (isPlaying && anchorUptimeMs.longValue > 0L && tickNow >= anchorUptimeMs.longValue) {
+                                anchorPosMs.longValue + (tickNow - anchorUptimeMs.longValue).coerceAtMost(350L)
+                            } else {
+                                basePos
+                            }
+                            val adjPos = (interpolatedPos - offsetMs).coerceAtLeast(0L)
+                            val frac = if (line.words.isNotEmpty()) {
+                                val totalChars = line.words.sumOf { it.text.length.coerceAtLeast(1) }.coerceAtLeast(1).toFloat()
+                                var acc = 0f
+                                for (w in line.words) {
+                                    val wLen = w.text.length.coerceAtLeast(1).toFloat()
+                                    val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
+                                    val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
+                                    acc += wLen * wf
+                                }
+                                (acc / totalChars).coerceIn(0f, 1f)
+                            } else {
+                                val singMs = ((line.endMs - line.startMs) * 0.88f).coerceIn(600f, 9000f)
+                                ((adjPos - line.startMs) / singMs).coerceIn(0f, 1f)
+                            }
+                            val layout = layoutResult
+                            if (layout != null && layout.lineCount > 0) {
+                                var totalW = 0f
+                                for (r in 0 until layout.lineCount) {
+                                    totalW += (layout.getLineRight(r) - layout.getLineLeft(r)).coerceAtLeast(1f)
+                                }
+                                val sweptPx = frac * totalW
+                                val featherPx = 28.dp.toPx()
+                                val dimWhite = Color.White.copy(alpha = 0.38f)
+                                var cumW = 0f
+                                for (r in 0 until layout.lineCount) {
+                                    val l = layout.getLineLeft(r)
+                                    val rt = layout.getLineRight(r)
+                                    val t = layout.getLineTop(r)
+                                    val b = layout.getLineBottom(r)
+                                    val rowW = (rt - l).coerceAtLeast(1f)
+                                    val rowH = (b - t).coerceAtLeast(1f)
+                                    val localX = sweptPx - cumW
+                                    when {
+                                        localX >= rowW + featherPx -> {
+                                            drawRect(Color.White, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
+                                        }
+                                        localX <= -featherPx -> {
+                                            drawRect(dimWhite, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
+                                        }
+                                        else -> {
+                                            val startX = (l + localX - featherPx).coerceAtLeast(l)
+                                            val endX = (l + localX + featherPx).coerceAtLeast(startX + 1f)
+                                            drawRect(
+                                                brush = Brush.horizontalGradient(
+                                                    colors = listOf(Color.White, dimWhite),
+                                                    startX = startX,
+                                                    endX = endX,
+                                                ),
+                                                topLeft = Offset(l, t),
+                                                size = Size(rowW, rowH),
+                                                blendMode = BlendMode.SrcIn,
+                                            )
+                                        }
+                                    }
+                                    cumW += rowW
+                                }
+                            }
                         }
-                    }
-                    when {
-                        line.words.isNotEmpty() && (isPlaying || karaokePos > 0L) ->
-                            karaokeWithWords(line, karaokePos)
-                        line.text.isNotBlank() && (isPlaying || karaokePos > 0L) ->
-                            karaoke(line.text, line.startMs, line.endMs, karaokePos)
-                        else -> AnnotatedString(line.text.ifBlank { "• • •" })
-                    }
                 } else {
-                    AnnotatedString(line.text.ifBlank { "• • •" })
+                    Modifier.fillMaxWidth()
                 }
 
                 Text(
-                    text = displayAnnotated,
+                    text = line.text.ifBlank { "• • •" },
                     style = LyricStyle,
                     color = Color.White,
-                    modifier = Modifier.fillMaxWidth(),
+                    onTextLayout = { layoutResult = it },
+                    modifier = sweepModifier,
                 )
 
                 if (showPronunciation && !line.romanization.isNullOrBlank()) {
