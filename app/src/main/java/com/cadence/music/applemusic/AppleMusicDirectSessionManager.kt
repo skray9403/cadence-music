@@ -198,6 +198,25 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         activeHost.player.play()
     }
 
+    suspend fun playQueue(tracks: List<Track>, startIndex: Int = 0) {
+        require(tracks.isNotEmpty() && startIndex in tracks.indices) { "The Apple Music queue is empty." }
+        val songs = tracks.map { track ->
+            val id = track.appleMusicLibraryId ?: track.appleMusicCatalogId
+                ?: throw IllegalArgumentException("An Apple Music queue item has no Apple identifier.")
+            MusicSong(
+                id = id,
+                title = track.title,
+                artistName = track.artist,
+                albumName = track.album,
+                duration = track.durationMs.takeIf { it > 0L }?.milliseconds,
+                catalogId = track.appleMusicCatalogId,
+                libraryId = track.appleMusicLibraryId,
+                artworkUrlTemplate = track.artUri,
+            )
+        }
+        playQueue(songs, startIndex)
+    }
+
     suspend fun resume() {
         host?.player?.play() ?: throw IllegalStateException("Apple Music is not connected.")
     }
