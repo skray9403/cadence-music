@@ -329,6 +329,16 @@
       return { playbackState: stateName(instance.playbackState), item: summarise(instance.nowPlayingItem) };
     },
 
+    changeToMediaAtIndex: async function (args) {
+      var instance = requireInstance();
+      var index = Number(args.index);
+      if (!Number.isInteger(index) || index < 0) {
+        throw new Error('A non-negative queue index is required.');
+      }
+      await instance.player.changeToMediaAtIndex(index);
+      return { index: index };
+    },
+
     skipToPrevious: async function () {
       var instance = requireInstance();
       await instance.player.skipToPreviousItem();
