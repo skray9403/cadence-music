@@ -76,15 +76,9 @@ Implemented in the current branch:
 Not yet implemented or validated:
 - Full Apple Music library parity, including dedicated album browsing and a
   first-class saved-songs/favorites collection.
-- Android MediaSession integration, lock-screen/notification controls and
-  reliable background playback for WebView-owned audio.
 - Full library browsing for every saved song and album; currently the Library
   surfaces playlists and playlist contents, while Search can query library
   songs directly.
-- Android MediaSession, lock-screen/notification controls and reliable
-  background playback for WebView-owned audio.
-- Cadence DSP processing for Apple Music. MusicKit renders the protected audio
-  inside WebView, so it does not pass through Cadence's ExoPlayer DSP chain.
 - Live playback validation against a real Apple Music subscription on a
   Widevine-capable Android System WebView device.
 

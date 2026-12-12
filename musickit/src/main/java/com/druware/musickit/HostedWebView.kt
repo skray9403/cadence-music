@@ -5,6 +5,8 @@ import android.app.Activity
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.content.Context
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -38,8 +40,19 @@ import kotlin.time.TimeSource
  * @param webView the configured, attached WebView.
  * @param popup the sign-in dialog host.
  */
+internal class BackgroundAwareWebView(context: Context) : WebView(context) {
+    @Volatile
+    var keepAliveInBackground: Boolean = false
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        // Keep Chromium's media/EME audio pipeline running when the screen turns off or the
+        // Activity moves to the background while Apple Music playback is active.
+        super.onWindowVisibilityChanged(if (keepAliveInBackground) View.VISIBLE else visibility)
+    }
+}
+
 internal class HostedWebView private constructor(
-    private val webView: WebView,
+    private val webView: BackgroundAwareWebView,
     private val popup: MusicKitAuthPopup,
 ) : PageChannel {
 
@@ -140,6 +153,17 @@ internal class HostedWebView private constructor(
         }
     }
 
+    /** Keeps the Chromium media renderer alive across screen-off / background transitions. */
+    fun setBackgroundPlaybackActive(active: Boolean) {
+        webView.keepAliveInBackground = active
+        main.post {
+            if (!closed && active) {
+                webView.onResume()
+                webView.resumeTimers()
+            }
+        }
+    }
+
     /** Closes Apple's sign-in dialog if one is open. */
     fun dismissAuthPopup() {
         main.post { popup.dismiss() }
@@ -228,7 +252,7 @@ internal class HostedWebView private constructor(
                 }
 
                 val webView = try {
-                    WebView(activity)
+                    BackgroundAwareWebView(activity)
                 } catch (error: RuntimeException) {
                     throw MusicKitException(
                         "The Android System WebView could not be started: ${error.message}",

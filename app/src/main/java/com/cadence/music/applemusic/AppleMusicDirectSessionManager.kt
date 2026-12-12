@@ -1,6 +1,8 @@
 package com.cadence.music.applemusic
 
 import android.app.Activity
+import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.audio.dsp.WebViewDspBridge
 import com.cadence.music.model.Track
 import com.druware.musickit.MusicAuthorizationStatus
 import com.druware.musickit.MusicKitHost
@@ -17,6 +19,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -46,7 +50,14 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     val playbackState: StateFlow<MusicPlaybackState> = mutablePlaybackState.asStateFlow()
     val playbackError: StateFlow<String?> = mutablePlaybackError.asStateFlow()
 
+    private val mutableWidevineReport = MutableStateFlow(WidevineDiagnostics.probeDevice(activity))
+    val widevineReport: StateFlow<WidevineDeviceReport> = mutableWidevineReport.asStateFlow()
+
     @Volatile private var host: MusicKitHost? = null
+    private var dspConfigJob: kotlinx.coroutines.Job? = null
+    private var mediaSyncJob: kotlinx.coroutines.Job? = null
+    private var lastReportedPositionMs: Long = 0L
+    private var lastReportedDurationMs: Long = 0L
     private var restoreAttempted = false
     private var currentSongJob: kotlinx.coroutines.Job? = null
     private var playbackStateJob: kotlinx.coroutines.Job? = null
@@ -94,17 +105,53 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             currentSongJob?.cancel()
             playbackStateJob?.cancel()
             playbackErrorJob?.cancel()
+            AppleMusicMediaBridge.commandHandler = object : AppleMusicCommandHandler {
+                override fun onPlay() { scope.launch { runCatching { resume() } } }
+                override fun onPause() { scope.launch { runCatching { pause() } } }
+                override fun onNext() { scope.launch { runCatching { skipToNext() } } }
+                override fun onPrevious() { scope.launch { runCatching { skipToPrevious() } } }
+                override fun onSeekTo(positionMs: Long) { scope.launch { runCatching { seekTo(positionMs) } } }
+                override fun onStop() { scope.launch { runCatching { stop() } } }
+            }
+
             currentSongJob = scope.launch {
-                created.player.currentSong.collect { mutableCurrentSong.value = it }
+                created.player.currentSong.collect { song ->
+                    mutableCurrentSong.value = song
+                    pushBridgeAndDspState(created)
+                }
             }
             playbackStateJob = scope.launch {
-                created.player.state.collect { mutablePlaybackState.value = it }
+                created.player.state.collect { state ->
+                    mutablePlaybackState.value = state
+                    pushBridgeAndDspState(created)
+                }
             }
             playbackErrorJob = scope.launch {
                 created.player.playbackError.collect { mutablePlaybackError.value = it }
             }
+            dspConfigJob?.cancel()
+            dspConfigJob = scope.launch {
+                CadenceDspStore.config.collect { cfg ->
+                    WebViewDspBridge.onConfigUpdated(cfg)
+                }
+            }
+            mediaSyncJob?.cancel()
+            mediaSyncJob = scope.launch {
+                while (isActive) {
+                    delay(1000L)
+                    if (mutablePlaybackState.value == MusicPlaybackState.Playing) {
+                        val pos = runCatching { created.player.playbackPosition() }.getOrNull()
+                        if (pos != null) {
+                            lastReportedPositionMs = pos.currentTime.inWholeMilliseconds.coerceAtLeast(0L)
+                            lastReportedDurationMs = pos.duration.inWholeMilliseconds.coerceAtLeast(0L)
+                            pushBridgeAndDspState(created)
+                        }
+                    }
+                }
+            }
 
             val widevineAvailable = runCatching { created.probeWidevine() }.getOrDefault(false)
+            mutableWidevineReport.value = WidevineDiagnostics.probeDevice(activity, webViewEmeReady = widevineAvailable)
             if (!widevineAvailable) {
                 mutablePlaybackError.value =
                     "Android System WebView did not report Widevine support. Catalog search may work, but protected playback may not."
@@ -236,8 +283,11 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     }
 
     suspend fun stop() {
+        host?.setBackgroundPlaybackActive(false)
         host?.player?.stop()
         mutableCurrentSong.value = null
+        WebViewDspBridge.setActive(false)
+        AppleMusicMediaBridge.deactivate()
     }
 
     suspend fun skipToNext() {
@@ -274,6 +324,10 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         currentSongJob?.cancel()
         playbackStateJob?.cancel()
         playbackErrorJob?.cancel()
+        dspConfigJob?.cancel()
+        mediaSyncJob?.cancel()
+        WebViewDspBridge.release()
+        AppleMusicMediaBridge.deactivate()
         mutableCurrentSong.value = null
         mutablePlaybackState.value = MusicPlaybackState.None
         mutablePlaybackError.value = null
@@ -291,6 +345,11 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             currentSongJob?.cancel()
             playbackStateJob?.cancel()
             playbackErrorJob?.cancel()
+            dspConfigJob?.cancel()
+            mediaSyncJob?.cancel()
+            WebViewDspBridge.release()
+            AppleMusicMediaBridge.deactivate()
+            AppleMusicMediaBridge.commandHandler = null
             scope.cancel()
         }
     }
@@ -301,5 +360,42 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             MusicAuthorizationStatus.NotDetermined,
             MusicAuthorizationStatus.NotAuthorized -> AppleMusicDirectState.NeedsAuthorization
         }
+    }
+
+    private fun pushBridgeAndDspState(activeHost: MusicKitHost) {
+        val song = mutableCurrentSong.value
+        val state = mutablePlaybackState.value
+        val isPlaying = state == MusicPlaybackState.Playing
+        val isBuffering = state == MusicPlaybackState.Loading ||
+            state == MusicPlaybackState.Waiting ||
+            state == MusicPlaybackState.Stalled
+        val isActive = song != null && state != MusicPlaybackState.None && state != MusicPlaybackState.Stopped
+
+        activeHost.setBackgroundPlaybackActive(isPlaying || isBuffering)
+        WebViewDspBridge.setActive(isPlaying)
+
+        if (!isActive) {
+            AppleMusicMediaBridge.deactivate()
+            return
+        }
+
+        val durationMs = lastReportedDurationMs.takeIf { it > 0L }
+            ?: song?.duration?.inWholeMilliseconds?.coerceAtLeast(0L)
+            ?: 0L
+        AppleMusicMediaBridge.updateState(
+            context = activity,
+            next = AppleMusicBridgeSnapshot(
+                active = true,
+                isPlaying = isPlaying,
+                isBuffering = isBuffering,
+                mediaId = "apple:${song?.id ?: "current"}",
+                title = song?.title.orEmpty(),
+                artist = song?.artistName.orEmpty(),
+                album = song?.albumName.orEmpty(),
+                artworkUrl = song?.artworkUrlTemplate?.replace("{w}", "600")?.replace("{h}", "600"),
+                positionMs = lastReportedPositionMs,
+                durationMs = durationMs,
+            ),
+        )
     }
 }

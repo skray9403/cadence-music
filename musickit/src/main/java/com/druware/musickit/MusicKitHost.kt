@@ -287,6 +287,10 @@ class MusicKitHost private constructor(
     }
 
     /** Closes the page and the WebView behind it. Idempotent. */
+    fun setBackgroundPlaybackActive(active: Boolean) {
+        webView.setBackgroundPlaybackActive(active)
+    }
+
     suspend fun close() {
         if (closed) {
             return

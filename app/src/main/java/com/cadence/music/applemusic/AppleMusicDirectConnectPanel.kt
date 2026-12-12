@@ -19,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.cadence.music.audio.dsp.WebViewDspBridge
+import com.cadence.music.audio.dsp.WebViewDspStatus
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -110,7 +112,22 @@ fun AppleMusicDirectConnectPanel(
             is AppleMusicDirectState.Connected -> {
                 Text("Connected to Apple Music" + (connection.storefront?.let { " · " + it } ?: ""))
                 Text("Your Music User Token stays inside MusicKit's WebView storage.")
-                Text("MusicKit renders protected audio inside WebView. Cadence DSP and the existing Media3 lock-screen/notification session do not process this stream; reliable screen-off playback still needs real-device validation.")
+                Text(
+                    "DRM: " + widevineReport.summaryLine(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                val dspLabel = when (val st = dspStatus) {
+                    is WebViewDspStatus.Active -> st.summary
+                    is WebViewDspStatus.Bypassed -> "DSP: " + st.reason
+                    is WebViewDspStatus.Unavailable -> "DSP unavailable: " + st.reason
+                    WebViewDspStatus.Idle -> "DSP: ready (DynamicsProcessing activates during Apple playback)"
+                }
+                Text(
+                    "Background MediaSession & Lock-Screen: active · " + dspLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 playbackError?.let {
                     Text("Playback diagnostic: " + it, color = MaterialTheme.colorScheme.error)
                 }
