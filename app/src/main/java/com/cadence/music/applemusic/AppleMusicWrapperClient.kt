@@ -128,7 +128,7 @@ class AppleMusicWrapperClient(
             require(!context["state"]?.jsonPrimitive?.contentOrNull.isNullOrBlank())
             if (expectedProfile.endsWith("x86_64")) {
                 require(listOf("bl", "r9b").all { field ->
-                    context[field]?.jsonPrimitive?.intOrNull in 0..255
+                    context[field]?.jsonPrimitive?.intOrNull?.let { it in 0..255 } == true
                 })
             }
             context
