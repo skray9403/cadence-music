@@ -48,6 +48,8 @@ class AppleMusicDataSource(
             val raw = readFully(source)
             payload = runtime.transform(currentUri ?: dataSpec.uri, raw)
             offset = 0
+            source.close()
+            upstream = null
             return payload!!.size.toLong()
         } catch (error: Exception) {
             runCatching { source.close() }
