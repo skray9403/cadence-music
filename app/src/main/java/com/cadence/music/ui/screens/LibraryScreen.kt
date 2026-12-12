@@ -46,6 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +87,10 @@ fun LibraryScreen(
     onDownloadTrack: (Track) -> Unit = {},
     onOpenYtCollection: (String) -> Unit = {},
     onRefreshYouTube: () -> Unit = {},
+    onOpenAppleMusicPlaylist: (String) -> Unit = {},
+    onPlayAppleMusicPlaylistTrack: (Track) -> Unit = onPlayTrack,
+    onRefreshAppleMusicLibrary: () -> Unit = {},
+    onCloseAppleMusicPlaylist: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
@@ -149,6 +154,166 @@ fun LibraryScreen(
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+            }
+        }
+
+        if (uiState.isAppleMusicConnected) {
+            item(key = "apple_music_library_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Apple Music",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Your library",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (uiState.isLoadingAppleMusicLibrary) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    } else {
+                        IconButton(onClick = onRefreshAppleMusicLibrary) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = "Refresh Apple Music library",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            if (uiState.appleMusicPlaylists.isNotEmpty()) {
+                item(key = "apple_music_playlists") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        items(
+                            items = uiState.appleMusicPlaylists,
+                            key = { "apple-playlist-" + it.id },
+                        ) { playlist ->
+                            Surface(
+                                onClick = { onOpenAppleMusicPlaylist(playlist.id) },
+                                modifier = Modifier.width(172.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(25.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = playlist.name.ifBlank { "Untitled playlist" },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = playlist.trackCount?.let { it.toString() + " songs" } ?: "Playlist",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (!uiState.isLoadingAppleMusicLibrary && uiState.appleMusicLibraryError == null) {
+                item(key = "apple_music_library_empty") {
+                    Text(
+                        text = "No playlists found in this Apple Music library.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            uiState.appleMusicLibraryError?.let { error ->
+                item(key = "apple_music_library_error") {
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            uiState.activeAppleMusicPlaylistId?.let { activeId ->
+                val activePlaylist = uiState.appleMusicPlaylists.firstOrNull { it.id == activeId }
+                item(key = "apple_music_active_playlist_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activePlaylist?.name ?: "Apple Music playlist",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = uiState.appleMusicPlaylistTracks.size.toString() + " tracks",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = onCloseAppleMusicPlaylist) {
+                            Text("Close")
+                        }
+                    }
+                }
+                if (uiState.isLoadingAppleMusicLibrary && uiState.appleMusicPlaylistTracks.isEmpty()) {
+                    item(key = "apple_music_playlist_loading") {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).size(22.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    }
+                }
+                items(
+                    items = uiState.appleMusicPlaylistTracks,
+                    key = { "apple-playlist-track-" + (it.appleMusicLibraryId ?: it.id.toString()) },
+                ) { track ->
+                    val current = track.id == uiState.currentTrack?.id
+                    TrackListRow(
+                        track = track,
+                        isCurrent = current,
+                        isPlaying = current && uiState.isPlaying,
+                        onClick = { onPlayAppleMusicPlaylistTrack(track) },
+                    )
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 82.dp, end = 20.dp),
+                        thickness = 0.5.dp,
+                        color = dividerColor,
+                    )
                 }
             }
         }

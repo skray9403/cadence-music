@@ -187,6 +187,10 @@ fun CadenceRoot(
                     onDownloadTrack = viewModel::downloadTrack,
                     onOpenYtCollection = viewModel::openYtCollection,
                     onRefreshYouTube = viewModel::refreshYouTubeHome,
+                    onOpenAppleMusicPlaylist = viewModel::openAppleMusicPlaylist,
+                    onPlayAppleMusicPlaylistTrack = viewModel::playAppleMusicLibraryTrack,
+                    onRefreshAppleMusicLibrary = viewModel::refreshAppleMusicLibrary,
+                    onCloseAppleMusicPlaylist = viewModel::closeAppleMusicPlaylist,
                 )
             }
         }
