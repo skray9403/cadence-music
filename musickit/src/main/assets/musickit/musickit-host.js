@@ -91,6 +91,37 @@
     return music;
   }
 
+  function readPlaybackTiming(instance, evt) {
+    var p = instance && instance.player ? instance.player : null;
+    var mediaEl = (typeof document !== 'undefined' && document.querySelector)
+      ? document.querySelector('audio, video')
+      : null;
+
+    function pickPositive(candidates) {
+      for (var i = 0; i < candidates.length; i++) {
+        var n = Number(candidates[i]);
+        if (Number.isFinite(n) && n > 0) { return n; }
+      }
+      return 0;
+    }
+
+    var position = pickPositive([
+      evt && evt.currentPlaybackTime,
+      instance && instance.currentPlaybackTime,
+      p && p.currentPlaybackTime,
+      mediaEl && mediaEl.currentTime
+    ]);
+    var duration = pickPositive([
+      evt && evt.currentPlaybackDuration,
+      instance && instance.currentPlaybackDuration,
+      p && p.currentPlaybackDuration,
+      instance && instance.nowPlayingItem && instance.nowPlayingItem.playbackDuration ? instance.nowPlayingItem.playbackDuration / 1000 : null,
+      instance && instance.nowPlayingItem && instance.nowPlayingItem.attributes && instance.nowPlayingItem.attributes.durationInMillis ? instance.nowPlayingItem.attributes.durationInMillis / 1000 : null,
+      mediaEl && mediaEl.duration
+    ]);
+    return { positionSeconds: position, durationSeconds: duration };
+  }
+
   var audioUnlocked = false;
 
   // Chromium will not let MusicKit's <audio> element stream in a document whose audio has never
@@ -148,6 +179,16 @@
     });
     instance.addEventListener('mediaPlaybackError', function (e) {
       emit('mediaPlaybackError', { message: describe(e) });
+    });
+    var lastTimeEmitMs = 0;
+    instance.addEventListener('playbackTimeDidChange', function (e) {
+      var now = Date.now();
+      if (now - lastTimeEmitMs < 200) { return; }
+      lastTimeEmitMs = now;
+      emit('playbackTimeDidChange', readPlaybackTiming(instance, e));
+    });
+    instance.addEventListener('playbackDurationDidChange', function (e) {
+      emit('playbackTimeDidChange', readPlaybackTiming(instance, e));
     });
 
     return instance;
@@ -335,7 +376,13 @@
 
     skipToNext: async function () {
       var instance = requireInstance();
-      await instance.player.skipToNextItem();
+      if (typeof instance.skipToNextItem === 'function') {
+        await instance.skipToNextItem();
+      } else if (instance.player && typeof instance.player.skipToNextItem === 'function') {
+        await instance.player.skipToNextItem();
+      } else {
+        throw new Error('MusicKit skipToNextItem is unavailable.');
+      }
       return { playbackState: stateName(instance.playbackState), item: summarise(instance.nowPlayingItem) };
     },
 
@@ -345,13 +392,25 @@
       if (!Number.isInteger(index) || index < 0) {
         throw new Error('A non-negative queue index is required.');
       }
-      await instance.player.changeToMediaAtIndex(index);
+      if (typeof instance.changeToMediaAtIndex === 'function') {
+        await instance.changeToMediaAtIndex(index);
+      } else if (instance.player && typeof instance.player.changeToMediaAtIndex === 'function') {
+        await instance.player.changeToMediaAtIndex(index);
+      } else {
+        throw new Error('MusicKit changeToMediaAtIndex is unavailable.');
+      }
       return { index: index };
     },
 
     skipToPrevious: async function () {
       var instance = requireInstance();
-      await instance.player.skipToPreviousItem();
+      if (typeof instance.skipToPreviousItem === 'function') {
+        await instance.skipToPreviousItem();
+      } else if (instance.player && typeof instance.player.skipToPreviousItem === 'function') {
+        await instance.player.skipToPreviousItem();
+      } else {
+        throw new Error('MusicKit skipToPreviousItem is unavailable.');
+      }
       return { playbackState: stateName(instance.playbackState), item: summarise(instance.nowPlayingItem) };
     },
 
@@ -361,18 +420,27 @@
       if (!Number.isFinite(seconds) || seconds < 0) {
         throw new Error('A non-negative playback position is required.');
       }
-      await instance.player.seekToTime(seconds);
-      return { positionSeconds: Number(instance.player.currentPlaybackTime) || seconds };
+      if (typeof instance.seekToTime === 'function') {
+        await instance.seekToTime(seconds);
+      } else if (instance.player && typeof instance.player.seekToTime === 'function') {
+        await instance.player.seekToTime(seconds);
+      } else {
+        var mediaEl = (typeof document !== 'undefined' && document.querySelector)
+          ? document.querySelector('audio, video')
+          : null;
+        if (mediaEl) { mediaEl.currentTime = seconds; }
+        else { throw new Error('MusicKit seekToTime is unavailable.'); }
+      }
+      var timing = readPlaybackTiming(instance, null);
+      emit('playbackTimeDidChange', {
+        positionSeconds: timing.positionSeconds || seconds,
+        durationSeconds: timing.durationSeconds
+      });
+      return { positionSeconds: timing.positionSeconds || seconds };
     },
 
     playbackPosition: function () {
-      var player = requireInstance().player;
-      var position = Number(player.currentPlaybackTime);
-      var duration = Number(player.currentPlaybackDuration);
-      return {
-        positionSeconds: Number.isFinite(position) && position > 0 ? position : 0,
-        durationSeconds: Number.isFinite(duration) && duration > 0 ? duration : 0
-      };
+      return readPlaybackTiming(requireInstance(), null);
     },
 
     nowPlaying: function () {

@@ -58,12 +58,14 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     private val mutableState = MutableStateFlow<AppleMusicDirectState>(AppleMusicDirectState.NotConfigured)
     private val mutableCurrentSong = MutableStateFlow<MusicSong?>(null)
     private val mutablePlaybackState = MutableStateFlow(MusicPlaybackState.None)
+    private val mutablePlaybackPosition = MutableStateFlow(MusicPlaybackPosition(0.0, 0.0))
     private val mutablePlaybackError = MutableStateFlow<String?>(null)
     private val mutableWidevineReport = MutableStateFlow(WidevineDiagnostics.probeDevice(activity))
 
     val state: StateFlow<AppleMusicDirectState> = mutableState.asStateFlow()
     val currentSong: StateFlow<MusicSong?> = mutableCurrentSong.asStateFlow()
     val playbackState: StateFlow<MusicPlaybackState> = mutablePlaybackState.asStateFlow()
+    val playbackPosition: StateFlow<MusicPlaybackPosition> = mutablePlaybackPosition.asStateFlow()
     val playbackError: StateFlow<String?> = mutablePlaybackError.asStateFlow()
     val widevineReport: StateFlow<WidevineDeviceReport> = mutableWidevineReport.asStateFlow()
 
@@ -73,6 +75,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     private var restoreAttempted = false
     private var currentSongJob: kotlinx.coroutines.Job? = null
     private var playbackStateJob: kotlinx.coroutines.Job? = null
+    private var playbackPositionJob: kotlinx.coroutines.Job? = null
     private var playbackErrorJob: kotlinx.coroutines.Job? = null
     private var dspConfigJob: kotlinx.coroutines.Job? = null
     private var mediaSyncJob: kotlinx.coroutines.Job? = null
@@ -291,8 +294,12 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         requirePlaybackAuthorization().player.seekTo(positionMs.coerceAtLeast(0L) / 1000.0)
     }
 
-    suspend fun playbackPosition(): MusicPlaybackPosition =
-        requirePlaybackAuthorization().player.playbackPosition()
+    suspend fun playbackPosition(): MusicPlaybackPosition {
+        val activeHost = host ?: return mutablePlaybackPosition.value
+        return runCatching { activeHost.player.playbackPosition() }
+            .onSuccess { mutablePlaybackPosition.value = it }
+            .getOrDefault(mutablePlaybackPosition.value)
+    }
 
     fun hasSavedCredentials(): Boolean = cookieStore.hasToken()
 
@@ -304,6 +311,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             host = null
             currentSongJob?.cancel()
             playbackStateJob?.cancel()
+            playbackPositionJob?.cancel()
             playbackErrorJob?.cancel()
             dspConfigJob?.cancel()
             mediaSyncJob?.cancel()
@@ -355,6 +363,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
 
         currentSongJob?.cancel()
         playbackStateJob?.cancel()
+        playbackPositionJob?.cancel()
         playbackErrorJob?.cancel()
         currentSongJob = scope.launch {
             created.player.currentSong.collect { song ->
@@ -366,6 +375,14 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             created.player.state.collect { state ->
                 mutablePlaybackState.value = state
                 pushBridgeAndDspState(created)
+            }
+        }
+        playbackPositionJob = scope.launch {
+            created.player.position.collect { pos ->
+                mutablePlaybackPosition.value = pos
+                lastReportedPositionMs = (pos.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                val durMs = (pos.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                if (durMs > 0L) lastReportedDurationMs = durMs
             }
         }
         playbackErrorJob = scope.launch {

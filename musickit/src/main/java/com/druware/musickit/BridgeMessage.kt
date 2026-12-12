@@ -10,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 
 /**
@@ -197,6 +198,14 @@ internal object BridgePayload {
      */
     fun readInt(data: JsonElement?, property: String): Int =
         (property(data, property) as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull ?: -1
+
+    /** The property's double value, or `0.0` when absent or not a finite number. */
+    fun readDouble(data: JsonElement?, property: String): Double =
+        (property(data, property) as? JsonPrimitive)
+            ?.takeIf { !it.isString }
+            ?.doubleOrNull
+            ?.takeIf { it.isFinite() }
+            ?: 0.0
 
     /** True only for a real JSON `true`; absent, false, and every other shape all read false. */
     fun readBool(data: JsonElement?, property: String): Boolean =

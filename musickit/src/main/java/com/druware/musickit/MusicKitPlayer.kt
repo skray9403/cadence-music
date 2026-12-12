@@ -42,6 +42,7 @@ class MusicKitPlayer internal constructor(
     private val queueState = MutableStateFlow<List<MusicSong>>(emptyList())
     private val currentIndexState = MutableStateFlow(-1)
     private val playbackState = MutableStateFlow(MusicPlaybackState.None)
+    private val playbackPositionState = MutableStateFlow(MusicPlaybackPosition(0.0, 0.0))
     private val nowPlayingState = MutableStateFlow<NowPlayingItem?>(null)
     private val currentSongState = MutableStateFlow<MusicSong?>(null)
 
@@ -69,6 +70,9 @@ class MusicKitPlayer internal constructor(
 
     /** What the player is doing. */
     val state: StateFlow<MusicPlaybackState> = playbackState.asStateFlow()
+
+    /** Latest pushed playhead position and duration in seconds. */
+    val position: StateFlow<MusicPlaybackPosition> = playbackPositionState.asStateFlow()
 
     /** The item MusicKit says is playing, as MusicKit named it. */
     val nowPlaying: StateFlow<NowPlayingItem?> = nowPlayingState.asStateFlow()
@@ -191,15 +195,20 @@ class MusicKitPlayer internal constructor(
             "Playback position must be a finite, non-negative number."
         }
         bridge.seekTo(positionSeconds)
+        playbackPositionState.value = playbackPositionState.value.copy(
+            positionSeconds = positionSeconds.coerceAtLeast(0.0),
+        )
     }
 
     /** Returns the current playhead and duration, in seconds. */
     suspend fun playbackPosition(): MusicPlaybackPosition {
-        val position = bridge.playbackPosition()
-        return MusicPlaybackPosition(
-            positionSeconds = position.positionSeconds.coerceAtLeast(0.0),
-            durationSeconds = position.durationSeconds.coerceAtLeast(0.0),
+        val pos = bridge.playbackPosition()
+        val updated = MusicPlaybackPosition(
+            positionSeconds = pos.positionSeconds.coerceAtLeast(0.0),
+            durationSeconds = pos.durationSeconds.coerceAtLeast(0.0),
         )
+        playbackPositionState.value = updated
+        return updated
     }
 
     /**
@@ -209,6 +218,19 @@ class MusicKitPlayer internal constructor(
      */
     internal fun onStateChanged(state: MusicPlaybackState) {
         playbackState.value = state
+        if (state == MusicPlaybackState.Stopped || state == MusicPlaybackState.None) {
+            playbackPositionState.value = MusicPlaybackPosition(0.0, 0.0)
+        }
+    }
+
+    internal fun onPositionChanged(positionSeconds: Double, durationSeconds: Double) {
+        val prev = playbackPositionState.value
+        val nextPos = positionSeconds.takeIf { it.isFinite() && it >= 0.0 } ?: prev.positionSeconds
+        val nextDur = durationSeconds.takeIf { it.isFinite() && it > 0.0 } ?: prev.durationSeconds
+        playbackPositionState.value = MusicPlaybackPosition(
+            positionSeconds = nextPos,
+            durationSeconds = nextDur,
+        )
     }
 
     /**

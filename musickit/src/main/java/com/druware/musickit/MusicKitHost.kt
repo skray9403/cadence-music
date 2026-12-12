@@ -425,6 +425,12 @@ class MusicKitHost private constructor(
                 player.onStateChanged(state ?: MusicPlaybackState.None)
             }
 
+            "playbackTimeDidChange" -> {
+                val positionSeconds = BridgePayload.readDouble(data, "positionSeconds")
+                val durationSeconds = BridgePayload.readDouble(data, "durationSeconds")
+                player.onPositionChanged(positionSeconds, durationSeconds)
+            }
+
             "nowPlayingItemDidChange" -> {
                 val item = BridgePayload.readPayload<NowPlayingPayload>(data, "item")?.toModel()
                 diagnose(

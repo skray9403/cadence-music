@@ -88,7 +88,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var appleMusicSearchJob: Job? = null
     private var appleMusicStateJob: Job? = null
     private var appleMusicPlayerJob: Job? = null
+    private var appleMusicPositionJob: Job? = null
     private var appleMusicSongJob: Job? = null
+    private var lastApplePositionPushMs: Long = 0L
     private var appleMusicLibraryJob: Job? = null
     private var appleMusicDirectManager: AppleMusicDirectSessionManager? = null
     private var sleepTimerJob: Job? = null
@@ -191,6 +193,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         appleMusicDirectManager = manager
         appleMusicStateJob?.cancel()
         appleMusicPlayerJob?.cancel()
+        appleMusicPositionJob?.cancel()
         appleMusicSongJob?.cancel()
 
         appleMusicStateJob = viewModelScope.launch {
@@ -228,6 +231,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }
                 }
+            }
+        }
+        appleMusicPositionJob = viewModelScope.launch {
+            manager.playbackPosition.collect { pos ->
+                val cur = _uiState.value.currentTrack ?: return@collect
+                if (!cur.isAppleMusicTrack) return@collect
+                val posMs = (pos.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                val durMs = (pos.durationSeconds * 1000.0).toLong().takeIf { it > 0L }
+                    ?: _playbackPosition.value.durationMs.takeIf { it > 0L }
+                    ?: cur.durationMs
+                lastApplePositionPushMs = android.os.SystemClock.elapsedRealtime()
+                _playbackPosition.value = PlaybackPosition(posMs, durMs)
             }
         }
         appleMusicSongJob = viewModelScope.launch {
@@ -876,16 +891,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val state = _uiState.value
                 val track = state.currentTrack ?: continue
                 if (track.isAppleMusicTrack) {
+                    if (!state.isPlaying) continue
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (now - lastApplePositionPushMs < 900L) continue
                     val manager = appleMusicDirectManager ?: continue
                     val position = runCatching { manager.playbackPosition() }.getOrNull() ?: continue
                     val posMs = (position.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
-                    val durMs = (position.durationSeconds * 1000.0).toLong().takeIf { it > 0L } ?: track.durationMs
+                    val durMs = (position.durationSeconds * 1000.0).toLong().takeIf { it > 0L }
+                        ?: _playbackPosition.value.durationMs.takeIf { it > 0L }
+                        ?: track.durationMs
                     _playbackPosition.value = PlaybackPosition(posMs, durMs)
-                    _uiState.update {
-                        if (it.currentTrack?.id == track.id && it.currentTrack.isAppleMusicTrack) {
-                            it.copy(positionMs = posMs, durationMs = durMs)
-                        } else it
-                    }
                     continue
                 }
                 val prev = _playbackPosition.value
@@ -1496,7 +1511,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val dur = _playbackPosition.value.durationMs.coerceAtLeast(state.durationMs).coerceAtLeast(1L)
             val targetMs = (fraction.coerceIn(0f, 1f) * dur).toLong()
             _playbackPosition.value = PlaybackPosition(targetMs, dur)
-            _uiState.update { it.copy(positionMs = targetMs) }
             val manager = appleMusicDirectManager ?: return
             viewModelScope.launch {
                 runCatching { manager.seekTo(targetMs) }.onFailure {
