@@ -17,6 +17,7 @@ import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.applemusic.AppleMusicPlaybackRepository
 import com.cadence.music.applemusic.AppleMusicQueueEntry
+import com.cadence.music.catalog.AppleMusicMatch
 import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
@@ -498,6 +499,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * The library/catalog resolver supplies the numeric Apple Adam ID. No
      * Apple Music app is launched and no second player is created.
      */
+    /**
+     * Play an existing Apple catalog match against its original Cadence track.
+     * Cross-match artwork enrichment remains separate and does not replace
+     * YouTube audio unless this method is explicitly called.
+     */
+    fun playAppleMusicMatch(track: Track, match: AppleMusicMatch) {
+        val adamId = match.adamId ?: return
+        val appleTrack = track.copy(
+            title = match.title,
+            artist = match.artist,
+            album = match.album,
+            artUri = match.artworkUrl ?: track.artUri,
+            motionPosterUrl = match.motionPosterUrl ?: track.motionPosterUrl,
+            durationMs = if (match.durationMs > 0L) match.durationMs else track.durationMs,
+        )
+        playAppleMusicTrack(appleTrack, adamId)
+    }
+
     fun playAppleMusicTrack(track: Track, adamId: String) {
         playAppleMusicQueue(listOf(AppleMusicQueueEntry(track, adamId)))
     }
