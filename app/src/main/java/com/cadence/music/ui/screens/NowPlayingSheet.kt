@@ -248,7 +248,7 @@ private enum class PanelMode { Artwork, Lyrics }
 
 private const val CoverAspect = 0.76f
 
-private val LocalTallMotionReady = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+private val LocalTallMotionFailed = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 
 @Composable
 fun NowPlayingSheet(
@@ -307,6 +307,7 @@ fun NowPlayingSheet(
     var showSignalPathSheet by rememberSaveable { mutableStateOf(false) }
     var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
+    var showLikeLibrarySheet by rememberSaveable { mutableStateOf(false) }
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
@@ -356,8 +357,8 @@ fun NowPlayingSheet(
                     }
                 },
         ) {
-            val tallMotionReady = remember(current.motionPosterUrl) { mutableStateOf(false) }
-            CompositionLocalProvider(LocalTallMotionReady provides tallMotionReady) {
+            val tallMotionFailed = remember(current.motionPosterUrl) { mutableStateOf(false) }
+            CompositionLocalProvider(LocalTallMotionFailed provides tallMotionFailed) {
             FullBleedArtwork(
                 artUri = current.artUri,
                 motionPosterUrl = current.motionPosterUrl,
@@ -415,7 +416,7 @@ fun NowPlayingSheet(
                             val context = LocalContext.current
                             val isTallMotion = com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(current.motionPosterUrl)
                             val isSquareMotion = !current.motionPosterUrl.isNullOrBlank() && !isTallMotion
-                            val tallHeroVisible = isTallMotion && tallMotionReady.value
+                            val tallHeroVisible = isTallMotion && !tallMotionFailed.value
                             if (tallHeroVisible) {
                                 Spacer(Modifier.weight(1f))
                             } else {
@@ -496,10 +497,12 @@ fun NowPlayingSheet(
                             }
                             TitleRow(
                                 track = current,
-                                isFavorite = isFavorite,
+                                isFavorite = (mode == PanelMode.Lyrics),
                                 dlProgress = dlProgress,
                                 isDownloaded = isDownloaded,
-                                onFavorite = { onToggleFavorite(current.id) },
+                                onFavorite = {
+                                    mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
+                                },
                                 onDownload = { onDownloadTrack(current) },
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { showMoreMenu = true },
@@ -614,9 +617,6 @@ fun NowPlayingSheet(
                             val context = LocalContext.current
                             var showLyricsMenu by remember { mutableStateOf(false) }
                             val doc = uiState.lyricsDoc
-                            var showSingSlider by remember { mutableStateOf(false) }
-                            val dspLive by CadenceDspStore.config.collectAsState()
-                            val singAmount = dspLive.vocalReductionAmount
                             CompactHeader(
                                 track = current,
                                 isFavorite = isFavorite,
@@ -631,16 +631,7 @@ fun NowPlayingSheet(
                                         lyricsTouchTick++
                                     },
                                 )
-                                Spacer(Modifier.width(8.dp))
-                                CircleButton(
-                                    icon = Icons.Rounded.Mic,
-                                    description = "Sing vocal reduction",
-                                    onClick = {
-                                        lyricsTouchTick++
-                                        showSingSlider = !showSingSlider
-                                        if (showSingSlider && singAmount < 0.05f) onSetVocalReduction(0.65f)
-                                    },
-                                )
+
                                 Spacer(Modifier.width(8.dp))
                                 Box {
                                     CircleButton(
@@ -708,33 +699,7 @@ fun NowPlayingSheet(
                                 Spacer(Modifier.width(10.dp))
                             }
 
-                            if (showSingSlider) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 6.dp, bottom = 2.dp)
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .background(Color.Black.copy(alpha = 0.28f))
-                                        .padding(horizontal = 14.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(Icons.Rounded.Mic, null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Text("Vocals", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    androidx.compose.material3.Slider(
-                                        value = 1f - singAmount,
-                                        onValueChange = { onSetVocalReduction((1f - it).coerceIn(0f, 1f)) },
-                                        valueRange = 0.12f..1f,
-                                        modifier = Modifier.weight(1f),
-                                        colors = androidx.compose.material3.SliderDefaults.colors(
-                                            thumbColor = Color.White,
-                                            activeTrackColor = Color.White,
-                                            inactiveTrackColor = Color.White.copy(alpha = 0.26f),
-                                        ),
-                                    )
-                                    Text("${((1f - singAmount) * 100f).roundToInt()}%", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
-                                }
-                            }
+
                             LyricsPanel(
                                 doc = doc,
                                 isLoading = uiState.isLoadingLyrics,
@@ -830,20 +795,19 @@ fun NowPlayingSheet(
                             horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
-                            val lyricsActive = mode == PanelMode.Lyrics
+                            val likeFlyoutActive = showLikeLibrarySheet || isFavorite
                             val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
                             val queueActive = showQueueSheet
 
                             ToggleIcon(
-                                icon = Icons.Rounded.FormatQuote,
-                                description = "Lyrics",
-                                active = lyricsActive,
+                                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                description = "Like & Library",
+                                active = likeFlyoutActive,
                                 accentColor = albumAccent,
-                                dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
-                                modifier = Modifier.testTag("lyrics_tab_button"),
+                                modifier = Modifier.testTag("like_library_flyout_button"),
                             ) {
-                                mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
+                                lyricsTouchTick++
+                                showLikeLibrarySheet = !showLikeLibrarySheet
                             }
                             ToggleIcon(
                                 icon = Icons.Rounded.SpeakerGroup,
@@ -984,6 +948,154 @@ fun NowPlayingSheet(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text("Output switcher", color = onAlbumAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (showLikeLibrarySheet) {
+                @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                ModalBottomSheet(
+                    onDismissRequest = { showLikeLibrarySheet = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Color(0xFF1C1C22),
+                    contentColor = Color.White,
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    val sheetContext = LocalContext.current
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 20.dp)
+                            .padding(bottom = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text(
+                            text = "Like & Library",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = "${current.title} · ${current.artist}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.65f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        // 1. Favorite / Liked Songs
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (isFavorite) albumAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
+                                .clickable {
+                                    onToggleFavorite(current.id)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(
+                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = null,
+                                tint = if (isFavorite) albumAccent else Color.White,
+                                modifier = Modifier.size(22.dp),
+                            )
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (isFavorite) "Liked Song" else "Add to Liked Songs",
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    if (isFavorite) "Saved in your Favorites" else "Tap to save to Favorites",
+                                    color = Color.White.copy(alpha = 0.6f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                        // 2. Download / Offline
+                        if (current.ytVideoId != null) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        onDownloadTrack(current)
+                                        showLikeLibrarySheet = false
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Icon(
+                                    if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline,
+                                    contentDescription = null,
+                                    tint = if (isDownloaded) albumAccent else Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        when {
+                                            dlProgress != null -> "Downloading (${(dlProgress * 100).roundToInt()}%)"
+                                            isDownloaded -> "Saved Offline"
+                                            else -> "Download for Offline"
+                                        },
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        if (isDownloaded) "Available in Downloads & Music/Cadence" else "Save audio, lyrics & cover art",
+                                        color = Color.White.copy(alpha = 0.6f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                        }
+                        // 3. Quick Library Actions Row (Album, Artist, Radio, Share)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                Triple(Icons.Rounded.Album, "Album") {
+                                    showLikeLibrarySheet = false
+                                    onGoToAlbum(current)
+                                },
+                                Triple(Icons.Rounded.Person, "Artist") {
+                                    showLikeLibrarySheet = false
+                                    onGoToArtist(current)
+                                },
+                                Triple(Icons.Rounded.Radio, "Radio") {
+                                    showLikeLibrarySheet = false
+                                    onStartSongRadio(current)
+                                },
+                                Triple(Icons.Rounded.Share, "Share") {
+                                    showLikeLibrarySheet = false
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
+                                    }
+                                    sheetContext.startActivity(Intent.createChooser(sendIntent, "Share track"))
+                                },
+                            ).forEach { (icon, label, action) ->
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(alpha = 0.08f))
+                                        .clickable(onClick = action)
+                                        .padding(vertical = 12.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
+                                    Text(label, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                                }
                             }
                         }
                     }
@@ -1381,6 +1493,24 @@ private fun FullBleedArtwork(
                     .graphicsLayer { alpha = sharpAlpha },
                 contentAlignment = Alignment.TopCenter,
             ) {
+                val heroStaticReq = remember(data) {
+                    ImageRequest.Builder(context)
+                        .data(data)
+                        .size(1080)
+                        .transformations(TrimBlackBarsTransformation())
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = heroStaticReq,
+                    contentDescription = null,
+                    placeholder = lastFgPainter,
+                    error = lastFgPainter,
+                    onSuccess = { lastFgPainter = it.painter },
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 if (sharp) {
                     MotionPosterLayer(
                         url = motionPosterUrl,
@@ -1592,13 +1722,13 @@ private fun TitleRow(
                 pressedContainerColor = Color.White.copy(alpha = 0.28f),
                 activeContainerColor = favPrimary,
                 pressedScale = 0.88f,
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(36.dp).testTag("lyrics_tab_button"),
             ) {
                 Icon(
-                    if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                    contentDescription = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                    Icons.Rounded.FormatQuote,
+                    contentDescription = "Lyrics",
                     tint = if (isFavorite) favOnPrimary else Color.White,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(19.dp),
                 )
             }
         }
@@ -2761,7 +2891,7 @@ internal fun MotionPosterLayer(
     val context = LocalContext.current
     val cleanUrl = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.stripMotionTag(url) }
     val isTall = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(url) }
-    val tallReadyState = LocalTallMotionReady.current
+    val tallFailedState = LocalTallMotionFailed.current
     var videoReady by remember(cleanUrl) { mutableStateOf(false) }
     val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(340), label = "motionAlpha")
 
@@ -2780,7 +2910,9 @@ internal fun MotionPosterLayer(
                 addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         videoReady = true
-                        if (isTall) tallReadyState?.value = true
+                    }
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        if (isTall) tallFailedState?.value = true
                     }
                 })
                 prepare()

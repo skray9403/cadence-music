@@ -630,6 +630,113 @@ object AppleMusicMatcher {
     }
 
 
+
+    suspend fun fetchCuratedHomeCharts(): Pair<List<YtCollection>, List<YtCollection>> = withContext(Dispatchers.IO) {
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/charts?types=albums,playlists&limit=14")
+            ?: return@withContext emptyList<YtCollection>() to emptyList()
+        runCatching {
+            val results = JSONObject(body).optJSONObject("results") ?: return@withContext emptyList<YtCollection>() to emptyList()
+            fun parseList(key: String, prefix: String, type: String, fallbackSub: String): List<YtCollection> {
+                val chartArr = results.optJSONArray(key) ?: return emptyList()
+                val seen = HashSet<String>()
+                return buildList {
+                    for (c in 0 until chartArr.length()) {
+                        val data = chartArr.optJSONObject(c)?.optJSONArray("data") ?: continue
+                        for (i in 0 until data.length()) {
+                            val item = data.optJSONObject(i) ?: continue
+                            val id = item.optString("id").takeIf { it.isNotBlank() && seen.add(it) } ?: continue
+                            val attrs = item.optJSONObject("attributes") ?: continue
+                            val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
+                            val sub = attrs.optString("artistName").takeIf { it.isNotBlank() }
+                                ?: attrs.optString("curatorName").takeIf { it.isNotBlank() }
+                                ?: fallbackSub
+                            val artUrl = attrs.optJSONObject("artwork")?.optString("url")
+                                ?.replace("{w}", "600")
+                                ?.replace("{h}", "600")
+                                ?.replace("{f}", "jpg")
+                                ?.takeIf { it.startsWith("http") }
+                            add(
+                                YtCollection(
+                                    browseId = "$prefix$id",
+                                    title = name,
+                                    subtitle = sub,
+                                    artUri = artUrl,
+                                    type = type,
+                                )
+                            )
+                        }
+                    }
+                }.take(16)
+            }
+            val albums = parseList("albums", "APPLE_AL:", "ALBUM", "Apple Music Album")
+            val playlists = parseList("playlists", "APPLE_PL:", "PLAYLIST", "Apple Music")
+            albums to playlists
+        }.getOrDefault(emptyList<YtCollection>() to emptyList())
+    }
+
+    suspend fun searchCatalogAlbums(query: String): List<YtCollection> = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext emptyList()
+        val encoded = URLEncoder.encode(q, "UTF-8")
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/search?term=$encoded&types=albums&limit=10")
+            ?: return@withContext emptyList()
+        runCatching {
+            val data = JSONObject(body)
+                .optJSONObject("results")
+                ?.optJSONObject("albums")
+                ?.optJSONArray("data")
+                ?: return@withContext emptyList()
+            val seenIds = HashSet<String>()
+            buildList {
+                for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id").takeIf { it.isNotBlank() && seenIds.add(it) } ?: continue
+                    val attrs = item.optJSONObject("attributes") ?: continue
+                    val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
+                    val artist = attrs.optString("artistName").takeIf { it.isNotBlank() } ?: "Album"
+                    val artUrl = attrs.optJSONObject("artwork")?.optString("url")
+                        ?.replace("{w}", "600")
+                        ?.replace("{h}", "600")
+                        ?.replace("{f}", "jpg")
+                        ?.takeIf { it.startsWith("http") }
+                    add(
+                        YtCollection(
+                            browseId = "APPLE_AL:$id",
+                            title = name,
+                            subtitle = artist,
+                            artUri = artUrl,
+                            type = "ALBUM",
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun fetchCatalogAlbumDetails(albumId: String): Pair<List<String>, String?> = withContext(Dispatchers.IO) {
+        val cleanId = albumId.removePrefix("APPLE_AL:").trim()
+        if (cleanId.isBlank()) return@withContext emptyList<String>() to null
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/albums/$cleanId?include=tracks&extend=editorialVideo")
+            ?: return@withContext emptyList<String>() to null
+        runCatching {
+            val albumObj = JSONObject(body).optJSONArray("data")?.optJSONObject(0) ?: return@withContext emptyList<String>() to null
+            val ev = albumObj.optJSONObject("attributes")?.optJSONObject("editorialVideo")
+            val motionUrl = extractEditorialVideoUrl(ev)
+            val tracksArr = albumObj.optJSONObject("relationships")?.optJSONObject("tracks")?.optJSONArray("data")
+            val queries = buildList {
+                if (tracksArr != null) {
+                    for (i in 0 until tracksArr.length()) {
+                        val attrs = tracksArr.optJSONObject(i)?.optJSONObject("attributes") ?: continue
+                        val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
+                        val artist = attrs.optString("artistName").takeIf { it.isNotBlank() }.orEmpty()
+                        add("$name $artist".trim())
+                    }
+                }
+            }
+            queries to motionUrl
+        }.getOrDefault(emptyList<String>() to null)
+    }
+
     suspend fun searchEditorialPlaylists(query: String): List<YtCollection> = withContext(Dispatchers.IO) {
         val q = query.trim()
         if (q.length < 2) return@withContext emptyList()

@@ -66,25 +66,28 @@ data class CadenceMotionTokens(
     val reducedMotion: Boolean,
 ) {
     fun <T> fastSpatial(): SpringSpec<T> = if (reducedMotion) {
-        spring(dampingRatio = 1.0f, stiffness = 4000f)
+        spring(dampingRatio = 1.0f, stiffness = 4200f)
     } else {
-        spring(dampingRatio = 0.62f, stiffness = 900f)
+        // Lightest tier: crisp, airy micro-controls & buttons
+        spring(dampingRatio = 0.70f, stiffness = 1200f)
     }
 
     fun <T> defaultSpatial(): SpringSpec<T> = if (reducedMotion) {
-        spring(dampingRatio = 1.0f, stiffness = 3200f)
+        spring(dampingRatio = 1.0f, stiffness = 3400f)
     } else {
-        spring(dampingRatio = 0.86f, stiffness = 480f)
+        // Mid tier: lighter, flowy cards & panels (still heavier than fastSpatial)
+        spring(dampingRatio = 0.78f, stiffness = 620f)
     }
 
     fun <T> slowSpatial(): SpringSpec<T> = if (reducedMotion) {
-        spring(dampingRatio = 1.0f, stiffness = 2400f)
+        spring(dampingRatio = 1.0f, stiffness = 2600f)
     } else {
-        spring(dampingRatio = 0.8f, stiffness = 220f)
+        // Heavy tier: fluid full-screen sheets (still heaviest relatively, ~35% lighter)
+        spring(dampingRatio = 0.78f, stiffness = 320f)
     }
 
-    fun <T> fastEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3800f)
-    fun <T> defaultEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 1600f)
+    fun <T> fastEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 4200f)
+    fun <T> defaultEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 2000f)
 }
 
 val LocalCadenceMotion = staticCompositionLocalOf {

@@ -171,7 +171,7 @@ fun CadenceRoot(
 
     // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
     val sheetProgress = remember { Animatable(0f) }
-    val sheetSpring = remember { spring<Float>(dampingRatio = 0.94f, stiffness = 320f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = 0.80f, stiffness = 460f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
@@ -799,16 +799,16 @@ fun CadenceRoot(
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
-                                    val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
+                                    val next = (sheetProgress.value - (dy * 1.12f) / dragSpanPx).coerceIn(0f, 1f)
                                     sheetProgress.snapTo(next)
                                 }
                             },
                             onDragCollapseEnd = { velocityUp ->
                                 scope.launch {
                                     val target = when {
-                                        velocityUp < -260f -> 0f
-                                        velocityUp > 260f -> 1f
-                                        sheetProgress.value < 0.72f -> 0f
+                                        velocityUp < -190f -> 0f
+                                        velocityUp > 190f -> 1f
+                                        sheetProgress.value < 0.78f -> 0f
                                         else -> 1f
                                     }
                                     sheetProgress.animateTo(target, sheetSpring)

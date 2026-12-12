@@ -193,9 +193,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoadingYtHome = true) }
             val (shelves, allSongs, allCollections) = withContext(Dispatchers.IO) {
-                val homeShelves = runCatching { InnerTube.home(maxPages = 2) }.getOrDefault(emptyList())
-                val exploreShelves = runCatching { InnerTube.explore() }.getOrDefault(emptyList())
-                val chartShelves = runCatching { InnerTube.charts() }.getOrDefault(emptyList())
+                var homeShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
+                var exploreShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
+                var chartShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
+                var appleCharts: Pair<List<YtCollection>, List<YtCollection>> = emptyList<YtCollection>() to emptyList()
+                coroutineScope {
+                    val hDef = async { runCatching { InnerTube.home(maxPages = 2) }.getOrDefault(emptyList()) }
+                    val eDef = async { runCatching { InnerTube.explore() }.getOrDefault(emptyList()) }
+                    val cDef = async { runCatching { InnerTube.charts() }.getOrDefault(emptyList()) }
+                    val aDef = async { runCatching { AppleMusicMatcher.fetchCuratedHomeCharts() }.getOrDefault(emptyList<YtCollection>() to emptyList()) }
+                    homeShelves = hDef.await()
+                    exploreShelves = eDef.await()
+                    chartShelves = cDef.await()
+                    appleCharts = aDef.await()
+                }
                 val historySongs = if (InnerTube.isLoggedIn) {
                     runCatching { InnerTube.history().take(18).map { it.toCadenceTrack() } }.getOrDefault(emptyList())
                 } else emptyList()
@@ -227,15 +238,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
+                val (appleTopAlbums, appleCuratedPlaylists) = appleCharts
                 val mappedShelves = buildList {
                     if (historySongs.isNotEmpty()) {
                         add(YtShelf(title = "Listen Again", tracks = historySongs))
+                    }
+                    if (appleCuratedPlaylists.isNotEmpty()) {
+                        add(YtShelf(title = "Apple Curated Playlists", collections = appleCuratedPlaylists))
+                    }
+                    if (appleTopAlbums.isNotEmpty()) {
+                        add(YtShelf(title = "Top Albums on Apple Music", collections = appleTopAlbums))
                     }
                     if (likedPlaylists.isNotEmpty()) {
                         add(YtShelf(title = "Your YouTube Playlists", collections = likedPlaylists))
                     }
                     addAll(baseShelves)
-                }.take(8)
+                }.take(10)
 
                 val songsFlat = (historySongs + mappedShelves.flatMap { it.tracks }).distinctBy { it.ytVideoId ?: it.id }
                 val colsFlat = (likedAlbums + likedPlaylists + mappedShelves.flatMap { it.collections }).distinctBy { it.browseId }
@@ -307,23 +325,36 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun enrichCollectionsAppleArtInBackground(candidates: List<YtCollection>) {
-        if (!_uiState.value.preferences.appleMusicCrossMatch) return
+        val appleEnabled = _uiState.value.preferences.appleMusicCrossMatch
         viewModelScope.launch {
-            for (c in candidates) {
-                val isArtist = c.type.equals("ARTIST", ignoreCase = true)
-                val cached = AppleMusicMatcher.cachedCollectionArtworkUrl(c.title, c.subtitle, isArtist)
-                val art = cached ?: AppleMusicMatcher.resolveCollectionArtworkOnly(c.title, c.subtitle, isArtist) ?: continue
-                if (art == c.artUri) continue
-                // Only patch immediately if the card had no thumbnail yet (prevents visible delayed thumbnail swaps)
-                if (!c.artUri.isNullOrBlank()) continue
-                fun patchCol(col: YtCollection): YtCollection =
-                    if (col.browseId == c.browseId && col.artUri.isNullOrBlank()) col.copy(artUri = art) else col
+            val pending = candidates.filter { it.artUri.isNullOrBlank() }.distinctBy { it.browseId }
+            for (batch in pending.chunked(6)) {
+                val resolved = coroutineScope {
+                    batch.map { c ->
+                        async(Dispatchers.IO) {
+                            val isArtist = c.type.equals("ARTIST", ignoreCase = true)
+                            val appleArt = if (appleEnabled) {
+                                AppleMusicMatcher.cachedCollectionArtworkUrl(c.title, c.subtitle, isArtist)
+                                    ?: AppleMusicMatcher.resolveCollectionArtworkOnly(c.title, c.subtitle, isArtist)
+                            } else null
+                            c.browseId to (appleArt ?: ytCollectionThumbFallbacks[c.browseId])
+                        }
+                    }.awaitAll()
+                }.filter { !it.second.isNullOrBlank() }.toMap()
+                if (resolved.isEmpty()) continue
+                fun patchCol(col: YtCollection): YtCollection {
+                    val art = resolved[col.browseId] ?: return col
+                    return if (col.artUri.isNullOrBlank()) col.copy(artUri = art) else col
+                }
                 _uiState.update { state ->
                     state.copy(
                         ytAlbums = state.ytAlbums.map(::patchCol),
                         ytSearchAlbums = state.ytSearchAlbums.map(::patchCol),
                         ytSearchArtists = state.ytSearchArtists.map(::patchCol),
                         ytHomeShelves = state.ytHomeShelves.map { sh -> sh.copy(collections = sh.collections.map(::patchCol)) },
+                        activeYtCollection = state.activeYtCollection?.let { cur ->
+                            cur.copy(albums = cur.albums.map(::patchCol))
+                        },
                     )
                 }
             }
@@ -331,6 +362,55 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openYtCollection(browseId: String) {
+        if (browseId.startsWith("APPLE_AL:")) {
+            val albumId = browseId.removePrefix("APPLE_AL:")
+            val cachedCard = (_uiState.value.ytAlbums + _uiState.value.ytSearchAlbums + _uiState.value.ytHomeShelves.flatMap { it.collections })
+                .firstOrNull { it.browseId == browseId }
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        isLoadingYtBrowse = true,
+                        activeYtCollection = YtCollectionDetail(
+                            browseId = browseId,
+                            title = cachedCard?.title ?: "Loading…",
+                            subtitle = cachedCard?.subtitle ?: "Apple Music",
+                            meta = "Apple Music Album",
+                            artUri = cachedCard?.artUri,
+                            type = "ALBUM",
+                        ),
+                    )
+                }
+                val detail = withContext(Dispatchers.IO) {
+                    val (queries, motionUrl) = AppleMusicMatcher.fetchCatalogAlbumDetails(albumId)
+                    val resolved = mutableListOf<Track>()
+                    val seenVid = HashSet<String>()
+                    for (chunk in queries.take(40).chunked(8)) {
+                        val hits = coroutineScope {
+                            chunk.map { q ->
+                                async { runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull() }
+                            }.awaitAll()
+                        }
+                        for (hit in hits) {
+                            val vid = hit?.ytVideoId ?: continue
+                            if (seenVid.add(vid)) resolved.add(hit)
+                        }
+                    }
+                    YtCollectionDetail(
+                        browseId = browseId,
+                        title = cachedCard?.title ?: "Apple Music Album",
+                        subtitle = cachedCard?.subtitle ?: "Apple Music",
+                        meta = "${resolved.size} songs · Apple Music",
+                        artUri = cachedCard?.artUri,
+                        motionPosterUrl = motionUrl,
+                        type = "ALBUM",
+                        tracks = resolved,
+                    )
+                }
+                _uiState.update { it.copy(activeYtCollection = detail, isLoadingYtBrowse = false) }
+                enrichAppleArtInBackground(detail.tracks.take(24))
+            }
+            return
+        }
         if (browseId.startsWith("APPLE_LIB_PL:") || browseId.startsWith("APPLE_LIB_ALB:")) {
             val isAlbum = browseId.startsWith("APPLE_LIB_ALB:")
             val plId = browseId.removePrefix("APPLE_LIB_PL:").removePrefix("APPLE_LIB_ALB:")
@@ -467,21 +547,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         .flatMap { it.items.filterIsInstance<com.enes.innertube.models.CollectionItem>() }
                         .distinctBy { it.browseId }
                         .take(16)
-                        .map {
-                            YtCollection(
-                                browseId = it.browseId,
-                                title = it.title,
-                                subtitle = it.subtitle ?: it.type.name.lowercase().replaceFirstChar { c -> c.uppercase() },
-                                artUri = it.thumbnailUrl,
-                                type = it.type.name,
-                            )
-                        }
+                        .map { it.toYtCollection() }
+                    val title = page.title.ifBlank { "Collection" }
+                    val subtitle = page.strapline ?: page.subtitle ?: ""
+                    val isArtist = page.type.name.equals("ARTIST", ignoreCase = true)
+                    val isPlaylist = page.type.name.equals("PLAYLIST", ignoreCase = true)
+                    // Resolve Apple Music portrait/artwork before emitting so Artist/Album pages never flash YT art first
+                    val appleMatch = if (!isPlaylist && _uiState.value.preferences.appleMusicCrossMatch) {
+                        runCatching {
+                            AppleMusicMatcher.matchCollection(title = title, subtitle = subtitle, isArtist = isArtist)
+                        }.getOrNull()
+                    } else null
+                    val enrichedMeta = page.meta ?: listOfNotNull(appleMatch?.genre, appleMatch?.releaseYear)
+                        .takeIf { it.isNotEmpty() }?.joinToString(" · ")
                     YtCollectionDetail(
                         browseId = page.browseId,
-                        title = page.title.ifBlank { "Collection" },
-                        subtitle = page.strapline ?: page.subtitle ?: "",
-                        meta = page.meta,
-                        artUri = page.thumbnailUrl ?: tracks.firstOrNull()?.artUri,
+                        title = title,
+                        subtitle = subtitle,
+                        meta = enrichedMeta,
+                        artUri = appleMatch?.artworkUrl ?: page.thumbnailUrl ?: tracks.firstOrNull()?.artUri,
+                        upgradedArtUri = appleMatch?.artworkUrl,
+                        motionPosterUrl = appleMatch?.motionPosterUrl,
                         type = page.type.name,
                         tracks = tracks,
                         albums = subAlbums,
@@ -490,36 +576,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (detail != null) {
                 _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = detail) }
-                // Only enrich ALBUM and ARTIST with Apple Music curated portraits & Motion Posters (NEVER PLAYLIST!)
-                val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
-                val isPlaylist = detail.type.equals("PLAYLIST", ignoreCase = true)
-                if (!isPlaylist) {
-                    launch {
-                        val match = AppleMusicMatcher.matchCollection(
-                            title = detail.title,
-                            subtitle = detail.subtitle,
-                            isArtist = isArtist,
-                        )
-                        if (match != null && (match.motionPosterUrl != null || match.artworkUrl != null)) {
-                            _uiState.update { state ->
-                                val cur = state.activeYtCollection
-                                if (cur != null && cur.browseId == detail.browseId) {
-                                    val enrichedMeta = cur.meta ?: listOfNotNull(match.genre, match.releaseYear)
-                                        .takeIf { it.isNotEmpty() }?.joinToString(" · ")
-                                    state.copy(
-                                        activeYtCollection = cur.copy(
-                                            upgradedArtUri = match.artworkUrl,
-                                            motionPosterUrl = match.motionPosterUrl,
-                                            meta = enrichedMeta,
-                                        ),
-                                    )
-                                } else {
-                                    state
-                                }
-                            }
-                        }
-                    }
-                }
+                enrichAppleArtInBackground(detail.tracks.take(24))
+                enrichCollectionsAppleArtInBackground(detail.albums.take(16))
             } else {
                 _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = null) }
                 Toast.makeText(ctx, "Couldn't load page", Toast.LENGTH_SHORT).show()
@@ -1284,61 +1342,76 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         searchJob = viewModelScope.launch {
             _uiState.update { it.copy(isSearchingYt = true) }
             delay(320L)
-            val bundle = withContext(Dispatchers.IO) {
-                runCatching {
-                    val res = InnerTube.search(trimmed)
-                    val songs = buildList {
-                        res.topSong?.let { add(it) }
-                        addAll(res.songs)
-                    }.distinctBy { it.id }.take(20).map { it.toCadenceTrack() }
+            var bundle: Triple<List<Track>, List<YtCollection>, List<YtCollection>> = Triple(emptyList(), emptyList(), emptyList())
+            var applePlaylists: List<YtCollection> = emptyList()
+            var appleAlbums: List<YtCollection> = emptyList()
+            withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val ytDef = async {
+                        runCatching {
+                            val res = InnerTube.search(trimmed)
+                            val songs = buildList {
+                                res.topSong?.let { add(it) }
+                                addAll(res.songs)
+                            }.distinctBy { it.id }
+                                .map { it.toCadenceTrack() }
+                                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.artist) }
+                                .take(20)
 
-                    val artists = buildList {
-                        res.topCollection?.takeIf { it.type.name == "ARTIST" }?.let { add(it) }
-                        addAll(res.artists)
-                    }.distinctBy { it.browseId }.take(10).map {
-                        YtCollection(
-                            browseId = it.browseId,
-                            title = it.title,
-                            subtitle = it.subtitle ?: "Artist",
-                            artUri = it.thumbnailUrl,
-                            type = "ARTIST",
-                        )
-                    }
+                            val artists = buildList {
+                                res.topCollection?.takeIf { it.type.name == "ARTIST" }?.let { add(it) }
+                                addAll(res.artists)
+                            }.distinctBy { it.browseId }
+                                .map { it.toYtCollection().copy(type = "ARTIST") }
+                                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
+                                .take(10)
 
-                    val albums = buildList {
-                        res.topCollection?.takeIf { it.type.name == "ALBUM" }?.let { add(it) }
-                        addAll(res.albums)
-                    }.distinctBy { it.browseId }.take(12).map {
-                        YtCollection(
-                            browseId = it.browseId,
-                            title = it.title,
-                            subtitle = it.subtitle ?: "Album",
-                            artUri = it.thumbnailUrl,
-                            type = "ALBUM",
-                        )
+                            val albums = buildList {
+                                res.topCollection?.takeIf { it.type.name == "ALBUM" }?.let { add(it) }
+                                addAll(res.albums)
+                            }.distinctBy { it.browseId }
+                                .map { it.toYtCollection().copy(type = "ALBUM") }
+                                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
+                                .take(12)
+                            Triple(songs, artists, albums)
+                        }.getOrElse {
+                            val fallbackSongs = runCatching {
+                                InnerTube.searchSongs(trimmed).distinctBy { it.id }
+                                    .map { it.toCadenceTrack() }
+                                    .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.artist) }
+                                    .take(20)
+                            }.getOrDefault(emptyList())
+                            Triple(fallbackSongs, emptyList(), emptyList())
+                        }
                     }
-                    Triple(songs, artists, albums)
-                }.getOrElse {
-                    val fallbackSongs = runCatching {
-                        InnerTube.searchSongs(trimmed).distinctBy { it.id }.take(20).map { it.toCadenceTrack() }
-                    }.getOrDefault(emptyList())
-                    Triple(fallbackSongs, emptyList(), emptyList())
+                    val plDef = async {
+                        runCatching { AppleMusicMatcher.searchEditorialPlaylists(trimmed) }.getOrDefault(emptyList())
+                    }
+                    val alDef = async {
+                        runCatching { AppleMusicMatcher.searchCatalogAlbums(trimmed) }.getOrDefault(emptyList())
+                    }
+                    bundle = ytDef.await()
+                    applePlaylists = plDef.await()
+                        .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
+                    appleAlbums = alDef.await()
+                        .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
                 }
             }
-            val applePlaylists = runCatching {
-                AppleMusicMatcher.searchEditorialPlaylists(trimmed)
-            }.getOrDefault(emptyList())
+            val mergedAlbums = (appleAlbums + bundle.third)
+                .distinctBy { it.title.lowercase().replace(Regex("[^a-z0-9]"), "") }
+                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
+                .take(14)
             _uiState.update {
                 it.copy(
                     ytSearchResults = bundle.first,
                     ytSearchArtists = bundle.second,
-                    ytSearchAlbums = bundle.third,
+                    ytSearchAlbums = mergedAlbums,
                     appleSearchPlaylists = applePlaylists,
                     isSearchingYt = false,
                 )
             }
-            enrichAppleArtInBackground(bundle.first.take(12))
-            enrichCollectionsAppleArtInBackground((bundle.third + bundle.second).take(10))
+            enrichAppleArtInBackground(bundle.first.take(14))
+            enrichCollectionsAppleArtInBackground((mergedAlbums + bundle.second).take(14))
         }
     }
 
@@ -1809,10 +1882,44 @@ private fun parseDurationMs(text: String?): Long {
 }
 
 
-private fun CollectionItem.toYtCollection(): YtCollection = YtCollection(
-    browseId = browseId,
-    title = title,
-    subtitle = subtitle.orEmpty().ifBlank { type.name.lowercase().replaceFirstChar { it.uppercase() } },
-    artUri = thumbnailUrl?.let { hiResThumbnail(it, 544) },
-    type = type.name,
-)
+private val ytCollectionThumbFallbacks = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+private fun CollectionItem.toYtCollection(): YtCollection {
+    thumbnailUrl?.let { ytCollectionThumbFallbacks[browseId] = hiResThumbnail(it, 544) }
+    val sub = subtitle.orEmpty().ifBlank { type.name.lowercase().replaceFirstChar { it.uppercase() } }
+    val isArtist = type.name.equals("ARTIST", ignoreCase = true)
+    val cachedApple = AppleMusicMatcher.cachedCollectionArtworkUrl(title, sub, isArtist)
+    return YtCollection(
+        browseId = browseId,
+        title = title,
+        subtitle = sub,
+        artUri = cachedApple,
+        type = type.name,
+    )
+}
+
+private fun scoreSearchRelevance(query: String, title: String, subtitle: String): Int {
+    val q = query.trim().lowercase()
+    if (q.isBlank()) return 0
+    val t = title.lowercase()
+    val s = subtitle.lowercase()
+    val combined = "$t $s"
+    var score = 0
+    if (t == q) score += 120
+    else if (t.startsWith(q)) score += 75
+    else if (t.contains(q)) score += 45
+    if (s == q) score += 60
+    else if (s.startsWith(q)) score += 30
+    else if (s.contains(q)) score += 18
+    val tokens = q.split(Regex("\\s+")).filter { it.length >= 2 }
+    if (tokens.isNotEmpty()) {
+        val matched = tokens.count { combined.contains(it) }
+        score += (matched * 40) / tokens.size
+    }
+    // Penalize unofficial/derivative uploads unless explicitly requested
+    val noiseTerms = listOf("slowed", "reverb", "8d", "nightcore", "status", "ringtone", "whatsapp", "karaoke", "cover by")
+    for (term in noiseTerms) {
+        if (t.contains(term) && !q.contains(term)) score -= 35
+    }
+    return score
+}
