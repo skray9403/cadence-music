@@ -143,13 +143,13 @@ fun AppleMusicConnectPanel(
                 }
             }
             is AppleMusicAuthState.SignedIn -> {
-                Text("Connected\${state.storefront?.let { " · $it" } ?: ""}")
+                Text(if (state.storefront == null) "Connected" else "Connected · " + state.storefront)
                 TextButton(onClick = { scope.launch { authRepository.signOut() } }) {
                     Text("Disconnect")
                 }
             }
             is AppleMusicAuthState.Failed -> {
-                Text("Apple Music connection failed: \${state.reason}")
+                Text("Apple Music connection failed: " + state.reason)
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
