@@ -3,7 +3,7 @@ mod decrypt;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use jni::{
-    objects::{JByteArray, JClass, JObject, JString},
+    objects::{JByteArray, JObject, JString},
     sys::{jboolean, jbyteArray, jlong},
     JNIEnv,
 };
@@ -15,7 +15,7 @@ struct DecoderSession {
     template: Option<temari::Template>,
 }
 
-fn throw(env: &mut JNIEnv, message: &str) {
+fn throw<'local>(env: &mut JNIEnv<'local>, message: &str) {
     let _ = env.throw_new("java/lang/IllegalStateException", message);
 }
 
