@@ -33,7 +33,9 @@ jobs:
           if [ -d app/src/test/snapshots ] && [ -n "$(ls -A app/src/test/snapshots 2>/dev/null)" ]; then
             ROBO_TASK=":app:verifyRoborazziDebug"
           fi
-          gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :app:assembleDebugAndroidTest "$STABILITY_TASK" "$ROBO_TASK" :app:testDebugUnitTest --stacktrace
+          # Run stability gate before unit/androidTest compiles so Gradle 9.6 does not flag shared stability-info.json
+          gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark "$STABILITY_TASK" --stacktrace
+          gradle :app:assembleDebugAndroidTest "$ROBO_TASK" :app:testDebugUnitTest --stacktrace
       - name: Verify runtime-tracing & tracing-perfetto never leak into release
         run: |
           LEAKS=$(gradle :app:dependencies --configuration releaseRuntimeClasspath | grep -E "runtime-tracing|tracing-perfetto" || true)
