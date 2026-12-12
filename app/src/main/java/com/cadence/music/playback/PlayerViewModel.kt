@@ -1071,11 +1071,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setAutoDownloadOnPlay(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setAutoDownloadOnPlay(enabled) }
+        viewModelScope.launch { prefsRepo.setAutoDownloadOnPlay(enabled) }
     }
 
     fun setExportDownloadsToMusicFolder(enabled: Boolean) {
-        viewModelScope.launch { preferencesRepository.setExportDownloadsToMusicFolder(enabled) }
+        viewModelScope.launch { prefsRepo.setExportDownloadsToMusicFolder(enabled) }
     }
 
     fun downloadFromUrl(rawUrl: String) {
@@ -1108,10 +1108,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
                 !parsed.ytBrowseId.isNullOrBlank() -> {
-                    val detail = withContext(Dispatchers.IO) {
-                        runCatching { InnerTube.browseCollection(parsed.ytBrowseId) }.getOrNull()
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            val page = InnerTube.browse(parsed.ytBrowseId)
+                            val directSongs = page.songs.map { it.toCadenceTrack() }
+                            if (directSongs.isNotEmpty()) {
+                                directSongs
+                            } else {
+                                page.shelves.flatMap { it.items.filterIsInstance<SongItem>() }
+                                    .distinctBy { it.id }
+                                    .map { it.toCadenceTrack() }
+                            }
+                        }.getOrDefault(emptyList())
                     }
-                    detail?.tracks.orEmpty()
                 }
                 parsed.trackQueries.isNotEmpty() -> {
                     _uiState.update { it.copy(importStatusMessage = "musicdl: matching ${parsed.trackQueries.size} tracks…") }
