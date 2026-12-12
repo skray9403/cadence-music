@@ -42,6 +42,12 @@ class AppleMusicWrapperClient(
     suspend fun getSession(): WrapperSession =
         http.get(url("/session")).readJson(json)
 
+    suspend fun getPendingChallenge(): WrapperLoginReply? {
+        val response = http.get(url("/session/challenge"))
+        if (response.status == HttpStatusCode.NotFound) return null
+        return response.readJson(json)
+    }
+
     suspend fun restoreSession(): WrapperSession {
         val response = http.post(url("/session/restore"))
         if (response.status == HttpStatusCode.NotFound) {
