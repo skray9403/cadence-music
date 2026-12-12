@@ -274,7 +274,13 @@ object LyricsRepository {
             return@withContext localDoc
         }
 
-        // 4. Apple Music TTML syllable/word-synced lyrics (true per-word & per-syllable timing)
+        // 4a. LyricsPlus v2 (Apple Music / Musixmatch true word & syllable-synced JSON, no API key)
+        fetchLyricsPlusWordLyrics(track)?.let { lpDoc ->
+            lruCache[key] = lpDoc
+            return@withContext lpDoc
+        }
+
+        // 4b. Apple Music TTML fallback (boidu.dev cached hits)
         fetchAppleTtmlLyrics(track)?.let { ttmlDoc ->
             lruCache[key] = ttmlDoc
             return@withContext ttmlDoc
@@ -382,6 +388,89 @@ object LyricsRepository {
     }
 
 
+    private fun fetchLyricsPlusWordLyrics(track: Track): LyricsDocument? = runCatching {
+        val cleanTitle = AppleMusicMatcher.cleanTitle(track.title).ifBlank { track.title }
+        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
+        val qTitle = java.net.URLEncoder.encode(cleanTitle, "UTF-8")
+        val qArtist = java.net.URLEncoder.encode(primaryArtist, "UTF-8")
+        val url = java.net.URL("https://lyricsplus.binimum.org/v2/lyrics/get?title=$qTitle&artist=$qArtist")
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 8000
+            readTimeout = 10000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36")
+            setRequestProperty("Accept", "application/json")
+        }
+        val body = try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+        val root = org.json.JSONObject(body)
+        val arr = root.optJSONArray("lyrics") ?: return@runCatching null
+        if (arr.length() == 0) return@runCatching null
+        val sourceTag = root.optJSONObject("metadata")?.optString("source")?.takeIf { it.isNotBlank() } ?: "Apple"
+        val lines = mutableListOf<SyncedLyricLine>()
+        var hasWordSync = false
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val startMs = item.optLong("time", -1L)
+            if (startMs < 0L) continue
+            val durMs = item.optLong("duration", 3000L).coerceAtLeast(300L)
+            val endMs = startMs + durMs
+            val syllabus = item.optJSONArray("syllabus")
+            val words = mutableListOf<WordTiming>()
+            val textBuilder = StringBuilder()
+            if (syllabus != null && syllabus.length() > 0) {
+                for (j in 0 until syllabus.length()) {
+                    val w = syllabus.optJSONObject(j) ?: continue
+                    if (w.optBoolean("isBackground", false)) continue
+                    val wStart = w.optLong("time", -1L)
+                    if (wStart < 0L) continue
+                    val wDur = w.optLong("duration", 120L).coerceAtLeast(60L)
+                    val wText = w.optString("text", "")
+                    if (wText.isEmpty()) continue
+                    words += WordTiming(
+                        startMs = wStart,
+                        endMs = wStart + wDur,
+                        text = wText,
+                    )
+                    textBuilder.append(wText)
+                }
+            }
+            val finalText = if (words.isNotEmpty()) {
+                hasWordSync = true
+                textBuilder.toString().trimEnd()
+            } else {
+                item.optString("text", "").trim()
+            }
+            if (finalText.isBlank()) continue
+            val normalizedWords = if (words.isNotEmpty()) {
+                val last = words.last()
+                if (last.text.endsWith(" ")) {
+                    words.dropLast(1) + last.copy(text = last.text.trimEnd())
+                } else words
+            } else emptyList()
+            lines += SyncedLyricLine(
+                startMs = startMs,
+                endMs = endMs,
+                text = finalText,
+                words = normalizedWords,
+                romanization = LyricsRomanizer.romanizeIfNonLatin(finalText),
+            )
+        }
+        if (lines.isEmpty()) return@runCatching null
+        LyricsDocument(
+            lines = lines.sortedBy { it.startMs },
+            source = if (sourceTag.equals("Apple", ignoreCase = true)) "Apple Music" else sourceTag,
+            offsetMs = 0L,
+            isWordSynced = hasWordSync,
+            isSynced = true,
+        )
+    }.getOrNull()
+
     private fun fetchAppleTtmlLyrics(track: Track): LyricsDocument? = runCatching {
         val cleanTitle = AppleMusicMatcher.cleanTitle(track.title).ifBlank { track.title }
         val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
@@ -392,8 +481,8 @@ object LyricsRepository {
         // while ?s=&a= hits cached Apple Music Word-synced TTML directly without an API key.
         val url = java.net.URL("https://lyrics-api.boidu.dev/getLyrics?s=$qTitle&a=$qArtist")
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-            connectTimeout = 4500
-            readTimeout = 4500
+            connectTimeout = 8000
+            readTimeout = 12000
             requestMethod = "GET"
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36")
             setRequestProperty("Accept", "application/json")
