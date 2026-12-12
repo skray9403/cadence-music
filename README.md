@@ -11,5 +11,7 @@ Services key for the first-time setup. See
 architecture, licensing and known limitations.
 
 Local audio and YouTube Music continue to use Cadence's existing Media3
-playback service. Apple Music audio is rendered by MusicKit's protected WebView
-pipeline and is not decoded by ExoPlayer.
+playback service. Apple Music includes catalog search, library playlist
+browsing and direct MusicKit playback controls. Its protected WebView audio is
+not decoded by ExoPlayer, so it does not use Cadence's DSP chain or the
+existing Media3 session.

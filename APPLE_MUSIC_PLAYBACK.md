@@ -19,8 +19,9 @@ In Cadence:
 2. Enter the Team ID and Media Services Key ID.
 3. Paste the contents of the `.p8` file and select **Save key and continue**.
 4. Select **Authorize with Apple** and complete Apple's authorization window.
-5. Search for a song. Apple Music catalog results appear in a separate Apple
-   Music section; tapping one starts playback through MusicKit.
+5. Open the Library screen to load your Apple Music playlists, or search for a
+   song. Apple Music catalog results appear in a separate Apple Music section;
+   tapping one starts playback through MusicKit.
 
 The developer key is encrypted with AES-GCM using a key stored in Android
 Keystore. Cadence signs short-lived ES256 developer tokens locally. The
@@ -66,16 +67,17 @@ Implemented in the current branch:
 - Apple authorization through MusicKit JS.
 - Catalog song search integrated into Cadence Search.
 - Direct MusicKit playback for a selected catalog song.
-- Direct MusicKit queue support for catalog/library songs with IDs.
-- Basic Play/Pause and Next controls routed to MusicKit.
+- Direct MusicKit queue support for catalog and library songs.
+- Apple Music library playlist list and track browsing in Cadence Library.
+- Playlist queue playback, including starting from a selected track.
+- Play/Pause, Next, Previous and seek controls routed through MusicKit.
+- Live playback position and duration updates for the in-app progress bar.
 
 Not yet implemented or validated:
-- Dedicated Apple Music library, playlist and album browsing UI. The
-  underlying MusicKit bridge exposes library playlist APIs, but Cadence does
-  not yet surface a full Library screen for them.
-- Previous-track queue navigation and seeking. The current Android bridge does
-  not expose those controls; Cadence's previous action restarts the current
-  Apple track.
+- Full Apple Music library parity, including dedicated album browsing and a
+  first-class saved-songs/favorites collection.
+- Android MediaSession integration, lock-screen/notification controls and
+  reliable background playback for WebView-owned audio.
 - Android MediaSession, lock-screen/notification controls and reliable
   background playback for WebView-owned audio.
 - Cadence DSP processing for Apple Music. MusicKit renders the protected audio
