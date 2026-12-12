@@ -13,6 +13,22 @@ public fun com.cadence.music.applemusic.AppleMusicConnectPanel(modifier: android
     - onConnectionChanged: STABLE (function type)
 
 @Composable
+private fun com.cadence.music.applemusic.AppleMusicCookieLoginDialog(onDismiss: kotlin.Function0<kotlin.Unit>, onUseSession: kotlin.Function1<kotlin.String, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onDismiss: STABLE (function type)
+    - onUseSession: STABLE (function type)
+
+@Composable
+internal fun com.cadence.music.applemusic.AppleMusicDirectConnectPanel(manager: com.cadence.music.applemusic.AppleMusicDirectSessionManager, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+  skippable: false
+  restartable: true
+  params:
+    - manager: UNSTABLE (has mutable properties or unstable members)
+    - modifier: STABLE (marked @Stable or @Immutable)
+
+@Composable
 private fun com.cadence.music.audio.dsp.AutoEqImportDialog(onDismiss: kotlin.Function0<kotlin.Unit>, onImported: kotlin.Function1<com.cadence.music.audio.dsp.AutoEqParser.ParsedProfile, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
