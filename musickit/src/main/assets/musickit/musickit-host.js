@@ -200,7 +200,12 @@
     configure: async function (args) {
       if (!window.MusicKit) { throw new Error("MusicKit JS has not loaded from Apple's CDN."); }
       if (args.appName) { app = { name: args.appName, build: args.appBuild || '0.1.0' }; }
-      await window.MusicKit.configure({ developerToken: args.token, app: app });
+      var cfg = { developerToken: args.token, app: app };
+      if (args.storefrontId) { cfg.storefrontId = args.storefrontId; }
+      if (window.MusicKit.PlaybackBitrate && window.MusicKit.PlaybackBitrate.HIGH) {
+        cfg.bitrate = window.MusicKit.PlaybackBitrate.HIGH;
+      }
+      await window.MusicKit.configure(cfg);
       music = attach(window.MusicKit.getInstance());
       await unlockAudio();
       return {
@@ -215,7 +220,12 @@
     // playback — the host re-applies the queue afterwards.
     reconfigure: async function (args) {
       if (!window.MusicKit) { throw new Error("MusicKit JS has not loaded from Apple's CDN."); }
-      await window.MusicKit.configure({ developerToken: args.token, app: app });
+      var cfg = { developerToken: args.token, app: app };
+      if (args.storefrontId) { cfg.storefrontId = args.storefrontId; }
+      if (window.MusicKit.PlaybackBitrate && window.MusicKit.PlaybackBitrate.HIGH) {
+        cfg.bitrate = window.MusicKit.PlaybackBitrate.HIGH;
+      }
+      await window.MusicKit.configure(cfg);
       music = attach(window.MusicKit.getInstance());
       return {
         version: window.MusicKit.version || null,

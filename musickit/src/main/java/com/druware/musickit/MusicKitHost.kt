@@ -363,7 +363,7 @@ class MusicKitHost private constructor(
 
     private suspend fun rotateCore() {
         val token = options.developerTokenProvider.getToken(forceRefresh = true)
-        val configured = bridge.reconfigure(token.token)
+        val configured = bridge.reconfigure(token.token, storefrontId ?: options.storefrontId)
 
         developerTokenExpiresAt = token.expiresAt
         storefrontId = configured.storefrontId ?: storefrontId
@@ -550,7 +550,7 @@ class MusicKitHost private constructor(
                 }
 
                 val token = options.developerTokenProvider.getToken(forceRefresh = false)
-                val configured = bridge.configure(token.token, options.appName, options.appBuild)
+                val configured = bridge.configure(token.token, options.appName, options.appBuild, options.storefrontId)
 
                 built.developerTokenExpiresAt = token.expiresAt
                 built.storefrontId = configured.storefrontId

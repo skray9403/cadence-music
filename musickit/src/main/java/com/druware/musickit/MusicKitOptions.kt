@@ -27,6 +27,7 @@ class MusicKitOptions(
     val activity: Activity,
     val appName: String = "Druware.MusicKit",
     val appBuild: String = "0.1.0",
+    val storefrontId: String? = null,
     val rotationLeadTime: Duration = 10.minutes,
     val callTimeout: Duration = 30.seconds,
     val authorizeTimeout: Duration = 3.minutes,

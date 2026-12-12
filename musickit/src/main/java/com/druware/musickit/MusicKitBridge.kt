@@ -246,7 +246,12 @@ internal class MusicKitBridge(
      * @param appName the application name Apple's sign-in popup shows.
      * @param appBuild the application build reported alongside the name.
      */
-    suspend fun configure(developerToken: String, appName: String, appBuild: String): ConfigureResult =
+    suspend fun configure(
+        developerToken: String,
+        appName: String,
+        appBuild: String,
+        storefrontId: String? = null,
+    ): ConfigureResult =
         decode(
             invoke(
                 "configure",
@@ -254,6 +259,7 @@ internal class MusicKitBridge(
                     put("token", developerToken)
                     put("appName", appName)
                     put("appBuild", appBuild)
+                    if (!storefrontId.isNullOrBlank()) put("storefrontId", storefrontId)
                 },
                 callTimeout,
             ),

@@ -147,10 +147,23 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
 
     suspend fun authorize() {
         val previous = mutableState.value as? AppleMusicDirectState.Connected
+        mutablePlaybackError.value = null
         mutableState.value = AppleMusicDirectState.Authorizing
         try {
             val activeHost = ensureMusicKitHost()
-            val status = activeHost.requestAuthorization()
+            val status = try {
+                activeHost.requestAuthorization()
+            } catch (firstError: Throwable) {
+                if (firstError is CancellationException) throw firstError
+                val msg = firstError.message.orEmpty()
+                if (msg.contains("Storefront", ignoreCase = true) || msg.contains("401", ignoreCase = true)) {
+                    // Apple's api.music.apple.com edge pool intermittently rejects storefront lookups (FB25810322).
+                    kotlinx.coroutines.delay(500L)
+                    activeHost.requestAuthorization()
+                } else {
+                    throw firstError
+                }
+            }
             mutableState.value = if (status == MusicAuthorizationStatus.Authorized) {
                 AppleMusicDirectState.Connected(
                     storefront = storefrontId ?: previous?.storefront,
@@ -162,9 +175,16 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             }
         } catch (error: Throwable) {
             if (error is CancellationException) throw error
-            mutableState.value = AppleMusicDirectState.Failed(
-                error.message?.takeIf { it.isNotBlank() } ?: "Apple Music playback authorization failed.",
-            )
+            val message = error.message?.takeIf { it.isNotBlank() }
+                ?: "Apple Music playback authorization failed."
+            if (previous != null) {
+                // Keep the already-validated library session intact instead of kicking the user out.
+                mutablePlaybackError.value =
+                    "$message Tap Enable protected playback to retry (Apple's edge servers occasionally reject the first attempt)."
+                mutableState.value = previous.copy(playbackAuthorized = false)
+            } else {
+                mutableState.value = AppleMusicDirectState.Failed(message)
+            }
         }
     }
 
@@ -331,6 +351,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
                 activity = activity,
                 appName = "Cadence",
                 appBuild = "1.0",
+                    storefrontId = storefrontId,
             ),
         )
         host = created
