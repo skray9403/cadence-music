@@ -1,5 +1,5 @@
 -- gpu_blur_audit.sql
--- 1. RenderThread DrawFrame & GPU stall breakdown
+-- RenderThread DrawFrame & GPU stall breakdown (120 Hz budget = 8.33 ms)
 WITH rt_slices AS (
     SELECT
         s.name,
@@ -33,15 +33,3 @@ SELECT
 FROM rt_slices
 GROUP BY name
 ORDER BY p99_ms DESC;
-
--- 2. App-side jank classification from FrameTimeline
-SELECT
-    jank_type,
-    COUNT(*) AS frame_count,
-    ROUND(MAX(dur / 1e6), 2) AS worst_frame_ms
-FROM actual_frame_timeline_slice a
-JOIN process p ON a.upid = p.upid
-WHERE p.name = 'com.cadence.music.m3e'
-  AND a.on_time_finish = 0
-GROUP BY jank_type
-ORDER BY frame_count DESC;

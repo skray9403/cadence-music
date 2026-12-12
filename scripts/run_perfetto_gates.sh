@@ -2,7 +2,7 @@
 set -euo pipefail
 
 TRACE_DIR="${1:-macrobenchmark/build/outputs/connected_android_test_additional_output/benchmark/connected}"
-QUERIES=("recomposition_audit.sql" "gpu_blur_audit.sql" "audio_latency_audit.sql")
+QUERIES=("recomposition_audit.sql" "gpu_blur_audit.sql" "frame_jank_audit.sql" "audio_latency_audit.sql")
 FAILED=0
 
 shopt -s nullglob
