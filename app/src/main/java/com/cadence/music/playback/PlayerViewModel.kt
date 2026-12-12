@@ -61,6 +61,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<PlayerUiState> = _uiState.asStateFlow()
 
     private var controller: MediaController? = null
+    private var activeAppleQueueEntries: List<AppleMusicQueueEntry> = emptyList()
     private var searchJob: Job? = null
     private var lyricsJob: Job? = null
     private var radioJob: Job? = null
@@ -376,13 +377,39 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             controller = mediaController
             mediaController.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
-                    if (_uiState.value.currentTrack?.contentUri != null) {
+                    if (_uiState.value.currentTrack != null) {
                         _uiState.update { it.copy(isPlaying = isPlaying) }
                     }
                 }
 
+                override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                    val adamId = mediaItem?.mediaId
+                        ?.takeIf { it.startsWith("apple:") }
+                        ?.removePrefix("apple:")
+                    val entry = adamId?.let { id ->
+                        activeAppleQueueEntries.firstOrNull { it.adamId == id }
+                    }
+                    if (entry != null) {
+                        _uiState.update {
+                            it.copy(
+                                currentTrack = entry.track,
+                                positionMs = 0L,
+                                durationMs = entry.track.durationMs,
+                                isPlaying = mediaController.isPlaying,
+                                lyricsDoc = null,
+                            )
+                        }
+                        resolveLyricsForTrack(entry.track)
+                    } else if (adamId == null) {
+                        activeAppleQueueEntries = emptyList()
+                    }
+                }
+
                 override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_ENDED && _uiState.value.currentTrack?.contentUri != null) {
+                    if (playbackState == Player.STATE_ENDED &&
+                        activeAppleQueueEntries.isEmpty() &&
+                        _uiState.value.currentTrack?.contentUri != null
+                    ) {
                         skipNext()
                     }
                 }
@@ -396,7 +423,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(250L)
                 val state = _uiState.value
                 val track = state.currentTrack ?: continue
-                if (track.contentUri != null && controller != null) {
+                if (controller?.currentMediaItem != null) {
                     val pos = (controller?.currentPosition ?: state.positionMs).coerceAtLeast(0L)
                     val rawDur = controller?.duration ?: -1L
                     val dur = if (rawDur > 0L) rawDur else track.durationMs.coerceAtLeast(1L)
@@ -441,6 +468,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playTrack(track: Track) {
+        activeAppleQueueEntries = emptyList()
+        controller?.shuffleModeEnabled = false
+        controller?.repeatMode = Player.REPEAT_MODE_OFF
         val ctx = getApplication<Application>()
         val offlineFile = track.ytVideoId?.let { CadenceDownloadManager.localFileFor(ctx, it) }
         val resolvedTrack = if (offlineFile != null) {
@@ -533,6 +563,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val mediaController = controller ?: return
         if (entries.isEmpty() || startIndex !in entries.indices) return
 
+        activeAppleQueueEntries = entries.toList()
+        mediaController.shuffleModeEnabled = _uiState.value.isShuffleEnabled
+        mediaController.repeatMode = when (_uiState.value.repeatMode) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+        }
         val mediaItems = entries.map { entry ->
             AppleMusicPlaybackRepository.mediaItem(
                 adamId = entry.adamId,
@@ -759,13 +796,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             nectarLinkManager.sendRemoteCommand(if (nextPlaying) "play" else "pause")
             return
         }
-        if (current.contentUri != null) {
+        if (current.contentUri != null || activeAppleQueueEntries.isNotEmpty()) {
             if (nextPlaying) controller?.play() else controller?.pause()
         }
     }
 
     fun skipNext() {
         val state = _uiState.value
+        if (activeAppleQueueEntries.isNotEmpty()) {
+            if (state.repeatMode == RepeatMode.ONE) {
+                controller?.seekToDefaultPosition()
+                controller?.play()
+            } else {
+                controller?.seekToNextMediaItem()
+            }
+            return
+        }
         val cur = state.currentTrack
         val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
         if (list.isEmpty()) return
@@ -783,7 +829,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun toggleShuffle() {
-        _uiState.update { it.copy(isShuffleEnabled = !it.isShuffleEnabled) }
+        val enabled = !_uiState.value.isShuffleEnabled
+        _uiState.update { it.copy(isShuffleEnabled = enabled) }
+        if (activeAppleQueueEntries.isNotEmpty()) {
+            controller?.shuffleModeEnabled = enabled
+        }
     }
 
     fun cycleRepeatMode() {
@@ -795,6 +845,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             state.copy(repeatMode = next)
         }
+        if (activeAppleQueueEntries.isNotEmpty()) {
+            controller?.repeatMode = when (next) {
+                RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+                RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+                RepeatMode.ONE -> Player.REPEAT_MODE_ONE
+            }
+        }
     }
 
     fun skipPrevious() {
@@ -804,6 +861,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (list.isEmpty()) return
         if (state.positionMs > 3_500L) {
             seekTo(0f)
+            return
+        }
+        if (activeAppleQueueEntries.isNotEmpty()) {
+            controller?.seekToPreviousMediaItem()
             return
         }
         val curIdx = list.indexOfFirst { it.id == cur?.id }
@@ -824,7 +885,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             nectarLinkManager.sendRemoteCommand("seek", targetMs)
             return
         }
-        if (_uiState.value.currentTrack?.contentUri != null) {
+        if (_uiState.value.currentTrack?.contentUri != null || activeAppleQueueEntries.isNotEmpty()) {
             controller?.seekTo(targetMs)
         }
     }
