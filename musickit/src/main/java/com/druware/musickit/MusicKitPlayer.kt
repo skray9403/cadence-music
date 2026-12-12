@@ -87,16 +87,30 @@ class MusicKitPlayer internal constructor(
      *   asked for.
      * @throws MusicKitException MusicKit accepted none of the songs.
      */
-    suspend fun setQueue(songs: List<MusicSong>): Int {
+    suspend fun setQueue(songs: List<MusicSong>, startIndex: Int = 0): Int {
+        require(
+            (songs.isEmpty() && startIndex == 0) ||
+                (songs.isNotEmpty() && startIndex in songs.indices),
+        ) { "The queue start index is outside the song list." }
         host.rotateIfNeeded(RotationTrigger.SetQueue)
 
         val queued = songs.toList()
         synchronized(sync) {
             queueState.value = queued
-            currentIndexState.value = if (queued.isEmpty()) -1 else 0
+            currentIndexState.value = if (queued.isEmpty()) -1 else startIndex
         }
 
-        return applyQueue(queued)
+        val count = applyQueue(queued)
+        if (count != queued.size) {
+            throw MusicKitException(
+                "Apple Music accepted an incomplete queue. Playback was not started because track positions could be wrong.",
+                "INCOMPLETE_QUEUE",
+            )
+        }
+        if (queued.isNotEmpty() && startIndex > 0) {
+            bridge.changeToMediaAtIndex(startIndex)
+        }
+        return count
     }
 
     /** Starts or resumes playback. */
@@ -227,18 +241,27 @@ class MusicKitPlayer internal constructor(
         playbackErrors.tryEmit(message)
     }
 
-    /** Re-applies the queue from one index onwards, after a rotation cleared MusicKit's own. */
+    /** Re-applies the full queue and restores its current index after token rotation. */
     private suspend fun reapplyFrom(index: Int) {
-        val remaining = synchronized(sync) {
+        val songs = synchronized(sync) {
             if (queueState.value.isEmpty()) {
                 return
             }
-
+            require(index in queueState.value.indices) { "The current queue index is invalid." }
             currentIndexState.value = index
-            queueState.value.drop(index)
+            queueState.value.toList()
         }
 
-        applyQueue(remaining)
+        val count = applyQueue(songs)
+        if (count != songs.size) {
+            throw MusicKitException(
+                "Apple Music accepted an incomplete queue during token refresh.",
+                "INCOMPLETE_QUEUE",
+            )
+        }
+        if (index > 0) {
+            bridge.changeToMediaAtIndex(index)
+        }
     }
 
     private suspend fun applyQueue(songs: List<MusicSong>): Int {
