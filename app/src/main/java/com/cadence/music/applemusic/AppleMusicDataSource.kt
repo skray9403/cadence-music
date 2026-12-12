@@ -90,6 +90,8 @@ class AppleMusicDataSource(
         upstream = null
         payload = null
         passThrough = false
+        currentUri = null
+        responseHeaders = emptyMap()
         offset = 0
     }
 
@@ -224,7 +226,7 @@ class AppleMusicPlaybackRuntime(
             if ((line.startsWith("#EXT-X-KEY:") || line.startsWith("#EXT-X-SESSION-KEY:")) &&
                 keyMethod(line) == "SAMPLE-AES"
             ) {
-                "#EXT-X-KEY:METHOD=NONE"
+                line.substringBefore(':') + ":METHOD=NONE"
             } else {
                 line
             }
