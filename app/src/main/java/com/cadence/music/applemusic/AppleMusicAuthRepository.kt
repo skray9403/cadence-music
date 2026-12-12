@@ -38,10 +38,17 @@ class AppleMusicAuthRepository(
                 runCatching { wrapper.restoreSession() }
                 session = wrapper.getSession()
             }
-            val result = if (session.state == "authenticated") {
-                AppleMusicAuthState.SignedIn(session.storefront)
-            } else {
-                AppleMusicAuthState.SignedOut
+            val result = when {
+                session.state == "authenticated" ->
+                    AppleMusicAuthState.SignedIn(session.storefront)
+                else -> {
+                    val pending = wrapper.getPendingChallenge()
+                    if (pending?.challengeId != null) {
+                        AppleMusicAuthState.RequiresTwoFactor(pending.challengeId)
+                    } else {
+                        AppleMusicAuthState.SignedOut
+                    }
+                }
             }
             mutableState.value = result
             result
@@ -84,10 +91,17 @@ class AppleMusicAuthRepository(
                 ?: return@withLock mutableState.value
             mutableState.value = AppleMusicAuthState.SigningIn
             try {
-                wrapper.submitTwoFactor(pending.challengeId, code.trim())
-                val session = wrapper.getSession()
-                if (session.state != "authenticated") error("Apple Account verification did not complete")
-                AppleMusicAuthState.SignedIn(session.storefront).also { mutableState.value = it }
+                val reply = wrapper.submitTwoFactor(pending.challengeId, code.trim())
+                if (reply.status == "challenge" && reply.challengeId != null) {
+                    AppleMusicAuthState.RequiresTwoFactor(reply.challengeId)
+                        .also { mutableState.value = it }
+                } else {
+                    val session = wrapper.getSession()
+                    if (session.state != "authenticated") {
+                        error("Apple Account verification did not complete")
+                    }
+                    AppleMusicAuthState.SignedIn(session.storefront).also { mutableState.value = it }
+                }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
                 AppleMusicAuthState.Failed(error.safeReason()).also { mutableState.value = it }
