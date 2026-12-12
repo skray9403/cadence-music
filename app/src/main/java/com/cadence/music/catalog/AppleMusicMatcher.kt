@@ -37,7 +37,18 @@ object AppleMusicMatcher {
     private val cache = LruCache<String, AppleMusicMatch>(256)
     private val motionCache = LruCache<String, String>(128)
     private const val NO_MOTION = "__NONE__"
+    private const val SQUARE_MOTION_SUFFIX = "#cadence_square"
     private val diskArtCache = ConcurrentHashMap<String, String>()
+
+    fun stripMotionTag(url: String): String = url.substringBefore(SQUARE_MOTION_SUFFIX)
+
+    fun isTallMotionPoster(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        if (url.endsWith(SQUARE_MOTION_SUFFIX)) return false
+        val lower = url.lowercase()
+        if (lower.contains("1x1") || lower.contains("square")) return false
+        return true
+    }
     private val missedArtKeys = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var diskCacheFile: File? = null
@@ -554,26 +565,39 @@ object AppleMusicMatcher {
         conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
     }.getOrNull()
 
+    private fun extractEditorialVideoUrl(ev: JSONObject?): String? {
+        if (ev == null) return null
+        val tall = listOf("motionDetailTall", "motionTallVideo3x4")
+            .firstNotNullOfOrNull { k ->
+                ev.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+            }
+        if (tall != null) return tall
+        val square = listOf("motionDetailSquare", "motionSquareVideo1x1")
+            .firstNotNullOfOrNull { k ->
+                ev.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+            }
+        return square?.let { "$it$SQUARE_MOTION_SUFFIX" }
+    }
+
     private fun fetchMotionPosterM3u8(albumUrl: String): String? {
         motionCache.get(albumUrl)?.let { cached ->
             return if (cached == NO_MOTION) null else cached
         }
         val cleanUrl = albumUrl.substringBefore("?")
+        var verifiedHttpSuccess = false
         // Primary: official Apple Music Web API editorialVideo (fast, reliable HLS .m3u8)
         val albumId = Regex("""/(\d{6,})(?:$|[/?])""").find(cleanUrl)?.groupValues?.getOrNull(1)
         if (!albumId.isNullOrBlank()) {
-            val apiJson = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/albums/$albumId?extend=editorialVideo")
+            val apiJson = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/albums/$albumId?extend=editorialVideo")
             if (!apiJson.isNullOrBlank()) {
+                verifiedHttpSuccess = true
                 val videoUrl = runCatching {
                     val ev = JSONObject(apiJson)
                         .optJSONArray("data")
                         ?.optJSONObject(0)
                         ?.optJSONObject("attributes")
                         ?.optJSONObject("editorialVideo")
-                    listOf("motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1")
-                        .firstNotNullOfOrNull { k ->
-                            ev?.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
-                        }
+                    extractEditorialVideoUrl(ev)
                 }.getOrNull()
                 if (!videoUrl.isNullOrBlank()) {
                     motionCache.put(albumUrl, videoUrl)
@@ -581,16 +605,26 @@ object AppleMusicMatcher {
                 }
             }
         }
-        val html = httpGet(cleanUrl, acceptHtml = true) ?: return null
+        val html = httpGet(cleanUrl, acceptHtml = true)
+        if (html == null) {
+            if (verifiedHttpSuccess) motionCache.put(albumUrl, NO_MOTION)
+            return null
+        }
 
-        val found = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
-            ?: editorialSquareRegex.find(html)?.groupValues?.getOrNull(1)
+        val tallFound = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
             ?: tallM3u8Regex.findAll(html)
                 .map { it.value }
                 .firstOrNull { it.contains("3x4", ignoreCase = true) || it.contains("tall", ignoreCase = true) }
-            ?: tallM3u8Regex.find(html)?.value
+        val squareFound = if (tallFound == null) {
+            editorialSquareRegex.find(html)?.groupValues?.getOrNull(1)
+                ?: tallM3u8Regex.find(html)?.value
+        } else null
 
-        val unescaped = found?.replace("\\/", "/")?.replace("\\u002F", "/")
+        val unescaped = when {
+            tallFound != null -> tallFound.replace("\\/", "/").replace("\\u002F", "/")
+            squareFound != null -> squareFound.replace("\\/", "/").replace("\\u002F", "/") + SQUARE_MOTION_SUFFIX
+            else -> null
+        }
         motionCache.put(albumUrl, unescaped ?: NO_MOTION)
         return unescaped
     }
@@ -600,7 +634,7 @@ object AppleMusicMatcher {
         val q = query.trim()
         if (q.length < 2) return@withContext emptyList()
         val encoded = URLEncoder.encode(q, "UTF-8")
-        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/search?term=$encoded&types=playlists&limit=12")
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/search?term=$encoded&types=playlists&limit=12")
             ?: return@withContext emptyList()
         runCatching {
             val data = JSONObject(body)
@@ -643,7 +677,7 @@ object AppleMusicMatcher {
         motionCache.get(cacheKey)?.let { cached ->
             return@withContext if (cached == NO_MOTION) null else cached
         }
-        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/playlists/$plId?extend=editorialVideo")
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/playlists/$plId?extend=editorialVideo")
             ?: return@withContext null
         val videoUrl = runCatching {
             val ev = JSONObject(body)
@@ -651,10 +685,7 @@ object AppleMusicMatcher {
                 ?.optJSONObject(0)
                 ?.optJSONObject("attributes")
                 ?.optJSONObject("editorialVideo")
-            listOf("motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1")
-                .firstNotNullOfOrNull { k ->
-                    ev?.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
-                }
+            extractEditorialVideoUrl(ev)
         }.getOrNull()
         motionCache.put(cacheKey, videoUrl ?: NO_MOTION)
         videoUrl
@@ -664,7 +695,7 @@ object AppleMusicMatcher {
         val plId = Regex("""(pl\.[A-Za-z0-9._-]+)""").find(playlistIdOrUrl)?.groupValues?.getOrNull(1)
             ?: playlistIdOrUrl.trim().takeIf { it.isNotBlank() }
             ?: return@withContext emptyList()
-        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/playlists/$plId/tracks?limit=100")
+        val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$activeStorefront/playlists/$plId/tracks?limit=100")
             ?: return@withContext emptyList()
         runCatching {
             val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
@@ -680,8 +711,19 @@ object AppleMusicMatcher {
     }
 
     @Volatile private var cachedWebDevToken: String? = null
+    @Volatile private var activeStorefront: String = "in"
     @Volatile var lastAppleLibraryError: String? = null
         private set
+
+    private fun detectUserStorefront(userToken: String): String {
+        val body = appleAmpGet("https://amp-api.music.apple.com/v1/me/storefront", userToken)
+            ?: return activeStorefront
+        val sf = runCatching {
+            JSONObject(body).optJSONArray("data")?.optJSONObject(0)?.optString("id")
+        }.getOrNull()?.trim()?.lowercase()?.takeIf { it.length in 2..3 }
+        if (sf != null) activeStorefront = sf
+        return activeStorefront
+    }
 
     private fun normalizeUserToken(raw: String): String {
         val trimmed = raw.trim().trim('"').trim('\'')
@@ -756,31 +798,56 @@ object AppleMusicMatcher {
 
     suspend fun fetchLibraryPlaylists(userToken: String): List<YtCollection> = withContext(Dispatchers.IO) {
         if (userToken.isBlank()) return@withContext emptyList()
+        detectUserStorefront(userToken)
         val out = mutableListOf<YtCollection>()
+        val seenIds = HashSet<String>()
 
-        val plBody = appleAmpGet("https://amp-api.music.apple.com/v1/me/library/playlists?limit=100", userToken)
-        if (plBody != null) {
-            runCatching {
-                val data = JSONObject(plBody).optJSONArray("data")
+        var nextUrl: String? = "https://amp-api.music.apple.com/v1/me/library/playlists?limit=100&include=catalog"
+        var page = 0
+        while (nextUrl != null && page < 3) {
+            page++
+            val plBody = appleAmpGet(nextUrl, userToken) ?: break
+            nextUrl = runCatching {
+                val root = JSONObject(plBody)
+                val data = root.optJSONArray("data")
                 if (data != null) {
                     for (i in 0 until data.length()) {
                         val item = data.optJSONObject(i) ?: continue
                         val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
                         val attrs = item.optJSONObject("attributes") ?: continue
                         val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
-                        val artUrl = attrs.optJSONObject("artwork")?.optString("url")
-                            ?.replace("{w}", "600")?.replace("{h}", "600")
+                        val catalogObj = item.optJSONObject("relationships")
+                            ?.optJSONObject("catalog")
+                            ?.optJSONArray("data")
+                            ?.optJSONObject(0)
+                        val globalId = catalogObj?.optString("id")?.takeIf { it.startsWith("pl.") }
+                            ?: attrs.optJSONObject("playParams")?.optString("globalId")?.takeIf { it.startsWith("pl.") }
+                        val catAttrs = catalogObj?.optJSONObject("attributes")
+                        val rawArt = catAttrs?.optJSONObject("artwork")?.optString("url")
                             ?.takeIf { it.startsWith("http") }
+                            ?: attrs.optJSONObject("artwork")?.optString("url")
+                                ?.takeIf { it.startsWith("http") }
+                        val artUrl = rawArt
+                            ?.replace("{w}", "600")
+                            ?.replace("{h}", "600")
+                            ?.replace("{f}", "jpg")
+                        val browseId = if (globalId != null) "APPLE_PL:$globalId" else "APPLE_LIB_PL:$id"
+                        if (!seenIds.add(browseId)) continue
+                        val subtitle = catAttrs?.optString("curatorName")?.takeIf { it.isNotBlank() }
+                            ?: if (globalId != null) "Apple Music Playlist" else "Library Playlist"
                         out += YtCollection(
-                            browseId = "APPLE_LIB_PL:$id",
+                            browseId = browseId,
                             title = name,
-                            subtitle = "Library Playlist",
+                            subtitle = subtitle,
                             artUri = artUrl,
                             type = "PLAYLIST",
                         )
                     }
                 }
-            }
+                root.optString("next").takeIf { it.isNotBlank() }?.let { rel ->
+                    if (rel.startsWith("http")) rel else "https://amp-api.music.apple.com$rel&include=catalog"
+                }
+            }.getOrNull()
         }
 
         val albBody = appleAmpGet("https://amp-api.music.apple.com/v1/me/library/albums?limit=50", userToken)
@@ -813,23 +880,47 @@ object AppleMusicMatcher {
 
     suspend fun fetchLibraryPlaylistTracks(userToken: String, playlistId: String, isAlbum: Boolean = false): List<String> = withContext(Dispatchers.IO) {
         if (userToken.isBlank() || playlistId.isBlank()) return@withContext emptyList()
+        detectUserStorefront(userToken)
         val endpoint = if (isAlbum) {
             "https://amp-api.music.apple.com/v1/me/library/albums/$playlistId/tracks?limit=100"
         } else {
             "https://amp-api.music.apple.com/v1/me/library/playlists/$playlistId/tracks?limit=100"
         }
-        val body = appleAmpGet(endpoint, userToken) ?: return@withContext emptyList()
-        runCatching {
-            val data = JSONObject(body).optJSONArray("data") ?: return@withContext emptyList()
-            buildList {
-                for (i in 0 until data.length()) {
-                    val attrs = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
-                    val title = attrs.optString("name").trim()
-                    val artist = attrs.optString("artistName").trim()
-                    if (title.isNotBlank()) add(if (artist.isNotBlank()) "$title $artist" else title)
+        val body = appleAmpGet(endpoint, userToken)
+        val directTracks = if (body != null) {
+            runCatching {
+                val data = JSONObject(body).optJSONArray("data") ?: return@runCatching emptyList()
+                buildList {
+                    for (i in 0 until data.length()) {
+                        val attrs = data.optJSONObject(i)?.optJSONObject("attributes") ?: continue
+                        val title = attrs.optString("name").trim()
+                        val artist = attrs.optString("artistName").trim()
+                        if (title.isNotBlank()) add(if (artist.isNotBlank()) "$title $artist" else title)
+                    }
                 }
-            }
-        }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
+        } else emptyList()
+        if (directTracks.isNotEmpty() || isAlbum) return@withContext directTracks
+
+        // Curated Apple Music playlists saved in library often require resolving their catalog pl.xxxx ID
+        val metaBody = appleAmpGet(
+            "https://amp-api.music.apple.com/v1/me/library/playlists/$playlistId?include=catalog",
+            userToken,
+        ) ?: return@withContext emptyList()
+        val catalogPlId = runCatching {
+            val item = JSONObject(metaBody).optJSONArray("data")?.optJSONObject(0)
+            item?.optJSONObject("relationships")
+                ?.optJSONObject("catalog")
+                ?.optJSONArray("data")
+                ?.optJSONObject(0)
+                ?.optString("id")
+                ?.takeIf { it.startsWith("pl.") }
+                ?: item?.optJSONObject("attributes")
+                    ?.optJSONObject("playParams")
+                    ?.optString("globalId")
+                    ?.takeIf { it.startsWith("pl.") }
+        }.getOrNull() ?: return@withContext emptyList()
+        fetchCatalogPlaylistTracks(catalogPlId)
     }
 
     private fun httpGet(url: String, acceptHtml: Boolean = false): String? = runCatching {

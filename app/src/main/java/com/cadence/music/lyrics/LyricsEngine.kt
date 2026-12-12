@@ -286,51 +286,7 @@ object LyricsRepository {
             return@withContext ttmlDoc
         }
 
-        // 5. NetEase YRC / LRC (supports true word-by-word timestamps on many tracks)
-        fetchNetEaseLyrics(track)?.let { neDoc ->
-            lruCache[key] = neDoc
-            return@withContext neDoc
-        }
-
-        // 5. LRCLIB synced (clean title + direct search for synced LRC)
-        val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
-        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
-            .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
-        val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
-
-        val lrcLib = runCatching { LrcLib.lyrics(cleanTitle, primaryArtist, durSec) }.getOrNull()
-            ?: runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
-
-        val syncedDirect = lrcLib?.synced
-        if (!syncedDirect.isNullOrEmpty()) {
-            val lines = syncedDirect.mapIndexed { idx, l ->
-                val nextMs = syncedDirect.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
-                SyncedLyricLine(
-                    startMs = l.timeMs,
-                    endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
-                    text = l.text.ifBlank { "• • •" },
-                    romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
-                )
-            }
-            val doc = LyricsDocument(lines = lines, source = "LRCLIB", isSynced = true)
-            lruCache[key] = doc
-            return@withContext doc
-        }
-
-        // Direct LRCLIB /api/search for best synced LRC matching clean title + artist + duration
-        fetchLrcLibSyncedSearch(cleanTitle, primaryArtist, track.durationMs)?.let { searchDoc ->
-            lruCache[key] = searchDoc
-            return@withContext searchDoc
-        }
-
-        if (lrcLib != null && !lrcLib.plain.isNullOrBlank()) {
-            LrcParser.parse(lrcLib.plain.orEmpty(), "LRCLIB", track.durationMs)?.let { plainDoc ->
-                lruCache[key] = plainDoc
-                return@withContext plainDoc
-            }
-        }
-
-        // 6. YouTube Music InnerTube fallback
+        // 5. YouTube Music InnerTube fallback (strict Apple Music -> YouTube Music chain)
         val videoId = track.ytVideoId
         if (videoId != null) {
             val yt = runCatching { InnerTube.lyrics(videoId) }.getOrNull()

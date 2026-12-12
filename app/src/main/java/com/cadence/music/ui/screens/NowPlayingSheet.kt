@@ -117,7 +117,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -246,6 +248,8 @@ private enum class PanelMode { Artwork, Lyrics }
 
 private const val CoverAspect = 0.76f
 
+private val LocalTallMotionReady = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
 @Composable
 fun NowPlayingSheet(
     uiState: PlayerUiState,
@@ -352,6 +356,8 @@ fun NowPlayingSheet(
                     }
                 },
         ) {
+            val tallMotionReady = remember(current.motionPosterUrl) { mutableStateOf(false) }
+            CompositionLocalProvider(LocalTallMotionReady provides tallMotionReady) {
             FullBleedArtwork(
                 artUri = current.artUri,
                 motionPosterUrl = current.motionPosterUrl,
@@ -407,8 +413,10 @@ fun NowPlayingSheet(
                     when (panel) {
                         PanelMode.Artwork -> Column(Modifier.fillMaxSize()) {
                             val context = LocalContext.current
-                            val hasMotionHero = !current.motionPosterUrl.isNullOrBlank()
-                            if (hasMotionHero) {
+                            val isTallMotion = com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(current.motionPosterUrl)
+                            val isSquareMotion = !current.motionPosterUrl.isNullOrBlank() && !isTallMotion
+                            val tallHeroVisible = isTallMotion && tallMotionReady.value
+                            if (tallHeroVisible) {
                                 Spacer(Modifier.weight(1f))
                             } else {
                                 val staticArtScale by animateFloatAsState(
@@ -460,6 +468,12 @@ fun NowPlayingSheet(
                                             contentScale = ContentScale.Crop,
                                             modifier = Modifier.fillMaxSize(),
                                         )
+                                        if (isSquareMotion && current.motionPosterUrl != null) {
+                                            MotionPosterLayer(
+                                                url = current.motionPosterUrl,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -1120,6 +1134,7 @@ fun NowPlayingSheet(
                     },
                 )
             }
+            }
         }
     }
 }
@@ -1358,48 +1373,20 @@ private fun FullBleedArtwork(
                 .graphicsLayer { alpha = if (breathingBackdropEnabled) 0.64f else 0.42f },
         )
 
-        if (!motionPosterUrl.isNullOrBlank()) {
-            val fgRequest = remember(data) {
-                ImageRequest.Builder(context)
-                    .data(data)
-                    .size(1080)
-                    .transformations(TrimBlackBarsTransformation())
-                    .crossfade(true)
-                    .build()
-            }
+        if (com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(motionPosterUrl) && motionPosterUrl != null) {
             Box(
                 artModifier
                     .fillMaxWidth()
                     .aspectRatio(CoverAspect)
-                    .graphicsLayer {
-                        alpha = sharpAlpha
-                        compositingStrategy = CompositingStrategy.Offscreen
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to Color.Black,
-                                0.56f to Color.Black,
-                                0.74f to Color.Black.copy(alpha = 0.48f),
-                                0.88f to Color.Black.copy(alpha = 0.08f),
-                                0.96f to Color.Transparent,
-                                1f to Color.Transparent,
-                            ),
-                            blendMode = BlendMode.DstIn,
-                        )
-                    },
+                    .graphicsLayer { alpha = sharpAlpha },
                 contentAlignment = Alignment.TopCenter,
             ) {
-                AsyncImage(
-                    model = fgRequest,
-                    contentDescription = null,
-                    placeholder = lastFgPainter,
-                    error = lastFgPainter,
-                    onSuccess = { lastFgPainter = it.painter },
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                if (sharp) {
+                    MotionPosterLayer(
+                        url = motionPosterUrl,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 // Soft top scrim so status bar icons remain legible over tall motion artwork
                 Box(
                     Modifier
@@ -1412,12 +1399,21 @@ private fun FullBleedArtwork(
                             ),
                         ),
                 )
-                if (sharp) {
-                    MotionPosterLayer(
-                        url = motionPosterUrl,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
+                // Smooth bottom feather into the ambient palette without Offscreen/DstIn TextureView clipping
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.46f)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.38f to palette.top.copy(alpha = 0.45f),
+                                0.76f to palette.bottom.copy(alpha = 0.86f),
+                                1f to palette.bottom,
+                            ),
+                        ),
+                )
             }
         }
 
@@ -2763,10 +2759,13 @@ internal fun MotionPosterLayer(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    var videoReady by remember(url) { mutableStateOf(false) }
+    val cleanUrl = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.stripMotionTag(url) }
+    val isTall = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(url) }
+    val tallReadyState = LocalTallMotionReady.current
+    var videoReady by remember(cleanUrl) { mutableStateOf(false) }
     val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(340), label = "motionAlpha")
 
-    val exoPlayer = remember(url) {
+    val exoPlayer = remember(cleanUrl) {
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(buildUponParameters().setForceHighestSupportedBitrate(true))
         }
@@ -2777,10 +2776,11 @@ internal fun MotionPosterLayer(
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ONE
                 playWhenReady = true
-                setMediaItem(MediaItem.fromUri(url))
+                setMediaItem(MediaItem.fromUri(cleanUrl))
                 addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         videoReady = true
+                        if (isTall) tallReadyState?.value = true
                     }
                 })
                 prepare()

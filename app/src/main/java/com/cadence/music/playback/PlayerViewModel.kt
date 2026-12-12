@@ -265,16 +265,30 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun enrichAppleArtInBackground(candidates: List<Track>) {
-        if (!_uiState.value.preferences.appleMusicCrossMatch) return
-        viewModelScope.launch {
-            for (t in candidates) {
-                val cached = AppleMusicMatcher.cachedArtworkUrl(t.title, t.artist, t.ytVideoId)
-                val art = cached ?: AppleMusicMatcher.resolveArtworkOnly(t) ?: continue
-                if (art == t.artUri) continue
-                // Only patch immediately if the track had no thumbnail yet (prevents visible delayed thumbnail swaps)
-                if (!t.artUri.isNullOrBlank()) continue
-                fun patch(item: Track): Track =
-                    if (item.id == t.id && item.ytVideoId == t.ytVideoId && item.artUri.isNullOrBlank()) item.copy(artUri = art) else item
+        val useApple = _uiState.value.preferences.appleMusicCrossMatch
+        viewModelScope.launch(Dispatchers.IO) {
+            val pending = candidates.filter { it.artUri.isNullOrBlank() }
+            if (pending.isEmpty()) return@launch
+            pending.chunked(6).forEach { batch ->
+                val resolved = coroutineScope {
+                    batch.map { t ->
+                        async {
+                            val appleArt = if (useApple) {
+                                AppleMusicMatcher.cachedArtworkUrl(t.title, t.artist, t.ytVideoId)
+                                    ?: AppleMusicMatcher.resolveArtworkOnly(t)
+                            } else null
+                            val finalArt = appleArt ?: t.ytVideoId?.let { ytThumbFallbacks[it] }
+                            t to finalArt
+                        }
+                    }.awaitAll()
+                }.filter { it.second != null }
+                if (resolved.isEmpty()) return@forEach
+                val artByKey = resolved.associate { (t, art) -> (t.id to t.ytVideoId) to art!! }
+                fun patch(item: Track): Track {
+                    if (!item.artUri.isNullOrBlank()) return item
+                    val resolvedArt = artByKey[item.id to item.ytVideoId] ?: return item
+                    return item.copy(artUri = resolvedArt)
+                }
                 _uiState.update { state ->
                     state.copy(
                         tracks = state.tracks.map(::patch),
@@ -283,6 +297,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         ytSearchResults = state.ytSearchResults.map(::patch),
                         ytHomeShelves = state.ytHomeShelves.map { sh -> sh.copy(tracks = sh.tracks.map(::patch)) },
                         currentTrack = state.currentTrack?.let(::patch),
+                        activeYtCollection = state.activeYtCollection?.let { col ->
+                            col.copy(tracks = col.tracks.map(::patch))
+                        },
                     )
                 }
             }
@@ -830,7 +847,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val matched = AppleMusicMatcher.match(track)
             if (matched == null) {
                 // Only fall back to YouTube artwork when Apple Music returns no match
-                val fallbackArt = quickAppleArt ?: track.artUri
+                val fallbackArt = quickAppleArt ?: track.artUri ?: track.ytVideoId?.let { ytThumbFallbacks[it] }
                 if (!fallbackArt.isNullOrBlank()) {
                     _uiState.update { state ->
                         val isSame = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
@@ -847,7 +864,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val stableArt = if (!existingArt.isNullOrBlank() && existingArt.contains("mzstatic.com")) {
                 existingArt
             } else {
-                matched.artworkUrl ?: quickAppleArt ?: track.artUri
+                matched.artworkUrl ?: quickAppleArt ?: track.artUri ?: track.ytVideoId?.let { ytThumbFallbacks[it] }
             }
             val upgraded = track.copy(
                 title = matched.title,
@@ -1747,9 +1764,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 }
 
+private val ytThumbFallbacks = java.util.concurrent.ConcurrentHashMap<String, String>()
+
 private fun SongItem.toCadenceTrack(): Track {
     val durMs = parseDurationMs(durationText)
     val numericId = id.hashCode().toLong() and 0x7FFFFFFFL or 0x40000000L
+    thumbnailUrl?.let { ytThumbFallbacks[id] = hiResThumbnail(it, 544) }
     return Track(
         id = numericId,
         title = title,
@@ -1758,8 +1778,7 @@ private fun SongItem.toCadenceTrack(): Track {
         albumId = (albumId ?: id).hashCode().toLong(),
         durationMs = durMs,
         contentUri = CadencePlaybackService.ytPlaceholderUri(id),
-        artUri = AppleMusicMatcher.cachedArtworkUrl(title, artists.ifBlank { "YouTube Music" }, id)
-            ?: thumbnailUrl?.let { hiResThumbnail(it, 544) },
+        artUri = AppleMusicMatcher.cachedArtworkUrl(title, artists.ifBlank { "YouTube Music" }, id),
         motionPosterUrl = AppleMusicMatcher.cachedMotionPosterUrl(title, artists.ifBlank { "YouTube Music" }, id),
         paletteKey = "cobalt",
         codecLabel = "YT Music",
