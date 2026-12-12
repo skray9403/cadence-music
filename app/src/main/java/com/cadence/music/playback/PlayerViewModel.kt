@@ -31,6 +31,7 @@ import com.cadence.music.lyrics.LyricsRepository
 import com.cadence.music.lyrics.LyricsRomanizer
 import com.cadence.music.lyrics.SyncedLyricLine
 import com.cadence.music.model.Album
+import com.cadence.music.model.AppleMusicLibraryPlaylist
 import com.cadence.music.model.LibraryFilter
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
@@ -74,6 +75,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var appleMusicStateJob: Job? = null
     private var appleMusicPlayerJob: Job? = null
     private var appleMusicSongJob: Job? = null
+    private var appleMusicLibraryJob: Job? = null
     private var appleMusicDirectManager: AppleMusicDirectSessionManager? = null
     private var localTracks: List<Track> = emptyList()
     private var lastAppliedCookie: String? = null
@@ -131,10 +133,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             manager.state.collect { connection ->
                 _uiState.update { it.copy(isAppleMusicConnected = connection is AppleMusicDirectState.Connected) }
                 if (connection !is AppleMusicDirectState.Connected) {
-                    _uiState.update { it.copy(appleSearchResults = emptyList(), isSearchingAppleMusic = false) }
+                    appleMusicLibraryJob?.cancel()
+                    _uiState.update {
+                        it.copy(
+                            appleSearchResults = emptyList(),
+                            isSearchingAppleMusic = false,
+                            appleMusicPlaylists = emptyList(),
+                            appleMusicPlaylistTracks = emptyList(),
+                            activeAppleMusicPlaylistId = null,
+                            isLoadingAppleMusicLibrary = false,
+                            appleMusicLibraryError = null,
+                        )
+                    }
                 } else {
                     val query = _uiState.value.searchQuery.trim()
                     if (query.length >= 2) searchAppleMusicCatalog(query)
+                    refreshAppleMusicLibrary()
                 }
             }
         }
@@ -159,6 +173,122 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         } else it
                     }
                 }
+            }
+        }
+    }
+
+    fun refreshAppleMusicLibrary() {
+        val manager = appleMusicDirectManager ?: return
+        if (!manager.isReadyForCatalog || !_uiState.value.isAppleMusicConnected) return
+        appleMusicLibraryJob?.cancel()
+        appleMusicLibraryJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingAppleMusicLibrary = true, appleMusicLibraryError = null) }
+            runCatching {
+                manager.getLibraryPlaylists().map { playlist ->
+                    AppleMusicLibraryPlaylist(
+                        id = playlist.id,
+                        name = playlist.name,
+                        trackCount = playlist.trackCount,
+                        isLibrary = playlist.isLibrary,
+                    )
+                }
+            }.onSuccess { playlists ->
+                _uiState.update {
+                    it.copy(
+                        appleMusicPlaylists = playlists,
+                        isLoadingAppleMusicLibrary = false,
+                        appleMusicLibraryError = null,
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isLoadingAppleMusicLibrary = false,
+                        appleMusicLibraryError = error.message ?: "Could not load Apple Music library.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun openAppleMusicPlaylist(playlistId: String) {
+        val manager = appleMusicDirectManager ?: return
+        appleMusicLibraryJob?.cancel()
+        appleMusicLibraryJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    activeAppleMusicPlaylistId = playlistId,
+                    appleMusicPlaylistTracks = emptyList(),
+                    isLoadingAppleMusicLibrary = true,
+                    appleMusicLibraryError = null,
+                )
+            }
+            runCatching {
+                manager.getLibraryPlaylistTracks(playlistId).map { it.toAppleCadenceTrack() }
+            }.onSuccess { tracks ->
+                _uiState.update { state ->
+                    if (state.activeAppleMusicPlaylistId == playlistId) {
+                        state.copy(
+                            appleMusicPlaylistTracks = tracks,
+                            isLoadingAppleMusicLibrary = false,
+                            appleMusicLibraryError = null,
+                        )
+                    } else state
+                }
+            }.onFailure { error ->
+                _uiState.update { state ->
+                    if (state.activeAppleMusicPlaylistId == playlistId) {
+                        state.copy(
+                            isLoadingAppleMusicLibrary = false,
+                            appleMusicLibraryError = error.message ?: "Could not load this Apple Music playlist.",
+                        )
+                    } else state
+                }
+            }
+        }
+    }
+
+    fun closeAppleMusicPlaylist() {
+        appleMusicLibraryJob?.cancel()
+        _uiState.update {
+            it.copy(
+                activeAppleMusicPlaylistId = null,
+                appleMusicPlaylistTracks = emptyList(),
+                isLoadingAppleMusicLibrary = false,
+                appleMusicLibraryError = null,
+            )
+        }
+    }
+
+    fun playAppleMusicLibraryTrack(track: Track) {
+        val state = _uiState.value
+        val tracks = state.appleMusicPlaylistTracks
+        val startIndex = tracks.indexOfFirst { it.id == track.id }.takeIf { it >= 0 } ?: 0
+        if (tracks.isEmpty()) {
+            playTrack(track)
+            return
+        }
+        val manager = appleMusicDirectManager ?: return
+        controller?.stop()
+        controller?.clearMediaItems()
+        _uiState.update {
+            it.copy(
+                currentTrack = track,
+                positionMs = 0L,
+                durationMs = track.durationMs,
+                isPlaying = true,
+                lyricsDoc = null,
+            )
+        }
+        resolveLyricsForTrack(track)
+        viewModelScope.launch {
+            runCatching { manager.playCadenceTracksQueue(tracks, startIndex) }.onFailure { error ->
+                _uiState.update { it.copy(isPlaying = false) }
+                Toast.makeText(
+                    getApplication(),
+                    error.message ?: "Apple Music playlist playback failed",
+                    Toast.LENGTH_LONG,
+                ).show()
             }
         }
     }

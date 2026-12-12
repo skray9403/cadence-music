@@ -105,6 +105,14 @@ data class YtShelf(
 )
 
 @Immutable
+data class AppleMusicLibraryPlaylist(
+    val id: String,
+    val name: String,
+    val trackCount: Int?,
+    val isLibrary: Boolean = true,
+)
+
+@Immutable
 data class PlayerUiState(
     val tracks: List<Track> = emptyList(),
     val albums: List<Album> = emptyList(),
@@ -129,6 +137,11 @@ data class PlayerUiState(
     val appleSearchResults: List<Track> = emptyList(),
     val isSearchingAppleMusic: Boolean = false,
     val isAppleMusicConnected: Boolean = false,
+    val appleMusicPlaylists: List<AppleMusicLibraryPlaylist> = emptyList(),
+    val appleMusicPlaylistTracks: List<Track> = emptyList(),
+    val activeAppleMusicPlaylistId: String? = null,
+    val isLoadingAppleMusicLibrary: Boolean = false,
+    val appleMusicLibraryError: String? = null,
     val ytHomeShelves: List<YtShelf> = emptyList(),
     val ytRecommendedTracks: List<Track> = emptyList(),
     val ytAlbums: List<YtCollection> = emptyList(),
