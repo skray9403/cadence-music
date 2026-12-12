@@ -3,6 +3,7 @@ package com.cadence.music.applemusic
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.cadence.music.catalog.AppleMusicMatch
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
 
@@ -83,4 +84,21 @@ class AppleMusicPlaybackRepository(
         fun isFairPlayUri(value: String): Boolean =
             runCatching { URI(value).scheme.equals("skd", ignoreCase = true) }.getOrDefault(false)
     }
+}
+
+
+/**
+ * Convert Cadence's existing iTunes/Apple matcher result into a Media3 queue
+ * item. A match without a catalog ID is metadata-only and cannot be played
+ * through Wrapper playback.
+ */
+fun AppleMusicMatch.toAppleMusicMediaItem(): MediaItem {
+    val id = adamId
+        ?: throw IllegalStateException("Apple match has no playable catalog ID")
+    return AppleMusicPlaybackRepository.mediaItem(
+        adamId = id,
+        title = title,
+        artist = artist,
+        artworkUrl = artworkUrl,
+    )
 }
