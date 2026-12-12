@@ -5,7 +5,6 @@ import androidx.media3.common.C
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.TransferListener
-import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayOutputStream
@@ -124,6 +123,7 @@ class AppleMusicPlaybackRuntime(
     private var keyUri: String? = null
     private var contextJson: String? = null
     private var fixedPrefetch = false
+    private var enhancedHls = false
     private var originalInitSegment: ByteArray? = null
 
     fun begin(adamId: String) = synchronized(lock) {
@@ -131,6 +131,7 @@ class AppleMusicPlaybackRuntime(
         keyUri = null
         contextJson = null
         fixedPrefetch = false
+        enhancedHls = false
         originalInitSegment = null
     }
 
@@ -145,8 +146,10 @@ class AppleMusicPlaybackRuntime(
     fun transform(uri: Uri, raw: ByteArray): ByteArray = synchronized(lock) {
         if (isPlaylist(raw)) {
             rewritePlaylist(raw)
-        } else if (isFragmentedMp4(raw) && keyUri != null) {
+        } else if (keyUri != null && isFragmentedMp4(raw)) {
             decryptMp4Resource(raw)
+        } else if (keyUri != null && isMediaSegmentUri(uri)) {
+            throw IOException("Unsupported Apple Music FairPlay media container")
         } else {
             raw
         }
@@ -156,10 +159,17 @@ class AppleMusicPlaybackRuntime(
         val text = raw.toString(StandardCharsets.UTF_8)
         if (!text.startsWith("#EXTM3U")) return raw
 
+        if (text.lineSequence().any { it.startsWith("#EXT-X-STREAM-INF:") && it.contains("AUDIO=") }) {
+            enhancedHls = true
+        }
+
         val keyLines = text.lineSequence()
             .filter { it.startsWith("#EXT-X-KEY:") || it.startsWith("#EXT-X-SESSION-KEY:") }
             .toList()
-        val sampleAes = keyLines.filter { it.contains("METHOD=SAMPLE-AES") }
+        val sampleAes = keyLines.filter { keyMethod(it) == "SAMPLE-AES" }
+        if (keyLines.any { keyMethod(it)?.startsWith("SAMPLE-AES-") == true }) {
+            throw IOException("Unsupported Apple Music SAMPLE-AES variant")
+        }
         if (sampleAes.isEmpty()) return raw
         if (sampleAes.size > 1) {
             val uris = sampleAes.mapNotNull(::extractKeyUri).distinct()
@@ -193,7 +203,7 @@ class AppleMusicPlaybackRuntime(
 
         val rewritten = text.lineSequence().map { line ->
             if ((line.startsWith("#EXT-X-KEY:") || line.startsWith("#EXT-X-SESSION-KEY:")) &&
-                line.contains("METHOD=SAMPLE-AES")
+                keyMethod(line) == "SAMPLE-AES"
             ) {
                 "#EXT-X-KEY:METHOD=NONE"
             } else {
@@ -222,7 +232,7 @@ class AppleMusicPlaybackRuntime(
         initSegment: ByteArray? = null,
     ): ByteArray {
         val handle = try {
-            NativeAppleMusicDecoder.create(contextJson, fixedPrefetch)
+            NativeAppleMusicDecoder.create(contextJson, fixedPrefetch, enhancedHls)
         } catch (error: Throwable) {
             throw IOException(error.message ?: "Native Apple Music decoder unavailable", error)
         }
@@ -241,6 +251,13 @@ class AppleMusicPlaybackRuntime(
 
     private fun extractKeyUri(line: String): String? =
         Regex("""URI="([^"]+)"""").find(line)?.groupValues?.getOrNull(1)
+
+    private fun keyMethod(line: String): String? =
+        Regex("""METHOD=([^,]+)""").find(line)?.groupValues?.getOrNull(1)
+
+    private fun isMediaSegmentUri(uri: Uri): Boolean =
+        uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase() in
+            setOf("ts", "aac", "mp4", "m4s", "m4v", "cmfv")
 
     private fun isPlaylist(bytes: ByteArray): Boolean =
         bytes.size >= 7 && bytes.toString(StandardCharsets.UTF_8).trimStart('\uFEFF', ' ', '\n', '\r').startsWith("#EXTM3U")
