@@ -33,6 +33,8 @@ fun AppleMusicDirectConnectPanel(
     val scope = rememberCoroutineScope()
     val state by manager.state.collectAsState()
     val playbackError by manager.playbackError.collectAsState()
+    val widevineReport by manager.widevineReport.collectAsState()
+    val dspStatus by WebViewDspBridge.status.collectAsState()
     var teamId by remember { mutableStateOf("") }
     var keyId by remember { mutableStateOf("") }
     var privateKey by remember { mutableStateOf("") }

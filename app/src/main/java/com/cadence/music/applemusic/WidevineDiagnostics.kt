@@ -4,7 +4,7 @@ import android.content.Context
 import android.media.MediaDrm
 import android.os.Build
 import androidx.media3.common.C
-import androidx.webkit.WebViewCompat
+import android.webkit.WebView
 
 data class WidevineDeviceReport(
     val supported: Boolean,
@@ -28,7 +28,7 @@ data class WidevineDeviceReport(
 object WidevineDiagnostics {
     fun probeDevice(context: Context, webViewEmeReady: Boolean? = null): WidevineDeviceReport {
         val webViewVersion = runCatching {
-            WebViewCompat.getCurrentWebViewPackage(context)?.versionName ?: "unknown"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WebView.getCurrentWebViewPackage()?.versionName ?: "unknown" else "legacy"
         }.getOrDefault("unknown")
 
         if (!MediaDrm.isCryptoSchemeSupported(C.WIDEVINE_UUID)) {

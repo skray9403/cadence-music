@@ -142,8 +142,8 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
                     if (mutablePlaybackState.value == MusicPlaybackState.Playing) {
                         val pos = runCatching { created.player.playbackPosition() }.getOrNull()
                         if (pos != null) {
-                            lastReportedPositionMs = pos.currentTime.inWholeMilliseconds.coerceAtLeast(0L)
-                            lastReportedDurationMs = pos.duration.inWholeMilliseconds.coerceAtLeast(0L)
+                            lastReportedPositionMs = (pos.positionSeconds * 1000.0).toLong().coerceAtLeast(0L)
+                            lastReportedDurationMs = (pos.durationSeconds * 1000.0).toLong().coerceAtLeast(0L)
                             pushBridgeAndDspState(created)
                         }
                     }
