@@ -563,13 +563,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val mediaController = controller ?: return
         if (entries.isEmpty() || startIndex !in entries.indices) return
 
-        activeAppleQueueEntries = entries.toList()
-        mediaController.shuffleModeEnabled = _uiState.value.isShuffleEnabled
-        mediaController.repeatMode = when (_uiState.value.repeatMode) {
-            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
-            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
-            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
-        }
         val mediaItems = entries.map { entry ->
             AppleMusicPlaybackRepository.mediaItem(
                 adamId = entry.adamId,
@@ -578,6 +571,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 album = entry.track.album,
                 artworkUrl = entry.track.artUri,
             )
+        }
+        activeAppleQueueEntries = entries.toList()
+        mediaController.shuffleModeEnabled = _uiState.value.isShuffleEnabled
+        mediaController.repeatMode = when (_uiState.value.repeatMode) {
+            RepeatMode.OFF -> Player.REPEAT_MODE_OFF
+            RepeatMode.ALL -> Player.REPEAT_MODE_ALL
+            RepeatMode.ONE -> Player.REPEAT_MODE_ONE
         }
         val selectedTrack = entries[startIndex].track
         _uiState.update {
