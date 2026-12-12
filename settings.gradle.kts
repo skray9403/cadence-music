@@ -22,4 +22,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Cadence"
 include(":app")
+include(":musickit")
 include(":macrobenchmark")

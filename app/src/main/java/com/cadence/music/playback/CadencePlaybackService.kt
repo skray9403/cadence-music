@@ -31,11 +31,17 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
-import com.cadence.music.applemusic.AppleMusicDataSource
-import com.cadence.music.applemusic.AppleMusicPlaybackRepository
-import com.cadence.music.applemusic.AppleMusicPlaybackRuntime
-import com.cadence.music.applemusic.AppleMusicWrapperClient
-import com.cadence.music.applemusic.AppleMusicWrapperSettings
+import android.net.Uri
+import android.os.Looper
+import android.os.SystemClock
+import androidx.media3.common.SimpleBasePlayer
+import com.cadence.music.applemusic.AppleMusicBridgeSnapshot
+import com.cadence.music.applemusic.AppleMusicMediaBridge
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import com.cadence.music.audio.dsp.CadenceDspProcessor
 import kotlinx.coroutines.Dispatchers
 import com.cadence.music.model.Track
@@ -52,9 +58,9 @@ import java.util.concurrent.ConcurrentHashMap
 class CadencePlaybackService : MediaLibraryService() {
 
     private var mediaLibrarySession: MediaLibrarySession? = null
-    private var appleWrapperClient: AppleMusicWrapperClient? = null
-    private var applePlaybackRepository: AppleMusicPlaybackRepository? = null
-    private var applePlaybackRuntime: AppleMusicPlaybackRuntime? = null
+    private var exoPlayer: ExoPlayer? = null
+    private var appleSessionPlayer: AppleMusicSessionPlayer? = null
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
 
     @OptIn(UnstableApi::class)
@@ -75,12 +81,7 @@ class CadencePlaybackService : MediaLibraryService() {
         }
 
         val baseDataSourceFactory = DefaultDataSource.Factory(this, resolvingHttpFactory)
-        val playbackRuntime = appleRuntime()
-        val dataSourceFactory = AppleMusicDataSource.Factory(
-            baseDataSourceFactory,
-            playbackRuntime,
-        )
-        val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
+        val mediaSourceFactory = DefaultMediaSourceFactory(baseDataSourceFactory)
 
         val dspProcessor = CadenceDspProcessor()
         val renderersFactory = object : DefaultRenderersFactory(this) {
@@ -100,6 +101,9 @@ class CadencePlaybackService : MediaLibraryService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+        exoPlayer = player
+        val applePlayer = AppleMusicSessionPlayer(Looper.getMainLooper())
+        appleSessionPlayer = applePlayer
 
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -109,11 +113,7 @@ class CadencePlaybackService : MediaLibraryService() {
                 CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.track?.title, snap.track?.artist, isPlaying)
             }
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                if (mediaItem?.mediaId?.startsWith("apple:") != true) {
-                    playbackRuntime.clear()
-                }
-            }
+
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 PlaybackPerfTracer.onBufferingChanged(playbackState == Player.STATE_BUFFERING)
@@ -215,6 +215,20 @@ class CadencePlaybackService : MediaLibraryService() {
         mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback)
             .setCustomLayout(ImmutableList.of(favButton))
             .build()
+
+        serviceScope.launch {
+            AppleMusicMediaBridge.snapshot.collectLatest { snap ->
+                val session = mediaLibrarySession ?: return@collectLatest
+                if (snap.active) {
+                    if (player.isPlaying) player.pause()
+                    if (session.player !== applePlayer) session.setPlayer(applePlayer)
+                    applePlayer.updateFromBridge(snap)
+                    CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.title, snap.artist, snap.isPlaying)
+                } else {
+                    if (session.player !== player) session.setPlayer(player)
+                }
+            }
+        }
     }
 
     private fun folderItem(id: String, title: String): MediaItem = MediaItem.Builder()
@@ -243,33 +257,9 @@ class CadencePlaybackService : MediaLibraryService() {
         )
         .build()
 
-    private fun appleRuntime(): AppleMusicPlaybackRuntime {
-        applePlaybackRuntime?.let { return it }
-        val baseUrl = AppleMusicWrapperSettings.getBaseUrl(this)
-        val client = AppleMusicWrapperClient(baseUrl)
-        val repository = AppleMusicPlaybackRepository(client)
-        return AppleMusicPlaybackRuntime(repository).also {
-            appleWrapperClient = client
-            applePlaybackRepository = repository
-            applePlaybackRuntime = it
-        }
-    }
-
     @OptIn(UnstableApi::class)
     private fun resolveStream(spec: DataSpec): DataSpec {
-        val appleId = AppleMusicPlaybackRepository.adamIdFromPlaceholder(spec.uri)
-        if (appleId != null) {
-            val playback = runBlocking(Dispatchers.IO) {
-                applePlaybackRepository?.resolve(appleId)
-                    ?: throw IOException("Apple Music Wrapper client is unavailable")
-            }
-            applePlaybackRuntime?.begin(appleId)
-            Log.i(TAG, "Resolved Apple Music catalog item $appleId")
-            return spec.withUri(playback.playlistUri)
-        }
-
         if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
-        applePlaybackRuntime?.clear()
         val videoId = spec.uri.getQueryParameter("v") ?: return spec
         val now = System.currentTimeMillis()
         val stream = streamCache[videoId]?.takeIf { it.expiresAtMs > now }
@@ -288,7 +278,25 @@ class CadencePlaybackService : MediaLibraryService() {
         return mediaLibrarySession
     }
 
+    @OptIn(UnstableApi::class)
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_ACTIVATE_APPLE_MUSIC) {
+            val session = mediaLibrarySession
+            val applePlayer = appleSessionPlayer
+            if (session != null && applePlayer != null && AppleMusicMediaBridge.snapshot.value.active) {
+                exoPlayer?.pause()
+                if (session.player !== applePlayer) {
+                    session.setPlayer(applePlayer)
+                }
+                applePlayer.updateFromBridge(AppleMusicMediaBridge.snapshot.value)
+            }
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onTaskRemoved(rootIntent: Intent?) {
+        val appleActive = AppleMusicMediaBridge.snapshot.value.let { it.active && it.isPlaying }
+        if (appleActive) return
         val player = mediaLibrarySession?.player
         if (player == null || !player.playWhenReady || player.mediaItemCount == 0 || player.playbackState == Player.STATE_ENDED) {
             stopSelf()
@@ -296,21 +304,121 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
-        mediaLibrarySession?.run {
-            player.release()
-            release()
-            mediaLibrarySession = null
-        }
-        applePlaybackRuntime?.clear()
-        appleWrapperClient?.close()
-        applePlaybackRuntime = null
-        applePlaybackRepository = null
-        appleWrapperClient = null
+        serviceScope.cancel()
+        mediaLibrarySession?.release()
+        mediaLibrarySession = null
+        exoPlayer?.release()
+        exoPlayer = null
+        appleSessionPlayer?.release()
+        appleSessionPlayer = null
         super.onDestroy()
+    }
+
+    @OptIn(UnstableApi::class)
+    private class AppleMusicSessionPlayer(looper: Looper) : SimpleBasePlayer(looper) {
+        private var currentSnap: AppleMusicBridgeSnapshot = AppleMusicBridgeSnapshot()
+
+        fun updateFromBridge(snapshot: AppleMusicBridgeSnapshot) {
+            currentSnap = snapshot
+            invalidateState()
+        }
+
+        override fun getState(): State {
+            val snap = currentSnap
+            val commands = Player.Commands.Builder()
+                .addAll(
+                    Player.COMMAND_PLAY_PAUSE,
+                    Player.COMMAND_STOP,
+                    Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    Player.COMMAND_GET_CURRENT_MEDIA_ITEM,
+                    Player.COMMAND_GET_METADATA,
+                    Player.COMMAND_GET_TIMELINE,
+                )
+                .build()
+
+            val playbackState = when {
+                !snap.active -> Player.STATE_IDLE
+                snap.isBuffering -> Player.STATE_BUFFERING
+                else -> Player.STATE_READY
+            }
+
+            val builder = State.Builder()
+                .setAvailableCommands(commands)
+                .setPlayWhenReady(snap.isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+                .setPlaybackState(playbackState)
+
+            if (snap.active && snap.title.isNotBlank()) {
+                val metadata = MediaMetadata.Builder()
+                    .setTitle(snap.title)
+                    .setArtist(snap.artist)
+                    .setAlbumTitle(snap.album)
+                    .setArtworkUri(snap.artworkUrl?.takeIf { it.isNotBlank() }?.let(Uri::parse))
+                    .build()
+                val mediaItem = MediaItem.Builder()
+                    .setMediaId(snap.mediaId.ifBlank { "apple:current" })
+                    .setMediaMetadata(metadata)
+                    .build()
+                val durationUs = if (snap.durationMs > 0L) snap.durationMs * 1000L else C.TIME_UNSET
+                val itemData = MediaItemData.Builder(mediaItem.mediaId)
+                    .setMediaItem(mediaItem)
+                    .setMediaMetadata(metadata)
+                    .setDurationUs(durationUs)
+                    .setIsSeekable(snap.durationMs > 0L)
+                    .build()
+                builder
+                    .setPlaylist(listOf(itemData))
+                    .setCurrentMediaItemIndex(0)
+                    .setContentPositionMs {
+                        val base = snap.positionMs.coerceAtLeast(0L)
+                        if (snap.isPlaying && snap.positionElapsedRealtimeMs > 0L) {
+                            val elapsed = (SystemClock.elapsedRealtime() - snap.positionElapsedRealtimeMs)
+                                .coerceAtLeast(0L)
+                            val est = base + elapsed
+                            if (snap.durationMs > 0L) est.coerceAtMost(snap.durationMs) else est
+                        } else {
+                            base
+                        }
+                    }
+            }
+            return builder.build()
+        }
+
+        override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
+            if (playWhenReady) AppleMusicMediaBridge.commandHandler?.onPlay()
+            else AppleMusicMediaBridge.commandHandler?.onPause()
+            return Futures.immediateVoidFuture()
+        }
+
+        override fun handleStop(): ListenableFuture<*> {
+            AppleMusicMediaBridge.commandHandler?.onStop()
+            return Futures.immediateVoidFuture()
+        }
+
+        override fun handleSeek(
+            mediaItemIndex: Int,
+            positionMs: Long,
+            seekCommand: @Player.Command Int,
+        ): ListenableFuture<*> {
+            when (seekCommand) {
+                Player.COMMAND_SEEK_TO_NEXT,
+                Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> AppleMusicMediaBridge.commandHandler?.onNext()
+                Player.COMMAND_SEEK_TO_PREVIOUS,
+                Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> AppleMusicMediaBridge.commandHandler?.onPrevious()
+                else -> if (positionMs != C.TIME_UNSET) {
+                    AppleMusicMediaBridge.commandHandler?.onSeekTo(positionMs.coerceAtLeast(0L))
+                }
+            }
+            return Futures.immediateVoidFuture()
+        }
     }
 
     companion object {
         private const val TAG = "CadenceYT"
+        const val ACTION_ACTIVATE_APPLE_MUSIC = "com.cadence.music.action.ACTIVATE_APPLE_MUSIC"
         const val YT_PLACEHOLDER_HOST = "music.youtube.com"
         const val CMD_TOGGLE_FAVORITE = "com.cadence.music.CMD_TOGGLE_FAVORITE"
         private const val AUTO_ROOT = "cadence_root"

@@ -22,7 +22,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.lifecycle.lifecycleScope
+import com.cadence.music.applemusic.AppleMusicDirectActions
+import com.cadence.music.applemusic.AppleMusicDirectSessionManager
+import com.cadence.music.applemusic.LocalAppleMusicDirect
 import com.cadence.music.playback.PlayerViewModel
+import kotlinx.coroutines.launch
 import com.cadence.music.ui.CadenceRoot
 import androidx.compose.ui.graphics.Color
 import com.cadence.music.ui.components.rememberPearArtworkPalette
@@ -31,6 +37,7 @@ import com.cadence.music.ui.theme.CadenceTheme
 class MainActivity : ComponentActivity() {
 
     private val viewModel: PlayerViewModel by viewModels()
+    private lateinit var appleMusicManager: AppleMusicDirectSessionManager
 
     private val audioPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -41,6 +48,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        appleMusicManager = AppleMusicDirectSessionManager(this)
+        viewModel.attachAppleMusicDirectManager(appleMusicManager)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
@@ -82,15 +91,36 @@ class MainActivity : ComponentActivity() {
                 themeMode = uiState.preferences.themeMode,
                 accentSeed = dynamicSeed,
             ) {
-                CadenceRoot(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    isExpandedWidth = isExpandedWidth,
-                    isTabletop = isTabletop,
-                    onRequestAudioPermission = { audioPermissionLauncher.launch(requiredAudioPermission()) }
-                )
+                val appleDirectActions = remember(appleMusicManager, viewModel) {
+                    AppleMusicDirectActions(
+                        manager = appleMusicManager,
+                        onOpenPlaylist = viewModel::openAppleMusicPlaylist,
+                        onPlayPlaylistTrack = viewModel::playAppleMusicLibraryTrack,
+                        onRefreshLibrary = viewModel::refreshAppleMusicLibrary,
+                        onClosePlaylist = viewModel::closeAppleMusicPlaylist,
+                    )
+                }
+                CompositionLocalProvider(LocalAppleMusicDirect provides appleDirectActions) {
+                    CadenceRoot(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        isExpandedWidth = isExpandedWidth,
+                        isTabletop = isTabletop,
+                        onRequestAudioPermission = { audioPermissionLauncher.launch(requiredAudioPermission()) }
+                    )
+                }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        lifecycleScope.launch { appleMusicManager.restoreIfConfigured() }
+    }
+
+    override fun onDestroy() {
+        if (::appleMusicManager.isInitialized) appleMusicManager.dispose()
+        super.onDestroy()
     }
 
     private fun requiredAudioPermission(): String =

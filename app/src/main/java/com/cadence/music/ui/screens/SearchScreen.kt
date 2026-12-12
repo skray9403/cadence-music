@@ -273,6 +273,72 @@ fun SearchScreen(
             val showCatalogSongs = searchScope == 0 && (searchCategory == 0 || searchCategory == 4)
             val showLibrarySongs = searchScope == 1 || (searchScope == 0 && searchCategory == 0)
 
+            // 0. Apple Music direct catalog & library results (when connected)
+            if (uiState.isSearchingAppleMusic && uiState.appleSearchResults.isEmpty()) {
+                item(key = "apple-search-loading") {
+                    Box(
+                        Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = MaterialTheme.colorScheme.primary,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            if (uiState.appleSearchResults.isNotEmpty()) {
+                item(key = "apple-results-header") {
+                    Text(
+                        "Apple Music",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                    )
+                }
+                items(uiState.appleSearchResults, key = { "apple-" + (it.appleMusicCatalogId ?: it.id.toString()) }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.isAppleMusicTrack == true &&
+                            uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+            if (uiState.appleLibrarySearchResults.isNotEmpty()) {
+                item(key = "apple-library-results-header") {
+                    Text(
+                        "In Your Apple Library",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                    )
+                }
+                items(
+                    uiState.appleLibrarySearchResults,
+                    key = { "apple-library-" + (it.appleMusicLibraryId ?: it.id.toString()) },
+                ) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.let { current ->
+                            current.isAppleMusicTrack &&
+                                ((current.appleMusicLibraryId != null &&
+                                    current.appleMusicLibraryId == track.appleMusicLibraryId) ||
+                                    (current.appleMusicCatalogId != null &&
+                                        current.appleMusicCatalogId == track.appleMusicCatalogId))
+                        } == true,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+
             // 1. Artists shelf
             if (showArtists && uiState.ytSearchArtists.isNotEmpty()) {
                 item(key = "artists-header") {

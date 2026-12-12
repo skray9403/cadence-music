@@ -19,27 +19,6 @@ enum class AppThemeMode(val label: String) {
     AMOLED("AMOLED"),
 }
 
-
-enum class DownloadStatus {
-    QUEUED,
-    DOWNLOADING,
-    COMPLETED,
-    FAILED,
-}
-
-@Immutable
-data class DownloadQueueItem(
-    val videoId: String,
-    val title: String,
-    val artist: String,
-    val album: String = "",
-    val artUri: String? = null,
-    val status: DownloadStatus = DownloadStatus.QUEUED,
-    val progress: Float = 0f,
-    val error: String? = null,
-    val exportedToMusic: Boolean = false,
-)
-
 enum class LibraryFilter(val label: String) {
     ALL("All"),
     LOSSLESS("Lossless"),
@@ -66,8 +45,6 @@ data class CadencePreferences(
     val autoplayInfinity: Boolean = true,
     val cleanStudioGuard: Boolean = true,
     val smartCacheCapGb: Int = 2,
-    val autoDownloadOnPlay: Boolean = true,
-    val exportDownloadsToMusicFolder: Boolean = true,
 )
 
 @Immutable
@@ -105,7 +82,12 @@ data class Track(
     val ytVideoId: String? = null,
     val syncedLyrics: List<Pair<Long, String>> = emptyList(),
     val motionPosterUrl: String? = null,
+    val appleMusicCatalogId: String? = null,
+    val appleMusicLibraryId: String? = null,
 ) {
+    val isAppleMusicTrack: Boolean
+        get() = appleMusicCatalogId != null || appleMusicLibraryId != null
+
     val formattedDuration: String
         get() {
             if (durationMs <= 0L) return ""
@@ -157,6 +139,14 @@ data class YtShelf(
 )
 
 @Immutable
+data class AppleMusicLibraryPlaylist(
+    val id: String,
+    val name: String,
+    val trackCount: Int?,
+    val isLibrary: Boolean = true,
+)
+
+@Immutable
 data class PlaybackPosition(
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
@@ -186,6 +176,15 @@ data class PlayerUiState(
     val appleSearchPlaylists: List<YtCollection> = emptyList(),
     val ytQueue: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
+    val appleSearchResults: List<Track> = emptyList(),
+    val appleLibrarySearchResults: List<Track> = emptyList(),
+    val isSearchingAppleMusic: Boolean = false,
+    val isAppleMusicConnected: Boolean = false,
+    val appleMusicPlaylists: List<AppleMusicLibraryPlaylist> = emptyList(),
+    val appleMusicPlaylistTracks: List<Track> = emptyList(),
+    val activeAppleMusicPlaylistId: String? = null,
+    val isLoadingAppleMusicLibrary: Boolean = false,
+    val appleMusicLibraryError: String? = null,
     val isLoadingYtHome: Boolean = false,
     val ytHomeShelves: List<YtShelf> = emptyList(),
     val ytRecommendedTracks: List<Track> = emptyList(),
@@ -202,7 +201,6 @@ data class PlayerUiState(
     val showPronunciation: Boolean = true,
     val downloadedTracks: List<Track> = emptyList(),
     val downloadProgress: Map<String, Float> = emptyMap(),
-    val downloadQueue: List<DownloadQueueItem> = emptyList(),
     val preferences: CadencePreferences = CadencePreferences(),
     val sleepTimerRemainingMs: Long = 0L,
     val sleepTimerMode: String = "Off",

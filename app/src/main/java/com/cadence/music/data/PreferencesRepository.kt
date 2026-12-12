@@ -34,8 +34,6 @@ class PreferencesRepository(private val context: Context) {
         val AUTOPLAY_INFINITY = booleanPreferencesKey("autoplay_infinity")
         val CLEAN_STUDIO_GUARD = booleanPreferencesKey("clean_studio_guard")
         val SMART_CACHE_CAP_GB = intPreferencesKey("smart_cache_cap_gb")
-        val AUTO_DOWNLOAD_ON_PLAY = booleanPreferencesKey("auto_download_on_play")
-        val EXPORT_TO_MUSIC_FOLDER = booleanPreferencesKey("export_to_music_folder")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -55,8 +53,6 @@ class PreferencesRepository(private val context: Context) {
             autoplayInfinity = prefs[Keys.AUTOPLAY_INFINITY] ?: true,
             cleanStudioGuard = prefs[Keys.CLEAN_STUDIO_GUARD] ?: true,
             smartCacheCapGb = (prefs[Keys.SMART_CACHE_CAP_GB] ?: 2).coerceIn(0, 10),
-            autoDownloadOnPlay = prefs[Keys.AUTO_DOWNLOAD_ON_PLAY] ?: true,
-            exportDownloadsToMusicFolder = prefs[Keys.EXPORT_TO_MUSIC_FOLDER] ?: true,
         )
     }
 
@@ -110,13 +106,5 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSmartCacheCapGb(gb: Int) {
         context.cadenceDataStore.edit { it[Keys.SMART_CACHE_CAP_GB] = gb.coerceIn(0, 10) }
-    }
-
-    suspend fun setAutoDownloadOnPlay(enabled: Boolean) {
-        context.cadenceDataStore.edit { it[Keys.AUTO_DOWNLOAD_ON_PLAY] = enabled }
-    }
-
-    suspend fun setExportDownloadsToMusicFolder(enabled: Boolean) {
-        context.cadenceDataStore.edit { it[Keys.EXPORT_TO_MUSIC_FOLDER] = enabled }
     }
 }

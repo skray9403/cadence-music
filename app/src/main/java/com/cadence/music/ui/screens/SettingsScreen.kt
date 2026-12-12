@@ -2,8 +2,6 @@ package com.cadence.music.ui.screens
 
 import androidx.compose.ui.platform.LocalContext
 import com.cadence.music.applemusic.AppleMusicConnectPanel
-import com.cadence.music.applemusic.AppleMusicWrapperSettings
-import com.cadence.music.download.LocalMusicDlActions
 import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -247,94 +245,9 @@ fun SettingsScreen(
             }
         }
 
-        // Apple Music Library Sync (Bring Your Own media-user-token)
-        item(key = "appleMusicAccount") {
-            var tokenInput by rememberSaveable(prefs.appleMusicToken) { mutableStateOf(prefs.appleMusicToken) }
-            val connected = prefs.appleMusicToken.isNotBlank()
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Album,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Apple Music library",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = if (connected) "Token saved · playlists synced to Library" else "Paste your media-user-token to sync playlists",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (connected) {
-                            FilledTonalButton(
-                                onClick = {
-                                    tokenInput = ""
-                                    onSaveAppleMusicToken("")
-                                },
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Text("Remove", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                    if (!connected) {
-                        OutlinedTextField(
-                            value = tokenInput,
-                            onValueChange = { tokenInput = it },
-                            placeholder = { Text("Paste media-user-token cookie") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            FilledTonalButton(
-                                onClick = { if (tokenInput.isNotBlank()) onSaveAppleMusicToken(tokenInput) },
-                                enabled = tokenInput.isNotBlank(),
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Text("Connect & sync", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // Theme Mode Picker (System / Light / Dark / AMOLED)
         // Apple Music Wrapper Auth + Direct Playback Engine
-        item(key = "appleMusicWrapperPlayback") {
-            val wrapperCtx = LocalContext.current
+        item(key = "appleMusicDirectAccount") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -344,9 +257,6 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
-                    onConnectionChanged = { connected ->
-                        AppleMusicWrapperSettings.setConnected(wrapperCtx, connected)
-                    },
                 )
             }
         }
@@ -598,7 +508,6 @@ fun SettingsScreen(
 
         // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
         item(key = "playbackEngineCard") {
-            val musicDl = LocalMusicDlActions.current
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(24.dp),
@@ -620,20 +529,6 @@ fun SettingsScreen(
                             Text("Play tracks without pauses", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = prefs.gaplessPlayback, onCheckedChange = onToggleGaplessPlayback)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Auto-download on play (musicdl)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Stream instantly and save offline with art & .lrc", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = prefs.autoDownloadOnPlay, onCheckedChange = musicDl.onToggleAutoDownloadOnPlay)
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Save to Music/Cadence", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Export audio to Music/Cadence & .lrc/art to Downloads/Cadence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(checked = prefs.exportDownloadsToMusicFolder, onCheckedChange = musicDl.onToggleExportToMusicFolder)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
