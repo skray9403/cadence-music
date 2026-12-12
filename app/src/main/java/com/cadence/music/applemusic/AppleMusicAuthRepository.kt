@@ -1,5 +1,6 @@
 package com.cadence.music.applemusic
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -45,6 +46,7 @@ class AppleMusicAuthRepository(
             mutableState.value = result
             result
         } catch (error: Throwable) {
+            if (error is CancellationException) throw error
             val result = AppleMusicAuthState.Failed(error.safeReason())
             mutableState.value = result
             result
@@ -69,6 +71,7 @@ class AppleMusicAuthRepository(
                 mutableState.value = result
                 result
             } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 val result = AppleMusicAuthState.Failed(error.safeReason())
                 mutableState.value = result
                 result
@@ -86,6 +89,7 @@ class AppleMusicAuthRepository(
                 if (session.state != "authenticated") error("Apple Account verification did not complete")
                 AppleMusicAuthState.SignedIn(session.storefront).also { mutableState.value = it }
             } catch (error: Throwable) {
+                if (error is CancellationException) throw error
                 AppleMusicAuthState.Failed(error.safeReason()).also { mutableState.value = it }
             }
         }
@@ -112,13 +116,18 @@ class AppleMusicAuthRepository(
         check(info.contextFormat == "temari" && info.contextSupported && info.decryption == "client_side") {
             "Wrapper does not expose the required FairPlay context API"
         }
-        check(info.architecture in setOf("x86_64", "arm64-v8a")) {
-            "Wrapper reports an unsupported Apple Music runtime architecture"
+        val expectedProfile = when (info.architecture) {
+            "x86_64" -> "apple-music-1109-x86_64"
+            "arm64-v8a" -> "apple-music-1109-arm64-v8a"
+            else -> error("Wrapper reports an unsupported Apple Music runtime architecture")
+        }
+        check(info.profile == expectedProfile) {
+            "Wrapper Temari profile does not match its reported architecture"
         }
     }
 }
 
 private fun Throwable.safeReason(): String = when (this) {
     is WrapperApiException -> code
-    else -> message?.takeIf { it.length <= 120 } ?: "authentication_failed"
+    else -> "connection_failed"
 }
