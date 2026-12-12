@@ -203,10 +203,10 @@ internal class HostedWebView private constructor(
          * `appassets.androidplatform.net` for exactly this use and guarantees it collides with no
          * real site, which is why it is preferred over a domain this project does not own.
          */
-        const val ASSET_HOST = "appassets.androidplatform.net"
+        const val ASSET_HOST = "music.apple.com"
 
         /** The page's address. Requests to it are intercepted; nothing is ever fetched over the network. */
-        const val PAGE_URL = "https://$ASSET_HOST/assets/musickit/index.html"
+        const val PAGE_URL = "https://$ASSET_HOST/__cadence_musickit/musickit/index.html"
 
         /** The name the bridge channel is injected into the page under. */
         const val BRIDGE_OBJECT = "musicKitBridge"
@@ -269,8 +269,8 @@ internal class HostedWebView private constructor(
                 popup.onOpenFailed = { reason -> hosted.onAuthPopupFailed?.invoke(reason) }
 
                 val assetLoader = WebViewAssetLoader.Builder()
-                    // The default domain, deliberately: see ASSET_HOST.
-                    .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(activity))
+                    .setDomain(ASSET_HOST)
+                    .addPathHandler("/__cadence_musickit/", WebViewAssetLoader.AssetsPathHandler(activity))
                     .build()
 
                 // The override lint asks for is declared below; it does not find it on an

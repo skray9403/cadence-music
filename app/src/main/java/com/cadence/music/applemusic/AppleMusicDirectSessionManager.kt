@@ -151,19 +151,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         mutableState.value = AppleMusicDirectState.Authorizing
         try {
             val activeHost = ensureMusicKitHost()
-            val status = try {
-                activeHost.requestAuthorization()
-            } catch (firstError: Throwable) {
-                if (firstError is CancellationException) throw firstError
-                val msg = firstError.message.orEmpty()
-                if (msg.contains("Storefront", ignoreCase = true) || msg.contains("401", ignoreCase = true)) {
-                    // Apple's api.music.apple.com edge pool intermittently rejects storefront lookups (FB25810322).
-                    kotlinx.coroutines.delay(500L)
-                    activeHost.requestAuthorization()
-                } else {
-                    throw firstError
-                }
-            }
+            val status = activeHost.requestAuthorization()
             mutableState.value = if (status == MusicAuthorizationStatus.Authorized) {
                 AppleMusicDirectState.Connected(
                     storefront = storefrontId ?: previous?.storefront,
@@ -180,7 +168,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
             if (previous != null) {
                 // Keep the already-validated library session intact instead of kicking the user out.
                 mutablePlaybackError.value =
-                    "$message Tap Enable protected playback to retry (Apple's edge servers occasionally reject the first attempt)."
+                    message
                 mutableState.value = previous.copy(playbackAuthorized = false)
             } else {
                 mutableState.value = AppleMusicDirectState.Failed(message)
