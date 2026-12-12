@@ -15,6 +15,7 @@ import androidx.media3.session.SessionToken
 import com.cadence.music.audio.UsbAudioController
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.applemusic.AppleMusicPlaybackRepository
 import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
@@ -488,6 +489,35 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (videoId != null) {
             fetchYouTubeRadio(resolvedTrack, videoId)
         }
+    }
+
+    /**
+     * Play an Apple Music catalog track through the existing MediaSession.
+     *
+     * The library/catalog resolver supplies the numeric Apple Adam ID. No
+     * Apple Music app is launched and no second player is created.
+     */
+    fun playAppleMusicTrack(track: Track, adamId: String) {
+        val mediaController = controller ?: return
+        val appleItem = AppleMusicPlaybackRepository.mediaItem(
+            adamId = adamId,
+            title = track.title,
+            artist = track.artist,
+            artworkUrl = track.artUri,
+        )
+        _uiState.update {
+            it.copy(
+                currentTrack = track,
+                positionMs = 0L,
+                durationMs = track.durationMs,
+                isPlaying = true,
+                lyricsDoc = null,
+            )
+        }
+        mediaController.setMediaItem(appleItem)
+        mediaController.prepare()
+        mediaController.play()
+        resolveLyricsForTrack(track)
     }
 
     private fun resolveLyricsForTrack(track: Track) {
