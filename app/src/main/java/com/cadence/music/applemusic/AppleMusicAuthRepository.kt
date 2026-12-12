@@ -101,6 +101,10 @@ class AppleMusicAuthRepository(
         mutableState.value = AppleMusicAuthState.SignedOut
     }
 
+    fun close() {
+        wrapper.close()
+    }
+
     private suspend fun validateWrapper() {
         val info = wrapper.getInfo()
         check(info.protocolVersion == 1) { "Unsupported Wrapper protocol version" }
