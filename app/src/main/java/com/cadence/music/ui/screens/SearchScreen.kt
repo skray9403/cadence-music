@@ -231,9 +231,13 @@ fun SearchScreen(
                 ) { track ->
                     SearchTrackRow(
                         track = track,
-                        isActive = uiState.currentTrack?.isAppleMusicTrack == true &&
-                            (uiState.currentTrack.appleMusicLibraryId == track.appleMusicLibraryId ||
-                                uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId),
+                        isActive = uiState.currentTrack?.let { current ->
+                            current.isAppleMusicTrack &&
+                                ((current.appleMusicLibraryId != null &&
+                                    current.appleMusicLibraryId == track.appleMusicLibraryId) ||
+                                    (current.appleMusicCatalogId != null &&
+                                        current.appleMusicCatalogId == track.appleMusicCatalogId))
+                        } == true,
                         onClick = { onPlayTrack(track) },
                     )
                 }

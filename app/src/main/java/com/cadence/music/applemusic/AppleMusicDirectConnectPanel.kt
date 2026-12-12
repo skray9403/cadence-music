@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -29,6 +30,7 @@ fun AppleMusicDirectConnectPanel(
 ) {
     val scope = rememberCoroutineScope()
     val state by manager.state.collectAsState()
+    val playbackError by manager.playbackError.collectAsState()
     var teamId by remember { mutableStateOf("") }
     var keyId by remember { mutableStateOf("") }
     var privateKey by remember { mutableStateOf("") }
@@ -108,6 +110,10 @@ fun AppleMusicDirectConnectPanel(
             is AppleMusicDirectState.Connected -> {
                 Text("Connected to Apple Music" + (connection.storefront?.let { " · " + it } ?: ""))
                 Text("Your Music User Token stays inside MusicKit's WebView storage.")
+                Text("MusicKit renders protected audio inside WebView. Cadence DSP and the existing Media3 lock-screen/notification session do not process this stream; reliable screen-off playback still needs real-device validation.")
+                playbackError?.let {
+                    Text("Playback diagnostic: " + it, color = MaterialTheme.colorScheme.error)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = { scope.launch { manager.disconnect() } }) { Text("Disconnect") }
                     TextButton(onClick = {
