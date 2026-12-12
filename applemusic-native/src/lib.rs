@@ -25,6 +25,7 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
     _this: JObject<'local>,
     context_json: JString<'local>,
     fixed_prefetch: jboolean,
+    enhanced_hls: jboolean,
 ) -> jlong {
     let result = catch_unwind(AssertUnwindSafe(|| -> Result<*mut DecoderSession, String> {
         let context_raw: String = env
@@ -38,7 +39,7 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
             let decryptor = Mp4Decryptor::new(
                 Some(ENHANCED_HLS_PREFETCH_KEY.to_vec()),
                 None,
-                true,
+                enhanced_hls != 0,
                 false,
                 false,
                 false,
@@ -51,7 +52,7 @@ pub extern "system" fn Java_com_cadence_music_applemusic_NativeAppleMusicDecoder
             }
             let template = temari::template_from_json(&context_raw)
                 .map_err(|_| "Wrapper returned an invalid Temari context".to_string())?;
-            let decryptor = Mp4Decryptor::new(None, None, true, true, false, false)
+            let decryptor = Mp4Decryptor::new(None, None, enhanced_hls != 0, true, false, false)
                 .map_err(str::to_string)?;
             (Some(template), decryptor)
         };
