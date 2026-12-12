@@ -195,7 +195,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     suspend fun playQueue(songs: List<MusicSong>, startIndex: Int = 0) {
         val activeHost = host ?: throw IllegalStateException("Connect Apple Music in Settings first.")
         require(songs.isNotEmpty() && startIndex in songs.indices) { "The Apple Music queue is empty." }
-        activeHost.player.setQueue(songs.drop(startIndex))
+        activeHost.player.setQueue(songs, startIndex)
         activeHost.player.play()
     }
 
