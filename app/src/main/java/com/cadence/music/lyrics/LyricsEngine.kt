@@ -386,11 +386,11 @@ object LyricsRepository {
         val cleanTitle = AppleMusicMatcher.cleanTitle(track.title).ifBlank { track.title }
         val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
             .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
-        val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
         val qTitle = java.net.URLEncoder.encode(cleanTitle, "UTF-8")
         val qArtist = java.net.URLEncoder.encode(primaryArtist, "UTF-8")
-        val durPart = if (durSec != null) "&d=$durSec" else ""
-        val url = java.net.URL("https://lyrics-api.boidu.dev/getLyrics?s=$qTitle&a=$qArtist$durPart")
+        // Omit &d= duration param: boidu.dev returns HTTP 401 on uncached duration variants
+        // while ?s=&a= hits cached Apple Music Word-synced TTML directly without an API key.
+        val url = java.net.URL("https://lyrics-api.boidu.dev/getLyrics?s=$qTitle&a=$qArtist")
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 4500
             readTimeout = 4500

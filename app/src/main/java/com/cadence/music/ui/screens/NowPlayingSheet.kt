@@ -1485,13 +1485,13 @@ private fun FullBleedArtwork(
             )
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - sharpAlpha }) {
                 PearBlurredImage(artUri, paletteKey, Modifier.fillMaxSize()) {
-                    scaleX = 1.65f
-                    scaleY = 1.65f
+                    scaleX = 2.70f
+                    scaleY = 2.70f
                     if (isPlaying) rotationZ = rot1State.value
                 }
                 PearBlurredImage(artUri, paletteKey, Modifier.fillMaxSize()) {
-                    scaleX = 1.90f
-                    scaleY = 1.90f
+                    scaleX = 2.95f
+                    scaleY = 2.95f
                     alpha = 0.65f
                     if (isPlaying) {
                         rotationZ = rot2State.value
