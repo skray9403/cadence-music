@@ -110,7 +110,7 @@ class AppleMusicWrapperClient(
     }
 
     suspend fun getContext(adamId: String, keyUri: String): JsonObject {
-        require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit))
+        require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all { it in '0'..'9' })
         require(keyUri.startsWith("skd://") && keyUri.length > "skd://".length)
         return withWorkerRetry {
             val context = http.get(url("/key")) {
