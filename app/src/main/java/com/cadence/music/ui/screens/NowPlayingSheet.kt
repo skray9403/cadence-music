@@ -109,6 +109,8 @@ import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.text.TextLayoutResult
@@ -2397,8 +2399,8 @@ private fun LyricsPanel(
                                             drawRect(dimWhite, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
                                         }
                                         else -> {
-                                            val startX = (l + localX - featherPx).coerceAtLeast(l)
-                                            val endX = (l + localX + featherPx).coerceAtLeast(startX + 1f)
+                                            val startX = l + localX - featherPx
+                                            val endX = l + localX + featherPx
                                             drawRect(
                                                 brush = Brush.horizontalGradient(
                                                     colors = listOf(Color.White, dimWhite),
@@ -2431,7 +2433,7 @@ private fun LyricsPanel(
                     Text(
                         text = line.romanization,
                         style = RomanizationStyle,
-                        color = Color.White.copy(alpha = alpha * 0.65f),
+                        color = Color.White.copy(alpha = 0.65f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 4.dp),
