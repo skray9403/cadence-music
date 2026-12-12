@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.DefaultDataSource
@@ -59,9 +60,10 @@ class CadencePlaybackService : MediaSessionService() {
         }
 
         val baseDataSourceFactory = DefaultDataSource.Factory(this, resolvingHttpFactory)
+        val playbackRuntime = appleRuntime()
         val dataSourceFactory = AppleMusicDataSource.Factory(
             baseDataSourceFactory,
-            appleRuntime(),
+            playbackRuntime,
         )
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
@@ -83,6 +85,14 @@ class CadencePlaybackService : MediaSessionService() {
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
+
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem?.mediaId?.startsWith("apple:") != true) {
+                    playbackRuntime.clear()
+                }
+            }
+        })
 
         mediaSession = MediaSession.Builder(this, player).build()
     }
