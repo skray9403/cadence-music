@@ -42,7 +42,7 @@ class AppleMusicDataSource(
         listeners.forEach(source::addTransferListener)
         upstream = source
         try {
-            source.open(dataSpec)
+            val openedLength = source.open(dataSpec)
             currentUri = source.uri ?: dataSpec.uri
             responseHeaders = source.responseHeaders
             if (runtime.shouldBuffer(currentUri ?: dataSpec.uri)) {
@@ -56,7 +56,7 @@ class AppleMusicDataSource(
             }
             passThrough = true
             offset = 0
-            return source.bytesRemaining
+            return openedLength
         } catch (error: Exception) {
             runCatching { source.close() }
             upstream = null
