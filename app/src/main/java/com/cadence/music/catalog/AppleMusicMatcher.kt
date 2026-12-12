@@ -130,7 +130,7 @@ object AppleMusicMatcher {
                     durationMs = if (durMs > 0L) durMs else track.durationMs,
                     albumUrl = albumUrl,
                     adamId = item.optString("trackId")
-                        .takeIf { id -> id.isNotBlank() && id.all(Char::isDigit) },
+                        .takeIf { id -> id.isNotBlank() && id.all { it in '0'..'9' } },
                 )
             }
         }
