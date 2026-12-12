@@ -6,7 +6,6 @@ import androidx.media3.common.MediaMetadata
 import com.cadence.music.catalog.AppleMusicMatch
 import com.cadence.music.model.Track
 import java.net.URI
-import java.util.concurrent.ConcurrentHashMap
 
 data class AppleMusicPlayback(
     val adamId: String,
@@ -27,8 +26,6 @@ data class AppleMusicQueueEntry(
 class AppleMusicPlaybackRepository(
     private val wrapper: AppleMusicWrapperClient,
 ) {
-    private val activeById = ConcurrentHashMap<String, AppleMusicPlayback>()
-
     suspend fun resolve(adamId: String): AppleMusicPlayback {
         require(adamId.isNotBlank() && adamId.length <= 20 && adamId.all(Char::isDigit)) {
             "Apple Music catalog ID must be numeric"
@@ -40,18 +37,12 @@ class AppleMusicPlaybackRepository(
         require(uri.scheme == "https" && !uri.host.isNullOrBlank()) {
             "Apple Music returned a non-HTTPS media URL"
         }
-        val resolved = AppleMusicPlayback(adamId, uri)
-        activeById[adamId] = resolved
-        return resolved
+        return AppleMusicPlayback(adamId, uri)
     }
 
     suspend fun getFairPlayContext(adamId: String, skdUri: String): String {
         val context = wrapper.getContext(adamId, skdUri)
         return context.toString()
-    }
-
-    fun forget(adamId: String) {
-        activeById.remove(adamId)
     }
 
     companion object {
