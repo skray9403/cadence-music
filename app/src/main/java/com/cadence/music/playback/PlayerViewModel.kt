@@ -137,6 +137,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     _uiState.update {
                         it.copy(
                             appleSearchResults = emptyList(),
+                            appleLibrarySearchResults = emptyList(),
                             isSearchingAppleMusic = false,
                             appleMusicPlaylists = emptyList(),
                             appleMusicPlaylistTracks = emptyList(),
@@ -297,7 +298,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         appleMusicSearchJob?.cancel()
         val manager = appleMusicDirectManager
         if (manager == null || !manager.isReadyForCatalog || query.length < 2) {
-            _uiState.update { it.copy(appleSearchResults = emptyList(), isSearchingAppleMusic = false) }
+            _uiState.update {
+                it.copy(
+                    appleSearchResults = emptyList(),
+                    appleLibrarySearchResults = emptyList(),
+                    isSearchingAppleMusic = false,
+                )
+            }
             return
         }
         appleMusicSearchJob = viewModelScope.launch {
@@ -306,9 +313,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val results = runCatching {
                 manager.searchCatalogSongs(query, 12).map { it.toAppleCadenceTrack() }
             }.getOrDefault(emptyList())
+            val libraryResults = if (_uiState.value.isAppleMusicConnected) {
+                runCatching {
+                    manager.searchLibrarySongs(query, 12).map { it.toAppleCadenceTrack() }
+                }.getOrDefault(emptyList())
+            } else {
+                emptyList()
+            }
             if (_uiState.value.searchQuery.trim() == query) {
                 _uiState.update {
-                    it.copy(appleSearchResults = results, isSearchingAppleMusic = false)
+                    it.copy(
+                        appleSearchResults = results,
+                        appleLibrarySearchResults = libraryResults,
+                        isSearchingAppleMusic = false,
+                    )
                 }
             }
         }
@@ -1195,6 +1213,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     appleSearchResults = emptyList(),
+                    appleLibrarySearchResults = emptyList(),
                     isSearchingAppleMusic = false,
                     ytSearchResults = emptyList(),
                     ytSearchArtists = emptyList(),

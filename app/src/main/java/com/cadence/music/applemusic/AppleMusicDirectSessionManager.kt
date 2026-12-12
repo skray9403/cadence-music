@@ -153,6 +153,15 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         return activeHost.searchCatalogSongs(query.trim(), limit.coerceIn(1, 25))
     }
 
+    suspend fun searchLibrarySongs(query: String, limit: Int = 12): List<MusicSong> {
+        require(query.isNotBlank()) { "Enter a search term." }
+        val activeHost = host ?: throw IllegalStateException("Connect Apple Music first.")
+        check(activeHost.authorizationStatus.value == MusicAuthorizationStatus.Authorized) {
+            "Authorize Apple Music to search your personal library."
+        }
+        return activeHost.searchLibrarySongs(query.trim(), limit.coerceIn(1, 25))
+    }
+
     suspend fun getLibraryPlaylists(): List<MusicPlaylist> {
         val activeHost = host ?: throw IllegalStateException("Connect Apple Music first.")
         check(activeHost.authorizationStatus.value == MusicAuthorizationStatus.Authorized) {

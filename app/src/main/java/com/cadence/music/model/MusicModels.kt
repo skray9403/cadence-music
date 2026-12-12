@@ -135,6 +135,7 @@ data class PlayerUiState(
     val isSearchingYt: Boolean = false,
     val isLoadingYtHome: Boolean = false,
     val appleSearchResults: List<Track> = emptyList(),
+    val appleLibrarySearchResults: List<Track> = emptyList(),
     val isSearchingAppleMusic: Boolean = false,
     val isAppleMusicConnected: Boolean = false,
     val appleMusicPlaylists: List<AppleMusicLibraryPlaylist> = emptyList(),

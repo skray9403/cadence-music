@@ -213,6 +213,32 @@ fun SearchScreen(
                 }
             }
 
+            if (uiState.appleLibrarySearchResults.isNotEmpty()) {
+                item(key = "apple-library-results-header") {
+                    Text(
+                        "In Your Library",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                    )
+                }
+                items(
+                    uiState.appleLibrarySearchResults,
+                    key = { "apple-library-" + (it.appleMusicLibraryId ?: it.id.toString()) },
+                ) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.isAppleMusicTrack == true &&
+                            (uiState.currentTrack.appleMusicLibraryId == track.appleMusicLibraryId ||
+                                uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId),
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+
             // 1. Artists shelf
             if (uiState.ytSearchArtists.isNotEmpty()) {
                 item(key = "artists-header") {

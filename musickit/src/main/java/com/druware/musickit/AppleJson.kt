@@ -76,6 +76,13 @@ internal object AppleJson {
         return readSongs(songs)
     }
 
+    /** Reads songs from the authenticated user's library-search response. */
+    fun readLibrarySearchSongs(body: JsonElement): List<MusicSong> {
+        val results = propertyOf(body, "results") ?: return emptyList()
+        val songs = propertyOf(results, "library-songs") ?: return emptyList()
+        return readSongs(songs)
+    }
+
     /**
      * Reads one song resource.
      *

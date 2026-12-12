@@ -198,6 +198,21 @@ class MusicKitHost private constructor(
     }
 
     /**
+     * Searches songs already present in the signed-in user's personal library.
+     *
+     * Requires an authorized Music User Token.
+     */
+    suspend fun searchLibrarySongs(term: String, limit: Int): List<MusicSong> {
+        require(term.isNotBlank()) { "A search term is required." }
+        require(limit in 1..25) { "The library search limit must be between 1 and 25." }
+        val answer = bridge.apiGet(
+            "/v1/me/library/search",
+            mapOf("term" to term, "types" to "library-songs", "limit" to limit.toString()),
+        )
+        return AppleJson.readLibrarySearchSongs(requireBody(answer, "search your library"))
+    }
+
+    /**
      * Creates a playlist in the user's library from catalog songs.
      *
      * `music.api.music` offers no POST of its own, so the page makes this one with a plain `fetch`
