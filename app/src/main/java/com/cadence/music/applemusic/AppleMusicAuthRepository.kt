@@ -79,7 +79,9 @@ class AppleMusicAuthRepository(
                 result
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                val result = AppleMusicAuthState.Failed(error.safeReason())
+                val pending = runCatching { wrapper.getPendingChallenge() }.getOrNull()
+                val result = pending?.challengeId?.let(AppleMusicAuthState::RequiresTwoFactor)
+                    ?: AppleMusicAuthState.Failed(error.safeReason())
                 mutableState.value = result
                 result
             }
@@ -104,7 +106,10 @@ class AppleMusicAuthRepository(
                 }
             } catch (error: Throwable) {
                 if (error is CancellationException) throw error
-                AppleMusicAuthState.Failed(error.safeReason()).also { mutableState.value = it }
+                val stillPending = runCatching { wrapper.getPendingChallenge() }.getOrNull()
+                val nextState = stillPending?.challengeId?.let(AppleMusicAuthState::RequiresTwoFactor)
+                    ?: AppleMusicAuthState.Failed(error.safeReason())
+                nextState.also { mutableState.value = it }
             }
         }
 
