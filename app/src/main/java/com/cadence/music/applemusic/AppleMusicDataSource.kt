@@ -166,8 +166,9 @@ class AppleMusicPlaybackRuntime(
             rewritePlaylist(raw)
         } else if (keyUri != null && isFragmentedMp4(raw)) {
             decryptMp4Resource(raw)
-        } else if (keyUri != null && isMediaSegmentUri(uri)) {
-            throw IOException("Unsupported Apple Music FairPlay media container")
+        } else if (keyUri != null) {
+            throw IOException("Unsupported Apple Music FairPlay media container at " +
+                (uri.lastPathSegment ?: "unknown resource"))
         } else {
             raw
         }
