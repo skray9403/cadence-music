@@ -85,6 +85,9 @@ import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
+import androidx.compose.runtime.CompositionLocalProvider
+import com.cadence.music.download.LocalMusicDlActions
+import com.cadence.music.download.MusicDlActions
 import com.cadence.music.playback.PlayerViewModel
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -212,7 +215,19 @@ fun CadenceRoot(
         else -> navInset + 92.dp
     }
 
+    val musicDlActions = remember(viewModel) {
+        MusicDlActions(
+            onDownloadFromUrl = viewModel::downloadFromUrl,
+            onDownloadAllTracks = viewModel::downloadAllTracks,
+            onCancelDownload = viewModel::cancelQueuedDownload,
+            onRetryDownload = viewModel::retryQueuedDownload,
+            onClearCompleted = viewModel::clearCompletedDownloads,
+            onToggleAutoDownloadOnPlay = viewModel::setAutoDownloadOnPlay,
+            onToggleExportToMusicFolder = viewModel::setExportDownloadsToMusicFolder,
+        )
+    }
     val surfaceBg = MaterialTheme.colorScheme.surface
+    CompositionLocalProvider(LocalMusicDlActions provides musicDlActions) {
 
     val entryProvider = entryProvider {
         entry<LibraryRoute> {
@@ -832,6 +847,7 @@ fun CadenceRoot(
 
             }
         }
+    }
     }
 }
 

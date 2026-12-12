@@ -129,6 +129,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
+        CadenceDownloadManager.onLibraryChanged = {
+            viewModelScope.launch {
+                val refreshed = withContext(Dispatchers.IO) {
+                    CadenceDownloadManager.loadDownloadedTracks(appCtx)
+                }
+                _uiState.update { it.copy(downloadedTracks = refreshed) }
+            }
+        }
+        viewModelScope.launch {
+            CadenceDownloadManager.queueFlow.collect { queue ->
+                _uiState.update { it.copy(downloadQueue = queue) }
+            }
+        }
+
         observePreferences()
         connectMediaController()
         startProgressTicker()
@@ -807,6 +821,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         val videoId = resolvedTrack.ytVideoId
         if (videoId != null) {
+            // Stream immediately and auto-download audio + Apple artwork + .lrc in parallel
+            if (offlineFile == null && _uiState.value.preferences.autoDownloadOnPlay) {
+                CadenceDownloadManager.enqueueTracks(
+                    context = ctx,
+                    tracks = listOf(resolvedTrack),
+                    exportToMusicFolder = _uiState.value.preferences.exportDownloadsToMusicFolder,
+                )
+            }
             fetchYouTubeRadio(resolvedTrack, videoId)
         }
     }
@@ -1103,6 +1125,110 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             _uiState.update { it.copy(downloadedTracks = refreshed) }
             Toast.makeText(ctx, "Removed offline download", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun downloadAllTracks(tracks: List<Track>, label: String = "Queue") {
+        val ytTracks = tracks.filter { !it.ytVideoId.isNullOrBlank() }
+        if (ytTracks.isEmpty()) return
+        val ctx = getApplication<Application>()
+        CadenceDownloadManager.enqueueTracks(
+            context = ctx,
+            tracks = ytTracks,
+            exportToMusicFolder = _uiState.value.preferences.exportDownloadsToMusicFolder,
+        )
+        Toast.makeText(ctx, "musicdl: queued ${ytTracks.size} tracks ($label)", Toast.LENGTH_SHORT).show()
+    }
+
+    fun cancelQueuedDownload(videoId: String) {
+        CadenceDownloadManager.cancelQueued(videoId)
+    }
+
+    fun retryQueuedDownload(videoId: String) {
+        val ctx = getApplication<Application>()
+        CadenceDownloadManager.retryQueued(
+            context = ctx,
+            videoId = videoId,
+            exportToMusicFolder = _uiState.value.preferences.exportDownloadsToMusicFolder,
+        )
+    }
+
+    fun clearCompletedDownloads() {
+        CadenceDownloadManager.clearCompletedFromQueue()
+    }
+
+    fun setAutoDownloadOnPlay(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setAutoDownloadOnPlay(enabled) }
+    }
+
+    fun setExportDownloadsToMusicFolder(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setExportDownloadsToMusicFolder(enabled) }
+    }
+
+    fun downloadFromUrl(rawUrl: String) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _uiState.update { it.copy(importStatusMessage = "musicdl: resolving link…") }
+            val parsed = PlaylistImporter.parseUrl(rawUrl)
+            if (parsed == null) {
+                _uiState.update { it.copy(importStatusMessage = "musicdl: invalid or unreachable URL") }
+                return@launch
+            }
+            val tracksToQueue: List<Track> = when {
+                !parsed.ytVideoId.isNullOrBlank() -> {
+                    val found = withContext(Dispatchers.IO) {
+                        runCatching { InnerTube.searchSongs(parsed.ytVideoId).firstOrNull()?.toCadenceTrack() }.getOrNull()
+                    }
+                    listOfNotNull(
+                        found ?: Track(
+                            id = parsed.ytVideoId.hashCode().toLong(),
+                            title = "YouTube Track",
+                            artist = "YouTube Music",
+                            album = "",
+                            albumId = 0L,
+                            durationMs = 0L,
+                            contentUri = CadencePlaybackService.ytPlaceholderUri(parsed.ytVideoId),
+                            artUri = null,
+                            paletteKey = "cobalt",
+                            ytVideoId = parsed.ytVideoId,
+                        )
+                    )
+                }
+                !parsed.ytBrowseId.isNullOrBlank() -> {
+                    val detail = withContext(Dispatchers.IO) {
+                        runCatching { InnerTube.browseCollection(parsed.ytBrowseId) }.getOrNull()
+                    }
+                    detail?.tracks.orEmpty()
+                }
+                parsed.trackQueries.isNotEmpty() -> {
+                    _uiState.update { it.copy(importStatusMessage = "musicdl: matching ${parsed.trackQueries.size} tracks…") }
+                    withContext(Dispatchers.IO) {
+                        parsed.trackQueries.take(30).mapNotNull { q ->
+                            runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
+                        }
+                    }
+                }
+                else -> emptyList()
+            }
+
+            if (tracksToQueue.isEmpty()) {
+                _uiState.update { it.copy(importStatusMessage = "musicdl: no downloadable tracks found") }
+                return@launch
+            }
+
+            _uiState.update {
+                it.copy(
+                    ytQueue = tracksToQueue,
+                    importStatusMessage = "musicdl: playing & downloading ${tracksToQueue.size} tracks",
+                )
+            }
+            CadenceDownloadManager.enqueueTracks(
+                context = ctx,
+                tracks = tracksToQueue,
+                exportToMusicFolder = _uiState.value.preferences.exportDownloadsToMusicFolder,
+            )
+            playTrack(tracksToQueue.first())
+            enrichAppleArtInBackground(tracksToQueue)
         }
     }
 

@@ -3,6 +3,7 @@ package com.cadence.music.ui.screens
 import androidx.compose.ui.platform.LocalContext
 import com.cadence.music.applemusic.AppleMusicConnectPanel
 import com.cadence.music.applemusic.AppleMusicWrapperSettings
+import com.cadence.music.download.LocalMusicDlActions
 import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -597,6 +598,7 @@ fun SettingsScreen(
 
         // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
         item(key = "playbackEngineCard") {
+            val musicDl = LocalMusicDlActions.current
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = RoundedCornerShape(24.dp),
@@ -618,6 +620,20 @@ fun SettingsScreen(
                             Text("Play tracks without pauses", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = prefs.gaplessPlayback, onCheckedChange = onToggleGaplessPlayback)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Auto-download on play (musicdl)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Stream instantly and save offline with art & .lrc", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = prefs.autoDownloadOnPlay, onCheckedChange = musicDl.onToggleAutoDownloadOnPlay)
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Save to Music/Cadence", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Export audio to Music/Cadence & .lrc/art to Downloads/Cadence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = prefs.exportDownloadsToMusicFolder, onCheckedChange = musicDl.onToggleExportToMusicFolder)
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

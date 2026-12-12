@@ -85,6 +85,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import com.cadence.music.catalog.AppleMusicMatcher
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.cadence.music.download.LocalMusicDlActions
+import com.cadence.music.model.DownloadStatus
 import com.cadence.music.model.LibraryFilter
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
@@ -481,6 +489,193 @@ fun LibraryScreen(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "musicdl_hub") {
+            val musicDl = LocalMusicDlActions.current
+            var showLinkBar by rememberSaveable { mutableStateOf(false) }
+            var showQueue by rememberSaveable { mutableStateOf(false) }
+            var linkUrl by rememberSaveable { mutableStateOf("") }
+            val activeCount = uiState.downloadQueue.count {
+                it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "musicdl",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { showLinkBar = !showLinkBar },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(Icons.Rounded.Link, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Paste link", style = MaterialTheme.typography.labelMedium)
+                        }
+                        if (uiState.downloadQueue.isNotEmpty()) {
+                            FilledTonalButton(
+                                onClick = { showQueue = !showQueue },
+                                shape = CircleShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    if (activeCount > 0) "Queue ($activeCount)" else "Queue (${uiState.downloadQueue.size})",
+                                    style = MaterialTheme.typography.labelMedium,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (showLinkBar) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            OutlinedTextField(
+                                value = linkUrl,
+                                onValueChange = { linkUrl = it },
+                                placeholder = { Text("Spotify, Apple Music, or YouTube Music link") },
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = uiState.importStatusMessage ?: "Streams immediately & saves to Music/Cadence",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                )
+                                Button(
+                                    onClick = {
+                                        val clean = linkUrl.trim()
+                                        if (clean.isNotBlank()) {
+                                            musicDl.onDownloadFromUrl(clean)
+                                            showQueue = true
+                                        }
+                                    },
+                                    enabled = linkUrl.isNotBlank(),
+                                    shape = CircleShape,
+                                ) {
+                                    Text("Play & Download")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (showQueue && uiState.downloadQueue.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Download Queue (${uiState.downloadQueue.size})",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                TextButton(onClick = musicDl.onClearCompleted) {
+                                    Text("Clear done")
+                                }
+                            }
+                            uiState.downloadQueue.take(12).forEach { item ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = item.title,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val statusLabel = when (item.status) {
+                                                DownloadStatus.QUEUED -> "Queued"
+                                                DownloadStatus.DOWNLOADING -> "${(item.progress * 100).toInt()}%"
+                                                DownloadStatus.COMPLETED -> if (item.exportedToMusic) "Saved to Music/Cadence" else "Saved offline"
+                                                DownloadStatus.FAILED -> item.error ?: "Failed"
+                                            }
+                                            Text(
+                                                text = "${item.artist} · $statusLabel",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        when (item.status) {
+                                            DownloadStatus.QUEUED,
+                                            DownloadStatus.DOWNLOADING -> IconButton(
+                                                onClick = { musicDl.onCancelDownload(item.videoId) },
+                                                modifier = Modifier.size(32.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Close, "Cancel", modifier = Modifier.size(16.dp))
+                                            }
+                                            DownloadStatus.FAILED -> IconButton(
+                                                onClick = { musicDl.onRetryDownload(item.videoId) },
+                                                modifier = Modifier.size(32.dp),
+                                            ) {
+                                                Icon(Icons.Rounded.Refresh, "Retry", modifier = Modifier.size(16.dp))
+                                            }
+                                            DownloadStatus.COMPLETED -> Icon(
+                                                Icons.Rounded.DownloadDone,
+                                                null,
+                                                tint = Color(0xFF30D158),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                    if (item.status == DownloadStatus.DOWNLOADING) {
+                                        LinearProgressIndicator(
+                                            progress = { item.progress.coerceIn(0f, 1f) },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

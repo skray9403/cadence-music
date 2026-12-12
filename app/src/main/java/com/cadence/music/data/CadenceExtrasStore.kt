@@ -244,6 +244,7 @@ object PlaylistImporter {
     data class ParsedPlaylist(
         val playlistName: String,
         val ytBrowseId: String? = null,
+        val ytVideoId: String? = null,
         val artUri: String? = null,
         val trackQueries: List<String> = emptyList(),
     )
@@ -256,6 +257,12 @@ object PlaylistImporter {
         ytListRegex.find(url)?.groupValues?.getOrNull(1)?.let { listId ->
             val browseId = if (listId.startsWith("VL")) listId else "VL$listId"
             return@withContext ParsedPlaylist(playlistName = "YouTube Playlist", ytBrowseId = browseId)
+        }
+
+        // Direct YouTube / YouTube Music single video shortcut
+        val ytVidRegex = Regex("""(?:[?&]v=|youtu\.be/|/shorts/)([A-Za-z0-9_-]{11})""")
+        ytVidRegex.find(url)?.groupValues?.getOrNull(1)?.let { vid ->
+            return@withContext ParsedPlaylist(playlistName = "YouTube Track", ytVideoId = vid)
         }
 
         val html = runCatching {
@@ -293,6 +300,11 @@ object PlaylistImporter {
         }
         val artUri = imageTagRegex.find(html)?.groupValues?.getOrNull(1)
             ?.replace("{w}", "1200")?.replace("{h}", "1200")?.replace("{f}", "jpg")
-        ParsedPlaylist(playlistName = name, artUri = artUri, trackQueries = queries.toList())
+        val finalQueries = if (queries.isNotEmpty()) {
+            queries.toList()
+        } else if (name.isNotBlank() && !name.equals("Imported Playlist", ignoreCase = true)) {
+            listOf(name)
+        } else emptyList()
+        ParsedPlaylist(playlistName = name, artUri = artUri, trackQueries = finalQueries)
     }
 }
