@@ -4,6 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -68,31 +72,36 @@ class NowPlayingVisualMatrixTest {
     @Test
     fun fontScalingMatrix_noClippingOrOverlap() {
         val posFlow = MutableStateFlow(PlaybackPosition(87_000L, 218_000L))
-        listOf(0.85f, 1.0f, 1.5f, 2.0f).forEach { scale ->
-            composeRule.setContent {
-                val base = LocalDensity.current
-                CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = scale)) {
-                    CadenceTheme {
-                        NowPlayingSheet(
-                            uiState = sampleState(
-                                title = "A Very Long Classical Movement Title (Remastered 2026 Deluxe)",
-                                artist = "Primary Artist feat. Secondary Artist & Orchestra",
-                            ),
-                            playbackPositionFlow = posFlow,
-                            isTabletop = false,
-                            onDismiss = {},
-                            onTogglePlayPause = {},
-                            onSkipNext = {},
-                            onSkipPrevious = {},
-                            onSeek = {},
-                            onToggleFavorite = {},
-                            onToggleShuffle = {},
-                            onCycleRepeat = {},
-                            onPlayTrack = {},
-                        )
-                    }
+        var activeScale by mutableFloatStateOf(0.85f)
+
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, fontScale = activeScale)) {
+                CadenceTheme {
+                    NowPlayingSheet(
+                        uiState = sampleState(
+                            title = "A Very Long Classical Movement Title (Remastered 2026 Deluxe)",
+                            artist = "Primary Artist feat. Secondary Artist & Orchestra",
+                        ),
+                        playbackPositionFlow = posFlow,
+                        isTabletop = false,
+                        onDismiss = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSeek = {},
+                        onToggleFavorite = {},
+                        onToggleShuffle = {},
+                        onCycleRepeat = {},
+                        onPlayTrack = {},
+                    )
                 }
             }
+        }
+
+        listOf(0.85f, 1.0f, 1.5f, 2.0f).forEach { scale ->
+            activeScale = scale
+            composeRule.waitForIdle()
             val rootBounds = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
             val playBounds = composeRule.onNodeWithTag("play_pause_button").fetchSemanticsNode().boundsInRoot
             assertTrue(
@@ -140,6 +149,29 @@ class NowPlayingVisualMatrixTest {
     fun extremeArtworkPalettes_scrimMaintainsWcagContrast() {
         val posFlow = MutableStateFlow(PlaybackPosition(60_000L, 180_000L))
         val scrimOverlay = Color.Black.copy(alpha = 0.62f)
+        var activeSeed by mutableStateOf(Color.White)
+
+        composeRule.setContent {
+            CadenceTheme {
+                Box(Modifier.fillMaxSize().background(activeSeed)) {
+                    NowPlayingSheet(
+                        uiState = sampleState("Contrast Track", "Contrast Artist"),
+                        playbackPositionFlow = posFlow,
+                        isTabletop = false,
+                        onDismiss = {},
+                        onTogglePlayPause = {},
+                        onSkipNext = {},
+                        onSkipPrevious = {},
+                        onSeek = {},
+                        onToggleFavorite = {},
+                        onToggleShuffle = {},
+                        onCycleRepeat = {},
+                        onPlayTrack = {},
+                    )
+                }
+            }
+        }
+
         mapOf(
             "pure_white" to Color.White,
             "pure_black" to Color.Black,
@@ -150,26 +182,8 @@ class NowPlayingVisualMatrixTest {
             val ratio = contrastRatio(Color.White, compositedSurface)
             assertTrue("Contrast $ratio < 4.5 for $label", ratio >= 4.5f)
 
-            composeRule.setContent {
-                CadenceTheme {
-                    Box(Modifier.fillMaxSize().background(seedColor)) {
-                        NowPlayingSheet(
-                            uiState = sampleState("Contrast Track", "Contrast Artist"),
-                            playbackPositionFlow = posFlow,
-                            isTabletop = false,
-                            onDismiss = {},
-                            onTogglePlayPause = {},
-                            onSkipNext = {},
-                            onSkipPrevious = {},
-                            onSeek = {},
-                            onToggleFavorite = {},
-                            onToggleShuffle = {},
-                            onCycleRepeat = {},
-                            onPlayTrack = {},
-                        )
-                    }
-                }
-            }
+            activeSeed = seedColor
+            composeRule.waitForIdle()
             composeRule.onRoot().captureRoboImage("src/test/snapshots/now_playing_cover_$label.png")
         }
     }
