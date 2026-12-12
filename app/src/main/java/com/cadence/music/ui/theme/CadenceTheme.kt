@@ -12,11 +12,9 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -165,21 +163,19 @@ fun CadenceTheme(
         if (isDark) lerp(accentSeed, Color(0xFF22222A), 0.72f) else lerp(accentSeed, Color.White, 0.84f)
     } else baseScheme.secondaryContainer
 
-    val animPrimary by animateColorAsState(targetPrimary, tween(360), label = "themePrimary")
-    val animPrimaryContainer by animateColorAsState(targetPrimaryContainer, tween(360), label = "themePrimaryContainer")
-    val animSecondaryContainer by animateColorAsState(targetSecondaryContainer, tween(360), label = "themeSecondaryContainer")
-
-    val finalScheme = if (accentSeed != null) {
-        baseScheme.copy(
-            primary = animPrimary,
-            onPrimary = if (animPrimary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
-            primaryContainer = animPrimaryContainer,
-            onPrimaryContainer = if (animPrimaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
-            secondary = animPrimary,
-            secondaryContainer = animSecondaryContainer,
-            onSecondaryContainer = if (animSecondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
-        )
-    } else baseScheme
+    val finalScheme = remember(baseScheme, accentSeed, targetPrimary, targetPrimaryContainer, targetSecondaryContainer) {
+        if (accentSeed != null) {
+            baseScheme.copy(
+                primary = targetPrimary,
+                onPrimary = if (targetPrimary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
+                primaryContainer = targetPrimaryContainer,
+                onPrimaryContainer = if (targetPrimaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                secondary = targetPrimary,
+                secondaryContainer = targetSecondaryContainer,
+                onSecondaryContainer = if (targetSecondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+            )
+        } else baseScheme
+    }
 
     ProvideCadenceMotion {
         MaterialExpressiveTheme(

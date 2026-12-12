@@ -656,12 +656,7 @@ private fun CadenceMiniPlayer(
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
         label = "miniVolScale",
     )
-    val playbackPos by playbackPositionFlow.collectAsStateWithLifecycle()
-    val smoothProgress by animateFloatAsState(
-        targetValue = playbackPos.progress.coerceIn(0f, 1f),
-        animationSpec = tween(180),
-        label = "miniProg",
-    )
+    val playbackPosState = playbackPositionFlow.collectAsStateWithLifecycle()
 
     val colorScheme = MaterialTheme.colorScheme
     val miniShape = RoundedCornerShape(29.dp)
@@ -687,7 +682,7 @@ private fun CadenceMiniPlayer(
             .clip(miniShape)
             .background(baseBg)
             .drawBehind {
-                val fillFrac = if (isVolumeMode) volumeFraction else smoothProgress
+                val fillFrac = if (isVolumeMode) volumeFraction else playbackPosState.value.progress.coerceIn(0f, 1f)
                 val twoShadeFill = if (baseBg.luminance() > 0.45f) {
                     lerp(baseBg, Color.Black, 0.09f)
                 } else {

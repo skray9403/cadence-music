@@ -388,7 +388,7 @@ private fun com.cadence.music.ui.screens.LyricsLineEditorDialog(line: com.cadenc
     - onSave: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyrics.LyricsDocument?, isLoading: kotlin.Boolean, fallbackLines: kotlin.collections.List<kotlin.String>, fallbackSynced: kotlin.collections.List<kotlin.Pair<kotlin.Long, kotlin.String>>, showPronunciation: kotlin.Boolean, positionMs: kotlin.Long, durationMs: kotlin.Long, isPlaying: kotlin.Boolean, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, onTapBackground: kotlin.Function0<kotlin.Unit>, onLongPressLine: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+private fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyrics.LyricsDocument?, isLoading: kotlin.Boolean, fallbackLines: kotlin.collections.List<kotlin.String>, fallbackSynced: kotlin.collections.List<kotlin.Pair<kotlin.Long, kotlin.String>>, showPronunciation: kotlin.Boolean, playbackPositionFlow: kotlinx.coroutines.flow.StateFlow<com.cadence.music.model.PlaybackPosition>, durationMs: kotlin.Long, isPlaying: kotlin.Boolean, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, onTapBackground: kotlin.Function0<kotlin.Unit>, onLongPressLine: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
   skippable: false
   restartable: true
   params:
@@ -397,7 +397,7 @@ private fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyri
     - fallbackLines: RUNTIME (requires runtime check)
     - fallbackSynced: RUNTIME (requires runtime check)
     - showPronunciation: STABLE (primitive type)
-    - positionMs: STABLE (primitive type)
+    - playbackPositionFlow: RUNTIME (requires runtime check)
     - durationMs: STABLE (primitive type)
     - isPlaying: STABLE (primitive type)
     - onSeek: STABLE (function type)

@@ -105,6 +105,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -710,15 +711,14 @@ fun NowPlayingSheet(
                                     Text("${((1f - singAmount) * 100f).roundToInt()}%", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                                 }
                             }
-                            val lyricsPos by playbackPositionFlow.collectAsStateWithLifecycle()
                             LyricsPanel(
                                 doc = doc,
                                 isLoading = uiState.isLoadingLyrics,
                                 fallbackLines = current.lyrics,
                                 fallbackSynced = current.syncedLyrics,
                                 showPronunciation = uiState.showPronunciation,
-                                positionMs = lyricsPos.positionMs,
-                                durationMs = lyricsPos.durationMs.coerceAtLeast(current.durationMs),
+                                playbackPositionFlow = playbackPositionFlow,
+                                durationMs = current.durationMs,
                                 isPlaying = uiState.isPlaying,
                                 onSeek = { frac ->
                                     lyricsTouchTick++
@@ -750,10 +750,13 @@ fun NowPlayingSheet(
                 ) {
                     Column {
                         Spacer(Modifier.height(18.dp))
-                        val scrubberPos by playbackPositionFlow.collectAsStateWithLifecycle()
+                        val scrubberPosState = playbackPositionFlow.collectAsStateWithLifecycle()
+                        val scrubberDurationMs by remember(current.durationMs) {
+                            derivedStateOf { scrubberPosState.value.durationMs.coerceAtLeast(current.durationMs) }
+                        }
                         Scrubber(
-                            positionProvider = { scrubberPos.positionMs },
-                            durationMs = scrubberPos.durationMs.coerceAtLeast(current.durationMs),
+                            positionProvider = { scrubberPosState.value.positionMs },
+                            durationMs = scrubberDurationMs,
                             onSeek = {
                                 lyricsTouchTick++
                                 onSeek(it)
@@ -1648,7 +1651,10 @@ private fun Scrubber(
     onBadgeClick: () -> Unit = {},
 ) {
     var preview by remember { mutableStateOf<Float?>(null) }
-    val positionMs = positionProvider()
+    val latestPositionProvider by rememberUpdatedState(positionProvider)
+    val positionMs by remember {
+        derivedStateOf { (latestPositionProvider() / 1000L) * 1000L }
+    }
     val duration = durationMs.coerceAtLeast(1L)
     val currentFraction = (positionMs.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     val shownFraction = preview ?: currentFraction
@@ -2097,7 +2103,7 @@ private fun LyricsPanel(
     fallbackLines: List<String>,
     fallbackSynced: List<Pair<Long, String>>,
     showPronunciation: Boolean,
-    positionMs: Long,
+    playbackPositionFlow: StateFlow<PlaybackPosition>,
     durationMs: Long,
     isPlaying: Boolean,
     onSeek: (Float) -> Unit,
@@ -2105,7 +2111,10 @@ private fun LyricsPanel(
     onLongPressLine: (Int) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val safeDuration = durationMs.coerceAtLeast(1L)
+    val playbackPosState = playbackPositionFlow.collectAsStateWithLifecycle()
+    val safeDuration by remember(durationMs) {
+        derivedStateOf { playbackPosState.value.durationMs.coerceAtLeast(durationMs).coerceAtLeast(1L) }
+    }
 
     val resolvedLines = remember(doc, fallbackLines, fallbackSynced, safeDuration) {
         when {
@@ -2143,23 +2152,12 @@ private fun LyricsPanel(
     }
 
     val offsetMs = doc?.offsetMs ?: 0L
-    val adjustedPos = (positionMs - offsetMs).coerceAtLeast(0L)
-
-    var smoothPos by remember { mutableLongStateOf(adjustedPos) }
-    val anchor = remember(adjustedPos, isPlaying) { adjustedPos to android.os.SystemClock.uptimeMillis() }
-    LaunchedEffect(anchor, isPlaying) {
-        if (!isPlaying) {
-            smoothPos = adjustedPos
-            return@LaunchedEffect
-        }
-        while (true) {
-            withFrameMillis { }
-            val elapsed = (android.os.SystemClock.uptimeMillis() - anchor.second).coerceAtMost(400L)
-            smoothPos = anchor.first + elapsed
+    val active by remember(resolvedLines, offsetMs) {
+        derivedStateOf {
+            val adj = (playbackPosState.value.positionMs - offsetMs).coerceAtLeast(0L)
+            resolvedLines.indexOfLast { it.startMs <= adj + 250L }.coerceAtLeast(0)
         }
     }
-
-    val active = resolvedLines.indexOfLast { it.startMs <= smoothPos + 250L }.coerceAtLeast(0)
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     var lastUserScroll by remember { mutableLongStateOf(0L) }
@@ -2230,6 +2228,7 @@ private fun LyricsPanel(
                     .testTag("lyric_line_$i")
                     .tactilePress(0.98f)
                     .graphicsLayer {
+                        this.alpha = alpha
                         scaleX = scale
                         scaleY = scale
                         translationY = liftY
@@ -2249,18 +2248,27 @@ private fun LyricsPanel(
                     )
                     .padding(vertical = 14.dp),
             ) {
-                val displayAnnotated = when {
-                    isActive && line.words.isNotEmpty() && (isPlaying || positionMs > 0L) ->
-                        karaokeWithWords(line, smoothPos)
-                    isActive && line.text.isNotBlank() && (isPlaying || positionMs > 0L) ->
-                        karaoke(line.text, line.startMs, line.endMs, smoothPos)
-                    else -> AnnotatedString(line.text.ifBlank { "• • •" })
+                val displayAnnotated = if (isActive) {
+                    val karaokePos by remember(offsetMs) {
+                        derivedStateOf {
+                            ((playbackPosState.value.positionMs - offsetMs).coerceAtLeast(0L) / 500L) * 500L
+                        }
+                    }
+                    when {
+                        line.words.isNotEmpty() && (isPlaying || karaokePos > 0L) ->
+                            karaokeWithWords(line, karaokePos)
+                        line.text.isNotBlank() && (isPlaying || karaokePos > 0L) ->
+                            karaoke(line.text, line.startMs, line.endMs, karaokePos)
+                        else -> AnnotatedString(line.text.ifBlank { "• • •" })
+                    }
+                } else {
+                    AnnotatedString(line.text.ifBlank { "• • •" })
                 }
 
                 Text(
                     text = displayAnnotated,
                     style = LyricStyle,
-                    color = Color.White.copy(alpha = alpha),
+                    color = Color.White,
                     modifier = Modifier.fillMaxWidth(),
                 )
 

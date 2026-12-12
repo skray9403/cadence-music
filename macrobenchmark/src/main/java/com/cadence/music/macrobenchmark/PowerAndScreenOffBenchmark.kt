@@ -5,7 +5,6 @@ import android.os.SystemClock
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.ExperimentalMetricApi
-import androidx.benchmark.macro.FrameTimingMetric
 import androidx.benchmark.macro.PowerCategory
 import androidx.benchmark.macro.PowerCategoryDisplayLevel
 import androidx.benchmark.macro.PowerMetric
@@ -24,7 +23,6 @@ class PowerAndScreenOffBenchmark {
     val benchmarkRule = MacrobenchmarkRule()
 
     private val powerMetrics = listOf(
-        FrameTimingMetric(),
         PowerMetric(
             PowerMetric.Type.Power(
                 mapOf(
