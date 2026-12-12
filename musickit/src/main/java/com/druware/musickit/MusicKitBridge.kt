@@ -271,9 +271,12 @@ internal class MusicKitBridge(
      *
      * This stops playback and clears the queue; the caller re-applies both.
      */
-    suspend fun reconfigure(developerToken: String): ConfigureResult =
+    suspend fun reconfigure(developerToken: String, storefrontId: String? = null): ConfigureResult =
         decode(
-            invoke("reconfigure", buildJsonObject { put("token", developerToken) }, callTimeout),
+            invoke("reconfigure", buildJsonObject {
+                    put("token", developerToken)
+                    if (!storefrontId.isNullOrBlank()) put("storefrontId", storefrontId)
+                }, callTimeout),
             "ConfigureResult",
         )
 
