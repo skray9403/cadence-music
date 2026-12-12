@@ -21,6 +21,7 @@ import com.cadence.music.applemusic.AppleMusicDataSource
 import com.cadence.music.applemusic.AppleMusicPlaybackRepository
 import com.cadence.music.applemusic.AppleMusicPlaybackRuntime
 import com.cadence.music.applemusic.AppleMusicWrapperClient
+import com.cadence.music.applemusic.AppleMusicWrapperSettings
 import com.cadence.music.audio.dsp.CadenceDspProcessor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
@@ -88,9 +89,7 @@ class CadencePlaybackService : MediaSessionService() {
 
     private fun appleRuntime(): AppleMusicPlaybackRuntime {
         applePlaybackRuntime?.let { return it }
-        val settings = getSharedPreferences(APPLE_PREFS, MODE_PRIVATE)
-        val baseUrl = settings.getString(APPLE_WRAPPER_URL, DEFAULT_WRAPPER_URL)
-            ?: DEFAULT_WRAPPER_URL
+        val baseUrl = AppleMusicWrapperSettings.getBaseUrl(this)
         val client = AppleMusicWrapperClient(baseUrl)
         val repository = AppleMusicPlaybackRepository(client)
         return AppleMusicPlaybackRuntime(repository).also {
@@ -156,9 +155,6 @@ class CadencePlaybackService : MediaSessionService() {
 
     companion object {
         private const val TAG = "CadencePlayback"
-        private const val APPLE_PREFS = "apple_music_settings"
-        private const val APPLE_WRAPPER_URL = "wrapper_base_url"
-        private const val DEFAULT_WRAPPER_URL = "http://127.0.0.1:8080"
         const val YT_PLACEHOLDER_HOST = "music.youtube.com"
         fun ytPlaceholderUri(videoId: String): String = "https://$YT_PLACEHOLDER_HOST/watch?v=$videoId"
     }
