@@ -25,7 +25,7 @@ library is built and packaged.
 
 ## Decoder contract
 
-A decoder instance belongs to one Apple Music media-playback session.
+A decoder instance belongs to one Apple Music media-playback session. The JNI constructor receives whether the resolved master playlist advertises an AUDIO rendition group; this selects Gamdl's enhanced-HLS sample-description handling.
 
 - For a track-specific `skd://` key URI, provide the JSON object returned by
   Wrapper v2 `GET /key`; Temari processes eligible non-pattern CBCS audio.
