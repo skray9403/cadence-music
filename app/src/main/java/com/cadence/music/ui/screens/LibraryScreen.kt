@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -746,18 +747,20 @@ fun LibraryScreen(
         }
         }
 
-        items(
+        itemsIndexed(
             items = filteredTracks,
-            key = { it.id },
-            contentType = { "track_row" },
-        ) { track ->
+            key = { _, it -> it.id },
+            contentType = { _, _ -> "track_row" },
+        ) { idx, track ->
             val isCurrent = track.id == uiState.currentTrack?.id
-            TrackListRow(
-                track = track,
-                isCurrent = isCurrent,
-                isPlaying = isCurrent && uiState.isPlaying,
-                onClick = { onPlayTrack(track) }
-            )
+            Box(modifier = Modifier.testTag("track_item_$idx")) {
+                TrackListRow(
+                    track = track,
+                    isCurrent = isCurrent,
+                    isPlaying = isCurrent && uiState.isPlaying,
+                    onClick = { onPlayTrack(track) }
+                )
+            }
             HorizontalDivider(
                 modifier = Modifier.padding(start = 82.dp, end = 20.dp),
                 thickness = 0.5.dp,

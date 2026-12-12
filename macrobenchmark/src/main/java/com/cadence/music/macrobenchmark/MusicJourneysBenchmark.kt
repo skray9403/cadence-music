@@ -2,18 +2,19 @@ package com.cadence.music.macrobenchmark
 
 import android.content.Intent
 import android.os.SystemClock
-import android.graphics.Point
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
+import androidx.benchmark.macro.ExperimentalMetricApi
 import androidx.benchmark.macro.FrameTimingMetric
+import androidx.benchmark.macro.MemoryUsageMetric
 import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.uiautomator.Direction
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
+@OptIn(ExperimentalMetricApi::class)
 @RunWith(AndroidJUnit4::class)
 class MusicJourneysBenchmark {
 
@@ -22,6 +23,26 @@ class MusicJourneysBenchmark {
 
     private val defaultCompilation = CompilationMode.Partial(
         baselineProfileMode = BaselineProfileMode.UseIfAvailable,
+    )
+
+    private val memoryAndFrameMetrics = listOf(
+        FrameTimingMetric(),
+        MemoryUsageMetric(
+            mode = MemoryUsageMetric.Mode.Max,
+            subMetrics = listOf(
+                MemoryUsageMetric.SubMetric.HeapSize,
+                MemoryUsageMetric.SubMetric.RssAnon,
+                MemoryUsageMetric.SubMetric.Gpu,
+            ),
+        ),
+        MemoryUsageMetric(
+            mode = MemoryUsageMetric.Mode.Last,
+            subMetrics = listOf(
+                MemoryUsageMetric.SubMetric.HeapSize,
+                MemoryUsageMetric.SubMetric.RssAnon,
+                MemoryUsageMetric.SubMetric.Gpu,
+            ),
+        ),
     )
 
     private fun seededIntent(): Intent = Intent(Intent.ACTION_MAIN).apply {
@@ -33,7 +54,7 @@ class MusicJourneysBenchmark {
     @Test
     fun playlistFling() = benchmarkRule.measureRepeated(
         packageName = BenchmarkTargets.PACKAGE_NAME,
-        metrics = listOf(FrameTimingMetric()),
+        metrics = memoryAndFrameMetrics,
         compilationMode = defaultCompilation,
         iterations = 10,
         startupMode = StartupMode.WARM,
@@ -61,7 +82,7 @@ class MusicJourneysBenchmark {
     @Test
     fun nowPlayingMorph() = benchmarkRule.measureRepeated(
         packageName = BenchmarkTargets.PACKAGE_NAME,
-        metrics = listOf(FrameTimingMetric()),
+        metrics = memoryAndFrameMetrics,
         compilationMode = defaultCompilation,
         iterations = 10,
         startupMode = StartupMode.WARM,

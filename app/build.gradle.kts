@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.compose.stability.analyzer)
+    alias(libs.plugins.roborazzi)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -82,6 +83,7 @@ kotlin {
 }
 
 composeCompiler {
+    includeTraceMarkers.set(true)
     reportsDestination = layout.buildDirectory.dir("compose_compiler")
     metricsDestination = layout.buildDirectory.dir("compose_compiler")
     stabilityConfigurationFiles.add(
@@ -147,7 +149,20 @@ dependencies {
     implementation(libs.androidx.xr.projected)
 
     implementation(libs.androidx.profileinstaller)
+    implementation(libs.androidx.tracing.ktx)
     add("benchmarkImplementation", libs.androidx.compose.runtime.tracing)
+    add("benchmarkImplementation", libs.androidx.tracing.perfetto)
+    add("benchmarkImplementation", libs.androidx.tracing.perfetto.binary)
+
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

@@ -23,13 +23,26 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-      - name: Build Debug & Benchmark APKs + Compose Stability Gate
+      - name: Tier 1 Gate — Assemble, Stability, Roborazzi & JVM Audio Tests
         run: |
+          STABILITY_TASK=":app:stabilityDump"
           if [ -d app/stability ] && [ -n "$(ls -A app/stability 2>/dev/null)" ]; then
-            gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :app:stabilityCheck --stacktrace
-          else
-            gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :app:stabilityDump --stacktrace
+            STABILITY_TASK=":app:stabilityCheck"
           fi
+          ROBO_TASK=":app:recordRoborazziDebug"
+          if [ -d app/src/test/snapshots ] && [ -n "$(ls -A app/src/test/snapshots 2>/dev/null)" ]; then
+            ROBO_TASK=":app:verifyRoborazziDebug"
+          fi
+          gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :app:assembleDebugAndroidTest "$STABILITY_TASK" "$ROBO_TASK" :app:testDebugUnitTest --stacktrace
+      - name: Verify runtime-tracing & tracing-perfetto never leak into release
+        run: |
+          LEAKS=$(gradle :app:dependencies --configuration releaseRuntimeClasspath | grep -E "runtime-tracing|tracing-perfetto" || true)
+          if [ -n "$LEAKS" ]; then
+            echo "::error::Tracing dependencies leaked into releaseRuntimeClasspath:"
+            echo "$LEAKS"
+            exit 1
+          fi
+          echo "OK: releaseRuntimeClasspath is clean"
       - name: Upload Stability Baseline (when seeded)
         if: always()
         uses: actions/upload-artifact@v4
@@ -37,12 +50,21 @@ jobs:
           name: stability-baseline
           path: app/stability/
           if-no-files-found: ignore
-      - name: Upload Stability Diff on Failure
+      - name: Upload Roborazzi Snapshots (when seeded)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: roborazzi-snapshots
+          path: app/src/test/snapshots/
+          if-no-files-found: ignore
+      - name: Upload Tier 1 Failure Diffs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: stability-diff
-          path: app/build/reports/stability/
+          name: tier1-failure-diffs
+          path: |
+            app/build/reports/stability/
+            app/build/outputs/roborazzi/
           if-no-files-found: ignore
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4

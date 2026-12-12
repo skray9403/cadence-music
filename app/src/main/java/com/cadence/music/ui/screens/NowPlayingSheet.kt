@@ -121,6 +121,11 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
@@ -1773,6 +1778,8 @@ private fun PillSlider(
             Modifier
                 .fillMaxWidth()
                 .height(28.dp)
+                .testTag("playback_scrubber")
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f) }
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -1885,6 +1892,7 @@ private fun Transport(
         label = "tNextW",
     )
 
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -1900,7 +1908,7 @@ private fun Transport(
             isPrimary = false,
             isPlaying = false,
             pressed = pressedIdx == 0,
-            modifier = Modifier.weight(wPrev).fillMaxHeight(),
+            modifier = Modifier.weight(wPrev).fillMaxHeight().testTag("prev_button"),
             onPressChange = { pr -> pressedIdx = if (pr) 0 else -1 },
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1928,13 +1936,14 @@ private fun Transport(
             isPrimary = false,
             isPlaying = false,
             pressed = pressedIdx == 2,
-            modifier = Modifier.weight(wNext).fillMaxHeight(),
+            modifier = Modifier.weight(wNext).fillMaxHeight().testTag("next_button"),
             onPressChange = { pr -> pressedIdx = if (pr) 2 else -1 },
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onNext()
             },
         )
+    }
     }
 }
 
@@ -2218,6 +2227,7 @@ private fun LyricsPanel(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .testTag("lyric_line_$i")
                     .tactilePress(0.98f)
                     .graphicsLayer {
                         scaleX = scale
