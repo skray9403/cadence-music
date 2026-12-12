@@ -198,7 +198,7 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
         activeHost.player.play()
     }
 
-    suspend fun playQueue(tracks: List<Track>, startIndex: Int = 0) {
+    suspend fun playCadenceTracksQueue(tracks: List<Track>, startIndex: Int = 0) {
         require(tracks.isNotEmpty() && startIndex in tracks.indices) { "The Apple Music queue is empty." }
         val songs = tracks.map { track ->
             val id = track.appleMusicLibraryId ?: track.appleMusicCatalogId

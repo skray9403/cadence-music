@@ -698,7 +698,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         resolveLyricsForTrack(selectedTrack)
         viewModelScope.launch {
-            runCatching { manager.playQueue(tracks, startIndex) }.onFailure { error ->
+            runCatching { manager.playCadenceTracksQueue(tracks, startIndex) }.onFailure { error ->
                 _uiState.update { it.copy(isPlaying = false) }
                 Toast.makeText(
                     getApplication(),
