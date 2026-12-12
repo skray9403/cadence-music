@@ -37,8 +37,8 @@ fun AppleMusicConnectPanel(
     var savedUrl by rememberSaveable { mutableStateOf(AppleMusicWrapperSettings.getBaseUrl(context)) }
     var urlDraft by rememberSaveable { mutableStateOf(savedUrl) }
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var verificationCode by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var verificationCode by remember { mutableStateOf("") }
     var localError by rememberSaveable { mutableStateOf<String?>(null) }
 
     val authRepository = remember(savedUrl) {
