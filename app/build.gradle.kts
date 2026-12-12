@@ -103,9 +103,7 @@ composeStabilityAnalyzer {
                 "com.cadence.music.benchmark",
             )
         )
-        stabilityConfigurationFiles.add(
-            rootProject.layout.projectDirectory.file("stability_config.conf")
-        )
+        // stability_config.conf is wired on composeCompiler above; omitted here due to 0.7.3 dump/check asymmetry
     }
 }
 

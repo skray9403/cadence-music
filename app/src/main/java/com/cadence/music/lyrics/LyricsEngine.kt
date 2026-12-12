@@ -1,5 +1,7 @@
 package com.cadence.music.lyrics
 
+import androidx.compose.runtime.Immutable
+
 import android.content.Context
 import android.icu.text.Transliterator
 import android.os.Build
@@ -31,6 +33,7 @@ data class WordTiming(
 )
 
 @Serializable
+@Immutable
 data class SyncedLyricLine(
     val startMs: Long,
     val endMs: Long,
@@ -40,6 +43,7 @@ data class SyncedLyricLine(
 )
 
 @Serializable
+@Immutable
 data class LyricsDocument(
     val lines: List<SyncedLyricLine>,
     val source: String,
