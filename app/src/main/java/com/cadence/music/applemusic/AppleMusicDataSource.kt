@@ -27,6 +27,7 @@ class AppleMusicDataSource(
     private var currentUri: Uri? = null
     private var responseHeaders: Map<String, List<String>> = emptyMap()
     private var payload: ByteArray? = null
+    private var passThrough = false
     private var offset = 0
 
     override fun addTransferListener(transferListener: TransferListener) {
@@ -44,12 +45,18 @@ class AppleMusicDataSource(
             source.open(dataSpec)
             currentUri = source.uri ?: dataSpec.uri
             responseHeaders = source.responseHeaders
-            val raw = readFully(source)
-            payload = runtime.transform(currentUri ?: dataSpec.uri, raw)
+            if (runtime.shouldBuffer(currentUri ?: dataSpec.uri)) {
+                val raw = readFully(source)
+                payload = runtime.transform(currentUri ?: dataSpec.uri, raw)
+                passThrough = false
+                offset = 0
+                source.close()
+                upstream = null
+                return payload!!.size.toLong()
+            }
+            passThrough = true
             offset = 0
-            source.close()
-            upstream = null
-            return payload!!.size.toLong()
+            return source.bytesRemaining
         } catch (error: Exception) {
             runCatching { source.close() }
             upstream = null
@@ -62,6 +69,9 @@ class AppleMusicDataSource(
     override fun read(buffer: ByteArray, bufferOffset: Int, length: Int): Int {
         require(bufferOffset >= 0 && length >= 0 && bufferOffset + length <= buffer.size)
         if (length == 0) return 0
+        if (passThrough) {
+            return upstream?.read(buffer, bufferOffset, length) ?: C.RESULT_END_OF_INPUT
+        }
         val data = payload ?: return C.RESULT_END_OF_INPUT
         if (offset >= data.size) return C.RESULT_END_OF_INPUT
         val count = minOf(length, data.size - offset)
@@ -79,6 +89,7 @@ class AppleMusicDataSource(
         runCatching { upstream?.close() }
         upstream = null
         payload = null
+        passThrough = false
         offset = 0
     }
 
@@ -143,6 +154,11 @@ class AppleMusicPlaybackRuntime(
         fixedPrefetch = false
         enhancedHls = false
         originalInitSegment = null
+    }
+
+    fun shouldBuffer(uri: Uri): Boolean = synchronized(lock) {
+        val extension = uri.lastPathSegment?.substringAfterLast('.', "")?.lowercase()
+        extension == "m3u8" || keyUri != null
     }
 
     fun transform(uri: Uri, raw: ByteArray): ByteArray = synchronized(lock) {
