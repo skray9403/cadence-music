@@ -1694,11 +1694,12 @@ private fun Scrubber(
         fontWeight = FontWeight.SemiBold,
         fontFeatureSettings = "tnum",
     )
+    val dimColor = Dim
     Box(Modifier.fillMaxWidth()) {
         Text(
             formatMs(shownMs),
             style = timeStyle,
-            color = Dim,
+            color = dimColor,
             modifier = Modifier.align(Alignment.CenterStart),
         )
         AnimatedVisibility(
@@ -1714,7 +1715,7 @@ private fun Scrubber(
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.GraphicEq, null, tint = Dim, modifier = Modifier.size(12.dp))
+                Icon(Icons.Rounded.GraphicEq, null, tint = dimColor, modifier = Modifier.size(12.dp))
                 Spacer(Modifier.width(4.dp))
                 Text(
                     badge.orEmpty(),
@@ -1722,14 +1723,14 @@ private fun Scrubber(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                     ),
-                    color = Dim,
+                    color = dimColor,
                 )
             }
         }
         Text(
             if (durationMs > 1000L) "-" + formatMs((duration - shownMs).coerceAtLeast(0L)) else "--:--",
             style = timeStyle,
-            color = Dim,
+            color = dimColor,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
     }

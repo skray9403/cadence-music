@@ -29,12 +29,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.LayoutModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -102,30 +117,71 @@ fun ProvideCadenceMotion(
 fun Modifier.tactilePress(
     pressedScale: Float = 0.94f,
     enabled: Boolean = true,
-): Modifier = composed {
-    if (!enabled) return@composed this
-    val motion = LocalCadenceMotion.current
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = motion.fastSpatial(),
-        label = "tactileScale",
-    )
-    this
-        .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+): Modifier = if (!enabled) this else this then TactilePressElement(pressedScale)
+
+private data class TactilePressElement(
+    val pressedScale: Float,
+) : ModifierNodeElement<TactilePressNode>() {
+    override fun create(): TactilePressNode = TactilePressNode(pressedScale)
+
+    override fun update(node: TactilePressNode) {
+        node.pressedScale = pressedScale
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "tactilePress"
+        properties["pressedScale"] = pressedScale
+    }
+}
+
+private class TactilePressNode(
+    var pressedScale: Float,
+) : Modifier.Node(),
+    LayoutModifierNode,
+    PointerInputModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private val scale = Animatable(1f)
+    private var animJob: Job? = null
+
+    private fun animateScaleTo(target: Float) {
+        if (!isAttached) return
+        val spec = currentValueOf(LocalCadenceMotion).fastSpatial<Float>()
+        animJob?.cancel()
+        animJob = coroutineScope.launch {
+            scale.animateTo(target, spec)
         }
-        .pointerInput(Unit) {
-            awaitPointerEventScope {
-                while (true) {
-                    awaitFirstDown(requireUnconsumed = false)
-                    pressed = true
-                    waitForUpOrCancellation()
-                    pressed = false
-                }
+    }
+
+    override fun onPointerEvent(
+        pointerEvent: PointerEvent,
+        pass: PointerEventPass,
+        bounds: IntSize,
+    ) {
+        if (pass != PointerEventPass.Main) return
+        when (pointerEvent.type) {
+            PointerEventType.Press -> animateScaleTo(pressedScale)
+            PointerEventType.Release, PointerEventType.Exit -> animateScaleTo(1f)
+        }
+    }
+
+    override fun onCancelPointerInput() {
+        animateScaleTo(1f)
+    }
+
+    override fun MeasureScope.measure(
+        measurable: Measurable,
+        constraints: Constraints,
+    ): MeasureResult {
+        val placeable = measurable.measure(constraints)
+        return layout(placeable.width, placeable.height) {
+            placeable.placeWithLayer(0, 0) {
+                val s = scale.value
+                scaleX = s
+                scaleY = s
             }
         }
+    }
 }
 
 /**
