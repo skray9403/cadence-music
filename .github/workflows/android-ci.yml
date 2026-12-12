@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  build:
+  build-and-stability:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,8 +23,27 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-      - name: Build Debug & Benchmark APKs
-        run: gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark --stacktrace
+      - name: Build Debug & Benchmark APKs + Compose Stability Gate
+        run: |
+          if [ -d app/stability ] && [ -n "$(ls -A app/stability 2>/dev/null)" ]; then
+            gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :app:stabilityCheck --stacktrace
+          else
+            gradle :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :app:stabilityDump --stacktrace
+          fi
+      - name: Upload Stability Baseline (when seeded)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stability-baseline
+          path: app/stability/
+          if-no-files-found: ignore
+      - name: Upload Stability Diff on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stability-diff
+          path: app/build/reports/stability/
+          if-no-files-found: ignore
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:

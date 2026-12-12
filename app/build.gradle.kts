@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.compose.stability.analyzer)
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -73,6 +74,29 @@ kotlin {
 composeCompiler {
     reportsDestination = layout.buildDirectory.dir("compose_compiler")
     metricsDestination = layout.buildDirectory.dir("compose_compiler")
+    stabilityConfigurationFiles.add(
+        rootProject.layout.projectDirectory.file("stability_config.conf")
+    )
+}
+
+composeStabilityAnalyzer {
+    enabled.set(true)
+    stabilityValidation {
+        enabled.set(true)
+        outputDir.set(layout.projectDirectory.dir("stability"))
+        failOnStabilityChange.set(
+            providers.gradleProperty("composeStabilityStrict").orNull?.toBoolean() ?: true
+        )
+        ignoredPackages.set(
+            listOf(
+                "com.cadence.music.preview",
+                "com.cadence.music.benchmark",
+            )
+        )
+        stabilityConfigurationFiles.add(
+            rootProject.layout.projectDirectory.file("stability_config.conf")
+        )
+    }
 }
 
 dependencies {
@@ -115,6 +139,7 @@ dependencies {
     implementation(libs.androidx.xr.projected)
 
     implementation(libs.androidx.profileinstaller)
+    add("benchmarkImplementation", libs.androidx.compose.runtime.tracing)
 
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.runner)

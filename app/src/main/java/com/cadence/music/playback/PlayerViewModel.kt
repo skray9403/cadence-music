@@ -723,6 +723,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> resolvedTrack
         }
 
+        PlaybackPerfTracer.onPlayTapped()
         _playbackPosition.value = PlaybackPosition(0L, resolvedTrack.durationMs)
         _uiState.update {
             it.copy(

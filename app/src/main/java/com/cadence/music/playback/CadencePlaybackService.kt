@@ -21,6 +21,7 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -88,8 +89,31 @@ class CadencePlaybackService : MediaLibraryService() {
 
         player.addListener(object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                PlaybackPerfTracer.onIsPlayingChanged(isPlaying)
+                if (isPlaying) PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
                 val snap = CadencePlaybackBridge.snapshot.value
                 CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.track?.title, snap.track?.artist, isPlaying)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                PlaybackPerfTracer.onBufferingChanged(playbackState == Player.STATE_BUFFERING)
+            }
+        })
+        player.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioUnderrun(
+                eventTime: AnalyticsListener.EventTime,
+                bufferSize: Int,
+                bufferSizeMs: Long,
+                elapsedSinceLastFeedMs: Long,
+            ) {
+                PlaybackPerfTracer.onAudioUnderrun()
+            }
+
+            override fun onAudioPositionAdvancing(
+                eventTime: AnalyticsListener.EventTime,
+                playoutStartSystemTimeMs: Long,
+            ) {
+                PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
             }
         })
 
