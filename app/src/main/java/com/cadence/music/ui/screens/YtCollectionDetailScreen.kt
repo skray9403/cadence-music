@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.cadence.music.download.LocalMusicDlActions
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.model.YtCollectionDetail
@@ -105,6 +106,7 @@ fun YtCollectionDetailScreen(
     onTogglePin: (YtCollection) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val musicDl = LocalMusicDlActions.current
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
     val palette = rememberPearArtworkPalette(effectiveArtUri, "slate")
@@ -423,6 +425,22 @@ fun YtCollectionDetailScreen(
                             modifier = Modifier.size(48.dp),
                         ) {
                             Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
+                        }
+
+                        MorphingPillButton(
+                            onClick = {
+                                if (detail.tracks.isNotEmpty()) {
+                                    musicDl.onDownloadAllTracks(detail.tracks, detail.title)
+                                }
+                            },
+                            enabled = detail.tracks.isNotEmpty(),
+                            restCorner = 24.dp,
+                            pressedCorner = 12.dp,
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(Icons.Rounded.DownloadForOffline, "Download all", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
                         val playPrimary = Color.White

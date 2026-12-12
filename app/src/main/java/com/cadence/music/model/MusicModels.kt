@@ -19,6 +19,27 @@ enum class AppThemeMode(val label: String) {
     AMOLED("AMOLED"),
 }
 
+
+enum class DownloadStatus {
+    QUEUED,
+    DOWNLOADING,
+    COMPLETED,
+    FAILED,
+}
+
+@Immutable
+data class DownloadQueueItem(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val album: String = "",
+    val artUri: String? = null,
+    val status: DownloadStatus = DownloadStatus.QUEUED,
+    val progress: Float = 0f,
+    val error: String? = null,
+    val exportedToMusic: Boolean = false,
+)
+
 enum class LibraryFilter(val label: String) {
     ALL("All"),
     LOSSLESS("Lossless"),
@@ -45,6 +66,8 @@ data class CadencePreferences(
     val autoplayInfinity: Boolean = true,
     val cleanStudioGuard: Boolean = true,
     val smartCacheCapGb: Int = 2,
+    val autoDownloadOnPlay: Boolean = true,
+    val exportDownloadsToMusicFolder: Boolean = true,
 )
 
 @Immutable
@@ -179,6 +202,7 @@ data class PlayerUiState(
     val showPronunciation: Boolean = true,
     val downloadedTracks: List<Track> = emptyList(),
     val downloadProgress: Map<String, Float> = emptyMap(),
+    val downloadQueue: List<DownloadQueueItem> = emptyList(),
     val preferences: CadencePreferences = CadencePreferences(),
     val sleepTimerRemainingMs: Long = 0L,
     val sleepTimerMode: String = "Off",
