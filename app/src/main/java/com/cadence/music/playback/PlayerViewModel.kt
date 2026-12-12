@@ -16,6 +16,7 @@ import com.cadence.music.audio.UsbAudioController
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.applemusic.AppleMusicPlaybackRepository
+import com.cadence.music.applemusic.AppleMusicQueueEntry
 import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.MediaStoreScanner
 import com.cadence.music.data.PreferencesRepository
@@ -498,26 +499,44 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
      * Apple Music app is launched and no second player is created.
      */
     fun playAppleMusicTrack(track: Track, adamId: String) {
+        playAppleMusicQueue(listOf(AppleMusicQueueEntry(track, adamId)))
+    }
+
+    /**
+     * Replace the current queue with Apple Music catalog items. Media3 continues
+     * to own queue navigation, lock-screen controls, Bluetooth controls and
+     * notification playback state. The caller supplies library metadata + IDs.
+     */
+    fun playAppleMusicQueue(
+        entries: List<AppleMusicQueueEntry>,
+        startIndex: Int = 0,
+    ) {
         val mediaController = controller ?: return
-        val appleItem = AppleMusicPlaybackRepository.mediaItem(
-            adamId = adamId,
-            title = track.title,
-            artist = track.artist,
-            artworkUrl = track.artUri,
-        )
+        if (entries.isEmpty() || startIndex !in entries.indices) return
+
+        val mediaItems = entries.map { entry ->
+            AppleMusicPlaybackRepository.mediaItem(
+                adamId = entry.adamId,
+                title = entry.track.title,
+                artist = entry.track.artist,
+                album = entry.track.album,
+                artworkUrl = entry.track.artUri,
+            )
+        }
+        val selectedTrack = entries[startIndex].track
         _uiState.update {
             it.copy(
-                currentTrack = track,
+                currentTrack = selectedTrack,
                 positionMs = 0L,
-                durationMs = track.durationMs,
+                durationMs = selectedTrack.durationMs,
                 isPlaying = true,
                 lyricsDoc = null,
             )
         }
-        mediaController.setMediaItem(appleItem)
+        mediaController.setMediaItems(mediaItems, startIndex, 0L)
         mediaController.prepare()
         mediaController.play()
-        resolveLyricsForTrack(track)
+        resolveLyricsForTrack(selectedTrack)
     }
 
     private fun resolveLyricsForTrack(track: Track) {
