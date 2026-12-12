@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.cadence.music.applemusic.AppleMusicConnectPanel
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
@@ -222,6 +223,21 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Apple Music Account + private Wrapper connection
+        item(key = "appleMusicAccount") {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = SettingsCardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                AppleMusicConnectPanel(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                )
             }
         }
 
