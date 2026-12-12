@@ -11,7 +11,6 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
-import io.ktor.http.URLBuilder
 import io.ktor.http.contentType
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.sync.Mutex
@@ -21,6 +20,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import java.net.URI
 
 /**
  * Minimal client for Wrapper v2's documented HTTP API.
@@ -150,13 +150,18 @@ class AppleMusicWrapperClient(
         private fun normalizeBaseUrl(value: String): String {
             val candidate = value.trim().trimEnd('/')
             require(candidate.isNotBlank()) { "Wrapper server address is required" }
-            val parsed = URLBuilder(candidate).build()
-            require(parsed.protocol.name == "https" ||
-                (parsed.protocol.name == "http" && parsed.host in setOf("localhost", "127.0.0.1", "::1"))) {
-                "Use HTTPS for remote Wrapper servers; plain HTTP is allowed only on loopback"
+            val parsed = runCatching { URI(candidate) }
+                .getOrElse { throw IllegalArgumentException("Invalid Wrapper server URL", it) }
+            val host = parsed.host?.lowercase()
+                ?: throw IllegalArgumentException("Wrapper server URL must include a hostname")
+            require(parsed.isAbsolute && parsed.rawUserInfo == null &&
+                parsed.rawQuery == null && parsed.rawFragment == null &&
+                (parsed.rawPath.isNullOrEmpty() || parsed.rawPath == "/")) {
+                "Enter only the Wrapper server origin, without credentials, path, query or fragment"
             }
-            require(parsed.user == null && parsed.password == null) {
-                "Do not put credentials in the Wrapper server URL"
+            require(parsed.scheme == "https" ||
+                (parsed.scheme == "http" && host in setOf("localhost", "127.0.0.1", "::1", "[::1]"))) {
+                "Use HTTPS for remote Wrapper servers; plain HTTP is allowed only on loopback"
             }
             return candidate
         }
