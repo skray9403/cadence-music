@@ -479,6 +479,7 @@ fun CadenceRoot(
                         OpaqueRouteContainer(surfaceBg) {
                             SettingsScreen(
                                 uiState = uiState,
+                                appleMusicManager = appleMusicManager,
                                 bottomInsetPadding = bottomDockClearance,
                                 onBack = { showSettings = false },
                                 onSelectBlurStrength = viewModel::setNowPlayingBlurStrength,
