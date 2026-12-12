@@ -31,7 +31,13 @@ import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
+import com.cadence.music.applemusic.AppleMusicDataSource
+import com.cadence.music.applemusic.AppleMusicPlaybackRepository
+import com.cadence.music.applemusic.AppleMusicPlaybackRuntime
+import com.cadence.music.applemusic.AppleMusicWrapperClient
+import com.cadence.music.applemusic.AppleMusicWrapperSettings
 import com.cadence.music.audio.dsp.CadenceDspProcessor
+import kotlinx.coroutines.Dispatchers
 import com.cadence.music.model.Track
 import com.cadence.music.widget.CadenceWidgetProvider
 import com.enes.innertube.InnerTube
@@ -46,6 +52,9 @@ import java.util.concurrent.ConcurrentHashMap
 class CadencePlaybackService : MediaLibraryService() {
 
     private var mediaLibrarySession: MediaLibrarySession? = null
+    private var appleWrapperClient: AppleMusicWrapperClient? = null
+    private var applePlaybackRepository: AppleMusicPlaybackRepository? = null
+    private var applePlaybackRuntime: AppleMusicPlaybackRuntime? = null
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
 
     @OptIn(UnstableApi::class)
@@ -62,10 +71,15 @@ class CadencePlaybackService : MediaLibraryService() {
             .setReadTimeoutMs(20_000)
 
         val resolvingHttpFactory = ResolvingDataSource.Factory(httpFactory) { spec ->
-            resolveYouTubeStream(spec)
+            resolveStream(spec)
         }
 
-        val dataSourceFactory = DefaultDataSource.Factory(this, resolvingHttpFactory)
+        val baseDataSourceFactory = DefaultDataSource.Factory(this, resolvingHttpFactory)
+        val playbackRuntime = appleRuntime()
+        val dataSourceFactory = AppleMusicDataSource.Factory(
+            baseDataSourceFactory,
+            playbackRuntime,
+        )
         val mediaSourceFactory = DefaultMediaSourceFactory(dataSourceFactory)
 
         val dspProcessor = CadenceDspProcessor()
@@ -93,6 +107,12 @@ class CadencePlaybackService : MediaLibraryService() {
                 if (isPlaying) PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
                 val snap = CadencePlaybackBridge.snapshot.value
                 CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.track?.title, snap.track?.artist, isPlaying)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (mediaItem?.mediaId?.startsWith("apple:") != true) {
+                    playbackRuntime.clear()
+                }
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -223,13 +243,37 @@ class CadencePlaybackService : MediaLibraryService() {
         )
         .build()
 
+    private fun appleRuntime(): AppleMusicPlaybackRuntime {
+        applePlaybackRuntime?.let { return it }
+        val baseUrl = AppleMusicWrapperSettings.getBaseUrl(this)
+        val client = AppleMusicWrapperClient(baseUrl)
+        val repository = AppleMusicPlaybackRepository(client)
+        return AppleMusicPlaybackRuntime(repository).also {
+            appleWrapperClient = client
+            applePlaybackRepository = repository
+            applePlaybackRuntime = it
+        }
+    }
+
     @OptIn(UnstableApi::class)
-    private fun resolveYouTubeStream(spec: DataSpec): DataSpec {
+    private fun resolveStream(spec: DataSpec): DataSpec {
+        val appleId = AppleMusicPlaybackRepository.adamIdFromPlaceholder(spec.uri)
+        if (appleId != null) {
+            val playback = runBlocking(Dispatchers.IO) {
+                applePlaybackRepository?.resolve(appleId)
+                    ?: throw IOException("Apple Music Wrapper client is unavailable")
+            }
+            applePlaybackRuntime?.begin(appleId)
+            Log.i(TAG, "Resolved Apple Music catalog item $appleId")
+            return spec.withUri(playback.playlistUri)
+        }
+
         if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
+        applePlaybackRuntime?.clear()
         val videoId = spec.uri.getQueryParameter("v") ?: return spec
         val now = System.currentTimeMillis()
         val stream = streamCache[videoId]?.takeIf { it.expiresAtMs > now }
-            ?: runBlocking { InnerTube.resolveStream(videoId) }?.also {
+            ?: runBlocking(Dispatchers.IO) { InnerTube.resolveStream(videoId) }?.also {
                 streamCache[videoId] = it
                 Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
             }
@@ -257,6 +301,11 @@ class CadencePlaybackService : MediaLibraryService() {
             release()
             mediaLibrarySession = null
         }
+        applePlaybackRuntime?.clear()
+        appleWrapperClient?.close()
+        applePlaybackRuntime = null
+        applePlaybackRepository = null
+        appleWrapperClient = null
         super.onDestroy()
     }
 

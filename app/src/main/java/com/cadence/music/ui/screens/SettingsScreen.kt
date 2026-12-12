@@ -1,5 +1,8 @@
 package com.cadence.music.ui.screens
 
+import androidx.compose.ui.platform.LocalContext
+import com.cadence.music.applemusic.AppleMusicConnectPanel
+import com.cadence.music.applemusic.AppleMusicWrapperSettings
 import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -328,6 +331,25 @@ fun SettingsScreen(
         }
 
         // Theme Mode Picker (System / Light / Dark / AMOLED)
+        // Apple Music Wrapper Auth + Direct Playback Engine
+        item(key = "appleMusicWrapperPlayback") {
+            val wrapperCtx = LocalContext.current
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                AppleMusicConnectPanel(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    onConnectionChanged = { connected ->
+                        AppleMusicWrapperSettings.setConnected(wrapperCtx, connected)
+                    },
+                )
+            }
+        }
+
         item(key = "themeModeCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

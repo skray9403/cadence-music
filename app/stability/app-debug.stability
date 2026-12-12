@@ -5,6 +5,14 @@
 //   ./gradlew :app:stabilityDump
 
 @Composable
+public fun com.cadence.music.applemusic.AppleMusicConnectPanel(modifier: androidx.compose.ui.Modifier, onConnectionChanged: kotlin.Function1<kotlin.Boolean, kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - onConnectionChanged: STABLE (function type)
+
+@Composable
 private fun com.cadence.music.audio.dsp.AutoEqImportDialog(onDismiss: kotlin.Function0<kotlin.Unit>, onImported: kotlin.Function1<com.cadence.music.audio.dsp.AutoEqParser.ParsedProfile, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
