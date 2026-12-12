@@ -274,7 +274,13 @@ object LyricsRepository {
             return@withContext localDoc
         }
 
-        // 4. NetEase YRC / LRC (supports true word-by-word timestamps on many tracks)
+        // 4. Apple Music TTML syllable/word-synced lyrics (true per-word & per-syllable timing)
+        fetchAppleTtmlLyrics(track)?.let { ttmlDoc ->
+            lruCache[key] = ttmlDoc
+            return@withContext ttmlDoc
+        }
+
+        // 5. NetEase YRC / LRC (supports true word-by-word timestamps on many tracks)
         fetchNetEaseLyrics(track)?.let { neDoc ->
             lruCache[key] = neDoc
             return@withContext neDoc
@@ -374,6 +380,138 @@ object LyricsRepository {
         }
         return null
     }
+
+
+    private fun fetchAppleTtmlLyrics(track: Track): LyricsDocument? = runCatching {
+        val cleanTitle = AppleMusicMatcher.cleanTitle(track.title).ifBlank { track.title }
+        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+            .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
+        val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+        val qTitle = java.net.URLEncoder.encode(cleanTitle, "UTF-8")
+        val qArtist = java.net.URLEncoder.encode(primaryArtist, "UTF-8")
+        val durPart = if (durSec != null) "&d=$durSec" else ""
+        val url = java.net.URL("https://lyrics-api.boidu.dev/getLyrics?s=$qTitle&a=$qArtist$durPart")
+        val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 4500
+            readTimeout = 4500
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36")
+            setRequestProperty("Accept", "application/json")
+        }
+        val body = try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            conn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+        val rootObj = kotlinx.serialization.json.Json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonObject
+            ?: return@runCatching null
+        val ttml = (rootObj["ttml"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            ?: return@runCatching null
+        parseAppleTtml(ttml)
+    }.getOrNull()
+
+    private fun parseAppleTtml(ttml: String): LyricsDocument? {
+        if (ttml.isBlank()) return null
+        val pRegex = Regex("<p\\b([^>]*)>(.*?)</p>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val spanRegex = Regex("<span\\b([^>]*)>(.*?)</span>(\\s*)", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+        val beginAttr = Regex("\\bbegin=\"([^\"]+)\"")
+        val endAttr = Regex("\\bend=\"([^\"]+)\"")
+        val roleBgAttr = Regex("ttm:role=\"x-bg\"", RegexOption.IGNORE_CASE)
+
+        val lines = mutableListOf<SyncedLyricLine>()
+        var hasWordSync = false
+
+        for (pMatch in pRegex.findAll(ttml)) {
+            val pAttrs = pMatch.groupValues[1]
+            val pBody = pMatch.groupValues[2]
+            val pStart = beginAttr.find(pAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: continue
+            val pEnd = endAttr.find(pAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: (pStart + 4000L)
+
+            val cleanedBody = pBody.replace(
+                Regex("<span\\b[^>]*ttm:role=\"x-bg\"[^>]*>.*?</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
+                "",
+            )
+
+            val words = mutableListOf<WordTiming>()
+            val textBuilder = StringBuilder()
+            for (sMatch in spanRegex.findAll(cleanedBody)) {
+                val sAttrs = sMatch.groupValues[1]
+                if (roleBgAttr.containsMatchIn(sAttrs)) continue
+                val sStart = beginAttr.find(sAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: continue
+                val sEnd = endAttr.find(sAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: (sStart + 250L)
+                val rawWord = unescapeXml(sMatch.groupValues[2].replace(Regex("<[^>]+>"), ""))
+                val trailingWs = if (sMatch.groupValues[3].isNotEmpty()) " " else ""
+                if (rawWord.isEmpty()) continue
+                val token = rawWord + trailingWs
+                words += WordTiming(
+                    startMs = sStart,
+                    endMs = sEnd.coerceAtLeast(sStart + 60L),
+                    text = token,
+                )
+                textBuilder.append(token)
+            }
+
+            val finalText = if (words.isNotEmpty()) {
+                hasWordSync = true
+                textBuilder.toString().trimEnd()
+            } else {
+                unescapeXml(cleanedBody.replace(Regex("<[^>]+>"), "")).trim()
+            }
+            if (finalText.isBlank()) continue
+            val normalizedWords = if (words.isNotEmpty()) {
+                val last = words.last()
+                if (last.text.endsWith(" ")) {
+                    words.dropLast(1) + last.copy(text = last.text.trimEnd())
+                } else words
+            } else emptyList()
+
+            lines += SyncedLyricLine(
+                startMs = pStart,
+                endMs = pEnd.coerceAtLeast(pStart + 300L),
+                text = finalText,
+                words = normalizedWords,
+                romanization = LyricsRomanizer.romanizeIfNonLatin(finalText),
+            )
+        }
+
+        if (lines.isEmpty()) return null
+        return LyricsDocument(
+            lines = lines.sortedBy { it.startMs },
+            source = "Apple Music TTML",
+            offsetMs = 0L,
+            isWordSynced = hasWordSync,
+            isSynced = true,
+        )
+    }
+
+    private fun parseTtmlTimeMs(raw: String): Long? {
+        val s = raw.trim().removeSuffix("s")
+        val parts = s.split(":")
+        return when (parts.size) {
+            1 -> (parts[0].toDoubleOrNull()?.times(1000.0))?.toLong()
+            2 -> {
+                val m = parts[0].toLongOrNull() ?: return null
+                val sec = parts[1].toDoubleOrNull() ?: return null
+                m * 60_000L + (sec * 1000.0).toLong()
+            }
+            3 -> {
+                val h = parts[0].toLongOrNull() ?: return null
+                val m = parts[1].toLongOrNull() ?: return null
+                val sec = parts[2].toDoubleOrNull() ?: return null
+                h * 3_600_000L + m * 60_000L + (sec * 1000.0).toLong()
+            }
+            else -> null
+        }
+    }
+
+    private fun unescapeXml(s: String): String = s
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&#39;", "'")
 
     private fun fetchNetEaseLyrics(track: Track): LyricsDocument? = runCatching {
         val q = URLEncoder.encode("${track.title} ${track.artist}", "UTF-8")

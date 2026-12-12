@@ -2234,10 +2234,13 @@ private fun LyricsPanel(
         }
     }
 
-    LaunchedEffect(active, userPausedFollow) {
-        if (!userPausedFollow && System.currentTimeMillis() - lastUserScroll > 3500) {
-            val viewport = listState.layoutInfo.viewportSize.height
-            listState.animateScrollToItem(active, scrollOffset = -(viewport * 0.28f).toInt())
+    val viewportHeight by remember {
+        derivedStateOf { listState.layoutInfo.viewportSize.height }
+    }
+    LaunchedEffect(active, userPausedFollow, viewportHeight) {
+        if (!userPausedFollow && viewportHeight > 0 && System.currentTimeMillis() - lastUserScroll > 3500) {
+            // Apple Music top-anchored reading slot (~10% below header) so every line glides cleanly up
+            listState.animateScrollToItem(active, scrollOffset = -(viewportHeight * 0.10f).toInt())
         }
     }
 
@@ -2270,14 +2273,15 @@ private fun LyricsPanel(
                 spring(dampingRatio = 0.88f, stiffness = 260f),
                 label = "la",
             )
+            val waveStiffness = (240f - distance.coerceAtMost(4) * 24f).coerceAtLeast(130f)
             val scaleState = animateFloatAsState(
-                if (isActive) 1.02f else 0.96f,
-                spring(dampingRatio = 0.72f, stiffness = 210f),
+                if (isActive) 1.025f else 0.96f,
+                spring(dampingRatio = 0.74f, stiffness = waveStiffness),
                 label = "ls",
             )
             val liftYState = animateFloatAsState(
-                if (isActive) -4f else 0f,
-                spring(dampingRatio = 0.70f, stiffness = 200f),
+                if (isActive) -5f else 0f,
+                spring(dampingRatio = 0.72f, stiffness = waveStiffness),
                 label = "ly",
             )
             val blurDpState = animateDpAsState(
@@ -2359,61 +2363,95 @@ private fun LyricsPanel(
                                 basePos
                             }
                             val adjPos = (interpolatedPos - offsetMs).coerceAtLeast(0L)
-                            val frac = if (line.words.isNotEmpty()) {
-                                val totalChars = line.words.sumOf { it.text.length.coerceAtLeast(1) }.coerceAtLeast(1).toFloat()
-                                var acc = 0f
-                                for (w in line.words) {
-                                    val wLen = w.text.length.coerceAtLeast(1).toFloat()
-                                    val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
-                                    val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
-                                    acc += wLen * wf
-                                }
-                                (acc / totalChars).coerceIn(0f, 1f)
-                            } else {
-                                val singMs = ((line.endMs - line.startMs) * 0.88f).coerceIn(600f, 9000f)
-                                ((adjPos - line.startMs) / singMs).coerceIn(0f, 1f)
-                            }
                             val layout = layoutResult
                             if (layout != null && layout.lineCount > 0) {
-                                var totalW = 0f
-                                for (r in 0 until layout.lineCount) {
-                                    totalW += (layout.getLineRight(r) - layout.getLineLeft(r)).coerceAtLeast(1f)
-                                }
-                                val sweptPx = frac * totalW
-                                val featherPx = 28.dp.toPx()
                                 val dimWhite = Color.White.copy(alpha = 0.38f)
-                                var cumW = 0f
-                                for (r in 0 until layout.lineCount) {
-                                    val l = layout.getLineLeft(r)
-                                    val rt = layout.getLineRight(r)
-                                    val t = layout.getLineTop(r)
-                                    val b = layout.getLineBottom(r)
-                                    val rowW = (rt - l).coerceAtLeast(1f)
-                                    val rowH = (b - t).coerceAtLeast(1f)
-                                    val localX = sweptPx - cumW
-                                    when {
-                                        localX >= rowW + featherPx -> {
-                                            drawRect(Color.White, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
-                                        }
-                                        localX <= -featherPx -> {
-                                            drawRect(dimWhite, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
-                                        }
-                                        else -> {
-                                            val startX = l + localX - featherPx
-                                            val endX = l + localX + featherPx
-                                            drawRect(
-                                                brush = Brush.horizontalGradient(
-                                                    colors = listOf(Color.White, dimWhite),
-                                                    startX = startX,
-                                                    endX = endX,
-                                                ),
-                                                topLeft = Offset(l, t),
-                                                size = Size(rowW, rowH),
-                                                blendMode = BlendMode.SrcIn,
-                                            )
+                                val featherPx = 22.dp.toPx()
+                                if (line.words.isNotEmpty()) {
+                                    // Exact pixel-accurate per-word/syllable TTML sweep (zero guessing!)
+                                    val textLen = line.text.length
+                                    var cursor = 0
+                                    for (w in line.words) {
+                                        val wLen = w.text.length
+                                        val startIdx = cursor.coerceIn(0, textLen)
+                                        val endIdx = (cursor + wLen).coerceIn(startIdx, textLen)
+                                        cursor += wLen
+                                        if (endIdx <= startIdx) continue
+                                        val visibleEnd = (endIdx - 1).coerceAtLeast(startIdx)
+                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(60L).toFloat()
+                                        val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
+                                        val firstRow = layout.getLineForOffset(startIdx)
+                                        val lastRow = layout.getLineForOffset(visibleEnd)
+                                        for (r in firstRow..lastRow) {
+                                            val rowStartChar = if (r == firstRow) startIdx else layout.getLineStart(r)
+                                            val rowEndChar = if (r == lastRow) visibleEnd else (layout.getLineEnd(r, visibleEnd = true) - 1).coerceAtLeast(rowStartChar)
+                                            val boxL = layout.getBoundingBox(rowStartChar.coerceIn(0, (textLen - 1).coerceAtLeast(0)))
+                                            val boxR = layout.getBoundingBox(rowEndChar.coerceIn(0, (textLen - 1).coerceAtLeast(0)))
+                                            val wl = minOf(boxL.left, boxR.left)
+                                            val wr = maxOf(boxL.right, boxR.right)
+                                            val wt = layout.getLineTop(r)
+                                            val wb = layout.getLineBottom(r)
+                                            val ww = (wr - wl).coerceAtLeast(1f)
+                                            val wh = (wb - wt).coerceAtLeast(1f)
+                                            when {
+                                                wf >= 1f -> drawRect(Color.White, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
+                                                wf <= 0f -> drawRect(dimWhite, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
+                                                else -> {
+                                                    val edge = wl + ww * wf
+                                                    val f = (featherPx * 0.65f).coerceAtMost(ww * 0.55f).coerceAtLeast(6f)
+                                                    drawRect(
+                                                        brush = Brush.horizontalGradient(
+                                                            colors = listOf(Color.White, dimWhite),
+                                                            startX = edge - f,
+                                                            endX = edge + f,
+                                                        ),
+                                                        topLeft = Offset(wl, wt),
+                                                        size = Size(ww, wh),
+                                                        blendMode = BlendMode.SrcIn,
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
-                                    cumW += rowW
+                                } else {
+                                    val singMs = ((line.endMs - line.startMs) * 0.88f).coerceIn(600f, 9000f)
+                                    val frac = ((adjPos - line.startMs) / singMs).coerceIn(0f, 1f)
+                                    var totalW = 0f
+                                    for (r in 0 until layout.lineCount) {
+                                        totalW += (layout.getLineRight(r) - layout.getLineLeft(r)).coerceAtLeast(1f)
+                                    }
+                                    val sweptPx = frac * totalW
+                                    var cumW = 0f
+                                    for (r in 0 until layout.lineCount) {
+                                        val l = layout.getLineLeft(r)
+                                        val rt = layout.getLineRight(r)
+                                        val t = layout.getLineTop(r)
+                                        val b = layout.getLineBottom(r)
+                                        val rowW = (rt - l).coerceAtLeast(1f)
+                                        val rowH = (b - t).coerceAtLeast(1f)
+                                        val localX = sweptPx - cumW
+                                        when {
+                                            localX >= rowW + featherPx -> {
+                                                drawRect(Color.White, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
+                                            }
+                                            localX <= -featherPx -> {
+                                                drawRect(dimWhite, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
+                                            }
+                                            else -> {
+                                                drawRect(
+                                                    brush = Brush.horizontalGradient(
+                                                        colors = listOf(Color.White, dimWhite),
+                                                        startX = l + localX - featherPx,
+                                                        endX = l + localX + featherPx,
+                                                    ),
+                                                    topLeft = Offset(l, t),
+                                                    size = Size(rowW, rowH),
+                                                    blendMode = BlendMode.SrcIn,
+                                                )
+                                            }
+                                        }
+                                        cumW += rowW
+                                    }
                                 }
                             }
                         }
