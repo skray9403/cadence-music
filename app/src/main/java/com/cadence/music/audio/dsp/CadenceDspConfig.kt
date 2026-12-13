@@ -45,6 +45,8 @@ data class CadenceDspConfig(
     val peqProfileName: String? = null,
     val peqPreampDb: Float = 0f,
     val peqFilters: List<PeqFilter> = emptyList(),
+    val loudnessNormalizationEnabled: Boolean = false,
+    val preferAacOnBluetooth: Boolean = false,
 ) {
     val activePeqCount: Int get() = peqFilters.count { it.enabled && kotlin.math.abs(it.gainDb) > 0.05 }
 

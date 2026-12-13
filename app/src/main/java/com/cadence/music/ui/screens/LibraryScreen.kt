@@ -98,6 +98,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -122,6 +123,7 @@ import com.cadence.music.model.ShelfStyle
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
+import com.cadence.music.ui.components.rememberPearArtworkPalette
 import com.cadence.music.ui.components.LiveEqualizerOverlay
 import com.cadence.music.ui.navigation.LibraryRoute
 import kotlinx.coroutines.flow.SharedFlow
@@ -588,43 +590,46 @@ fun LibraryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 items(shelf.collections, key = { "hero-${shelfIdx}-${it.browseId}" }, contentType = { "hero_card" }) { col ->
-                                    Box(
+                                    val cardPalette = rememberPearArtworkPalette(col.artUri, "cobalt")
+                                    val footerTop = lerp(cardPalette.edgeColor, Color(0xFF141418), 0.24f)
+                                    val footerBottom = lerp(cardPalette.bottom, Color(0xFF0E0E12), 0.34f)
+                                    Column(
                                         modifier = Modifier
                                             .width(CadenceTokens.HeroPosterWidth)
                                             .height(CadenceTokens.HeroPosterHeight)
                                             .clip(RoundedCornerShape(CadenceTokens.HeroPosterRadius))
+                                            .background(footerBottom)
                                             .tactilePress(0.96f)
-                                            .clickable { onOpenYtCollection(col.browseId) }
+                                            .clickable { onOpenYtCollection(col.browseId) },
                                     ) {
                                         ArtworkThumb(
                                             artUri = col.artUri,
                                             paletteKey = "cobalt",
                                             contentDescription = col.title,
-                                            shape = RoundedCornerShape(CadenceTokens.HeroPosterRadius),
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                        Box(
+                                            shape = RoundedCornerShape(0.dp),
                                             modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        colors = listOf(
-                                                            Color.Transparent,
-                                                            Color.Black.copy(alpha = 0.18f),
-                                                            Color.Black.copy(alpha = 0.82f),
-                                                        )
-                                                    )
-                                                )
+                                                .fillMaxWidth()
+                                                .height(CadenceTokens.HeroPosterWidth),
                                         )
                                         Column(
                                             modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(14.dp),
+                                                .fillMaxWidth()
+                                                .height(CadenceTokens.HeroPosterFooterHeight)
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(footerTop, footerBottom),
+                                                    ),
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalArrangement = Arrangement.Center,
                                         ) {
                                             Text(
                                                 text = col.title,
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 14.sp,
+                                                    lineHeight = 18.sp,
+                                                ),
                                                 color = Color.White,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
@@ -634,8 +639,8 @@ fun LibraryScreen(
                                                 Spacer(Modifier.height(2.dp))
                                                 Text(
                                                     text = sub,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = Color.White.copy(alpha = 0.82f),
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                                    color = Color.White.copy(alpha = 0.78f),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                 )

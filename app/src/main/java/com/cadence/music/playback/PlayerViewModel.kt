@@ -207,7 +207,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun inferShelfStyle(title: String, tracks: List<Track>, collections: List<YtCollection>): ShelfStyle {
         val lower = title.lowercase()
         return when {
-            lower.contains("live") || lower.contains("session") || lower.contains("performance") || lower.contains("concert") ->
+            lower.contains("live") || lower.contains("session") || lower.contains("performance") || lower.contains("concert") ||
+                lower.contains("long listen") || lower.contains("video") ->
                 ShelfStyle.LIVE_WIDE
             lower.contains("listen again") ->
                 ShelfStyle.LISTEN_AGAIN_GRID
@@ -350,8 +351,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         addAll(baseShelves.flatMap { it.collections }.take(6))
                     }.distinctBy { it.browseId }.take(10)
 
+                    val heroBrowseIds = if (heroCollections.size >= 3) heroCollections.map { it.browseId }.toSet() else emptySet()
                     val liveShelves = baseShelves.filter { it.style == ShelfStyle.LIVE_WIDE }
-                    val nonLiveShelves = baseShelves.filterNot { it.style == ShelfStyle.LIVE_WIDE }
+                    val nonLiveShelves = baseShelves
+                        .filterNot { it.style == ShelfStyle.LIVE_WIDE }
+                        .mapNotNull { shelf ->
+                            if (heroBrowseIds.isNotEmpty() && shelf.style == ShelfStyle.TOP_PICKS_HERO) {
+                                val remaining = shelf.collections.filterNot { it.browseId in heroBrowseIds }
+                                if (remaining.isEmpty()) null else shelf.copy(collections = remaining)
+                            } else {
+                                shelf
+                            }
+                        }
 
                     val newReleasesCombined = (newReleasePool + appleTopAlbums)
                         .distinctBy { it.browseId }

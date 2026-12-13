@@ -321,6 +321,24 @@ fun DspRackCard(
                         muted = muted,
                         onChecked = { onUpdate(config.copy(autoPreampEnabled = it, limiterEnabled = it)) },
                     )
+                    DspToggleRow(
+                        title = "Sound Check (Loudness Normalization)",
+                        subtitle = "Matches track volume to -16 LUFS using stream loudness metadata",
+                        checked = config.loudnessNormalizationEnabled,
+                        accent = accent,
+                        onCard = onCard,
+                        muted = muted,
+                        onChecked = { onUpdate(config.copy(loudnessNormalizationEnabled = it)) },
+                    )
+                    DspToggleRow(
+                        title = "Prefer 256k AAC on Bluetooth",
+                        subtitle = "Uses 44.1 kHz AAC over Opus on Bluetooth headsets to reduce transcoding",
+                        checked = config.preferAacOnBluetooth,
+                        accent = accent,
+                        onCard = onCard,
+                        muted = muted,
+                        onChecked = { onUpdate(config.copy(preferAacOnBluetooth = it)) },
+                    )
 
                     // Collapsible 9-band GEQ
                     Row(

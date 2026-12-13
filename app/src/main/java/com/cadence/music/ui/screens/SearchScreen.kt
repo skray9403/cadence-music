@@ -56,6 +56,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -107,7 +109,14 @@ fun SearchScreen(
     }
 
     var searchScope by rememberSaveable { mutableStateOf(0) } // 0 = Catalog, 1 = Your library
-    var searchCategory by rememberSaveable { mutableStateOf(0) } // 0 = Top results, 1 = Artists, 2 = Albums, 3 = Playlists, 4 = Songs
+    var searchCategory by rememberSaveable { mutableStateOf(0) } // 0 = All, 1 = Songs, 2 = Artists, 3 = Albums, 4 = Playlists
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val playAndCloseKeyboard: (Track) -> Unit = { track ->
+        focusManager.clearFocus(force = true)
+        keyboardController?.hide()
+        onPlayTrack(track)
+    }
 
     Box(
         modifier = Modifier
@@ -181,9 +190,40 @@ fun SearchScreen(
                             .tactilePress(0.97f)
                             .clickable {
                                 when (entry.type.uppercase()) {
-                                    "ARTIST", "ALBUM", "PLAYLIST" -> onOpenYtCollection(entry.targetId)
-                                    "LOCAL_ALBUM" -> entry.targetId.toLongOrNull()?.let { onSelectLocalAlbum(it) }
-                                        ?: onQueryChange(entry.title)
+                                    "SONG" -> {
+                                        val cleanArtist = entry.subtitle
+                                            .removePrefix("Song · ")
+                                            .removePrefix("Song 
+ ")
+                                            .trim()
+                                            .ifBlank { "Unknown Artist" }
+                                        val existing = uiState.tracks.firstOrNull {
+                                            it.ytVideoId == entry.targetId || it.id.toString() == entry.targetId
+                                        }
+                                        val trackToPlay = existing ?: Track(
+                                            id = entry.targetId.hashCode().toLong() and 0x7FFFFFFFL,
+                                            title = entry.title,
+                                            artist = cleanArtist,
+                                            album = "",
+                                            albumId = 0L,
+                                            durationMs = 0L,
+                                            contentUri = null,
+                                            artUri = entry.artUri,
+                                            ytVideoId = entry.targetId.takeIf { it.isNotBlank() && it.toLongOrNull() == null },
+                                        )
+                                        playAndCloseKeyboard(trackToPlay)
+                                    }
+                                    "ARTIST", "ALBUM", "PLAYLIST" -> {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        onOpenYtCollection(entry.targetId)
+                                    }
+                                    "LOCAL_ALBUM" -> {
+                                        focusManager.clearFocus(force = true)
+                                        keyboardController?.hide()
+                                        entry.targetId.toLongOrNull()?.let { onSelectLocalAlbum(it) }
+                                            ?: onQueryChange(entry.title)
+                                    }
                                     else -> onQueryChange(entry.title)
                                 }
                             }
@@ -316,7 +356,7 @@ fun SearchScreen(
                             contentPadding = PaddingValues(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            val cats = listOf("All", "Artists", "Albums", "Playlists", "Songs")
+                            val cats = listOf("All", "Songs", "Artists", "Albums", "Playlists")
                             itemsIndexed(cats) { idx, label ->
                                 val selected = searchCategory == idx
                                 Box(
@@ -342,13 +382,44 @@ fun SearchScreen(
                 }
             }
 
-            val showArtists = searchScope == 0 && (searchCategory == 0 || searchCategory == 1)
-            val showPlaylists = searchScope == 0 && (searchCategory == 0 || searchCategory == 3)
-            val showAlbums = (searchScope == 0 && (searchCategory == 0 || searchCategory == 2)) || searchScope == 1
-            val showCatalogSongs = searchScope == 0 && (searchCategory == 0 || searchCategory == 4)
+            val showCatalogSongs = searchScope == 0 && (searchCategory == 0 || searchCategory == 1)
+            val showArtists = searchScope == 0 && (searchCategory == 0 || searchCategory == 2)
+            val showAlbums = (searchScope == 0 && (searchCategory == 0 || searchCategory == 3)) || searchScope == 1
+            val showPlaylists = searchScope == 0 && (searchCategory == 0 || searchCategory == 4)
             val showLibrarySongs = searchScope == 1 || (searchScope == 0 && searchCategory == 0)
 
-            // 1. Artists shelf
+            val trimmedQuery = query.trim()
+            val isExactArtistMatch = trimmedQuery.isNotEmpty() &&
+                uiState.ytSearchArtists.firstOrNull()?.title?.equals(trimmedQuery, ignoreCase = true) == true
+            val visibleCatalogSongs = if (searchCategory == 0) uiState.ytSearchResults.take(6) else uiState.ytSearchResults
+
+            // Put Songs at the very top when searching for a song (unless query is an exact artist name)
+            if (!isExactArtistMatch && showCatalogSongs && visibleCatalogSongs.isNotEmpty()) {
+                item(key = "yt-results-header") {
+                    Text(
+                        "Songs",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 6.dp),
+                    )
+                }
+                items(visibleCatalogSongs, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
+                        onClick = { playAndCloseKeyboard(track) },
+                    )
+                }
+            }
+
+            // Artists shelf
             if (showArtists && uiState.ytSearchArtists.isNotEmpty()) {
                 item(key = "artists-header") {
                     Text(
@@ -374,6 +445,8 @@ fun SearchScreen(
                             SearchArtistCard(
                                 artist = artist,
                                 onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
                                     onRecordRecentSearch(
                                         RecentSearchEntry(
                                             type = "ARTIST",
@@ -391,53 +464,33 @@ fun SearchScreen(
                 }
             }
 
-            // Unified Playlists shelf (no separate provider split)
-            if (showPlaylists && uiState.appleSearchPlaylists.isNotEmpty()) {
-                item(key = "playlists-header") {
+            // Songs right after exact-match Artist
+            if (isExactArtistMatch && showCatalogSongs && visibleCatalogSongs.isNotEmpty()) {
+                item(key = "yt-results-header-artist") {
                     Text(
-                        "Playlists",
+                        "Songs",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
-                item(key = "playlists-row") {
-                    val srchRowState3 = rememberLazyListState()
-                    LazyRow(
-                        state = srchRowState3,
-                        flingBehavior = rememberSnapFlingBehavior(lazyListState = srchRowState3, snapPosition = SnapPosition.Start),
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(uiState.appleSearchPlaylists, key = { "pl-${it.browseId}" }) { pl ->
-                            SearchAlbumCard(
-                                title = pl.title,
-                                subtitle = pl.subtitle,
-                                artUri = pl.artUri,
-                                paletteKey = "cobalt",
-                                onClick = {
-                                    onRecordRecentSearch(
-                                        RecentSearchEntry(
-                                            type = "PLAYLIST",
-                                            targetId = pl.browseId,
-                                            title = pl.title,
-                                            subtitle = pl.subtitle.ifBlank { "Playlist" },
-                                            artUri = pl.artUri,
-                                        ),
-                                    )
-                                    onOpenYtCollection(pl.browseId)
-                                },
-                            )
-                        }
-                    }
+                items(visibleCatalogSongs, key = { "yt-art-${it.ytVideoId ?: it.id}" }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
+                        onClick = { playAndCloseKeyboard(track) },
+                    )
                 }
             }
 
-            // 2. Albums shelf (YouTube Music + matching local albums)
+            // Albums shelf (Catalog + matching local albums)
             if (showAlbums && ((searchScope == 0 && uiState.ytSearchAlbums.isNotEmpty()) || localAlbums.isNotEmpty())) {
                 item(key = "albums-header") {
                     Text(
@@ -464,8 +517,10 @@ fun SearchScreen(
                                 title = album.title,
                                 subtitle = album.subtitle,
                                 artUri = album.artUri,
-                                paletteKey = "cobalt",
+                                paletteKey = "amber",
                                 onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
                                     onRecordRecentSearch(
                                         RecentSearchEntry(
                                             type = "ALBUM",
@@ -486,6 +541,8 @@ fun SearchScreen(
                                 artUri = album.artUri,
                                 paletteKey = album.paletteKey,
                                 onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
                                     onRecordRecentSearch(
                                         RecentSearchEntry(
                                             type = "LOCAL_ALBUM",
@@ -503,29 +560,51 @@ fun SearchScreen(
                 }
             }
 
-            // 3. Songs list
-            if (showCatalogSongs && uiState.ytSearchResults.isNotEmpty()) {
-                item(key = "yt-results-header") {
+            // Playlists shelf
+            if (showPlaylists && uiState.appleSearchPlaylists.isNotEmpty()) {
+                item(key = "playlists-header") {
                     Text(
-                        "Songs",
+                        "Playlists",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 19.sp,
                             letterSpacing = (-0.35).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
                     )
                 }
-                items(uiState.ytSearchResults, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
-                    SearchTrackRow(
-                        track = track,
-                        isActive = uiState.currentTrack?.id == track.id,
-                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
-                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
-                        onDownload = { onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
-                    )
+                item(key = "playlists-row") {
+                    val srchRowState3 = rememberLazyListState()
+                    LazyRow(
+                        state = srchRowState3,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = srchRowState3, snapPosition = SnapPosition.Start),
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(uiState.appleSearchPlaylists, key = { "pl-${it.browseId}" }) { pl ->
+                            SearchAlbumCard(
+                                title = pl.title,
+                                subtitle = pl.subtitle,
+                                artUri = pl.artUri,
+                                paletteKey = "cobalt",
+                                onClick = {
+                                    focusManager.clearFocus(force = true)
+                                    keyboardController?.hide()
+                                    onRecordRecentSearch(
+                                        RecentSearchEntry(
+                                            type = "PLAYLIST",
+                                            targetId = pl.browseId,
+                                            title = pl.title,
+                                            subtitle = pl.subtitle.ifBlank { "Playlist" },
+                                            artUri = pl.artUri,
+                                        ),
+                                    )
+                                    onOpenYtCollection(pl.browseId)
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -549,7 +628,7 @@ fun SearchScreen(
                         isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
                         onDownload = { onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
+                        onClick = { playAndCloseKeyboard(track) },
                     )
                 }
             }
@@ -657,8 +736,8 @@ private fun SearchTrackRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .tactilePress(0.98f)
-                .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick)
+                .tactilePress(pressedScale = 0.97f)
+                .clickable(onClick = onClick)
                 .padding(horizontal = 20.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

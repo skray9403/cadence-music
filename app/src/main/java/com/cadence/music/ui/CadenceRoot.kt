@@ -290,7 +290,19 @@ fun CadenceRoot(
                     scrollConnection = scrollConnection,
                     bottomInsetPadding = bottomDockClearance,
                     onQueryChange = viewModel::setSearchQuery,
-                    onPlayTrack = viewModel::playTrack,
+                    onPlayTrack = { track ->
+                        viewModel.recordRecentSearch(
+                            RecentSearchEntry(
+                                type = "SONG",
+                                targetId = track.ytVideoId ?: track.id.toString(),
+                                title = track.title,
+                                subtitle = "Song · ${track.artist}",
+                                artUri = track.artUri,
+                            ),
+                        )
+                        viewModel.playTrack(track)
+                        expandPlayer()
+                    },
                     onDownloadTrack = viewModel::downloadTrack,
                     onOpenYtCollection = viewModel::openYtCollection,
                     onSelectLocalAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },

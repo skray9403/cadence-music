@@ -73,7 +73,6 @@ fun ArtworkThumb(
             val request = remember(artUri) {
                 ImageRequest.Builder(context)
                     .data(artUri)
-                    .size(384)
                     .allowRgb565(true)
                     .crossfade(true)
                     .build()

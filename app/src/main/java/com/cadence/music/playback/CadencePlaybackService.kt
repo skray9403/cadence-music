@@ -32,6 +32,10 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.cadence.music.audio.dsp.CadenceDspProcessor
+import com.cadence.music.audio.dsp.CadenceDspStore
+import android.os.Handler
+import android.os.Looper
+import kotlin.math.pow
 import com.cadence.music.model.Track
 import com.cadence.music.widget.CadenceWidgetProvider
 import com.enes.innertube.InnerTube
@@ -76,6 +80,7 @@ class CadencePlaybackService : MediaLibraryService() {
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(true)
                     .setAudioProcessors(arrayOf(dspProcessor))
                     .build()
             }
@@ -223,17 +228,59 @@ class CadencePlaybackService : MediaLibraryService() {
         )
         .build()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    private fun applyLoudnessGain(loudnessDb: Float?) {
+        val enabled = CadenceDspStore.current().loudnessNormalizationEnabled
+        val targetVolume = if (enabled && loudnessDb != null) {
+            // YouTube loudnessDb is relative to -14 LUFS; target -16 LUFS to match Apple Sound Check
+            val gainDb = (-2.0f - loudnessDb).coerceIn(-12.0f, 0.0f)
+            10.0.pow(gainDb / 20.0).toFloat().coerceIn(0.15f, 1.0f)
+        } else {
+            1.0f
+        }
+        mainHandler.post {
+            mediaLibrarySession?.player?.volume = targetVolume
+        }
+    }
+
+    private fun formatStreamLabels(stream: com.enes.innertube.models.StreamInfo): Pair<String, String> {
+        val kbps = (stream.bitrate / 1000).coerceAtLeast(1)
+        val mime = stream.mimeType.lowercase()
+        val isOpus = mime.contains("opus") || mime.contains("webm")
+        val codec = if (isOpus) "Opus" else "AAC"
+        val rate = if (isOpus) "48 kHz" else "44.1 kHz"
+        val tier = if (stream.clientName.contains("Premium", ignoreCase = true)) " · Premium" else ""
+        return "$codec ${kbps}k" to "$codec $kbps kbps ($rate$tier)"
+    }
+
     @OptIn(UnstableApi::class)
     private fun resolveYouTubeStream(spec: DataSpec): DataSpec {
         if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
         val videoId = spec.uri.getQueryParameter("v") ?: return spec
         val now = System.currentTimeMillis()
+        val preferAac = CadenceDspStore.current().preferAacOnBluetooth
         val stream = streamCache[videoId]?.takeIf { it.expiresAtMs > now }
-            ?: runBlocking { InnerTube.resolveStream(videoId) }?.also {
+            ?: runBlocking {
+                YtPremiumResolver.resolve(applicationContext, videoId, preferAac)
+                    ?: InnerTube.resolveStream(videoId)
+            }?.also {
                 streamCache[videoId] = it
-                Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
+                Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps (loudnessDb=${it.loudnessDb ?: YtPremiumResolver.loudnessCache[videoId]})")
             }
             ?: throw IOException("Could not resolve YouTube Music stream for $videoId")
+
+        val loudnessDb = stream.loudnessDb ?: YtPremiumResolver.loudnessCache[videoId]
+        val (shortLabel, detailLabel) = formatStreamLabels(stream)
+        CadencePlaybackBridge.publishResolvedAudio(
+            ResolvedAudioInfo(
+                videoId = videoId,
+                shortLabel = shortLabel,
+                detailLabel = detailLabel,
+                loudnessDb = loudnessDb,
+            ),
+        )
+        applyLoudnessGain(loudnessDb)
 
         return spec
             .withUri(stream.url.toUri())

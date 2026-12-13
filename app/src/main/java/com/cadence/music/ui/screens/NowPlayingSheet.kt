@@ -192,6 +192,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.playback.CadencePlaybackBridge
 import androidx.media3.exoplayer.ExoPlayer
 import com.cadence.music.nectar.NectarLinkInlinePanel
 import com.cadence.music.nectar.NectarPeer
@@ -293,6 +294,9 @@ fun NowPlayingSheet(
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
     val palette = rememberPearArtworkPaletteTarget(current.artUri, current.paletteKey)
+    val resolvedAudio by CadencePlaybackBridge.resolvedAudio.collectAsState()
+    val activeShortCodec = resolvedAudio?.takeIf { it.videoId == current.ytVideoId }?.shortLabel
+    val activeDetailCodec = resolvedAudio?.takeIf { it.videoId == current.ytVideoId }?.detailLabel
     // Song-by-song luminous glass accent harmonized to the artwork's edge/sky color
     // (crisp ice-white on blue skies, soft blush-white on pastel covers — never muddy peach/salmon)
     val albumAccent by animateColorAsState(
@@ -483,11 +487,11 @@ fun NowPlayingSheet(
                             }
                             val dspCfg = remember { CadenceDspStore.current() }
                             var showMoreMenu by remember { mutableStateOf(false) }
-                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing) {
+                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing, activeShortCodec) {
                                 if (uiState.isAutoMixing) return@remember "Mixing… · AutoMix"
                                 val codec = when {
                                     current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
-                                    current.ytVideoId != null -> "Opus 160k"
+                                    current.ytVideoId != null -> activeShortCodec ?: "Opus 160k"
                                     else -> current.codecLabel.ifBlank { "AAC" }
                                 }
                                 val path = when {
@@ -757,7 +761,7 @@ fun NowPlayingSheet(
                                 append(
                                     when {
                                         current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
-                                        current.ytVideoId != null -> "Opus 160k"
+                                        current.ytVideoId != null -> activeShortCodec ?: "Opus 160k"
                                         else -> current.codecLabel.ifBlank { "AAC" }
                                     }
                                 )
@@ -839,7 +843,7 @@ fun NowPlayingSheet(
                 val dspState = CadenceDspStore.current()
                 val sourceCodec = when {
                     current.isLossless -> current.codecLabel.ifBlank { "FLAC / Lossless" }
-                    current.ytVideoId != null -> "Opus 160 kbps (48 kHz)"
+                    current.ytVideoId != null -> activeDetailCodec ?: "Opus 160 kbps (48 kHz)"
                     else -> current.codecLabel.ifBlank { "AAC 256 kbps" }
                 }
                 val outputRoute = when {
