@@ -37,6 +37,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -429,7 +431,10 @@ fun LibraryScreen(
                         val rowsPerCol = if (deduped.size >= 8) 4 else 2
                         deduped.chunked(rowsPerCol)
                     }
+                    val qpRowState = rememberLazyListState()
                     LazyRow(
+                        state = qpRowState,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = qpRowState, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
@@ -525,7 +530,10 @@ fun LibraryScreen(
                     )
                     when (shelf.style) {
                         ShelfStyle.TOP_PICKS_HERO -> {
+                            val heroRowState = rememberLazyListState()
                             LazyRow(
+                                state = heroRowState,
+                                flingBehavior = rememberSnapFlingBehavior(lazyListState = heroRowState, snapPosition = SnapPosition.Start),
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
@@ -590,7 +598,10 @@ fun LibraryScreen(
 
                         ShelfStyle.LISTEN_AGAIN_GRID -> {
                             val trackCols = remember(shelf.tracks) { shelf.tracks.chunked(2) }
+                            val laRowState = rememberLazyListState()
                             LazyRow(
+                                state = laRowState,
+                                flingBehavior = rememberSnapFlingBehavior(lazyListState = laRowState, snapPosition = SnapPosition.Start),
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
@@ -649,7 +660,10 @@ fun LibraryScreen(
                         }
 
                         ShelfStyle.LIVE_WIDE -> {
+                            val liveRowState = rememberLazyListState()
                             LazyRow(
+                                state = liveRowState,
+                                flingBehavior = rememberSnapFlingBehavior(lazyListState = liveRowState, snapPosition = SnapPosition.Start),
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
@@ -769,7 +783,10 @@ fun LibraryScreen(
                                 val rows = if (shelf.tracks.size >= 8) 4 else 2
                                 shelf.tracks.chunked(rows)
                             }
+                            val qprRowState = rememberLazyListState()
                             LazyRow(
+                                state = qprRowState,
+                                flingBehavior = rememberSnapFlingBehavior(lazyListState = qprRowState, snapPosition = SnapPosition.Start),
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
@@ -832,7 +849,10 @@ fun LibraryScreen(
                         }
 
                         ShelfStyle.STANDARD -> {
+                            val stdRowState = rememberLazyListState()
                             LazyRow(
+                                state = stdRowState,
+                                flingBehavior = rememberSnapFlingBehavior(lazyListState = stdRowState, snapPosition = SnapPosition.Start),
                                 contentPadding = PaddingValues(horizontal = 20.dp),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {

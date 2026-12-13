@@ -2929,6 +2929,11 @@ internal fun MotionPosterLayer(
                     override fun onRenderedFirstFrame() {
                         videoReady = true
                     }
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        if (playbackState == Player.STATE_READY && !isPlaying) {
+                            play()
+                        }
+                    }
                     override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                         if (isTall) tallFailedState?.value = true
                     }

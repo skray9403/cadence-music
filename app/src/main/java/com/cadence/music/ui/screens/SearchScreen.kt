@@ -17,7 +17,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -305,7 +308,10 @@ fun SearchScreen(
                         }
                     }
                     if (searchScope == 0) {
+                        val srchRowState1 = rememberLazyListState()
                         LazyRow(
+                            state = srchRowState1,
+                            flingBehavior = rememberSnapFlingBehavior(lazyListState = srchRowState1, snapPosition = SnapPosition.Start),
                             contentPadding = PaddingValues(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -356,7 +362,10 @@ fun SearchScreen(
                     )
                 }
                 item(key = "artists-row") {
+                    val srchRowState2 = rememberLazyListState()
                     LazyRow(
+                        state = srchRowState2,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = srchRowState2, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -396,7 +405,10 @@ fun SearchScreen(
                     )
                 }
                 item(key = "playlists-row") {
+                    val srchRowState3 = rememberLazyListState()
                     LazyRow(
+                        state = srchRowState3,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = srchRowState3, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -439,7 +451,10 @@ fun SearchScreen(
                     )
                 }
                 item(key = "albums-row") {
+                    val srchRowState4 = rememberLazyListState()
                     LazyRow(
+                        state = srchRowState4,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = srchRowState4, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {

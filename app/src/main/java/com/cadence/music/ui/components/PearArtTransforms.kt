@@ -314,6 +314,8 @@ data class PearArtworkPalette(
     val top: Color,
     val bottom: Color,
     val tint: Color = Color.White,
+    val rawDominant: Color = top,
+    val vibrant: Color = tint,
 )
 
 private val DefaultPearPalette = PearArtworkPalette(
@@ -362,7 +364,9 @@ fun rememberPearArtworkPalette(
     val top by animateColorAsState(target.top, spec, label = "pearTop")
     val bottom by animateColorAsState(target.bottom, spec, label = "pearBottom")
     val tint by animateColorAsState(target.tint, spec, label = "pearTint")
-    return PearArtworkPalette(top = top, bottom = bottom, tint = tint)
+    val rawDominant by animateColorAsState(target.rawDominant, spec, label = "pearRawDom")
+    val vibrant by animateColorAsState(target.vibrant, spec, label = "pearVibrant")
+    return PearArtworkPalette(top = top, bottom = bottom, tint = tint, rawDominant = rawDominant, vibrant = vibrant)
 }
 
 private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
@@ -404,6 +408,8 @@ private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
         top = dominant.darkenTo(0.36f),
         bottom = dominant.darkenTo(0.10f),
         tint = lerp(vibrant, Color.White, 0.6f),
+        rawDominant = dominant,
+        vibrant = vibrant,
     )
 }
 
