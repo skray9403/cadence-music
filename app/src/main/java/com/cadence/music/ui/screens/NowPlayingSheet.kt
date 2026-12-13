@@ -205,6 +205,7 @@ import com.cadence.music.ui.components.TrimBlackBarsTransformation
 import com.cadence.music.ui.components.editorialCoverRes
 import com.cadence.music.ui.components.rememberPearArtworkPaletteTarget
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ModalBottomSheet
@@ -1432,6 +1433,7 @@ private fun FullBleedArtwork(
                 artModifier
                     .fillMaxWidth()
                     .aspectRatio(CoverAspect)
+                    .clipToBounds()
                     .graphicsLayer { alpha = sharpAlpha },
                 contentAlignment = Alignment.TopCenter,
             ) {
@@ -1465,11 +1467,19 @@ private fun FullBleedArtwork(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
                                 0.36f to motionDissolveColor.copy(alpha = 0.44f),
-                                0.68f to motionDissolveColor.copy(alpha = 0.86f),
-                                0.84f to motionDissolveColor,
+                                0.64f to motionDissolveColor.copy(alpha = 0.88f),
+                                0.80f to motionDissolveColor,
                                 1f to motionDissolveColor,
                             ),
                         ),
+                )
+                // 4.dp solid bottom lip inside clipped Box eliminates any 1px subpixel TextureView hairline
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(motionDissolveColor),
                 )
             }
         }
@@ -2802,6 +2812,8 @@ internal fun MotionPosterLayer(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setKeepContentOnPlayerReset(true)
+                clipChildren = true
+                clipToPadding = true
                 player = exoPlayer
             }
         },

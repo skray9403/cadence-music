@@ -6,7 +6,10 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.util.Log
+import android.view.View
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -28,12 +31,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import java.io.ByteArrayInputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 
 object YtPremiumResolver {
     private const val TAG = "YtPremiumResolver"
     private const val MUSIC_ORIGIN = "https://music.youtube.com"
     private val UA = YouTubeClient.WEB_REMIX.userAgent
+    private val NONCE_REGEX = Regex("""nonce="([^"]+)"""")
 
     private data class CapturedStream(
         val url: String,
@@ -44,7 +50,9 @@ object YtPremiumResolver {
     private val resolveLock = Mutex()
     @Volatile private var webView: WebView? = null
     @Volatile private var activeCapture: CompletableDeferred<CapturedStream?>? = null
+    @Volatile private var fallbackCapture: CapturedStream? = null
     @Volatile private var activePreferAac: Boolean = false
+    @Volatile private var activeCookie: String = ""
     @Volatile private var cookiesSyncedHash: Int = 0
     @Volatile private var hasWarmedUp: Boolean = false
 
@@ -141,9 +149,11 @@ object YtPremiumResolver {
     ): CapturedStream? {
         val deferred = CompletableDeferred<CapturedStream?>()
         activeCapture = deferred
+        fallbackCapture = null
         activePreferAac = preferAac
+        activeCookie = cookie
 
-        val timeoutMs = if (hasWarmedUp) 7_000L else 12_000L
+        val timeoutMs = if (hasWarmedUp) 8_000L else 12_000L
         Log.i(TAG, "Starting WebView capture for $videoId (timeout=${timeoutMs}ms, preferAac=$preferAac)")
 
         withContext(Dispatchers.Main) {
@@ -154,11 +164,12 @@ object YtPremiumResolver {
             wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
         }
 
-        val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
+        val result = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: fallbackCapture
         if (result != null) hasWarmedUp = true
 
         withContext(Dispatchers.Main) {
             activeCapture = null
+            fallbackCapture = null
             runCatching {
                 webView?.evaluateJavascript(
                     "document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;e.pause();e.removeAttribute('src');e.load();});",
@@ -191,6 +202,132 @@ object YtPremiumResolver {
     private fun emptyResponse(): WebResourceResponse =
         WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
 
+    private fun buildPlayerHookScript(preferAac: Boolean, nonce: String?): String {
+        val nonceAttr = if (!nonce.isNullOrBlank()) """ nonce="$nonce"""" else ""
+        val js = """
+            (function(){
+              var preferAac = ${if (preferAac) "true" else "false"};
+              function filterPlayerJson(text) {
+                try {
+                  var d = JSON.parse(text);
+                  var fmts = d && d.streamingData && d.streamingData.adaptiveFormats;
+                  if (!Array.isArray(fmts)) return text;
+                  var audios = fmts.filter(function(f){ return f && f.mimeType && f.mimeType.indexOf('audio/') === 0; });
+                  var want = preferAac ? [141, 774] : [774, 141];
+                  var best = null;
+                  for (var i = 0; i < want.length; i++) {
+                    for (var j = 0; j < audios.length; j++) {
+                      if (Number(audios[j].itag) === want[i]) { best = audios[j]; break; }
+                    }
+                    if (best) break;
+                  }
+                  if (best) {
+                    var videos = fmts.filter(function(f){ return !(f && f.mimeType && f.mimeType.indexOf('audio/') === 0); });
+                    d.streamingData.adaptiveFormats = videos.concat([best]);
+                    console.log('[CadenceHook] forced itag=' + best.itag + ' bitrate=' + best.bitrate + ' mime=' + best.mimeType);
+                    return JSON.stringify(d);
+                  } else {
+                    var itags = audios.map(function(a){ return a.itag; }).join(',');
+                    console.log('[CadenceHook] no 774/141 in adaptiveFormats: [' + itags + ']');
+                  }
+                } catch(e) {
+                  console.log('[CadenceHook] parse err: ' + e);
+                }
+                return text;
+              }
+              var origFetch = window.fetch;
+              if (origFetch) {
+                window.fetch = function(input, init) {
+                  var u = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+                  return origFetch.apply(this, arguments).then(function(resp) {
+                    if (u.indexOf('/youtubei/v1/player') !== -1) {
+                      return resp.clone().text().then(function(txt) {
+                        var patched = filterPlayerJson(txt);
+                        return new Response(patched, { status: resp.status, statusText: resp.statusText, headers: resp.headers });
+                      }).catch(function(){ return resp; });
+                    }
+                    return resp;
+                  });
+                };
+              }
+              var origOpen = XMLHttpRequest.prototype.open;
+              XMLHttpRequest.prototype.open = function(method, url) {
+                this.__cadenceUrl = String(url || '');
+                return origOpen.apply(this, arguments);
+              };
+              var descText = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'responseText');
+              if (descText && descText.get) {
+                Object.defineProperty(XMLHttpRequest.prototype, 'responseText', {
+                  configurable: true,
+                  get: function() {
+                    var raw = descText.get.call(this);
+                    if (this.__cadenceUrl && this.__cadenceUrl.indexOf('/youtubei/v1/player') !== -1 && typeof raw === 'string') {
+                      if (!this.__cadencePatched) this.__cadencePatched = filterPlayerJson(raw);
+                      return this.__cadencePatched;
+                    }
+                    return raw;
+                  }
+                });
+              }
+              var descResp = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'response');
+              if (descResp && descResp.get) {
+                Object.defineProperty(XMLHttpRequest.prototype, 'response', {
+                  configurable: true,
+                  get: function() {
+                    var raw = descResp.get.call(this);
+                    if (this.__cadenceUrl && this.__cadenceUrl.indexOf('/youtubei/v1/player') !== -1 && typeof raw === 'string') {
+                      if (!this.__cadencePatched) this.__cadencePatched = filterPlayerJson(raw);
+                      return this.__cadencePatched;
+                    }
+                    return raw;
+                  }
+                });
+              }
+            })();
+        """.trimIndent()
+        return "<script$nonceAttr>$js</script>"
+    }
+
+    private fun fetchPatchedWatchHtml(url: String): WebResourceResponse? {
+        return runCatching {
+            val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 8_000
+                readTimeout = 8_000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", UA)
+                setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                setRequestProperty("Accept-Language", "en-US,en;q=0.9")
+                if (activeCookie.isNotBlank()) setRequestProperty("Cookie", activeCookie)
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                conn.disconnect()
+                return null
+            }
+            val html = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            conn.disconnect()
+            val nonce = NONCE_REGEX.find(html)?.groupValues?.getOrNull(1)
+            val hook = buildPlayerHookScript(activePreferAac, nonce)
+            val patched = if (html.contains("<head>")) {
+                html.replaceFirst("<head>", "<head>$hook")
+            } else {
+                "$hook$html"
+            }
+            Log.d(TAG, "Injected Premium player hook into watch HTML (preferAac=$activePreferAac, len=${patched.length})")
+            WebResourceResponse(
+                "text/html",
+                "UTF-8",
+                200,
+                "OK",
+                mapOf("Cache-Control" to "no-store"),
+                ByteArrayInputStream(patched.toByteArray(Charsets.UTF_8)),
+            )
+        }.onFailure {
+            Log.w(TAG, "Watch HTML hook injection failed: ${it.message}")
+        }.getOrNull()
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(appContext: Context): WebView {
         return WebView(appContext).apply {
@@ -202,6 +339,20 @@ object YtPremiumResolver {
             settings.userAgentString = UA
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
+            )
+            layout(0, 0, 1080, 1920)
+            webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                    val msg = consoleMessage?.message().orEmpty()
+                    if (msg.contains("[CadenceHook]")) {
+                        Log.i(TAG, msg)
+                    }
+                    return true
+                }
+            }
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(
                     view: WebView?,
@@ -211,32 +362,35 @@ object YtPremiumResolver {
                     val host = uri.host.orEmpty()
                     val path = uri.path.orEmpty()
 
+                    if (request.isForMainFrame && host == "music.youtube.com" && path == "/watch") {
+                        fetchPatchedWatchHtml(uri.toString())?.let { return it }
+                    }
+
                     if (host.endsWith("googlevideo.com") && path.contains("videoplayback")) {
                         val mime = uri.getQueryParameter("mime").orEmpty()
                         val itag = uri.getQueryParameter("itag")?.toIntOrNull() ?: -1
                         val isAudio = mime.startsWith("audio/") || itag in setOf(774, 141, 251, 140, 250, 249, 139)
-                        Log.d(TAG, "WebView videoplayback: itag=$itag mime=$mime")
+                        Log.i(TAG, "WebView videoplayback: itag=$itag mime=$mime")
                         if (isAudio) {
+                            val captured = CapturedStream(
+                                url = uri.toString(),
+                                itag = itag,
+                                mime = mime.ifBlank { if (itag == 141 || itag == 140) "audio/mp4" else "audio/webm" },
+                            )
                             val target = activeCapture
                             if (target != null && !target.isCompleted) {
-                                val isPreferred = itag == 774 || itag == 141 || itag == 251 || itag == 140
-                                if (isPreferred) {
-                                    target.complete(
-                                        CapturedStream(
-                                            url = uri.toString(),
-                                            itag = itag,
-                                            mime = mime.ifBlank { if (itag == 141 || itag == 140) "audio/mp4" else "audio/webm" },
-                                        )
-                                    )
+                                if (itag == 774 || itag == 141) {
+                                    target.complete(captured)
+                                } else if (itag == 251 || itag == 140) {
+                                    if (fallbackCapture == null) fallbackCapture = captured
                                 }
                             }
                             return emptyResponse()
                         }
-                        // Block video streams inside hidden WebView too
                         return emptyResponse()
                     }
 
-                    // Block heavy visual/telemetry assets so player boots in ~1.5s
+                    // Block heavy visual/telemetry assets so player boots quickly
                     if (host.contains("ytimg.com") ||
                         host.contains("ggpht.com") ||
                         host.contains("googleusercontent.com") ||
