@@ -112,6 +112,17 @@ class NectarLinkManager(
     private var regListener: NsdManager.RegistrationListener? = null
     private var discListener: NsdManager.DiscoveryListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
+    @Volatile private var activeControllerDeviceId: String? = null
+    private val validVideoIdRegex = Regex("^[A-Za-z0-9_-]{6,16}$")
+    private val trustedArtHosts = listOf("ytimg.com", "ggpht.com", "googleusercontent.com", "mzstatic.com")
+
+    private fun sanitizeArtUrl(raw: String?): String? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return null
+        val uri = runCatching { android.net.Uri.parse(trimmed) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val host = uri.host?.lowercase() ?: return null
+        return if (trustedArtHosts.any { host == it || host.endsWith(".$it") }) trimmed else null
+    }
 
     fun start() {
         if (serverJob?.isActive == true) return
@@ -433,6 +444,10 @@ class NectarLinkManager(
     private fun handleClient(socket: Socket) {
         socket.use { s ->
             runCatching {
+                val remoteAddr = s.inetAddress
+                if (remoteAddr == null || !(remoteAddr.isSiteLocalAddress || remoteAddr.isLoopbackAddress)) {
+                    return
+                }
                 s.soTimeout = 4_000
                 val input = DataInputStream(s.getInputStream())
                 val output = DataOutputStream(s.getOutputStream())
@@ -441,63 +456,87 @@ class NectarLinkManager(
                 val bytes = ByteArray(len)
                 input.readFully(bytes)
                 val json = JSONObject(bytes.decodeToString())
+                val senderId = json.optString("senderDeviceId").trim()
 
                 val accepted = when (json.optString("type")) {
                     "handoff" -> {
-                        val activeVideoId = json.optString("activeVideoId")
-                        val controllerName = json.optString("controllerName", "NectarLink Device")
-                        val pos = json.optLong("positionMs", 0L)
-                        val playing = json.optBoolean("isPlaying", true)
-                        val queueArr = json.optJSONArray("queue") ?: JSONArray()
-                        val tracks = List(queueArr.length()) { idx ->
-                            val o = queueArr.getJSONObject(idx)
-                            val vid = o.optString("videoId")
-                            val artistsArr = o.optJSONArray("artists")
-                            val artist = if (artistsArr != null && artistsArr.length() > 0) {
-                                (0 until artistsArr.length()).joinToString(", ") { artistsArr.optString(it) }
-                            } else {
-                                "YouTube Music"
-                            }
-                            Track(
-                                id = vid.hashCode().toLong() and 0x7FFFFFFFL,
-                                title = o.optString("title", "YouTube Track"),
-                                artist = artist,
-                                album = "NectarLink",
-                                albumId = 0L,
-                                durationMs = o.optInt("durationSec", 0) * 1000L,
-                                contentUri = "yt://$vid",
-                                artUri = o.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" },
-                                paletteKey = "midnight",
-                                codecLabel = "NectarLink",
-                                isLossless = false,
-                                ytVideoId = vid,
-                            )
-                        }.filter { !it.ytVideoId.isNullOrBlank() }
+                        val activeVideoId = json.optString("activeVideoId").trim()
+                        if (!validVideoIdRegex.matches(activeVideoId)) {
+                            false
+                        } else {
+                            val controllerName = json.optString("controllerName", "NectarLink Device").take(64)
+                            val pos = json.optLong("positionMs", 0L).coerceAtLeast(0L)
+                            val playing = json.optBoolean("isPlaying", true)
+                            val queueArr = json.optJSONArray("queue") ?: JSONArray()
+                            val cappedCount = queueArr.length().coerceAtMost(30)
+                            val tracks = List(cappedCount) { idx ->
+                                val o = queueArr.getJSONObject(idx)
+                                val vid = o.optString("videoId").trim()
+                                if (!validVideoIdRegex.matches(vid)) return@List null
+                                val artistsArr = o.optJSONArray("artists")
+                                val artist = if (artistsArr != null && artistsArr.length() > 0) {
+                                    (0 until artistsArr.length().coerceAtMost(8)).joinToString(", ") {
+                                        artistsArr.optString(it).take(64)
+                                    }
+                                } else {
+                                    "YouTube Music"
+                                }
+                                Track(
+                                    id = vid.hashCode().toLong() and 0x7FFFFFFFL,
+                                    title = o.optString("title", "YouTube Track").take(128),
+                                    artist = artist,
+                                    album = "NectarLink",
+                                    albumId = 0L,
+                                    durationMs = o.optInt("durationSec", 0).coerceIn(0, 36_000) * 1000L,
+                                    contentUri = "yt://$vid",
+                                    artUri = sanitizeArtUrl(o.optString("thumbnailUrl")),
+                                    paletteKey = "midnight",
+                                    codecLabel = "NectarLink",
+                                    isLossless = false,
+                                    ytVideoId = vid,
+                                )
+                            }.filterNotNull()
 
-                        _state.update { it.copy(remoteControllingUs = controllerName, activePeer = null) }
-                        onIncomingHandoff(
-                            IncomingHandoff(
-                                controllerName = controllerName,
-                                activeVideoId = activeVideoId,
-                                positionMs = pos,
-                                isPlaying = playing,
-                                queue = tracks,
-                            ),
-                        )
-                        true
+                            if (senderId.isNotBlank()) activeControllerDeviceId = senderId
+                            _state.update { it.copy(remoteControllingUs = controllerName, activePeer = null) }
+                            onIncomingHandoff(
+                                IncomingHandoff(
+                                    controllerName = controllerName,
+                                    activeVideoId = activeVideoId,
+                                    positionMs = pos,
+                                    isPlaying = playing,
+                                    queue = tracks,
+                                ),
+                            )
+                            true
+                        }
                     }
 
                     "command" -> {
-                        val action = json.optString("action")
-                        val pos = if (json.has("positionMs")) json.optLong("positionMs") else null
-                        onIncomingCommand(action, pos)
-                        true
+                        val expected = activeControllerDeviceId
+                        val allowedActions = setOf("play", "pause", "toggle", "next", "previous", "seek")
+                        val action = json.optString("action").trim()
+                        if (expected != null && senderId != expected) {
+                            false
+                        } else if (action !in allowedActions) {
+                            false
+                        } else {
+                            val pos = if (json.has("positionMs")) json.optLong("positionMs").coerceAtLeast(0L) else null
+                            onIncomingCommand(action, pos)
+                            true
+                        }
                     }
 
                     "release" -> {
-                        _state.update { it.copy(remoteControllingUs = null) }
-                        onIncomingCommand("pause", null)
-                        true
+                        val expected = activeControllerDeviceId
+                        if (expected != null && senderId != expected) {
+                            false
+                        } else {
+                            activeControllerDeviceId = null
+                            _state.update { it.copy(remoteControllingUs = null) }
+                            onIncomingCommand("pause", null)
+                            true
+                        }
                     }
 
                     else -> false

@@ -13,7 +13,15 @@ import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.CadencePreferences
 import com.cadence.music.model.RecentSearchEntry
 import kotlinx.coroutines.flow.Flow
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import kotlinx.coroutines.flow.map
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 private val Context.cadenceDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "cadence_preferences"
@@ -47,8 +55,8 @@ class PreferencesRepository(private val context: Context) {
             nowPlayingBlurStrength = (prefs[Keys.NOW_PLAYING_BLUR] ?: 0.085f).coerceIn(0.015f, 0.24f),
             appleMusicCrossMatch = prefs[Keys.APPLE_MUSIC_CROSS_MATCH] ?: true,
             usbDirectAudio = prefs[Keys.USB_DIRECT_AUDIO] ?: true,
-            ytCookie = prefs[Keys.YT_COOKIE].orEmpty(),
-            appleMusicToken = prefs[Keys.APPLE_MUSIC_TOKEN].orEmpty(),
+            ytCookie = KeystoreSecretBox.decrypt(prefs[Keys.YT_COOKIE].orEmpty()),
+            appleMusicToken = KeystoreSecretBox.decrypt(prefs[Keys.APPLE_MUSIC_TOKEN].orEmpty()),
             dspConfigJson = prefs[Keys.DSP_CONFIG_JSON].orEmpty(),
             themeMode = themeMode,
             breathingBackdropEnabled = prefs[Keys.BREATHING_BACKDROP] ?: true,
@@ -76,11 +84,12 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setAppleMusicToken(token: String) {
-        context.cadenceDataStore.edit { it[Keys.APPLE_MUSIC_TOKEN] = token.trim() }
+        val clean = token.trim()
+        context.cadenceDataStore.edit { it[Keys.APPLE_MUSIC_TOKEN] = KeystoreSecretBox.encrypt(clean) }
     }
 
     suspend fun setYtCookie(cookie: String) {
-        context.cadenceDataStore.edit { it[Keys.YT_COOKIE] = cookie }
+        context.cadenceDataStore.edit { it[Keys.YT_COOKIE] = KeystoreSecretBox.encrypt(cookie) }
     }
 
     suspend fun setDspConfigJson(json: String) {
@@ -165,5 +174,57 @@ class PreferencesRepository(private val context: Context) {
         context.cadenceDataStore.edit { prefs ->
             prefs[Keys.SEARCH_HISTORY] = ""
         }
+    }
+}
+
+private object KeystoreSecretBox {
+    private const val PROVIDER = "AndroidKeyStore"
+    private const val ALIAS = "cadence_secret_prefs_v1"
+    private const val PREFIX = "enc:v1:"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(PROVIDER).apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+
+    fun encrypt(plaintext: String): String {
+        if (plaintext.isBlank()) return ""
+        return runCatching {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+            val iv = cipher.iv
+            val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+            val combined = ByteArray(iv.size + ct.size)
+            System.arraycopy(iv, 0, combined, 0, iv.size)
+            System.arraycopy(ct, 0, combined, iv.size, ct.size)
+            PREFIX + Base64.encodeToString(combined, Base64.NO_WRAP)
+        }.getOrElse { plaintext }
+    }
+
+    fun decrypt(stored: String): String {
+        if (stored.isBlank()) return ""
+        if (!stored.startsWith(PREFIX)) return stored // Seamless migration for legacy plaintext cookies
+        return runCatching {
+            val raw = Base64.decode(stored.removePrefix(PREFIX), Base64.NO_WRAP)
+            if (raw.size <= 12) return ""
+            val iv = raw.copyOfRange(0, 12)
+            val ct = raw.copyOfRange(12, raw.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(128, iv))
+            String(cipher.doFinal(ct), Charsets.UTF_8)
+        }.getOrDefault("")
     }
 }

@@ -36,6 +36,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.width
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.slideInHorizontally
@@ -189,6 +194,16 @@ fun LibraryScreen(
     }
 
     val iosFling = remember { com.cadence.music.ui.theme.iosFlingBehavior() }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val isHomeScrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 12 }
+    }
+    val topStatusScrimAlpha by animateFloatAsState(
+        targetValue = if (isHomeScrolled) 1f else 0f,
+        animationSpec = tween(220),
+        label = "homeTopStatusScrim",
+    )
+    val surfaceBg = MaterialTheme.colorScheme.surface
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
@@ -196,10 +211,9 @@ fun LibraryScreen(
         modifier = Modifier
             .fillMaxSize()
             .testTag("playlist_tracks")
-            .background(MaterialTheme.colorScheme.surface)
-            .nestedScroll(scrollConnection)
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomInsetPadding + 48.dp)
+            .background(surfaceBg)
+            .nestedScroll(scrollConnection),
+        contentPadding = PaddingValues(top = statusBarTop + 12.dp, bottom = bottomInsetPadding + 48.dp)
     ) {
         // Bold Apple/Pear Library Header
         item(key = "header") {
@@ -1664,6 +1678,22 @@ fun LibraryScreen(
             },
         )
     }
+
+    // Faint scroll-only status bar gradient (lies strictly inside status bar area; invisible at scroll top)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars)
+            .align(Alignment.TopCenter)
+            .graphicsLayer { alpha = topStatusScrimAlpha }
+            .background(
+                Brush.verticalGradient(
+                    0.0f to surfaceBg.copy(alpha = 0.56f),
+                    0.55f to surfaceBg.copy(alpha = 0.22f),
+                    1.0f to Color.Transparent,
+                ),
+            ),
+    )
 
     val motion = LocalCadenceMotion.current
     var renderedExpandedShelf by remember { mutableStateOf<YtShelf?>(null) }

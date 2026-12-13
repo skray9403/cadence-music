@@ -86,14 +86,27 @@ fun YouTubeLoginDialog(
                         cookieManager.setAcceptThirdPartyCookies(this, true)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
                         settings.userAgentString =
                             "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
                         webViewClient = object : WebViewClient() {
+                            private fun isTrustedAuthUrl(rawUrl: String?): Boolean {
+                                val uri = runCatching { android.net.Uri.parse(rawUrl.orEmpty()) }.getOrNull() ?: return false
+                                if (!uri.scheme.equals("https", ignoreCase = true)) return false
+                                val h = uri.host?.lowercase() ?: return false
+                                return h == "youtube.com" || h.endsWith(".youtube.com") ||
+                                    h == "google.com" || h.endsWith(".google.com") ||
+                                    h == "gstatic.com" || h.endsWith(".gstatic.com") ||
+                                    h == "googleapis.com" || h.endsWith(".googleapis.com")
+                            }
+
                             private fun inspectCookies(url: String?) {
                                 if (delivered) return
-                                val host = url.orEmpty()
-                                if (!host.contains("music.youtube.com")) return
+                                val uri = runCatching { android.net.Uri.parse(url.orEmpty()) }.getOrNull() ?: return
+                                if (!uri.scheme.equals("https", ignoreCase = true)) return
+                                if (!uri.host.equals("music.youtube.com", ignoreCase = true)) return
                                 val cookie = cookieManager.getCookie("https://music.youtube.com").orEmpty()
                                 if (cookie.contains("SAPISID=") || cookie.contains("__Secure-3PAPISID=")) {
                                     delivered = true
@@ -111,7 +124,9 @@ fun YouTubeLoginDialog(
                                 view: WebView?,
                                 request: WebResourceRequest?,
                             ): Boolean {
-                                inspectCookies(request?.url?.toString())
+                                val target = request?.url?.toString()
+                                if (!isTrustedAuthUrl(target)) return true
+                                inspectCookies(target)
                                 return false
                             }
                         }

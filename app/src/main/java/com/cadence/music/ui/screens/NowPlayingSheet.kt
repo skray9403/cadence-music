@@ -72,6 +72,8 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
@@ -511,11 +513,13 @@ fun NowPlayingSheet(
                             TitleRow(
                                 track = current,
                                 isFavorite = (mode == PanelMode.Lyrics),
+                                isLiked = isFavorite,
                                 dlProgress = dlProgress,
                                 isDownloaded = isDownloaded,
                                 onFavorite = {
                                     mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
                                 },
+                                onToggleLike = { onToggleFavorite(current.id) },
                                 onDownload = { onDownloadTrack(current) },
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { showMoreMenu = true },
@@ -808,16 +812,16 @@ fun NowPlayingSheet(
                             horizontalArrangement = Arrangement.SpaceAround,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            val likeFlyoutActive = showLikeLibrarySheet || isFavorite
+                            val infoFlyoutActive = showLikeLibrarySheet
                             val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
                             val queueActive = showQueueSheet
 
                             ToggleIcon(
-                                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                description = "Like & Library",
-                                active = likeFlyoutActive,
+                                icon = Icons.Rounded.Info,
+                                description = "Song Info",
+                                active = infoFlyoutActive,
                                 accentColor = albumAccent,
-                                modifier = Modifier.testTag("like_library_flyout_button"),
+                                modifier = Modifier.testTag("song_info_flyout_button"),
                             ) {
                                 lyricsTouchTick++
                                 showLikeLibrarySheet = !showLikeLibrarySheet
@@ -977,6 +981,32 @@ fun NowPlayingSheet(
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
                     val sheetContext = LocalContext.current
+                    val sourceLabel = when {
+                        current.ytVideoId != null && isDownloaded -> "YouTube Music · Saved Offline"
+                        current.ytVideoId != null -> "YouTube Music · Streaming"
+                        current.isLossless -> "Local Library · Hi-Res Lossless"
+                        else -> "Local Library"
+                    }
+                    val resolvedInfo = current.ytVideoId?.let { resolvedAudioMap[it] }
+                    val codecDetail = when {
+                        current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
+                        resolvedInfo != null -> resolvedInfo.detailLabel
+                        current.ytVideoId != null -> activeDetailCodec ?: "Opus · YouTube Music"
+                        else -> current.codecLabel.ifBlank { "Audio" }
+                    }
+                    val loudnessLabel = resolvedInfo?.loudnessDb?.let { db ->
+                        " · Loudness ${"%.1f".format(db)} dB"
+                    }.orEmpty()
+                    val albumLabel = current.album.takeIf { it.isNotBlank() } ?: "Single / Unknown Album"
+                    val yearMatch = Regex("\\b(19\\d{2}|20\\d{2})\\b").find(current.album)
+                        ?: Regex("\\b(19\\d{2}|20\\d{2})\\b").find(current.title)
+                    val releaseMeta = buildString {
+                        append(albumLabel)
+                        yearMatch?.value?.let { yr ->
+                            if (!albumLabel.contains(yr)) append(" · $yr")
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -986,112 +1016,114 @@ fun NowPlayingSheet(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = "Like & Library",
+                            text = "Song Info",
                             style = MaterialTheme.typography.titleMedium,
                             color = Color.White,
                         )
                         Text(
-                            text = "${current.title} · ${current.artist}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.65f),
-                            maxLines = 1,
+                            text = current.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.72f),
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(2.dp))
-                        // 1. Favorite / Liked Songs
+                        // 1. Artist (tap opens Artist page)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
                                 .tactilePress(0.96f)
-                                .background(
-                                    animateColorAsState(
-                                        targetValue = if (isFavorite) albumAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
-                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 800f),
-                                        label = "likeFlyoutBg",
-                                    ).value
-                                )
+                                .background(Color.White.copy(alpha = 0.08f))
                                 .clickable {
-                                    onToggleFavorite(current.id)
+                                    showLikeLibrarySheet = false
+                                    onGoToArtist(current)
                                 }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Icon(
-                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = null,
-                                tint = if (isFavorite) albumAccent else Color.White,
-                                modifier = Modifier.size(22.dp),
-                            )
+                            Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                             Column(Modifier.weight(1f)) {
+                                Text("Artist", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
                                 Text(
-                                    if (isFavorite) "Liked Song" else "Add to Liked Songs",
+                                    current.artist.ifBlank { "Unknown Artist" },
                                     color = Color.White,
                                     style = MaterialTheme.typography.bodyLarge,
-                                )
-                                Text(
-                                    if (isFavorite) "Saved in your Favorites" else "Tap to save to Favorites",
-                                    color = Color.White.copy(alpha = 0.6f),
-                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
                         }
-                        // 2. Download / Offline
-                        if (current.ytVideoId != null) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .tactilePress(0.96f)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color.White.copy(alpha = 0.08f))
-                                    .clickable {
-                                        onDownloadTrack(current)
-                                        showLikeLibrarySheet = false
-                                    }
-                                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            ) {
-                                Icon(
-                                    if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline,
-                                    contentDescription = null,
-                                    tint = if (isDownloaded) albumAccent else Color.White,
-                                    modifier = Modifier.size(22.dp),
+                        // 2. Release / Album (tap opens Album page)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .tactilePress(0.96f)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .clickable {
+                                    showLikeLibrarySheet = false
+                                    onGoToAlbum(current)
+                                }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.Album, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Release · Album", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    releaseMeta,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Column(Modifier.weight(1f)) {
+                            }
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = Color.White.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
+                        }
+                        // 3. Source & Audio Details
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.06f))
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(22.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Source & Audio", color = Color.White.copy(alpha = 0.55f), style = MaterialTheme.typography.labelSmall)
+                                Text(sourceLabel, color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "$codecDetail$loudnessLabel",
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                val extras = buildList {
+                                    if (current.formattedDuration.isNotBlank()) add("Duration ${current.formattedDuration}")
+                                    if (!current.motionPosterUrl.isNullOrBlank()) add("Apple Motion Cover")
+                                    if (current.ytVideoId != null) add("ID ${current.ytVideoId}")
+                                }.joinToString(" · ")
+                                if (extras.isNotBlank()) {
                                     Text(
-                                        when {
-                                            dlProgress != null -> "Downloading (${(dlProgress * 100).roundToInt()}%)"
-                                            isDownloaded -> "Saved Offline"
-                                            else -> "Download for Offline"
-                                        },
-                                        color = Color.White,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                    )
-                                    Text(
-                                        if (isDownloaded) "Available in Downloads & Music/Cadence" else "Save audio, lyrics & cover art",
-                                        color = Color.White.copy(alpha = 0.6f),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        extras,
+                                        color = Color.White.copy(alpha = 0.48f),
+                                        style = MaterialTheme.typography.labelSmall,
                                     )
                                 }
                             }
                         }
-                        // 3. Quick Library Actions Row (Album, Artist, Radio, Share)
+                        // 4. Quick Radio & Share row
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             listOf(
-                                Triple(Icons.Rounded.Album, "Album") {
-                                    showLikeLibrarySheet = false
-                                    onGoToAlbum(current)
-                                },
-                                Triple(Icons.Rounded.Person, "Artist") {
-                                    showLikeLibrarySheet = false
-                                    onGoToArtist(current)
-                                },
-                                Triple(Icons.Rounded.Radio, "Radio") {
+                                Triple(Icons.Rounded.Radio, "Start Radio") {
                                     showLikeLibrarySheet = false
                                     onStartSongRadio(current)
                                 },
@@ -1104,19 +1136,20 @@ fun NowPlayingSheet(
                                     sheetContext.startActivity(Intent.createChooser(sendIntent, "Share track"))
                                 },
                             ).forEach { (icon, label, action) ->
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .tactilePress(0.92f)
+                                        .tactilePress(0.95f)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
                                         .clickable(onClick = action)
-                                        .padding(vertical = 12.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                        .padding(vertical = 12.dp, horizontal = 12.dp),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(20.dp))
-                                    Text(label, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall)
+                                    Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(label, color = Color.White.copy(alpha = 0.9f), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -1637,9 +1670,11 @@ private fun FullBleedArtwork(
 private fun TitleRow(
     track: Track,
     isFavorite: Boolean,
+    isLiked: Boolean = false,
     dlProgress: Float?,
     isDownloaded: Boolean,
     onFavorite: () -> Unit,
+    onToggleLike: () -> Unit = {},
     onDownload: () -> Unit,
     onArtistClick: () -> Unit = {},
     onMore: () -> Unit,
@@ -1699,7 +1734,31 @@ private fun TitleRow(
             }
             Spacer(Modifier.width(2.dp))
         }
-        Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            val favPrimary = MaterialTheme.colorScheme.primary
+            val favOnPrimary = MaterialTheme.colorScheme.onPrimary
+            M3eMorphButton(
+                onClick = onToggleLike,
+                active = isLiked,
+                restCorner = 18.dp,
+                pressedCorner = 9.dp,
+                activeCorner = 11.dp,
+                containerColor = Color.White.copy(alpha = 0.15f),
+                pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                activeContainerColor = favPrimary,
+                pressedScale = 0.88f,
+                modifier = Modifier.size(36.dp).testTag("like_button"),
+            ) {
+                Icon(
+                    if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = if (isLiked) "Unlike" else "Like",
+                    tint = if (isLiked) favOnPrimary else Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(2.dp))
+        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
             val favPrimary = MaterialTheme.colorScheme.primary
             val favOnPrimary = MaterialTheme.colorScheme.onPrimary
             M3eMorphButton(

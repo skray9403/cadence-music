@@ -423,7 +423,9 @@ object CadenceDownloadManager {
         }
 
         // 2. Cache hi-res cover art in app-private storage (never indexed by Android Gallery)
-        val artUrl = track.artUri?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
+        val artUrl = track.artUri
+            ?.let { if (it.startsWith("http://")) "https://" + it.removePrefix("http://") else it }
+            ?.takeIf { it.startsWith("https://") } ?: return
         runCatching {
             val conn = (URL(artUrl).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000

@@ -489,6 +489,8 @@ object YtPremiumResolver {
         return WebView(appContext).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.allowFileAccess = false
+            settings.allowContentAccess = false
             settings.mediaPlaybackRequiresUserGesture = false
             settings.loadsImagesAutomatically = false
             settings.blockNetworkImage = true

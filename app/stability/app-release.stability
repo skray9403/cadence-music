@@ -586,15 +586,17 @@ private fun com.cadence.music.ui.screens.SubCollectionCard(item: com.cadence.mus
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.TitleRow(track: com.cadence.music.model.Track, isFavorite: kotlin.Boolean, dlProgress: kotlin.Float?, isDownloaded: kotlin.Boolean, onFavorite: kotlin.Function0<kotlin.Unit>, onDownload: kotlin.Function0<kotlin.Unit>, onArtistClick: kotlin.Function0<kotlin.Unit>, onMore: kotlin.Function0<kotlin.Unit>, moreMenuContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
+private fun com.cadence.music.ui.screens.TitleRow(track: com.cadence.music.model.Track, isFavorite: kotlin.Boolean, isLiked: kotlin.Boolean, dlProgress: kotlin.Float?, isDownloaded: kotlin.Boolean, onFavorite: kotlin.Function0<kotlin.Unit>, onToggleLike: kotlin.Function0<kotlin.Unit>, onDownload: kotlin.Function0<kotlin.Unit>, onArtistClick: kotlin.Function0<kotlin.Unit>, onMore: kotlin.Function0<kotlin.Unit>, moreMenuContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
     - track: STABLE (marked @Stable or @Immutable)
     - isFavorite: STABLE (primitive type)
+    - isLiked: STABLE (primitive type)
     - dlProgress: STABLE (class with no mutable properties)
     - isDownloaded: STABLE (primitive type)
     - onFavorite: STABLE (function type)
+    - onToggleLike: STABLE (function type)
     - onDownload: STABLE (function type)
     - onArtistClick: STABLE (function type)
     - onMore: STABLE (function type)

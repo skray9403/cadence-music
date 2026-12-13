@@ -250,8 +250,9 @@ object PlaylistImporter {
     )
 
     suspend fun parseUrl(rawUrl: String): ParsedPlaylist? = withContext(Dispatchers.IO) {
-        val url = rawUrl.trim()
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return@withContext null
+        val trimmed = rawUrl.trim()
+        val url = if (trimmed.startsWith("http://")) "https://" + trimmed.removePrefix("http://") else trimmed
+        if (!url.startsWith("https://")) return@withContext null
 
         // Direct YouTube / YouTube Music playlist ID shortcut
         ytListRegex.find(url)?.groupValues?.getOrNull(1)?.let { listId ->

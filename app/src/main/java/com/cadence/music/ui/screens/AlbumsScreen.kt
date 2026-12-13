@@ -15,6 +15,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -59,14 +67,26 @@ fun AlbumsScreen(
     onSelectAlbum: (Long) -> Unit,
     onOpenYtCollection: (String) -> Unit = {},
 ) {
+    val gridState = rememberLazyGridState()
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val isAlbumsScrolled by remember {
+        derivedStateOf { gridState.firstVisibleItemIndex > 0 || gridState.firstVisibleItemScrollOffset > 12 }
+    }
+    val topStatusScrimAlpha by animateFloatAsState(
+        targetValue = if (isAlbumsScrolled) 1f else 0f,
+        animationSpec = tween(220),
+        label = "albumsTopStatusScrim",
+    )
+    val surfaceBg = MaterialTheme.colorScheme.surface
     Box(modifier = Modifier.fillMaxSize()) {
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollConnection),
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = statusBarTop + 18.dp,
             bottom = bottomInsetPadding,
             start = 16.dp,
             end = 16.dp
@@ -75,7 +95,7 @@ fun AlbumsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "albumsHeader", contentType = "header") {
-            Column(modifier = Modifier.statusBarsPadding().padding(top = 18.dp, bottom = 6.dp)) {
+            Column(modifier = Modifier.padding(bottom = 6.dp)) {
                 Text(
                     text = "Albums",
                     style = MaterialTheme.typography.displaySmall,
@@ -164,16 +184,16 @@ fun AlbumsScreen(
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .windowInsetsTopHeight(WindowInsets.statusBars)
             .align(Alignment.TopCenter)
+            .graphicsLayer { alpha = topStatusScrimAlpha }
             .background(
                 androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0.0f to MaterialTheme.colorScheme.surface,
-                    0.72f to MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    0.0f to surfaceBg.copy(alpha = 0.56f),
+                    0.55f to surfaceBg.copy(alpha = 0.22f),
                     1.0f to androidx.compose.ui.graphics.Color.Transparent,
                 ),
-            )
-            .statusBarsPadding()
-            .height(8.dp),
+            ),
     )
     }
 }
