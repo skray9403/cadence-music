@@ -57,6 +57,22 @@ object YtPremiumResolver {
     @Volatile private var hasWarmedUp: Boolean = false
 
     val loudnessCache = ConcurrentHashMap<String, Float>()
+    private val resolvedCache = ConcurrentHashMap<String, StreamInfo>()
+
+    fun release() {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            activeCapture = null
+            fallbackCapture = null
+            hasWarmedUp = false
+            runCatching {
+                webView?.stopLoading()
+                webView?.loadUrl("about:blank")
+                webView?.onPause()
+                webView?.destroy()
+            }
+            webView = null
+        }
+    }
 
     fun isBluetoothA2dpActive(context: Context): Boolean {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
@@ -80,13 +96,18 @@ object YtPremiumResolver {
             return null
         }
 
+        val preferAac = preferAacOnBluetooth && isBluetoothA2dpActive(context)
+        val cacheKey = "$videoId:$preferAac"
+        val now = System.currentTimeMillis()
+        resolvedCache[cacheKey]?.takeIf { it.expiresAtMs > now }?.let { return it }
+
         return resolveLock.withLock {
+            resolvedCache[cacheKey]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return@withLock it }
             try {
                 coroutineScope {
                     val metaJob = async(Dispatchers.IO) {
                         runCatching { InnerTube.webMusicPlayer(videoId, null) }.getOrNull()
                     }
-                    val preferAac = preferAacOnBluetooth && isBluetoothA2dpActive(context)
                     val captured = captureViaWebView(context.applicationContext, videoId, cookie, preferAac)
                     val meta = metaJob.await()
 
@@ -131,7 +152,14 @@ object YtPremiumResolver {
                         clientName = clientLabel,
                         expiresAtMs = System.currentTimeMillis() + (expiresIn - 120).coerceAtLeast(60) * 1000L,
                         loudnessDb = loudnessDb,
-                    )
+                    ).also { info ->
+                        if (resolvedCache.size > 64) {
+                            val cutoff = System.currentTimeMillis()
+                            resolvedCache.entries.removeIf { it.value.expiresAtMs <= cutoff }
+                            if (resolvedCache.size > 64) resolvedCache.clear()
+                        }
+                        resolvedCache[cacheKey] = info
+                    }
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "Premium WebView resolve failed for $videoId: ${t.message}")
@@ -370,7 +398,7 @@ object YtPremiumResolver {
                         val mime = uri.getQueryParameter("mime").orEmpty()
                         val itag = uri.getQueryParameter("itag")?.toIntOrNull() ?: -1
                         val isAudio = mime.startsWith("audio/") || itag in setOf(774, 141, 251, 140, 250, 249, 139)
-                        Log.i(TAG, "WebView videoplayback: itag=$itag mime=$mime")
+                        Log.d(TAG, "WebView videoplayback: itag=$itag mime=$mime")
                         if (isAudio) {
                             val captured = CapturedStream(
                                 url = uri.toString(),

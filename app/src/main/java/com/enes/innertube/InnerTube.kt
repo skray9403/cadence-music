@@ -551,7 +551,7 @@ object InnerTube {
     private val PREMIUM_CLIENTS = listOf(YouTubeClient.WEB_REMIX, YouTubeClient.IOS_MUSIC, YouTubeClient.TVHTML5)
 
     /** The old premium probe (can't decipher); the app turns it off when its own premium module runs. */
-    @Volatile var legacyPremiumProbe = true
+    @Volatile var legacyPremiumProbe = false
 
     // ---- hooks for the app's premium module (app/.../premium) ----
 

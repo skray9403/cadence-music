@@ -260,12 +260,13 @@ class CadencePlaybackService : MediaLibraryService() {
         val videoId = spec.uri.getQueryParameter("v") ?: return spec
         val now = System.currentTimeMillis()
         val preferAac = CadenceDspStore.current().preferAacOnBluetooth
-        val stream = streamCache[videoId]?.takeIf { it.expiresAtMs > now }
+        val cacheKey = "$videoId:$preferAac"
+        val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: runBlocking {
                 YtPremiumResolver.resolve(applicationContext, videoId, preferAac)
                     ?: InnerTube.resolveStream(videoId)
             }?.also {
-                streamCache[videoId] = it
+                streamCache[cacheKey] = it
                 Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps (loudnessDb=${it.loudnessDb ?: YtPremiumResolver.loudnessCache[videoId]})")
             }
             ?: throw IOException("Could not resolve YouTube Music stream for $videoId")
@@ -299,6 +300,7 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        YtPremiumResolver.release()
         mediaLibrarySession?.run {
             player.release()
             release()
