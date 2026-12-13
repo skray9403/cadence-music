@@ -49,6 +49,7 @@ object YtPremiumResolver {
     )
 
     private data class HookMeta(
+        val videoId: String,
         val itag: Int,
         val bitrate: Int,
         val mime: String,
@@ -64,6 +65,7 @@ object YtPremiumResolver {
     @Volatile private var lastNoPremiumHint: NoPremiumHint? = null
     private val atvCounterpartCache = ConcurrentHashMap<String, String>()
     @Volatile private var activePreferAac: Boolean = false
+    @Volatile private var activeTargetVideoId: String? = null
     @Volatile private var activeCookie: String = ""
     @Volatile private var cookiesSyncedHash: Int = 0
     @Volatile private var hasWarmedUp: Boolean = false
@@ -199,7 +201,7 @@ object YtPremiumResolver {
                     val clientLabel = if (isPremiumItag) "WEB_REMIX (Premium)" else "WEB_REMIX"
                     val expiresIn = hookMeta?.expiresInSec?.takeIf { it > 120L } ?: 21_540L
 
-                    val cleanUrl = stripQueryParam(captured.url, "range")
+                    val cleanUrl = stripQueryParams(captured.url, setOf("range", "ump", "srfvp", "rbuf", "rn"))
                     Log.i(TAG, "Captured $videoId itag=${captured.itag} (${bitrate / 1000}kbps, $mime, loudness=$loudnessDb)")
                     StreamInfo(
                         url = cleanUrl,
@@ -234,6 +236,9 @@ object YtPremiumResolver {
         preferAac: Boolean,
     ): CapturedStream? {
         val deferred = CompletableDeferred<CapturedStream?>()
+        activeTargetVideoId = videoId
+        lastHookMeta = null
+        lastNoPremiumHint = null
         activeCapture = deferred
         fallbackCapture = null
         activePreferAac = preferAac
@@ -302,10 +307,11 @@ object YtPremiumResolver {
 
         withContext(Dispatchers.Main) {
             activeCapture = null
+            activeTargetVideoId = null
             fallbackCapture = null
             runCatching {
                 webView?.evaluateJavascript(
-                    "document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;e.pause();});",
+                    "(function(){var p=document.getElementById('movie_player');if(p&&p.stopVideo)p.stopVideo();document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;e.pause();});})();",
                     null,
                 )
                 // Freeze WebView timers & rendering immediately (0% idle CPU) while keeping base.js warm in V8
@@ -360,8 +366,9 @@ object YtPremiumResolver {
                     d.streamingData.adaptiveFormats = videos.concat([best]);
                     var loud = (d.playerConfig && d.playerConfig.audioConfig && typeof d.playerConfig.audioConfig.loudnessDb === 'number') ? d.playerConfig.audioConfig.loudnessDb : NaN;
                     var exp = Number(d.streamingData.expiresInSeconds || 21540);
+                    var vdId = (d.videoDetails && d.videoDetails.videoId) ? String(d.videoDetails.videoId) : '';
                     if (window.CadenceNative && window.CadenceNative.onMeta) {
-                      window.CadenceNative.onMeta(Number(best.itag || 0), Number(best.bitrate || 0), String(best.mimeType || ''), isNaN(loud) ? -999.0 : loud, exp);
+                      window.CadenceNative.onMeta(vdId, Number(best.itag || 0), Number(best.bitrate || 0), String(best.mimeType || ''), isNaN(loud) ? -999.0 : loud, exp);
                     }
                     console.log('[CadenceHook] forced itag=' + best.itag + ' bitrate=' + best.bitrate + ' mime=' + best.mimeType);
                     return JSON.stringify(d);
@@ -484,8 +491,11 @@ object YtPremiumResolver {
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             addJavascriptInterface(object {
                 @JavascriptInterface
-                fun onMeta(itag: Int, bitrate: Int, mime: String, loudnessDb: Double, expiresInSec: Long) {
+                fun onMeta(videoId: String, itag: Int, bitrate: Int, mime: String, loudnessDb: Double, expiresInSec: Long) {
+                    val expected = activeTargetVideoId
+                    if (expected != null && videoId.isNotBlank() && videoId != expected) return
                     lastHookMeta = HookMeta(
+                        videoId = videoId.ifBlank { expected.orEmpty() },
                         itag = itag,
                         bitrate = bitrate,
                         mime = mime,
@@ -496,6 +506,8 @@ object YtPremiumResolver {
 
                 @JavascriptInterface
                 fun onNoPremium(videoId: String, title: String, author: String) {
+                    val expected = activeTargetVideoId
+                    if (expected != null && videoId.isNotBlank() && videoId != expected) return
                     lastNoPremiumHint = NoPremiumHint(videoId, title, author)
                     activeCapture?.takeIf { !it.isCompleted }?.complete(null)
                 }
@@ -539,7 +551,9 @@ object YtPremiumResolver {
                                 mime = mime.ifBlank { if (itag == 141 || itag == 140) "audio/mp4" else "audio/webm" },
                             )
                             val target = activeCapture
-                            if (target != null && !target.isCompleted) {
+                            val expectedId = activeTargetVideoId
+                            val metaMatches = expectedId == null || lastHookMeta?.videoId == expectedId
+                            if (target != null && !target.isCompleted && metaMatches) {
                                 if (itag == 774 || itag == 141) {
                                     target.complete(captured)
                                 } else if (itag == 251 || itag == 140) {
@@ -575,12 +589,12 @@ object YtPremiumResolver {
         }
     }
 
-    private fun stripQueryParam(url: String, key: String): String {
+    private fun stripQueryParams(url: String, keys: Set<String>): String {
         val uri = Uri.parse(url)
-        if (uri.getQueryParameter(key) == null) return url
+        if (keys.none { uri.getQueryParameter(it) != null }) return url
         val builder = uri.buildUpon().clearQuery()
         for (name in uri.queryParameterNames) {
-            if (name != key) {
+            if (name !in keys) {
                 uri.getQueryParameters(name).forEach { v ->
                     builder.appendQueryParameter(name, v)
                 }
