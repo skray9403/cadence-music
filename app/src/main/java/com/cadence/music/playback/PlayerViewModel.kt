@@ -461,7 +461,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (browseId.startsWith("APPLE_PL:")) {
             val appleUrl = browseId.removePrefix("APPLE_PL:")
-            val cachedCard = _uiState.value.appleSearchPlaylists.firstOrNull { it.browseId == browseId }
+            val cachedCard = (_uiState.value.appleSearchPlaylists + _uiState.value.ytAlbums + _uiState.value.ytHomeShelves.flatMap { it.collections }).firstOrNull { it.browseId == browseId }
             viewModelScope.launch {
                 _uiState.update {
                     it.copy(

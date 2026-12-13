@@ -427,21 +427,6 @@ fun YtCollectionDetailScreen(
                             Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
 
-                        M3eMorphButton(
-                            onClick = {
-                                if (detail.tracks.isNotEmpty()) {
-                                    musicDl.onDownloadAllTracks(detail.tracks, detail.title)
-                                }
-                            },
-                            enabled = detail.tracks.isNotEmpty(),
-                            restCorner = 24.dp,
-                            pressedCorner = 12.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(Icons.Rounded.DownloadForOffline, "Download all", tint = Color.White, modifier = Modifier.size(22.dp))
-                        }
 
                         val playPrimary = Color.White
                         val playOnPrimary = ambientBg
