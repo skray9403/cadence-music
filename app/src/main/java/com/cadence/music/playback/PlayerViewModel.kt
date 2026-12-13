@@ -1033,6 +1033,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 contentUri = Uri.fromFile(offlineFile).toString(),
                 codecLabel = "Offline",
             )
+        } else if (track.ytVideoId != null && (track.contentUri.isNullOrBlank() || track.contentUri.startsWith("file://"))) {
+            track.copy(
+                contentUri = CadencePlaybackService.ytPlaceholderUri(track.ytVideoId),
+            )
         } else {
             track
         }
