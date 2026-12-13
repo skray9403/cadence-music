@@ -251,6 +251,14 @@ public fun com.cadence.music.ui.components.rememberPearArtworkPalette(artUri: ko
     - paletteKey: STABLE (String is immutable)
 
 @Composable
+public fun com.cadence.music.ui.components.rememberPearArtworkPaletteTarget(artUri: kotlin.String?, paletteKey: kotlin.String): com.cadence.music.ui.components.PearArtworkPalette
+  skippable: true
+  restartable: true
+  params:
+    - artUri: STABLE (class with no mutable properties)
+    - paletteKey: STABLE (String is immutable)
+
+@Composable
 public fun com.cadence.music.ui.navigation.CadenceNavigationState.toDecoratedEntries(entryProvider: kotlin.Function1<androidx.navigation3.runtime.NavKey, androidx.navigation3.runtime.NavEntry<androidx.navigation3.runtime.NavKey>>): kotlin.collections.List<androidx.navigation3.runtime.NavEntry<androidx.navigation3.runtime.NavKey>>
   skippable: true
   restartable: true
