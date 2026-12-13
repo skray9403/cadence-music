@@ -243,16 +243,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (historySongs.isNotEmpty()) {
                         add(YtShelf(title = "Listen Again", tracks = historySongs))
                     }
+                    // Personalized YouTube Home shelves first so Home matches your listening taste
+                    addAll(baseShelves.take(3))
+                    if (likedPlaylists.isNotEmpty()) {
+                        add(YtShelf(title = "Your YouTube Playlists", collections = likedPlaylists))
+                    }
                     if (appleCuratedPlaylists.isNotEmpty()) {
                         add(YtShelf(title = "Apple Curated Playlists", collections = appleCuratedPlaylists))
                     }
                     if (appleTopAlbums.isNotEmpty()) {
                         add(YtShelf(title = "Top Albums on Apple Music", collections = appleTopAlbums))
                     }
-                    if (likedPlaylists.isNotEmpty()) {
-                        add(YtShelf(title = "Your YouTube Playlists", collections = likedPlaylists))
-                    }
-                    addAll(baseShelves)
+                    addAll(baseShelves.drop(3))
                 }.take(10)
 
                 val songsFlat = (historySongs + mappedShelves.flatMap { it.tracks }).distinctBy { it.ytVideoId ?: it.id }
@@ -1350,12 +1352,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     val ytDef = async {
                         runCatching {
                             val res = InnerTube.search(trimmed)
+                            // Preserve YouTube Music's native relevance & popularity ranking!
                             val songs = buildList {
                                 res.topSong?.let { add(it) }
                                 addAll(res.songs)
                             }.distinctBy { it.id }
                                 .map { it.toCadenceTrack() }
-                                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.artist) }
                                 .take(20)
 
                             val artists = buildList {
@@ -1363,7 +1365,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                 addAll(res.artists)
                             }.distinctBy { it.browseId }
                                 .map { it.toYtCollection().copy(type = "ARTIST") }
-                                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
                                 .take(10)
 
                             val albums = buildList {
@@ -1371,14 +1372,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                                 addAll(res.albums)
                             }.distinctBy { it.browseId }
                                 .map { it.toYtCollection().copy(type = "ALBUM") }
-                                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
                                 .take(12)
                             Triple(songs, artists, albums)
                         }.getOrElse {
                             val fallbackSongs = runCatching {
                                 InnerTube.searchSongs(trimmed).distinctBy { it.id }
                                     .map { it.toCadenceTrack() }
-                                    .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.artist) }
                                     .take(20)
                             }.getOrDefault(emptyList())
                             Triple(fallbackSongs, emptyList(), emptyList())
@@ -1392,15 +1391,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     bundle = ytDef.await()
                     applePlaylists = plDef.await()
-                        .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
                     appleAlbums = alDef.await()
-                        .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
                 }
             }
-            val mergedAlbums = (appleAlbums + bundle.third)
+            // Keep YouTube's top albums first, append Apple catalog albums (deduped)
+            val mergedAlbums = (bundle.third + appleAlbums)
                 .distinctBy { it.title.lowercase().replace(Regex("[^a-z0-9]"), "") }
-                .sortedByDescending { scoreSearchRelevance(trimmed, it.title, it.subtitle) }
                 .take(14)
+            if (bundle.first.isNotEmpty() || bundle.second.isNotEmpty() || mergedAlbums.isNotEmpty()) {
+                launch { runCatching { prefsRepo.addSearchHistory(trimmed) } }
+            }
             _uiState.update {
                 it.copy(
                     ytSearchResults = bundle.first,

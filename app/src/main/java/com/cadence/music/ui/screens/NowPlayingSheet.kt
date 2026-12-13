@@ -1493,24 +1493,8 @@ private fun FullBleedArtwork(
                     .graphicsLayer { alpha = sharpAlpha },
                 contentAlignment = Alignment.TopCenter,
             ) {
-                val heroStaticReq = remember(data) {
-                    ImageRequest.Builder(context)
-                        .data(data)
-                        .size(1080)
-                        .transformations(TrimBlackBarsTransformation())
-                        .crossfade(false)
-                        .build()
-                }
-                AsyncImage(
-                    model = heroStaticReq,
-                    contentDescription = null,
-                    placeholder = lastFgPainter,
-                    error = lastFgPainter,
-                    onSuccess = { lastFgPainter = it.painter },
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                // Do not draw zoomed-in 1:1 cover inside 3:4 tall box (avoids zoomed-in -> zoomed-out jump);
+                // let the 3:4 motion video fade in seamlessly over the soft blurred ambient backdrop.
                 if (sharp) {
                     MotionPosterLayer(
                         url = motionPosterUrl,
@@ -2360,7 +2344,7 @@ private fun LyricsPanel(
     val active by remember(resolvedLines, offsetMs) {
         derivedStateOf {
             val adj = (playbackPosState.value.positionMs - offsetMs).coerceAtLeast(0L)
-            resolvedLines.indexOfLast { it.startMs <= adj + 250L }.coerceAtLeast(0)
+            resolvedLines.indexOfLast { it.startMs <= adj + 150L }.coerceAtLeast(0)
         }
     }
     val listState = rememberLazyListState()
@@ -2508,7 +2492,7 @@ private fun LyricsPanel(
                             } else {
                                 basePos
                             }
-                            val adjPos = (interpolatedPos - offsetMs).coerceAtLeast(0L)
+                            val adjPos = (interpolatedPos + 130L - offsetMs).coerceAtLeast(0L)
                             val layout = layoutResult
                             if (layout != null && layout.lineCount > 0) {
                                 val dimWhite = Color.White.copy(alpha = 0.38f)

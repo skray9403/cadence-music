@@ -68,7 +68,15 @@ data class CadencePreferences(
     val smartCacheCapGb: Int = 2,
     val autoDownloadOnPlay: Boolean = true,
     val exportDownloadsToMusicFolder: Boolean = true,
-)
+    val searchHistoryRaw: String = "",
+) {
+    fun searchHistoryList(): List<String> = searchHistoryRaw
+        .split("\n")
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .distinct()
+        .take(12)
+}
 
 @Immutable
 data class StatRankItem(

@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.DownloadForOffline
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -136,6 +137,43 @@ fun SearchScreen(
         }
 
         if (query.isBlank()) {
+            val recentSearches = uiState.preferences.searchHistoryList()
+            if (recentSearches.isNotEmpty()) {
+                item(key = "recent-searches-header") {
+                    Text(
+                        "Recent searches",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
+                    )
+                }
+                item(key = "recent-searches-chips") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(recentSearches, key = { "hist_$it" }) { hist ->
+                            SuggestionChip(
+                                onClick = { onQueryChange(hist) },
+                                icon = {
+                                    Icon(
+                                        Icons.Rounded.History,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        hist,
+                                        style = MaterialTheme.typography.labelLarge,
+                                    )
+                                },
+                                shape = CircleShape,
+                            )
+                        }
+                    }
+                }
+            }
             item(key = "quick-chips") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),

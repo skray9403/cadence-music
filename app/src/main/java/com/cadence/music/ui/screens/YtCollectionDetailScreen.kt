@@ -165,7 +165,7 @@ fun YtCollectionDetailScreen(
                                 },
                             ),
                     ) {
-                    if (!detail.artUri.isNullOrBlank()) {
+                    if (!detail.artUri.isNullOrBlank() && detail.motionPosterUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = detail.artUri,
                             contentDescription = detail.title,

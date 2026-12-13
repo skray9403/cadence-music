@@ -36,6 +36,7 @@ class PreferencesRepository(private val context: Context) {
         val SMART_CACHE_CAP_GB = intPreferencesKey("smart_cache_cap_gb")
         val AUTO_DOWNLOAD_ON_PLAY = booleanPreferencesKey("auto_download_on_play")
         val EXPORT_TO_MUSIC_FOLDER = booleanPreferencesKey("export_to_music_folder")
+        val SEARCH_HISTORY = stringPreferencesKey("search_history")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -57,6 +58,7 @@ class PreferencesRepository(private val context: Context) {
             smartCacheCapGb = (prefs[Keys.SMART_CACHE_CAP_GB] ?: 2).coerceIn(0, 10),
             autoDownloadOnPlay = prefs[Keys.AUTO_DOWNLOAD_ON_PLAY] ?: true,
             exportDownloadsToMusicFolder = prefs[Keys.EXPORT_TO_MUSIC_FOLDER] ?: true,
+            searchHistoryRaw = prefs[Keys.SEARCH_HISTORY].orEmpty(),
         )
     }
 
@@ -118,5 +120,18 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setExportDownloadsToMusicFolder(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.EXPORT_TO_MUSIC_FOLDER] = enabled }
+    }
+
+    suspend fun addSearchHistory(query: String) {
+        val clean = query.trim().replace("\n", " ")
+        if (clean.length < 2) return
+        context.cadenceDataStore.edit { prefs ->
+            val existing = prefs[Keys.SEARCH_HISTORY].orEmpty()
+                .split("\n")
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
+            val updated = (listOf(clean) + existing).take(12).joinToString("\n")
+            prefs[Keys.SEARCH_HISTORY] = updated
+        }
     }
 }
