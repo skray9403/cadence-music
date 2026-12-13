@@ -844,6 +844,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     InnerTube.cookie = prefs.ytCookie.ifBlank { null }
                     if (prefs.ytCookie.isNotBlank()) {
                         fetchYouTubeAccountInfo()
+                        viewModelScope.launch(Dispatchers.IO) {
+                            kotlinx.coroutines.delay(2_500L)
+                            YtPremiumResolver.warmUp(getApplication())
+                        }
                     } else {
                         _uiState.update {
                             it.copy(
@@ -979,6 +983,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private var prefetchJob: Job? = null
+
+    private fun prefetchNextPremiumTrack(current: Track) {
+        if (!InnerTube.isLoggedIn) return
+        val list = _uiState.value.tracks
+        val idx = list.indexOfFirst { it.id == current.id }
+        val nextVid = if (idx >= 0 && idx + 1 < list.size) list[idx + 1].ytVideoId else null
+        if (nextVid.isNullOrBlank() || nextVid == current.ytVideoId) return
+        prefetchJob?.cancel()
+        prefetchJob = viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(1_800L)
+            val preferAac = com.cadence.music.audio.dsp.CadenceDspStore.current().preferAacOnBluetooth
+            YtPremiumResolver.prefetch(getApplication(), nextVid, preferAac)
+        }
+    }
+
     fun playTrack(track: Track) {
         val ctx = getApplication<Application>()
         val offlineFile = track.ytVideoId?.let { vid ->
@@ -1020,6 +1040,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
 
         PlaybackPerfTracer.onPlayTapped()
+        prefetchNextPremiumTrack(resolvedTrack)
         _playbackPosition.value = PlaybackPosition(0L, resolvedTrack.durationMs)
         _uiState.update {
             it.copy(

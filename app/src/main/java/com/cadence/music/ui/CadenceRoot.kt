@@ -483,6 +483,8 @@ fun CadenceRoot(
                         if (r.width > 0f && r.height > 0f) rootBounds = r
                     },
             ) {
+                val bgSheetShape = remember { RoundedCornerShape(24.dp) }
+                val playerSheetShape = remember { RoundedCornerShape(32.dp) }
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
                 val bgHiddenForA11y = isPlayerVisible || isSearchActive || uiState.activeYtCollection != null || activeAlbumDetailId != null
                 HorizontalPager(
@@ -495,8 +497,7 @@ fun CadenceRoot(
                             val sScale = 1f - 0.055f * p
                             scaleX = sScale
                             scaleY = sScale
-                            val r = 24.dp.toPx() * p
-                            shape = RoundedCornerShape(r)
+                            shape = bgSheetShape
                             clip = p > 0.005f
                         },
                     userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && isPlayerSettledCollapsed,
@@ -791,8 +792,7 @@ fun CadenceRoot(
                                 translationX = 0f
                                 translationY = (1f - p) * size.height
                                 val settled = p >= 0.995f
-                                val corner = if (settled) 0f else (36.dp.toPx() * (1f - p) + 18.dp.toPx() * p).coerceAtLeast(0f)
-                                shape = RoundedCornerShape(corner)
+                                shape = playerSheetShape
                                 clip = !settled
                                 alpha = 1f
                             },

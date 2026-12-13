@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -47,6 +48,14 @@ object YtPremiumResolver {
         val mime: String,
     )
 
+    private data class HookMeta(
+        val itag: Int,
+        val bitrate: Int,
+        val mime: String,
+        val loudnessDb: Float?,
+        val expiresInSec: Long,
+    )
+
     private val resolveLock = Mutex()
     @Volatile private var webView: WebView? = null
     @Volatile private var activeCapture: CompletableDeferred<CapturedStream?>? = null
@@ -55,9 +64,37 @@ object YtPremiumResolver {
     @Volatile private var activeCookie: String = ""
     @Volatile private var cookiesSyncedHash: Int = 0
     @Volatile private var hasWarmedUp: Boolean = false
+    @Volatile private var lastHookMeta: HookMeta? = null
 
     val loudnessCache = ConcurrentHashMap<String, Float>()
     private val resolvedCache = ConcurrentHashMap<String, StreamInfo>()
+
+    suspend fun warmUp(context: Context) {
+        val cookie = InnerTube.cookie?.takeIf { it.isNotBlank() } ?: return
+        if (!InnerTube.isLoggedIn || webView != null) return
+        resolveLock.withLock {
+            if (webView != null) return@withLock
+            withContext(Dispatchers.Main) {
+                runCatching {
+                    syncCookies(cookie)
+                    webView = createWebView(context.applicationContext)
+                    Log.i(TAG, "Pre-warmed WebView for instant Premium capture")
+                }
+            }
+        }
+    }
+
+    suspend fun prefetch(
+        context: Context,
+        videoId: String,
+        preferAacOnBluetooth: Boolean,
+    ) {
+        if (!InnerTube.isLoggedIn || InnerTube.cookie.isNullOrBlank()) return
+        val preferAac = preferAacOnBluetooth && isBluetoothA2dpActive(context)
+        val cacheKey = "$videoId:$preferAac"
+        if (resolvedCache[cacheKey]?.let { it.expiresAtMs > System.currentTimeMillis() } == true) return
+        resolve(context, videoId, preferAacOnBluetooth)
+    }
 
     fun release() {
         android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -105,42 +142,29 @@ object YtPremiumResolver {
             resolvedCache[cacheKey]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return@withLock it }
             try {
                 coroutineScope {
-                    val metaJob = async(Dispatchers.IO) {
-                        runCatching { InnerTube.webMusicPlayer(videoId, null) }.getOrNull()
-                    }
+                    lastHookMeta = null
                     val captured = captureViaWebView(context.applicationContext, videoId, cookie, preferAac)
-                    val meta = metaJob.await()
-
-                    val formats = (meta?.get("streamingData") as? JsonObject)
-                        ?.get("adaptiveFormats")
-                        ?.let { it as? JsonArray }
-                        .orEmpty()
-                        .mapNotNull { it as? JsonObject }
-                        .filter { it.str("mimeType")?.startsWith("audio/") == true }
-
-                    val loudnessDb = meta?.let { m ->
-                        formats.firstOrNull()?.let { f -> InnerTube.loudnessOf(m, f) }
-                    }
-                    if (loudnessDb != null) loudnessCache[videoId] = loudnessDb
+                    val hookMeta = lastHookMeta
 
                     if (captured == null) {
                         Log.w(TAG, "WebView capture timed out for $videoId; falling back")
                         return@coroutineScope null
                     }
 
-                    val matchedFmt = formats.firstOrNull { it.str("itag")?.toIntOrNull() == captured.itag }
-                    val bitrate = matchedFmt?.str("bitrate")?.toIntOrNull() ?: when (captured.itag) {
+                    val loudnessDb = hookMeta?.loudnessDb
+                    if (loudnessDb != null) loudnessCache[videoId] = loudnessDb
+
+                    val bitrate = hookMeta?.takeIf { it.itag == captured.itag && it.bitrate > 0 }?.bitrate ?: when (captured.itag) {
                         774 -> 293_000
                         141 -> 259_000
                         251 -> 160_000
                         140 -> 131_000
                         else -> 160_000
                     }
-                    val mime = matchedFmt?.str("mimeType") ?: captured.mime
+                    val mime = hookMeta?.takeIf { it.itag == captured.itag && it.mime.isNotBlank() }?.mime ?: captured.mime
                     val isPremiumItag = captured.itag == 774 || captured.itag == 141 || bitrate >= 200_000
                     val clientLabel = if (isPremiumItag) "WEB_REMIX (Premium)" else "WEB_REMIX"
-                    val expiresIn = (meta?.get("streamingData") as? JsonObject)
-                        ?.str("expiresInSeconds")?.toLongOrNull() ?: 21_540L
+                    val expiresIn = hookMeta?.expiresInSec?.takeIf { it > 120L } ?: 21_540L
 
                     val cleanUrl = stripQueryParam(captured.url, "range")
                     Log.i(TAG, "Captured $videoId itag=${captured.itag} (${bitrate / 1000}kbps, $mime, loudness=$loudnessDb)")
@@ -252,6 +276,11 @@ object YtPremiumResolver {
                   if (best) {
                     var videos = fmts.filter(function(f){ return !(f && f.mimeType && f.mimeType.indexOf('audio/') === 0); });
                     d.streamingData.adaptiveFormats = videos.concat([best]);
+                    var loud = (d.playerConfig && d.playerConfig.audioConfig && typeof d.playerConfig.audioConfig.loudnessDb === 'number') ? d.playerConfig.audioConfig.loudnessDb : NaN;
+                    var exp = Number(d.streamingData.expiresInSeconds || 21540);
+                    if (window.CadenceNative && window.CadenceNative.onMeta) {
+                      window.CadenceNative.onMeta(Number(best.itag || 0), Number(best.bitrate || 0), String(best.mimeType || ''), isNaN(loud) ? -999.0 : loud, exp);
+                    }
                     console.log('[CadenceHook] forced itag=' + best.itag + ' bitrate=' + best.bitrate + ' mime=' + best.mimeType);
                     return JSON.stringify(d);
                   } else {
@@ -367,6 +396,18 @@ object YtPremiumResolver {
             settings.userAgentString = UA
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            addJavascriptInterface(object {
+                @JavascriptInterface
+                fun onMeta(itag: Int, bitrate: Int, mime: String, loudnessDb: Double, expiresInSec: Long) {
+                    lastHookMeta = HookMeta(
+                        itag = itag,
+                        bitrate = bitrate,
+                        mime = mime,
+                        loudnessDb = if (loudnessDb > -900.0) loudnessDb.toFloat() else null,
+                        expiresInSec = expiresInSec,
+                    )
+                }
+            }, "CadenceNative")
             measure(
                 View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY),
