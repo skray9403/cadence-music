@@ -161,7 +161,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -1266,103 +1265,6 @@ fun NowPlayingSheet(
 }
 
 @Composable
-private fun LyricsSourcePillRow(
-    doc: LyricsDocument,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onNudgeOffset: (Long) -> Unit,
-    onExport: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val offsetSec = doc.offsetMs / 1000f
-    val offsetTag = if (doc.offsetMs == 0L) "" else " · %+.1fs".format(offsetSec)
-    val wordTag = if (doc.isWordSynced) " · Word" else ""
-
-    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    "${doc.source}$wordTag$offsetTag",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-            }
-            Text(
-                "Hold line to edit",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = Dim,
-            )
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val nudges = listOf(-500L to "-0.5s", -100L to "-0.1s", 100L to "+0.1s", 500L to "+0.5s")
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    nudges.forEachIndexed { idx, (d, lbl) ->
-                        val shape = RoundedCornerShape(
-                            topStart = if (idx == 0) 20.dp else 6.dp,
-                            bottomStart = if (idx == 0) 20.dp else 6.dp,
-                            topEnd = if (idx == nudges.lastIndex) 20.dp else 6.dp,
-                            bottomEnd = if (idx == nudges.lastIndex) 20.dp else 6.dp,
-                        )
-                        Box(
-                            Modifier
-                                .tactilePress(0.94f)
-                                .clip(shape)
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .clickable { onNudgeOffset(d) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color.White)
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
-                        .clickable(onClick = onExport)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(".LRC", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                }
-                if (doc.source.contains("Edited")) {
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF453A).copy(alpha = 0.3f))
-                            .clickable(onClick = onReset)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text("Reset", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun LyricsLineEditorDialog(
     line: SyncedLyricLine,
     onDismiss: () -> Unit,
@@ -2221,43 +2123,6 @@ private fun MorphTransportButton(
 }
 
 @Composable
-private fun VolumeRow() {
-    val context = LocalContext.current
-    val audio = remember { context.getSystemService(AudioManager::class.java) }
-    val max = remember { audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 15 }
-    var volume by remember {
-        mutableFloatStateOf(
-            (audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: (max / 2)) / max.toFloat(),
-        )
-    }
-
-    LaunchedEffect(audio) {
-        while (true) {
-            if (audio != null) {
-                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()
-            }
-            delay(500)
-        }
-    }
-
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = Dim, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(8.dp))
-        PillSlider(
-            value = volume,
-            onValueChange = {
-                volume = it
-                audio?.setStreamVolume(AudioManager.STREAM_MUSIC, (it * max).roundToInt(), 0)
-            },
-            onValueChangeFinished = {},
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Dim, modifier = Modifier.size(24.dp))
-    }
-}
-
-@Composable
 private fun ToggleIcon(
     icon: ImageVector,
     description: String,
@@ -2634,17 +2499,6 @@ private fun LyricsPanel(
                 }
             }
         }
-    }
-}
-
-private fun karaokeWithWords(line: SyncedLyricLine, pos: Long): AnnotatedString = buildAnnotatedString {
-    for (w in line.words) {
-        val dur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
-        val f = ((pos - w.startMs) / dur).coerceIn(0f, 1f)
-        val alpha = 0.42f + 0.58f * f
-        pushStyle(SpanStyle(color = Color.White.copy(alpha = alpha)))
-        append(w.text)
-        pop()
     }
 }
 

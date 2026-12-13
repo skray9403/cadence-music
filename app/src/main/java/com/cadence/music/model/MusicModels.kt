@@ -70,7 +70,6 @@ data class CadencePreferences(
     val exportDownloadsToMusicFolder: Boolean = true,
     val searchHistoryRaw: String = "",
 ) {
-    fun searchHistoryList(): List<String> = recentSearchEntries().map { it.title }.distinct().take(12)
 
     fun recentSearchEntries(): List<RecentSearchEntry> = searchHistoryRaw
         .split("\n")

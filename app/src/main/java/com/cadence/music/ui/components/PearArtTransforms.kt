@@ -182,11 +182,6 @@ class ProgressiveArtTransformation(
         return fieldFull
     }
 
-    private fun smooth(t: Float): Float {
-        val x = t.coerceIn(0f, 1f)
-        return x * x * (3f - 2f * x)
-    }
-
     private fun blurRows(ch: IntArray, w: Int, h: Int, radius: IntArray) {
         val prefix = IntArray(w + 1)
         for (y in 0 until h) {

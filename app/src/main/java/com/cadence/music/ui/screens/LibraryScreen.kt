@@ -99,9 +99,7 @@ import androidx.navigation3.runtime.NavKey
 import com.cadence.music.catalog.AppleMusicMatcher
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Link
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.cadence.music.download.LocalMusicDlActions
 import com.cadence.music.model.DownloadStatus
@@ -133,7 +131,6 @@ fun LibraryScreen(
     onDownloadTrack: (Track) -> Unit = {},
     onOpenYtCollection: (String) -> Unit = {},
     onRefreshYouTube: () -> Unit = {},
-    onStartMoodStation: (String) -> Unit = {},
     onTogglePinCollection: (YtCollection) -> Unit = {},
     onPlayNext: (Track) -> Unit = {},
     onToggleFavorite: (Long) -> Unit = {},
@@ -1764,55 +1761,3 @@ fun TrackListRow(
     }
 }
 
-@Composable
-fun TrackRow(
-    track: Track,
-    isActive: Boolean,
-    isPlaying: Boolean,
-    onClick: () -> Unit
-) = TrackListRow(
-    track = track,
-    isCurrent = isActive,
-    isPlaying = isPlaying,
-    onClick = onClick
-)
-
-@Composable
-private fun MiniEqualizerBars(isPlaying: Boolean) {
-    val transition = rememberInfiniteTransition(label = "eq")
-    val bar1 by transition.animateFloat(
-        initialValue = 0.25f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b1"
-    )
-    val bar2 by transition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 0.3f,
-        animationSpec = infiniteRepeatable(tween(340, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b2"
-    )
-    val bar3 by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(500, easing = LinearEasing), RepeatMode.Reverse),
-        label = "b3"
-    )
-
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = Modifier.height(16.dp)
-    ) {
-        listOf(bar1, bar2, bar3).forEach { level ->
-            val h = if (isPlaying) (16f * level).dp else 4.dp
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(h)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(Color.White)
-            )
-        }
-    }
-}

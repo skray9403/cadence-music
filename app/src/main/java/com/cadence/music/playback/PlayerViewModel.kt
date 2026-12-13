@@ -1598,12 +1598,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun recordSearchHistory(query: String) {
-        val clean = query.trim()
-        if (clean.length < 2) return
-        viewModelScope.launch { runCatching { prefsRepo.addSearchHistory(clean) } }
-    }
-
     fun recordRecentSearch(entry: RecentSearchEntry) {
         viewModelScope.launch { runCatching { prefsRepo.addRecentSearch(entry) } }
     }
@@ -1853,27 +1847,6 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(pinnedCollections = updated) }
     }
 
-    fun startMoodStation(mood: String) {
-        val query = when (mood) {
-            "Focus" -> "ambient instrumental focus music"
-            "Late Night" -> "late night chill r&b lo-fi"
-            "Workout" -> "high energy workout hits"
-            "Acoustic" -> "acoustic unplugged sessions"
-            else -> "$mood music mix"
-        }
-        viewModelScope.launch {
-            val raw = runCatching { InnerTube.searchSongs(query) }.getOrDefault(emptyList()).map { it.toCadenceTrack() }
-            val clean = CleanStudioGuard.filterIfEnabled(raw, _uiState.value.preferences.cleanStudioGuard)
-            if (clean.isNotEmpty()) {
-                _uiState.update { it.copy(ytQueue = clean) }
-                playTrack(clean.first())
-                enrichAppleArtInBackground(clean.take(20))
-            } else {
-                Toast.makeText(getApplication(), "No tracks found for $mood", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
     fun startSongRadio(track: Track) {
         viewModelScope.launch {
             val q = "${AppleMusicMatcher.canonicalTitle(track.title)} ${track.artist} similar songs"
@@ -2099,28 +2072,3 @@ private fun CollectionItem.toYtCollection(): YtCollection {
     )
 }
 
-private fun scoreSearchRelevance(query: String, title: String, subtitle: String): Int {
-    val q = query.trim().lowercase()
-    if (q.isBlank()) return 0
-    val t = title.lowercase()
-    val s = subtitle.lowercase()
-    val combined = "$t $s"
-    var score = 0
-    if (t == q) score += 120
-    else if (t.startsWith(q)) score += 75
-    else if (t.contains(q)) score += 45
-    if (s == q) score += 60
-    else if (s.startsWith(q)) score += 30
-    else if (s.contains(q)) score += 18
-    val tokens = q.split(Regex("\\s+")).filter { it.length >= 2 }
-    if (tokens.isNotEmpty()) {
-        val matched = tokens.count { combined.contains(it) }
-        score += (matched * 40) / tokens.size
-    }
-    // Penalize unofficial/derivative uploads unless explicitly requested
-    val noiseTerms = listOf("slowed", "reverb", "8d", "nightcore", "status", "ringtone", "whatsapp", "karaoke", "cover by")
-    for (term in noiseTerms) {
-        if (t.contains(term) && !q.contains(term)) score -= 35
-    }
-    return score
-}

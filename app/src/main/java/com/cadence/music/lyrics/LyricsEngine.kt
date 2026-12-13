@@ -588,42 +588,6 @@ object LyricsRepository {
         .replace("&apos;", "'")
         .replace("&#39;", "'")
 
-    private fun fetchNetEaseLyrics(track: Track): LyricsDocument? = runCatching {
-        val q = URLEncoder.encode("${track.title} ${track.artist}", "UTF-8")
-        val searchUrl = URL("https://music.163.com/api/search/get/web?s=$q&type=1&limit=3")
-        val searchConn = (searchUrl.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4000
-            readTimeout = 4000
-            setRequestProperty("Referer", "https://music.163.com/")
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-        }
-        val searchBody = searchConn.inputStream.bufferedReader().use { it.readText() }
-        val root = json.parseToJsonElement(searchBody).jsonObject
-        val songs = root["result"]?.jsonObject?.get("songs")?.jsonArray ?: return null
-        val songId = songs.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content ?: return null
-
-        val lrcUrl = URL("https://music.163.com/api/song/lyric?id=$songId&lv=1&kv=1&tv=-1&yv=1")
-        val lrcConn = (lrcUrl.openConnection() as HttpURLConnection).apply {
-            connectTimeout = 4000
-            readTimeout = 4000
-            setRequestProperty("Referer", "https://music.163.com/")
-            setRequestProperty("User-Agent", "Mozilla/5.0")
-        }
-        val lrcBody = lrcConn.inputStream.bufferedReader().use { it.readText() }
-        val lrcJson = json.parseToJsonElement(lrcBody).jsonObject
-
-        // Prefer YRC (word-by-word) if present
-        val yrcRaw = lrcJson["yrc"]?.jsonObject?.get("lyric")?.jsonPrimitive?.content
-        if (!yrcRaw.isNullOrBlank()) {
-            parseNetEaseYrc(yrcRaw)?.let { return it }
-        }
-        val lrcRaw = lrcJson["lrc"]?.jsonObject?.get("lyric")?.jsonPrimitive?.content
-        if (!lrcRaw.isNullOrBlank()) {
-            return LrcParser.parse(lrcRaw, "NetEase", track.durationMs)
-        }
-        null
-    }.getOrNull()
-
     private val YRC_LINE = Regex("""^\[(\d+),(\d+)](.+)$""")
     private val YRC_WORD = Regex("""\((\d+),(\d+),\d+\)([^(]*)""")
 
@@ -668,32 +632,4 @@ object LyricsRepository {
     private fun sanitize(input: String): String =
         input.replace(Regex("""[\\/:*?"<>|]"""), "_").trim()
 
-    private fun fetchLrcLibSyncedSearch(cleanTitle: String, artist: String, durationMs: Long): LyricsDocument? {
-        return runCatching {
-            val q = java.net.URLEncoder.encode("$cleanTitle $artist".trim(), "UTF-8")
-            val url = java.net.URL("https://lrclib.net/api/search?q=$q")
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 6_000
-                readTimeout = 8_000
-                setRequestProperty("User-Agent", "CadenceMusic/1.0")
-            }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
-            val arr = org.json.JSONArray(body)
-            var bestLrc: String? = null
-            var bestDiff = Long.MAX_VALUE
-            val targetSec = durationMs / 1000L
-            for (i in 0 until arr.length()) {
-                val obj = arr.optJSONObject(i) ?: continue
-                val synced = obj.optString("syncedLyrics").takeIf { it.isNotBlank() && it != "null" } ?: continue
-                val dur = obj.optDouble("duration", 0.0).toLong()
-                val diff = if (targetSec > 0L && dur > 0L) kotlin.math.abs(targetSec - dur) else 0L
-                if (diff < bestDiff) {
-                    bestDiff = diff
-                    bestLrc = synced
-                }
-            }
-            bestLrc?.let { LrcParser.parse(it, "LRCLIB", durationMs) }
-        }.getOrNull()
-    }
 }

@@ -407,31 +407,6 @@ object CadenceDownloadManager {
         }
     }
 
-    private fun writePublicDocument(
-        context: Context,
-        subDir: String,
-        fileName: String,
-        mimeType: String,
-        bytes: ByteArray,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val resolver = context.contentResolver
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                put(MediaStore.MediaColumns.RELATIVE_PATH, subDir)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
-            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-            resolver.openOutputStream(uri)?.use { it.write(bytes) }
-            resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
-        } else {
-            @Suppress("DEPRECATION")
-            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Cadence").apply { mkdirs() }
-            File(dir, fileName).writeBytes(bytes)
-        }
-    }
-
     private fun sanitizeFileName(raw: String): String =
         raw.replace(Regex("""[\/:*?"<>|]"""), "_").trim().take(120).ifBlank { "Cadence_Track" }
 

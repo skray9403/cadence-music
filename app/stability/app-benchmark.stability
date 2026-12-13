@@ -201,14 +201,6 @@ public fun com.cadence.music.ui.components.LiveEqualizerOverlay(isPlaying: kotli
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
-private fun com.cadence.music.ui.components.MiniEqualizerBars(isPlaying: kotlin.Boolean, color: androidx.compose.ui.graphics.Color): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - isPlaying: STABLE (primitive type)
-    - color: STABLE (marked @Stable or @Immutable)
-
-@Composable
 public fun com.cadence.music.ui.components.PearBlurredImage(artUri: kotlin.String?, paletteKey: kotlin.String, modifier: androidx.compose.ui.Modifier, layer: @[ExtensionFunctionType] kotlin.Function1<androidx.compose.ui.graphics.GraphicsLayerScope, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -217,30 +209,6 @@ public fun com.cadence.music.ui.components.PearBlurredImage(artUri: kotlin.Strin
     - paletteKey: STABLE (String is immutable)
     - modifier: STABLE (marked @Stable or @Immutable)
     - layer: STABLE (function type)
-
-@Composable
-public fun com.cadence.music.ui.components.PunchHoleOverlay(mode: com.cadence.music.model.PunchHoleMode, track: com.cadence.music.model.Track?, isPlaying: kotlin.Boolean, progress: kotlin.Float, lyricLine: kotlin.String, onTogglePlayPause: kotlin.Function0<kotlin.Unit>, onOpenNowPlaying: kotlin.Function0<kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - mode: STABLE (class with no mutable properties)
-    - track: STABLE (marked @Stable or @Immutable)
-    - isPlaying: STABLE (primitive type)
-    - progress: STABLE (primitive type)
-    - lyricLine: STABLE (String is immutable)
-    - onTogglePlayPause: STABLE (function type)
-    - onOpenNowPlaying: STABLE (function type)
-    - modifier: STABLE (marked @Stable or @Immutable)
-
-@Composable
-public fun com.cadence.music.ui.components.WavyScrubber(progressProvider: kotlin.Function0<kotlin.Float>, isPlaying: kotlin.Boolean, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - progressProvider: STABLE (function type)
-    - isPlaying: STABLE (primitive type)
-    - onSeek: STABLE (function type)
-    - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
 public fun com.cadence.music.ui.components.rememberPearArtworkPalette(artUri: kotlin.String?, paletteKey: kotlin.String): com.cadence.music.ui.components.PearArtworkPalette
@@ -363,7 +331,7 @@ private fun com.cadence.music.ui.screens.LibraryCategoryRow(icon: androidx.compo
     - onClick: STABLE (function type)
 
 @Composable
-public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music.model.PlayerUiState, reselectEvents: kotlinx.coroutines.flow.SharedFlow<androidx.navigation3.runtime.NavKey>, scrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, bottomInsetPadding: androidx.compose.ui.unit.Dp, onSelectFilter: kotlin.Function1<com.cadence.music.model.LibraryFilter, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onShuffleAll: kotlin.Function0<kotlin.Unit>, onOpenAlbums: kotlin.Function0<kotlin.Unit>, onOpenSettings: kotlin.Function0<kotlin.Unit>, onRequestPermission: kotlin.Function0<kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onOpenYtCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onRefreshYouTube: kotlin.Function0<kotlin.Unit>, onStartMoodStation: kotlin.Function1<kotlin.String, kotlin.Unit>, onTogglePinCollection: kotlin.Function1<com.cadence.music.model.YtCollection, kotlin.Unit>, onPlayNext: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onToggleFavorite: kotlin.Function1<kotlin.Long, kotlin.Unit>, onImportPlaylistUrl: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectHomeChip: kotlin.Function1<com.cadence.music.model.HomeMoodChip?, kotlin.Unit>, onLoadMoreHome: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music.model.PlayerUiState, reselectEvents: kotlinx.coroutines.flow.SharedFlow<androidx.navigation3.runtime.NavKey>, scrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, bottomInsetPadding: androidx.compose.ui.unit.Dp, onSelectFilter: kotlin.Function1<com.cadence.music.model.LibraryFilter, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onShuffleAll: kotlin.Function0<kotlin.Unit>, onOpenAlbums: kotlin.Function0<kotlin.Unit>, onOpenSettings: kotlin.Function0<kotlin.Unit>, onRequestPermission: kotlin.Function0<kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onOpenYtCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onRefreshYouTube: kotlin.Function0<kotlin.Unit>, onTogglePinCollection: kotlin.Function1<com.cadence.music.model.YtCollection, kotlin.Unit>, onPlayNext: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onToggleFavorite: kotlin.Function1<kotlin.Long, kotlin.Unit>, onImportPlaylistUrl: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectHomeChip: kotlin.Function1<com.cadence.music.model.HomeMoodChip?, kotlin.Unit>, onLoadMoreHome: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: false
   restartable: true
   params:
@@ -380,7 +348,6 @@ public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music
     - onDownloadTrack: STABLE (function type)
     - onOpenYtCollection: STABLE (function type)
     - onRefreshYouTube: STABLE (function type)
-    - onStartMoodStation: STABLE (function type)
     - onTogglePinCollection: STABLE (function type)
     - onPlayNext: STABLE (function type)
     - onToggleFavorite: STABLE (function type)
@@ -413,18 +380,6 @@ private fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyri
     - onSeek: STABLE (function type)
     - onTapBackground: STABLE (function type)
     - onLongPressLine: STABLE (function type)
-
-@Composable
-private fun com.cadence.music.ui.screens.LyricsSourcePillRow(doc: com.cadence.music.lyrics.LyricsDocument, expanded: kotlin.Boolean, onToggleExpand: kotlin.Function0<kotlin.Unit>, onNudgeOffset: kotlin.Function1<kotlin.Long, kotlin.Unit>, onExport: kotlin.Function0<kotlin.Unit>, onReset: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - doc: STABLE (marked @Stable or @Immutable)
-    - expanded: STABLE (primitive type)
-    - onToggleExpand: STABLE (function type)
-    - onNudgeOffset: STABLE (function type)
-    - onExport: STABLE (function type)
-    - onReset: STABLE (function type)
 
 @Composable
 private fun com.cadence.music.ui.screens.MiniEqualizerBars(isPlaying: kotlin.Boolean): kotlin.Unit
@@ -669,16 +624,6 @@ public fun com.cadence.music.ui.screens.TrackListRow(track: com.cadence.music.mo
     - onClick: STABLE (function type)
 
 @Composable
-public fun com.cadence.music.ui.screens.TrackRow(track: com.cadence.music.model.Track, isActive: kotlin.Boolean, isPlaying: kotlin.Boolean, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - track: STABLE (marked @Stable or @Immutable)
-    - isActive: STABLE (primitive type)
-    - isPlaying: STABLE (primitive type)
-    - onClick: STABLE (function type)
-
-@Composable
 private fun com.cadence.music.ui.screens.Transport(isPlaying: kotlin.Boolean, onPrevious: kotlin.Function0<kotlin.Unit>, onToggle: kotlin.Function0<kotlin.Unit>, onNext: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -687,12 +632,6 @@ private fun com.cadence.music.ui.screens.Transport(isPlaying: kotlin.Boolean, on
     - onPrevious: STABLE (function type)
     - onToggle: STABLE (function type)
     - onNext: STABLE (function type)
-
-@Composable
-private fun com.cadence.music.ui.screens.VolumeRow(): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
 
 @Composable
 public fun com.cadence.music.ui.screens.YtCollectionDetailScreen(detail: com.cadence.music.model.YtCollectionDetail, isLoading: kotlin.Boolean, activeTrackId: kotlin.Long?, bottomInsetPadding: androidx.compose.ui.unit.Dp, onBack: kotlin.Function0<kotlin.Unit>, onPlayTracks: kotlin.Function2<kotlin.collections.List<com.cadence.music.model.Track>, com.cadence.music.model.Track, kotlin.Unit>, onOpenSubCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, isPinned: kotlin.Boolean, onTogglePin: kotlin.Function1<com.cadence.music.model.YtCollection, kotlin.Unit>): kotlin.Unit
