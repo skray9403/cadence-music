@@ -163,7 +163,7 @@ object InnerTube {
             val titleMatch = sTitle == normTitle || sTitle.contains(normTitle) || normTitle.contains(sTitle)
             if (!titleMatch) return@firstOrNull false
             if (normAuthor.length < 2) return@firstOrNull true
-            val sArtists = song.artists.joinToString(" ") { it.name }.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val sArtists = song.artists.lowercase().replace(Regex("[^a-z0-9]"), "")
             sArtists.contains(normAuthor) || normAuthor.contains(sArtists) || sArtists.isEmpty()
         }?.id ?: songs.firstOrNull { song ->
             if (song.id == excludeVideoId || song.id.length != 11) return@firstOrNull false
