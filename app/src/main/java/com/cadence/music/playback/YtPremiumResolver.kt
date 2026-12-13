@@ -213,53 +213,19 @@ object YtPremiumResolver {
         activePreferAac = preferAac
         activeCookie = cookie
 
-        val timeoutMs = if (spaBooted) 6_000L else if (hasWarmedUp) 8_000L else 12_000L
-        Log.i(TAG, "Starting WebView capture for $videoId (spaBooted=$spaBooted, timeout=${timeoutMs}ms, preferAac=$preferAac)")
+        val timeoutMs = if (hasWarmedUp) 8_000L else 12_000L
+        Log.i(TAG, "Starting WebView capture for $videoId (timeout=${timeoutMs}ms, preferAac=$preferAac)")
 
         mainHandler.removeCallbacks(idleReleaseRunnable)
-        var usedSpaNav = false
         withContext(Dispatchers.Main) {
             syncCookies(cookie)
             val wv = webView ?: createWebView(appContext).also { webView = it }
             wv.onResume()
             wv.resumeTimers()
-            if (spaBooted) {
-                usedSpaNav = true
-                val navJs = """
-                    (function(){
-                      window.__cadencePreferAac = ${if (preferAac) "true" else "false"};
-                      var app = document.querySelector('ytmusic-app');
-                      if (app) {
-                        var ev = new CustomEvent('yt-navigate', {
-                          bubbles: true,
-                          composed: true,
-                          detail: { endpoint: { watchEndpoint: { videoId: '$videoId' } } }
-                        });
-                        app.dispatchEvent(ev);
-                        return 'SPA_OK';
-                      }
-                      return 'NO_APP';
-                    })();
-                """.trimIndent()
-                wv.evaluateJavascript(navJs, null)
-            } else {
-                wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
-            }
+            wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
         }
 
-        var result = if (usedSpaNav) {
-            withTimeoutOrNull(2_500L) { deferred.await() } ?: run {
-                // Fallback to full watch load if in-page SPA nav didn't trigger player
-                Log.d(TAG, "SPA nav fallback to full load for $videoId")
-                withContext(Dispatchers.Main) {
-                    webView?.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
-                }
-                withTimeoutOrNull(timeoutMs) { deferred.await() }
-            }
-        } else {
-            withTimeoutOrNull(timeoutMs) { deferred.await() }
-        } ?: fallbackCapture
-
+        val result = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: fallbackCapture
         if (result != null) {
             hasWarmedUp = true
             spaBooted = true

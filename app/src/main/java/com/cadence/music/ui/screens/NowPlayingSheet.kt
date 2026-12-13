@@ -368,9 +368,9 @@ fun NowPlayingSheet(
                 motionPosterUrl = current.motionPosterUrl,
                 paletteKey = current.paletteKey,
                 palette = palette,
-                sharp = shown && mode == PanelMode.Artwork,
-                isPlaying = shown && uiState.isPlaying,
-                breathingBackdropEnabled = shown && uiState.preferences.breathingBackdropEnabled,
+                sharp = mode == PanelMode.Artwork,
+                isPlaying = uiState.isPlaying,
+                breathingBackdropEnabled = uiState.preferences.breathingBackdropEnabled,
                 artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
             )
 
