@@ -72,6 +72,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -126,13 +130,6 @@ fun YtCollectionDetailScreen(
     )
 
     val listState = rememberLazyListState()
-    val scrollFraction by remember {
-        derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 1f
-            else ((listState.firstVisibleItemScrollOffset - 220f) / 420f).coerceIn(0f, 1f)
-        }
-    }
-    val scrollBlurDp = (scrollFraction * 22f).dp
 
     Box(
         modifier = Modifier
@@ -155,15 +152,35 @@ fun YtCollectionDetailScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = (1f - scrollFraction * 0.78f).coerceIn(0.22f, 1f)
-                            }
-                            .then(
-                                if (scrollBlurDp > 0.5.dp) {
-                                    Modifier.blur(scrollBlurDp, BlurredEdgeTreatment.Unbounded)
+                                // Apple Music parallax-before-blur strictly in the draw/layer phase (0 recompositions on scroll):
+                                // Phase 1 (0..180px): immediate 0.42x vertical parallax + subtle 6% depth scale while sharp
+                                // Phase 2 (180..560px): progressive GPU RenderEffect blur + soft dissolve into ambient bg
+                                val scrollPx = if (listState.firstVisibleItemIndex > 0) {
+                                    800f
                                 } else {
-                                    Modifier
-                                },
-                            ),
+                                    listState.firstVisibleItemScrollOffset.toFloat()
+                                }
+                                translationY = scrollPx * 0.42f
+                                val parallaxProgress = (scrollPx / 520f).coerceIn(0f, 1f)
+                                val scale = 1f - parallaxProgress * 0.06f
+                                scaleX = scale
+                                scaleY = scale
+
+                                val blurProgress = ((scrollPx - 180f) / 380f).coerceIn(0f, 1f)
+                                alpha = (1f - blurProgress * 0.80f).coerceIn(0.20f, 1f)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    val blurPx = blurProgress * 22.dp.toPx()
+                                    renderEffect = if (blurPx > 0.5f) {
+                                        RenderEffect.createBlurEffect(
+                                            blurPx,
+                                            blurPx,
+                                            Shader.TileMode.CLAMP,
+                                        ).asComposeRenderEffect()
+                                    } else {
+                                        null
+                                    }
+                                }
+                            },
                     ) {
                     if (!detail.artUri.isNullOrBlank() && detail.motionPosterUrl.isNullOrBlank()) {
                         AsyncImage(
