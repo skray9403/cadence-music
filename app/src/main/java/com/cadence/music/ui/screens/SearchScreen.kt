@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -78,6 +80,8 @@ fun SearchScreen(
     onDownloadTrack: (Track) -> Unit = {},
     onOpenYtCollection: (String) -> Unit = {},
     onSelectLocalAlbum: (Long) -> Unit = {},
+    onRemoveSearchHistory: (String) -> Unit = {},
+    onClearSearchHistory: () -> Unit = {},
 ) {
     val query = uiState.searchQuery
     val localResults = remember(uiState.tracks, query) {
@@ -129,81 +133,104 @@ fun SearchScreen(
             val recentSearches = uiState.preferences.searchHistoryList()
             if (recentSearches.isNotEmpty()) {
                 item(key = "recent-searches-header") {
-                    Text(
-                        "Recent searches",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 6.dp),
-                    )
-                }
-                item(key = "recent-searches-chips") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 12.dp, top = 16.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        items(recentSearches, key = { "hist_$it" }) { hist ->
-                            SuggestionChip(
-                                modifier = Modifier.tactilePress(0.94f),
-                                onClick = { onQueryChange(hist) },
-                                icon = {
-                                    Icon(
-                                        Icons.Rounded.History,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = {
-                                    Text(
-                                        hist,
-                                        style = MaterialTheme.typography.labelLarge,
-                                    )
-                                },
-                                shape = CircleShape,
+                        Text(
+                            "Recent searches",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 18.sp,
+                                letterSpacing = (-0.3).sp,
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .tactilePress(0.92f)
+                                .clickable { onClearSearchHistory() }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                "Clear",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.primary,
                             )
                         }
                     }
                 }
-            }
-            if (uiState.isLoadingYtHome && uiState.ytHomeTracks.isEmpty()) {
-                item(key = "yt-loading") {
-                    Box(
-                        Modifier
+                itemsIndexed(recentSearches, key = { _, hist -> "hist_$hist" }) { idx, hist ->
+                    Row(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 28.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                            .clip(m3eSegmentedItemShape(idx, recentSearches.size))
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .tactilePress(0.97f)
+                            .clickable { onQueryChange(hist) }
+                            .padding(start = 16.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        LoadingIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp),
+                        Icon(
+                            Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp),
                         )
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            text = hist,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(
+                            onClick = { onRemoveSearchHistory(hist) },
+                            modifier = Modifier.size(34.dp).tactilePress(0.86f),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Remove recent search",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
-            } else if (uiState.ytHomeTracks.isNotEmpty()) {
-                item(key = "yt-picks-title") {
-                    Text(
-                        "Picks",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            letterSpacing = (-0.4).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
-                }
-                items(
-                    uiState.ytHomeTracks,
-                    key = { "pick-${it.ytVideoId ?: it.id}" },
-                ) { track ->
-                    SearchTrackRow(
-                        track = track,
-                        isActive = uiState.currentTrack?.id == track.id,
-                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
-                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
-                        onDownload = { onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
-                        showDivider = false,
-                    )
+            } else {
+                item(key = "recent-searches-empty") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp, vertical = 72.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(34.dp),
+                        )
+                        Text(
+                            "No recent searches",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            "Songs, artists, albums, and playlists you search will appear here.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         } else {

@@ -486,66 +486,43 @@ private fun BottomHazySearchBar(
     val colorScheme = MaterialTheme.colorScheme
     val searchShape = CircleShape
 
-    // Consume all pointer taps across the full search bar width (including the gap between Back and pill)
+    // Unified floating M3E Search pill with integrated leading Back button and trailing clear/search indicator
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(BarHeight)
+            .shadow(
+                elevation = 10.dp,
+                shape = searchShape,
+                ambientColor = Color.Black.copy(alpha = 0.32f),
+                spotColor = Color.Black.copy(alpha = 0.42f),
+            )
+            .clip(searchShape)
+            .background(backgroundColor)
             .clickable(
                 interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                 indication = null,
                 onClick = {},
-            ),
-        horizontalArrangement = Arrangement.spacedBy(ChromeGap),
+            )
+            .padding(start = 8.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Detached circular M3E Back button matching the 3-pill dock silhouette
         M3eMorphButton(
             onClick = onClose,
-            restCorner = 29.dp,
-            pressedCorner = 14.dp,
-            containerColor = backContainerColor,
-            pressedContainerColor = lerp(backContainerColor, accentColor, 0.22f),
-            modifier = Modifier
-                .size(BarHeight)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.32f),
-                    spotColor = Color.Black.copy(alpha = 0.40f),
-                ),
+            restCorner = 21.dp,
+            pressedCorner = 10.dp,
+            containerColor = Color.Transparent,
+            pressedContainerColor = accentColor.copy(alpha = 0.16f),
+            modifier = Modifier.size(42.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.ArrowBack,
                 contentDescription = "Close search",
                 tint = onBackContainerColor,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(21.dp),
             )
         }
-
-        // M3E tonal Search pill with leading Search icon, primary focus ring, and expressive loader
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .height(BarHeight)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = searchShape,
-                    ambientColor = Color.Black.copy(alpha = 0.32f),
-                    spotColor = Color.Black.copy(alpha = 0.42f),
-                )
-                .clip(searchShape)
-                .background(backgroundColor)
-                .padding(horizontal = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(6.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val searchInk = if (backgroundColor.luminance() > 0.38f) Color(0xFF141418) else Color.White
                 if (query.isEmpty()) {
@@ -604,8 +581,14 @@ private fun BottomHazySearchBar(
                         modifier = Modifier.size(16.dp),
                     )
                 }
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Search,
+                    contentDescription = null,
+                    tint = accentColor.copy(alpha = 0.72f),
+                    modifier = Modifier.padding(end = 4.dp).size(20.dp),
+                )
             }
-        }
     }
 }
 

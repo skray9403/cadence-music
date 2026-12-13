@@ -1398,9 +1398,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val mergedAlbums = (bundle.third + appleAlbums)
                 .distinctBy { it.title.lowercase().replace(Regex("[^a-z0-9]"), "") }
                 .take(14)
-            if (bundle.first.isNotEmpty() || bundle.second.isNotEmpty() || mergedAlbums.isNotEmpty()) {
-                launch { runCatching { prefsRepo.addSearchHistory(trimmed) } }
-            }
+
             _uiState.update {
                 it.copy(
                     ytSearchResults = bundle.first,
@@ -1413,6 +1411,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             enrichAppleArtInBackground(bundle.first.take(14))
             enrichCollectionsAppleArtInBackground((mergedAlbums + bundle.second).take(14))
         }
+    }
+
+    fun recordSearchHistory(query: String) {
+        val clean = query.trim()
+        if (clean.length < 2) return
+        viewModelScope.launch { runCatching { prefsRepo.addSearchHistory(clean) } }
+    }
+
+    fun removeSearchHistory(query: String) {
+        viewModelScope.launch { runCatching { prefsRepo.removeSearchHistory(query) } }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch { runCatching { prefsRepo.clearSearchHistory() } }
     }
 
     fun toggleFavorite(trackId: Long) {

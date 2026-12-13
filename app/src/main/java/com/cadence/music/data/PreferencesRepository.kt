@@ -134,4 +134,22 @@ class PreferencesRepository(private val context: Context) {
             prefs[Keys.SEARCH_HISTORY] = updated
         }
     }
+
+    suspend fun removeSearchHistory(query: String) {
+        val target = query.trim()
+        context.cadenceDataStore.edit { prefs ->
+            val updated = prefs[Keys.SEARCH_HISTORY].orEmpty()
+                .split("\n")
+                .map { it.trim() }
+                .filter { it.isNotBlank() && !it.equals(target, ignoreCase = true) }
+                .joinToString("\n")
+            prefs[Keys.SEARCH_HISTORY] = updated
+        }
+    }
+
+    suspend fun clearSearchHistory() {
+        context.cadenceDataStore.edit { prefs ->
+            prefs[Keys.SEARCH_HISTORY] = ""
+        }
+    }
 }

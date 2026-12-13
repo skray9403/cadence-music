@@ -13,6 +13,8 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.lerp
 import com.cadence.music.ui.components.rememberPearArtworkPalette
@@ -523,13 +525,17 @@ fun CadenceRoot(
                     }
                 }
 
-                // Layer 1: Detail overlays with snappy M3E spatial transitions + 1:1 Predictive Back peel
+                // Layer 1: Detail overlays with fluid M3E spatial enter/exit transitions + 1:1 Predictive Back peel
+                var renderedAlbumDetailId by remember { mutableStateOf(activeAlbumDetailId) }
+                if (activeAlbumDetailId != null) {
+                    renderedAlbumDetailId = activeAlbumDetailId
+                }
                 AnimatedVisibility(
                     visible = activeAlbumDetailId != null,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 18 },
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 22 },
+                    enter = fadeIn(tween(220)) + slideInHorizontally(motion.defaultSpatial()) { it / 6 } + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(tween(210)) + slideOutHorizontally(motion.defaultSpatial()) { it / 5 } + scaleOut(targetScale = 0.92f, animationSpec = motion.defaultSpatial()),
                 ) {
-                    activeAlbumDetailId?.let { albId ->
+                    (activeAlbumDetailId ?: renderedAlbumDetailId)?.let { albId ->
                         PredictiveBackContainer(
                             enabled = !hasYtDetail && !isSearchActive && !showSettings && !isPlayerExpanded,
                             onBack = { activeAlbumDetailId = null },
@@ -553,8 +559,8 @@ fun CadenceRoot(
                 }
                 AnimatedVisibility(
                     visible = hasYtDetail,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 18 },
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 22 },
+                    enter = fadeIn(tween(220)) + slideInHorizontally(motion.defaultSpatial()) { it / 6 } + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(tween(210)) + slideOutHorizontally(motion.defaultSpatial()) { it / 5 } + scaleOut(targetScale = 0.92f, animationSpec = motion.defaultSpatial()),
                 ) {
                     (uiState.activeYtCollection ?: renderedYtCollection)?.let { detail ->
                         PredictiveBackContainer(
@@ -579,11 +585,11 @@ fun CadenceRoot(
                     }
                 }
 
-                // Search always renders ABOVE detail overlays with 1:1 Predictive Back
+                // Search always renders ABOVE detail overlays with fluid spring enter/exit + 1:1 Predictive Back
                 AnimatedVisibility(
                     visible = isSearchActive,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial()) + slideInVertically(motion.fastSpatial()) { it / 22 },
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 26 },
+                    enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 16 },
+                    exit = fadeOut(tween(200)) + scaleOut(targetScale = 0.93f, animationSpec = motion.defaultSpatial()) + slideOutVertically(motion.defaultSpatial()) { it / 12 },
                 ) {
                     PredictiveBackContainer(
                         enabled = !showSettings && !isPlayerExpanded,
@@ -596,19 +602,24 @@ fun CadenceRoot(
                                 bottomInsetPadding = bottomDockClearance,
                                 onQueryChange = viewModel::setSearchQuery,
                                 onPlayTrack = { track ->
+                                    viewModel.recordSearchHistory(uiState.searchQuery)
                                     viewModel.playTrack(track)
                                 },
                                 onDownloadTrack = viewModel::downloadTrack,
                                 onOpenYtCollection = { browseId ->
+                                    viewModel.recordSearchHistory(uiState.searchQuery)
                                     activeAlbumDetailId = null
                                     viewModel.openYtCollection(browseId)
                                     isSearchActive = false
                                 },
                                 onSelectLocalAlbum = { albumId ->
+                                    viewModel.recordSearchHistory(uiState.searchQuery)
                                     viewModel.closeYtCollection()
                                     isSearchActive = false
                                     activeAlbumDetailId = albumId
                                 },
+                                onRemoveSearchHistory = viewModel::removeSearchHistory,
+                                onClearSearchHistory = viewModel::clearSearchHistory,
                             )
                         }
                     }
@@ -616,8 +627,8 @@ fun CadenceRoot(
 
                 AnimatedVisibility(
                     visible = showSettings,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 18 },
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 22 },
+                    enter = fadeIn(tween(220)) + slideInHorizontally(motion.defaultSpatial()) { it / 6 } + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(tween(210)) + slideOutHorizontally(motion.defaultSpatial()) { it / 5 } + scaleOut(targetScale = 0.92f, animationSpec = motion.defaultSpatial()),
                 ) {
                     PredictiveBackContainer(
                         enabled = !isPlayerExpanded,

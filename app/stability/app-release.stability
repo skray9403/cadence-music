@@ -566,7 +566,7 @@ private fun com.cadence.music.ui.screens.SearchArtistCard(artist: com.cadence.mu
     - onClick: STABLE (function type)
 
 @Composable
-public fun com.cadence.music.ui.screens.SearchScreen(uiState: com.cadence.music.model.PlayerUiState, scrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, bottomInsetPadding: androidx.compose.ui.unit.Dp, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onOpenYtCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectLocalAlbum: kotlin.Function1<kotlin.Long, kotlin.Unit>): kotlin.Unit
+public fun com.cadence.music.ui.screens.SearchScreen(uiState: com.cadence.music.model.PlayerUiState, scrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, bottomInsetPadding: androidx.compose.ui.unit.Dp, onQueryChange: kotlin.Function1<kotlin.String, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onOpenYtCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectLocalAlbum: kotlin.Function1<kotlin.Long, kotlin.Unit>, onRemoveSearchHistory: kotlin.Function1<kotlin.String, kotlin.Unit>, onClearSearchHistory: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: false
   restartable: true
   params:
@@ -578,6 +578,8 @@ public fun com.cadence.music.ui.screens.SearchScreen(uiState: com.cadence.music.
     - onDownloadTrack: STABLE (function type)
     - onOpenYtCollection: STABLE (function type)
     - onSelectLocalAlbum: STABLE (function type)
+    - onRemoveSearchHistory: STABLE (function type)
+    - onClearSearchHistory: STABLE (function type)
 
 @Composable
 private fun com.cadence.music.ui.screens.SearchTrackRow(track: com.cadence.music.model.Track, isActive: kotlin.Boolean, isDownloaded: kotlin.Boolean, downloadProgress: kotlin.Float?, onDownload: kotlin.Function0<kotlin.Unit>, onClick: kotlin.Function0<kotlin.Unit>, showDivider: kotlin.Boolean): kotlin.Unit
