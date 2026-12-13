@@ -24,11 +24,12 @@ object CadencePlaybackBridge {
     private val _snapshot = MutableStateFlow(LivePlaybackSnapshot())
     val snapshot: StateFlow<LivePlaybackSnapshot> = _snapshot.asStateFlow()
 
-    private val _resolvedAudio = MutableStateFlow<ResolvedAudioInfo?>(null)
-    val resolvedAudio: StateFlow<ResolvedAudioInfo?> = _resolvedAudio.asStateFlow()
+    private val _resolvedAudioByVideo = MutableStateFlow<Map<String, ResolvedAudioInfo>>(emptyMap())
+    val resolvedAudioByVideo: StateFlow<Map<String, ResolvedAudioInfo>> = _resolvedAudioByVideo.asStateFlow()
 
     fun publishResolvedAudio(info: ResolvedAudioInfo?) {
-        _resolvedAudio.value = info
+        if (info == null) return
+        _resolvedAudioByVideo.value = _resolvedAudioByVideo.value + (info.videoId to info)
     }
 
     @Volatile var onTogglePlayPause: (() -> Unit)? = null

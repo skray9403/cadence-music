@@ -30,14 +30,6 @@ import kotlinx.serialization.json.contentOrNull
 import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Unlocks authenticated YouTube Music Premium streams (itag 774 ~293 kbps Opus,
- * itag 141 ~259 kbps AAC) using an off-screen WebView loaded with the user's
- * music.youtube.com session cookies. YouTube Music's own player handles
- * signatureCipher, n-parameter, and BotGuard PO tokens natively; we intercept
- * the resulting googlevideo.com/videoplayback audio request and hand the exact
- * signed URL to ExoPlayer. Falls back cleanly to null on any timeout or error.
- */
 object YtPremiumResolver {
     private const val TAG = "YtPremiumResolver"
     private const val MUSIC_ORIGIN = "https://music.youtube.com"
@@ -54,8 +46,8 @@ object YtPremiumResolver {
     @Volatile private var activeCapture: CompletableDeferred<CapturedStream?>? = null
     @Volatile private var activePreferAac: Boolean = false
     @Volatile private var cookiesSyncedHash: Int = 0
+    @Volatile private var hasWarmedUp: Boolean = false
 
-    /** Preserves WEB_REMIX loudnessDb even if playback falls back to VISIONOS. */
     val loudnessCache = ConcurrentHashMap<String, Float>()
 
     fun isBluetoothA2dpActive(context: Context): Boolean {
@@ -71,13 +63,18 @@ object YtPremiumResolver {
         videoId: String,
         preferAacOnBluetooth: Boolean,
     ): StreamInfo? {
-        val cookie = InnerTube.cookie?.takeIf { it.isNotBlank() } ?: return null
-        if (!InnerTube.isLoggedIn) return null
+        val cookie = InnerTube.cookie?.takeIf { it.isNotBlank() } ?: run {
+            Log.d(TAG, "Skipping Premium resolve for $videoId: no cookie")
+            return null
+        }
+        if (!InnerTube.isLoggedIn) {
+            Log.d(TAG, "Skipping Premium resolve for $videoId: not logged in")
+            return null
+        }
 
         return resolveLock.withLock {
             try {
                 coroutineScope {
-                    // Fetch WEB_REMIX player metadata in parallel for exact bitrate & loudnessDb
                     val metaJob = async(Dispatchers.IO) {
                         runCatching { InnerTube.webMusicPlayer(videoId, null) }.getOrNull()
                     }
@@ -104,10 +101,10 @@ object YtPremiumResolver {
 
                     val matchedFmt = formats.firstOrNull { it.str("itag")?.toIntOrNull() == captured.itag }
                     val bitrate = matchedFmt?.str("bitrate")?.toIntOrNull() ?: when (captured.itag) {
-                        774 -> 256_000
-                        141 -> 256_000
+                        774 -> 293_000
+                        141 -> 259_000
                         251 -> 160_000
-                        140 -> 128_000
+                        140 -> 131_000
                         else -> 160_000
                     }
                     val mime = matchedFmt?.str("mimeType") ?: captured.mime
@@ -116,7 +113,6 @@ object YtPremiumResolver {
                     val expiresIn = (meta?.get("streamingData") as? JsonObject)
                         ?.str("expiresInSeconds")?.toLongOrNull() ?: 21_540L
 
-                    // Strip range= parameter so ExoPlayer controls byte-range seeking cleanly
                     val cleanUrl = stripQueryParam(captured.url, "range")
                     Log.i(TAG, "Captured $videoId itag=${captured.itag} (${bitrate / 1000}kbps, $mime, loudness=$loudnessDb)")
                     StreamInfo(
@@ -147,19 +143,30 @@ object YtPremiumResolver {
         activeCapture = deferred
         activePreferAac = preferAac
 
+        val timeoutMs = if (hasWarmedUp) 7_000L else 12_000L
+        Log.i(TAG, "Starting WebView capture for $videoId (timeout=${timeoutMs}ms, preferAac=$preferAac)")
+
         withContext(Dispatchers.Main) {
             syncCookies(cookie)
             val wv = webView ?: createWebView(appContext).also { webView = it }
+            wv.onResume()
+            wv.resumeTimers()
             wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
         }
 
-        val result = withTimeoutOrNull(7_500L) { deferred.await() }
+        val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
+        if (result != null) hasWarmedUp = true
 
         withContext(Dispatchers.Main) {
             activeCapture = null
             runCatching {
+                webView?.evaluateJavascript(
+                    "document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;e.pause();e.removeAttribute('src');e.load();});",
+                    null,
+                )
                 webView?.stopLoading()
                 webView?.loadUrl("about:blank")
+                webView?.onPause()
             }
         }
         return result
@@ -181,12 +188,17 @@ object YtPremiumResolver {
         cookiesSyncedHash = hash
     }
 
+    private fun emptyResponse(): WebResourceResponse =
+        WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun createWebView(appContext: Context): WebView {
         return WebView(appContext).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.mediaPlaybackRequiresUserGesture = false
+            settings.loadsImagesAutomatically = false
+            settings.blockNetworkImage = true
             settings.userAgentString = UA
             settings.cacheMode = WebSettings.LOAD_DEFAULT
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -196,15 +208,17 @@ object YtPremiumResolver {
                     request: WebResourceRequest?,
                 ): WebResourceResponse? {
                     val uri = request?.url ?: return null
-                    val host = uri.host ?: return null
-                    if (host.endsWith("googlevideo.com") && uri.path == "/videoplayback") {
+                    val host = uri.host.orEmpty()
+                    val path = uri.path.orEmpty()
+
+                    if (host.endsWith("googlevideo.com") && path.contains("videoplayback")) {
                         val mime = uri.getQueryParameter("mime").orEmpty()
                         val itag = uri.getQueryParameter("itag")?.toIntOrNull() ?: -1
-                        val isAudio = mime.startsWith("audio/") || itag in setOf(774, 141, 251, 140, 250, 249)
+                        val isAudio = mime.startsWith("audio/") || itag in setOf(774, 141, 251, 140, 250, 249, 139)
+                        Log.d(TAG, "WebView videoplayback: itag=$itag mime=$mime")
                         if (isAudio) {
                             val target = activeCapture
                             if (target != null && !target.isCompleted) {
-                                // Prefer Premium itags (774 / 141), or accept 251/140 if that's what player picked
                                 val isPreferred = itag == 774 || itag == 141 || itag == 251 || itag == 140
                                 if (isPreferred) {
                                     target.complete(
@@ -216,16 +230,29 @@ object YtPremiumResolver {
                                     )
                                 }
                             }
-                            // Cancel media download inside WebView so ExoPlayer handles streaming
-                            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                            return emptyResponse()
                         }
+                        // Block video streams inside hidden WebView too
+                        return emptyResponse()
                     }
-                    // Block heavy images/videos inside hidden WebView to speed up player boot
-                    val path = uri.path.orEmpty()
-                    if (host.contains("ytimg.com") || host.contains("ggpht.com") || host.contains("googleusercontent.com") ||
-                        path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".webp")
+
+                    // Block heavy visual/telemetry assets so player boots in ~1.5s
+                    if (host.contains("ytimg.com") ||
+                        host.contains("ggpht.com") ||
+                        host.contains("googleusercontent.com") ||
+                        host.contains("doubleclick.net") ||
+                        host.contains("googlesyndication.com") ||
+                        path.contains("log_event") ||
+                        path.contains("qoe") ||
+                        path.contains("ptracking") ||
+                        path.endsWith(".css") ||
+                        path.endsWith(".woff2") ||
+                        path.endsWith(".png") ||
+                        path.endsWith(".jpg") ||
+                        path.endsWith(".webp") ||
+                        path.endsWith(".svg")
                     ) {
-                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                        return emptyResponse()
                     }
                     return null
                 }

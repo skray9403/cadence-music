@@ -294,9 +294,10 @@ fun NowPlayingSheet(
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
     val palette = rememberPearArtworkPaletteTarget(current.artUri, current.paletteKey)
-    val resolvedAudio by CadencePlaybackBridge.resolvedAudio.collectAsState()
-    val activeShortCodec = resolvedAudio?.takeIf { it.videoId == current.ytVideoId }?.shortLabel
-    val activeDetailCodec = resolvedAudio?.takeIf { it.videoId == current.ytVideoId }?.detailLabel
+    val resolvedAudioMap by CadencePlaybackBridge.resolvedAudioByVideo.collectAsState()
+    val activeResolvedAudio = current.ytVideoId?.let { resolvedAudioMap[it] }
+    val activeShortCodec = activeResolvedAudio?.shortLabel
+    val activeDetailCodec = activeResolvedAudio?.detailLabel
     // Song-by-song luminous glass accent harmonized to the artwork's edge/sky color
     // (crisp ice-white on blue skies, soft blush-white on pastel covers — never muddy peach/salmon)
     val albumAccent by animateColorAsState(
