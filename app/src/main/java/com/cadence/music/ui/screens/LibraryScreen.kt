@@ -590,15 +590,9 @@ fun LibraryScreen(
                                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
                                 items(shelf.collections, key = { "hero-${shelfIdx}-${it.browseId}" }, contentType = { "hero_card" }) { col ->
-                                    val cardPalette = rememberPearArtworkPalette(col.artUri, "cobalt")
-                                    val footerTop = lerp(cardPalette.edgeColor, Color(0xFF141418), 0.24f)
-                                    val footerBottom = lerp(cardPalette.bottom, Color(0xFF0E0E12), 0.34f)
                                     Column(
                                         modifier = Modifier
                                             .width(CadenceTokens.HeroPosterWidth)
-                                            .height(CadenceTokens.HeroPosterHeight)
-                                            .clip(RoundedCornerShape(CadenceTokens.HeroPosterRadius))
-                                            .background(footerBottom)
                                             .tactilePress(0.96f)
                                             .clickable { onOpenYtCollection(col.browseId) },
                                     ) {
@@ -606,45 +600,31 @@ fun LibraryScreen(
                                             artUri = col.artUri,
                                             paletteKey = "cobalt",
                                             contentDescription = col.title,
-                                            shape = RoundedCornerShape(0.dp),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(CadenceTokens.HeroPosterWidth),
+                                            shape = RoundedCornerShape(CadenceTokens.HeroPosterRadius),
+                                            modifier = Modifier.size(CadenceTokens.HeroPosterWidth),
                                         )
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(CadenceTokens.HeroPosterFooterHeight)
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        colors = listOf(footerTop, footerBottom),
-                                                    ),
-                                                )
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalArrangement = Arrangement.Center,
-                                        ) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = col.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                                lineHeight = 18.sp,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val sub = col.subtitle.substringBefore(",").substringBefore("·").trim()
+                                        if (sub.isNotBlank()) {
+                                            Spacer(Modifier.height(2.dp))
                                             Text(
-                                                text = col.title,
-                                                style = MaterialTheme.typography.titleSmall.copy(
-                                                    fontWeight = FontWeight.Bold,
-                                                    fontSize = 14.sp,
-                                                    lineHeight = 18.sp,
-                                                ),
-                                                color = Color.White,
-                                                maxLines = 2,
+                                                text = sub,
+                                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            val sub = col.subtitle.substringBefore(",").substringBefore("·").trim()
-                                            if (sub.isNotBlank()) {
-                                                Spacer(Modifier.height(2.dp))
-                                                Text(
-                                                    text = sub,
-                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                                    color = Color.White.copy(alpha = 0.78f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
                                         }
                                     }
                                 }

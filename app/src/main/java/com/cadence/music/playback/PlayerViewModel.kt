@@ -208,7 +208,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val lower = title.lowercase()
         return when {
             lower.contains("live") || lower.contains("session") || lower.contains("performance") || lower.contains("concert") ||
-                lower.contains("long listen") || lower.contains("video") ->
+                lower.contains("music video") ->
                 ShelfStyle.LIVE_WIDE
             lower.contains("listen again") ->
                 ShelfStyle.LISTEN_AGAIN_GRID

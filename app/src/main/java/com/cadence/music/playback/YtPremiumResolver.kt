@@ -6,12 +6,19 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.util.Log
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import com.enes.innertube.InnerTube
 import com.enes.innertube.models.StreamInfo
 import com.enes.innertube.models.YouTubeClient
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -20,38 +27,33 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
-import java.net.HttpURLConnection
-import java.net.URL
-import java.net.URLDecoder
-import java.net.URLEncoder
+import java.io.ByteArrayInputStream
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.coroutines.resume
 
 /**
  * Unlocks authenticated YouTube Music Premium streams (itag 774 ~293 kbps Opus,
- * itag 141 ~259 kbps AAC) from WEB_REMIX by caching YouTube's player base.js and
- * evaluating its signatureCipher & n-parameter transforms inside an off-screen
- * Chromium WebView. Falls back cleanly to null on any failure so anonymous
- * playback never breaks.
+ * itag 141 ~259 kbps AAC) using an off-screen WebView loaded with the user's
+ * music.youtube.com session cookies. YouTube Music's own player handles
+ * signatureCipher, n-parameter, and BotGuard PO tokens natively; we intercept
+ * the resulting googlevideo.com/videoplayback audio request and hand the exact
+ * signed URL to ExoPlayer. Falls back cleanly to null on any timeout or error.
  */
 object YtPremiumResolver {
     private const val TAG = "YtPremiumResolver"
     private const val MUSIC_ORIGIN = "https://music.youtube.com"
     private val UA = YouTubeClient.WEB_REMIX.userAgent
 
-    private data class PlayerJsBundle(
-        val sts: Int,
-        val sigFuncName: String,
-        val sigJs: String,
-        val nFuncName: String?,
-        val nJs: String?,
+    private data class CapturedStream(
+        val url: String,
+        val itag: Int,
+        val mime: String,
     )
 
-    private val initLock = Mutex()
-    private val jsEvalLock = Mutex()
-    @Volatile private var cachedBundle: PlayerJsBundle? = null
+    private val resolveLock = Mutex()
     @Volatile private var webView: WebView? = null
-    @Volatile private var retryAfterMs: Long = 0L
+    @Volatile private var activeCapture: CompletableDeferred<CapturedStream?>? = null
+    @Volatile private var activePreferAac: Boolean = false
+    @Volatile private var cookiesSyncedHash: Int = 0
 
     /** Preserves WEB_REMIX loudnessDb even if playback falls back to VISIONOS. */
     val loudnessCache = ConcurrentHashMap<String, Float>()
@@ -69,310 +71,180 @@ object YtPremiumResolver {
         videoId: String,
         preferAacOnBluetooth: Boolean,
     ): StreamInfo? {
+        val cookie = InnerTube.cookie?.takeIf { it.isNotBlank() } ?: return null
         if (!InnerTube.isLoggedIn) return null
-        val now = System.currentTimeMillis()
-        if (now < retryAfterMs) return null
 
-        return try {
-            val bundle = ensurePlayerJs(context) ?: run {
-                retryAfterMs = now + 10 * 60_000L
-                return null
-            }
-            val res = InnerTube.webMusicPlayer(videoId, bundle.sts)
-            val status = (res["playabilityStatus"] as? JsonObject)?.str("status")
-            if (status != "OK") {
-                Log.w(TAG, "WEB_REMIX player status=$status for $videoId")
-                return null
-            }
-            val streaming = res["streamingData"] as? JsonObject ?: return null
-            val formats = (streaming["adaptiveFormats"] as? JsonArray).orEmpty()
-                .mapNotNull { it as? JsonObject }
-                .filter { it.str("mimeType")?.startsWith("audio/") == true }
-            if (formats.isEmpty()) return null
+        return resolveLock.withLock {
+            try {
+                coroutineScope {
+                    // Fetch WEB_REMIX player metadata in parallel for exact bitrate & loudnessDb
+                    val metaJob = async(Dispatchers.IO) {
+                        runCatching { InnerTube.webMusicPlayer(videoId, null) }.getOrNull()
+                    }
+                    val preferAac = preferAacOnBluetooth && isBluetoothA2dpActive(context)
+                    val captured = captureViaWebView(context.applicationContext, videoId, cookie, preferAac)
+                    val meta = metaJob.await()
 
-            val loudnessDb = InnerTube.loudnessOf(res, formats.first())
-            if (loudnessDb != null) loudnessCache[videoId] = loudnessDb
+                    val formats = (meta?.get("streamingData") as? JsonObject)
+                        ?.get("adaptiveFormats")
+                        ?.let { it as? JsonArray }
+                        .orEmpty()
+                        .mapNotNull { it as? JsonObject }
+                        .filter { it.str("mimeType")?.startsWith("audio/") == true }
 
-            val preferAac = preferAacOnBluetooth && isBluetoothA2dpActive(context)
-            val candidates = pickPremiumCandidates(formats, preferAac)
-            val expiresIn = streaming.str("expiresInSeconds")?.toLongOrNull() ?: 21_540L
+                    val loudnessDb = meta?.let { m ->
+                        formats.firstOrNull()?.let { f -> InnerTube.loudnessOf(m, f) }
+                    }
+                    if (loudnessDb != null) loudnessCache[videoId] = loudnessDb
 
-            for (fmt in candidates) {
-                val itag = fmt.str("itag") ?: continue
-                val bitrate = fmt.str("bitrate")?.toIntOrNull() ?: 0
-                val mime = fmt.str("mimeType") ?: "audio/mp4"
-                val finalUrl = resolveFormatUrl(context, bundle, fmt) ?: continue
+                    if (captured == null) {
+                        Log.w(TAG, "WebView capture timed out for $videoId; falling back")
+                        return@coroutineScope null
+                    }
 
-                val probeCode = withContext(Dispatchers.IO) { probeRange(finalUrl) }
-                Log.i(TAG, "WEB_REMIX probe $videoId itag=$itag (${bitrate / 1000}kbps, $mime) http=$probeCode")
-                if (probeCode == 206 || probeCode == 200) {
-                    return StreamInfo(
-                        url = finalUrl,
+                    val matchedFmt = formats.firstOrNull { it.str("itag")?.toIntOrNull() == captured.itag }
+                    val bitrate = matchedFmt?.str("bitrate")?.toIntOrNull() ?: when (captured.itag) {
+                        774 -> 256_000
+                        141 -> 256_000
+                        251 -> 160_000
+                        140 -> 128_000
+                        else -> 160_000
+                    }
+                    val mime = matchedFmt?.str("mimeType") ?: captured.mime
+                    val isPremiumItag = captured.itag == 774 || captured.itag == 141 || bitrate >= 200_000
+                    val clientLabel = if (isPremiumItag) "WEB_REMIX (Premium)" else "WEB_REMIX"
+                    val expiresIn = (meta?.get("streamingData") as? JsonObject)
+                        ?.str("expiresInSeconds")?.toLongOrNull() ?: 21_540L
+
+                    // Strip range= parameter so ExoPlayer controls byte-range seeking cleanly
+                    val cleanUrl = stripQueryParam(captured.url, "range")
+                    Log.i(TAG, "Captured $videoId itag=${captured.itag} (${bitrate / 1000}kbps, $mime, loudness=$loudnessDb)")
+                    StreamInfo(
+                        url = cleanUrl,
                         mimeType = mime,
                         bitrate = bitrate,
                         userAgent = UA,
-                        clientName = "WEB_REMIX (Premium)",
+                        clientName = clientLabel,
                         expiresAtMs = System.currentTimeMillis() + (expiresIn - 120).coerceAtLeast(60) * 1000L,
-                        loudnessDb = InnerTube.loudnessOf(res, fmt) ?: loudnessDb,
+                        loudnessDb = loudnessDb,
                     )
                 }
-            }
-            null
-        } catch (t: Throwable) {
-            Log.w(TAG, "Premium resolve failed for $videoId: ${t.message}")
-            null
-        }
-    }
-
-    private fun pickPremiumCandidates(formats: List<JsonObject>, preferAac: Boolean): List<JsonObject> {
-        val high = formats.filter { (it.str("bitrate")?.toIntOrNull() ?: 0) >= 200_000 }
-        if (high.isEmpty()) return emptyList()
-        return if (preferAac) {
-            high.sortedWith(
-                compareByDescending<JsonObject> { it.str("itag") == "141" || it.str("mimeType")?.contains("mp4") == true }
-                    .thenByDescending { it.str("bitrate")?.toIntOrNull() ?: 0 }
-            )
-        } else {
-            high.sortedWith(
-                compareByDescending<JsonObject> { it.str("itag") == "774" }
-                    .thenByDescending { it.str("bitrate")?.toIntOrNull() ?: 0 }
-            )
-        }
-    }
-
-    private suspend fun resolveFormatUrl(
-        context: Context,
-        bundle: PlayerJsBundle,
-        fmt: JsonObject,
-    ): String? {
-        val directUrl = fmt.str("url")
-        val baseUrl = if (!directUrl.isNullOrBlank()) {
-            directUrl
-        } else {
-            val cipher = fmt.str("signatureCipher") ?: fmt.str("cipher") ?: return null
-            val parts = parseQueryString(cipher)
-            val rawUrl = parts["url"] ?: return null
-            val s = parts["s"] ?: return null
-            val sp = parts["sp"] ?: "sig"
-            val sig = evalJsFunction(context, bundle.sigFuncName, s) ?: return null
-            val sep = if (rawUrl.contains("?")) "&" else "?"
-            "$rawUrl$sep$sp=${URLEncoder.encode(sig, "UTF-8")}"
-        }
-
-        // Transform n-parameter if present so YouTube doesn't throttle bandwidth
-        val uri = Uri.parse(baseUrl)
-        val nVal = uri.getQueryParameter("n")
-        if (!nVal.isNullOrBlank() && bundle.nFuncName != null) {
-            val newN = evalJsFunction(context, bundle.nFuncName, nVal)
-            if (!newN.isNullOrBlank() && newN != nVal) {
-                return replaceQueryParam(baseUrl, "n", newN)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Premium WebView resolve failed for $videoId: ${t.message}")
+                null
             }
         }
-        return baseUrl
-    }
-
-    private suspend fun ensurePlayerJs(context: Context): PlayerJsBundle? {
-        cachedBundle?.let { return it }
-        return initLock.withLock {
-            cachedBundle?.let { return@withLock it }
-            val bundle = withContext(Dispatchers.IO) { fetchAndParseBaseJs() } ?: return@withLock null
-            val loaded = loadJsIntoWebView(context.applicationContext, bundle)
-            if (!loaded) return@withLock null
-            cachedBundle = bundle
-            bundle
-        }
-    }
-
-    private fun fetchAndParseBaseJs(): PlayerJsBundle? {
-        val html = httpGet("$MUSIC_ORIGIN/") ?: return null
-        val jsPath = Regex("""(/s/player/[A-Za-z0-9_-]+/player_[^"]+?/base\.js)""").find(html)?.groupValues?.get(1)
-            ?: Regex("""(/s/player/[^"]+?/base\.js)""").find(html)?.groupValues?.get(1)
-            ?: return null
-        val js = httpGet("$MUSIC_ORIGIN$jsPath") ?: return null
-        val sts = Regex("""signatureTimestamp:(\d+)""").find(js)?.groupValues?.get(1)?.toIntOrNull() ?: return null
-
-        val sigExtracted = extractSigFunction(js) ?: run {
-            Log.w(TAG, "Could not locate sig decipher function in $jsPath")
-            return null
-        }
-        val nExtracted = extractNFunction(js)
-        Log.i(TAG, "Loaded player JS sts=$sts sig=${sigExtracted.first} n=${nExtracted?.first ?: "none"}")
-        return PlayerJsBundle(
-            sts = sts,
-            sigFuncName = sigExtracted.first,
-            sigJs = sigExtracted.second,
-            nFuncName = nExtracted?.first,
-            nJs = nExtracted?.second,
-        )
-    }
-
-    private fun extractSigFunction(js: String): Pair<String, String>? {
-        val patterns = listOf(
-            Regex("""\b[cs]\s*&&\s*[adf]\.set\([^,]+\s*,\s*encodeURIComponent\(([a-zA-Z0-9$]+)\("""),
-            Regex("""\b[a-zA-Z0-9]+\s*&&\s*[a-zA-Z0-9]+\.set\([^,]+\s*,\s*encodeURIComponent\(([a-zA-Z0-9$]+)\("""),
-            Regex("""\bm=([a-zA-Z0-9$]{2,})\(decodeURIComponent\(h\.s\)\)"""),
-            Regex("""\bc&&\(c=([a-zA-Z0-9$]{2,})\(decodeURIComponent\(c\)\)"""),
-            Regex("""(?:\b|[^a-zA-Z0-9$])([a-zA-Z0-9$]{2,})\s*=\s*function\(\s*a\s*\)\s*\{\s*a\s*=\s*a\.split\(\s*""\s*\)"""),
-        )
-        var fnName: String? = null
-        for (p in patterns) {
-            val m = p.find(js)
-            if (m != null) {
-                fnName = m.groupValues[1]
-                break
-            }
-        }
-        if (fnName == null) return null
-
-        val escaped = Regex.escape(fnName)
-        val fnDecl = Regex("""(?:var\s+|function\s+)?$escaped\s*=?\s*function\(([^)]*)\)\{([^}]*)\}""").find(js)
-            ?: Regex("""function\s+$escaped\(([^)]*)\)\{([^}]*)\}""").find(js)
-            ?: return null
-        val params = fnDecl.groupValues[1]
-        val body = fnDecl.groupValues[2]
-
-        // Locate helper object referenced inside sig function body (e.g. Xy.ab(a,3))
-        val helperName = Regex("""([a-zA-Z0-9$]{2,})\.[a-zA-Z0-9$]{2,}\(""").find(body)?.groupValues?.get(1)
-        val helperDecl = if (helperName != null) {
-            val hEsc = Regex.escape(helperName)
-            Regex("""var\s+$hEsc\s*=\s*\{[\s\S]*?\};""").find(js)?.value.orEmpty()
-        } else ""
-
-        val script = "$helperDecl\nfunction __cadenceSig($params){$body}"
-        return "__cadenceSig" to script
-    }
-
-    private fun extractNFunction(js: String): Pair<String, String>? {
-        val m = Regex("""\.get\("n"\)\)&&\(b=([a-zA-Z0-9$]+)(?:\[(\d+)\])?\(b\)""").find(js) ?: return null
-        var fnName = m.groupValues[1]
-        val idxStr = m.groupValues[2]
-        if (idxStr.isNotEmpty()) {
-            val arrEsc = Regex.escape(fnName)
-            val arrMatch = Regex("""var\s+$arrEsc\s*=\s*\[([^\]]+)\]""").find(js) ?: return null
-            val elems = arrMatch.groupValues[1].split(",").map { it.trim() }
-            fnName = elems.getOrNull(idxStr.toIntOrNull() ?: 0) ?: return null
-        }
-        val esc = Regex.escape(fnName)
-        val startMatch = Regex("""(?:var\s+$esc\s*=\s*function\([^)]*\)\{|function\s+$esc\([^)]*\)\{)""").find(js)
-            ?: return null
-        val bodyStart = startMatch.range.last
-        var depth = 1
-        var i = bodyStart + 1
-        while (i < js.length && depth > 0) {
-            when (js[i]) {
-                '{' -> depth++
-                '}' -> depth--
-            }
-            i++
-        }
-        if (depth != 0) return null
-        val fullDef = js.substring(startMatch.range.first, i)
-        val script = "$fullDef\nfunction __cadenceN(a){return $fnName(a);}"
-        return "__cadenceN" to script
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private suspend fun loadJsIntoWebView(appContext: Context, bundle: PlayerJsBundle): Boolean =
+    private suspend fun captureViaWebView(
+        appContext: Context,
+        videoId: String,
+        cookie: String,
+        preferAac: Boolean,
+    ): CapturedStream? {
+        val deferred = CompletableDeferred<CapturedStream?>()
+        activeCapture = deferred
+        activePreferAac = preferAac
+
         withContext(Dispatchers.Main) {
-            try {
-                val wv = webView ?: WebView(appContext).apply {
-                    settings.javaScriptEnabled = true
-                    webView = this
-                }
-                val combined = buildString {
-                    append(bundle.sigJs)
-                    if (!bundle.nJs.isNullOrBlank()) {
-                        append("\n")
-                        append(bundle.nJs)
-                    }
-                }
-                withTimeoutOrNull(3_000L) {
-                    suspendCancellableCoroutine { cont ->
-                        wv.evaluateJavascript(combined) {
-                            if (cont.isActive) cont.resume(true)
-                        }
-                    }
-                } ?: false
-            } catch (t: Throwable) {
-                Log.w(TAG, "WebView JS load failed: ${t.message}")
-                false
-            }
+            syncCookies(cookie)
+            val wv = webView ?: createWebView(appContext).also { webView = it }
+            wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
         }
 
-    private suspend fun evalJsFunction(context: Context, fnName: String, arg: String): String? =
-        jsEvalLock.withLock {
-            withContext(Dispatchers.Main) {
-                val wv = webView ?: return@withContext null
-                val escapedArg = arg
-                    .replace("\\", "\\\\")
-                    .replace("\"", "\\\"")
-                    .replace("\n", "\\n")
-                    .replace("\r", "\\r")
-                withTimeoutOrNull(2_500L) {
-                    suspendCancellableCoroutine { cont ->
-                        wv.evaluateJavascript("$fnName(\"$escapedArg\")") { raw ->
-                            val decoded = raw
-                                ?.takeIf { it != "null" && it != "undefined" && it.length >= 2 }
-                                ?.removeSurrounding("\"")
-                                ?.replace("\\\"", "\"")
-                                ?.replace("\\\\", "\\")
-                            if (cont.isActive) cont.resume(decoded)
-                        }
-                    }
-                }
+        val result = withTimeoutOrNull(7_500L) { deferred.await() }
+
+        withContext(Dispatchers.Main) {
+            activeCapture = null
+            runCatching {
+                webView?.stopLoading()
+                webView?.loadUrl("about:blank")
             }
         }
+        return result
+    }
 
-    private fun httpGet(url: String): String? {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 8_000
-            readTimeout = 10_000
-            setRequestProperty("User-Agent", UA)
+    private fun syncCookies(cookieHeader: String) {
+        val hash = cookieHeader.hashCode()
+        if (hash == cookiesSyncedHash) return
+        val cm = CookieManager.getInstance()
+        cm.setAcceptCookie(true)
+        cookieHeader.split(";").forEach { raw ->
+            val trimmed = raw.trim()
+            if (trimmed.contains("=")) {
+                cm.setCookie(MUSIC_ORIGIN, "$trimmed; Domain=.youtube.com; Path=/; Secure")
+                cm.setCookie("https://www.youtube.com", "$trimmed; Domain=.youtube.com; Path=/; Secure")
+            }
         }
-        return try {
-            if (conn.responseCode in 200..299) {
-                conn.inputStream.bufferedReader().use { it.readText() }
-            } else null
-        } finally {
-            conn.disconnect()
+        cm.flush()
+        cookiesSyncedHash = hash
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun createWebView(appContext: Context): WebView {
+        return WebView(appContext).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false
+            settings.userAgentString = UA
+            settings.cacheMode = WebSettings.LOAD_DEFAULT
+            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    val uri = request?.url ?: return null
+                    val host = uri.host ?: return null
+                    if (host.endsWith("googlevideo.com") && uri.path == "/videoplayback") {
+                        val mime = uri.getQueryParameter("mime").orEmpty()
+                        val itag = uri.getQueryParameter("itag")?.toIntOrNull() ?: -1
+                        val isAudio = mime.startsWith("audio/") || itag in setOf(774, 141, 251, 140, 250, 249)
+                        if (isAudio) {
+                            val target = activeCapture
+                            if (target != null && !target.isCompleted) {
+                                // Prefer Premium itags (774 / 141), or accept 251/140 if that's what player picked
+                                val isPreferred = itag == 774 || itag == 141 || itag == 251 || itag == 140
+                                if (isPreferred) {
+                                    target.complete(
+                                        CapturedStream(
+                                            url = uri.toString(),
+                                            itag = itag,
+                                            mime = mime.ifBlank { if (itag == 141 || itag == 140) "audio/mp4" else "audio/webm" },
+                                        )
+                                    )
+                                }
+                            }
+                            // Cancel media download inside WebView so ExoPlayer handles streaming
+                            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                        }
+                    }
+                    // Block heavy images/videos inside hidden WebView to speed up player boot
+                    val path = uri.path.orEmpty()
+                    if (host.contains("ytimg.com") || host.contains("ggpht.com") || host.contains("googleusercontent.com") ||
+                        path.endsWith(".png") || path.endsWith(".jpg") || path.endsWith(".webp")
+                    ) {
+                        return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
+                    }
+                    return null
+                }
+            }
         }
     }
 
-    private fun probeRange(url: String): Int {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 4_000
-            readTimeout = 4_000
-            setRequestProperty("User-Agent", UA)
-            setRequestProperty("Range", "bytes=1500000-1500001")
+    private fun stripQueryParam(url: String, key: String): String {
+        val uri = Uri.parse(url)
+        if (uri.getQueryParameter(key) == null) return url
+        val builder = uri.buildUpon().clearQuery()
+        for (name in uri.queryParameterNames) {
+            if (name != key) {
+                uri.getQueryParameters(name).forEach { v ->
+                    builder.appendQueryParameter(name, v)
+                }
+            }
         }
-        return try {
-            conn.responseCode
-        } catch (_: Throwable) {
-            -1
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun parseQueryString(qs: String): Map<String, String> =
-        qs.split("&").mapNotNull { part ->
-            val eq = part.indexOf('=')
-            if (eq <= 0) null
-            else URLDecoder.decode(part.substring(0, eq), "UTF-8") to
-                URLDecoder.decode(part.substring(eq + 1), "UTF-8")
-        }.toMap()
-
-    private fun replaceQueryParam(url: String, key: String, newValue: String): String {
-        val regex = Regex("([?&])$key=[^&]*")
-        val encoded = URLEncoder.encode(newValue, "UTF-8")
-        return if (regex.containsMatchIn(url)) {
-            regex.replaceFirst(url, "$1$key=$encoded")
-        } else {
-            val sep = if (url.contains("?")) "&" else "?"
-            "$url$sep$key=$encoded"
-        }
+        return builder.build().toString()
     }
 
     private fun JsonObject.str(key: String): String? =

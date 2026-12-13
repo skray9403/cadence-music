@@ -25,11 +25,10 @@ object CadenceTokens {
     val RowThumbRadius = 10.dp
 
     // --- Defined poster box hierarchy (optical size -> curvature scale) ---
-    // Tier 1: Two-zone editorial hero poster (188x188dp 1:1 art + 68dp tinted footer)
-    val HeroPosterWidth = 188.dp
-    val HeroPosterFooterHeight = 68.dp
-    val HeroPosterHeight = 256.dp
-    val HeroPosterRadius = 20.dp
+    // Tier 1: Large 1:1 square editorial hero poster (Top Picks for You)
+    val HeroPosterWidth = 176.dp
+    val HeroPosterHeight = 176.dp
+    val HeroPosterRadius = 18.dp
 
     // Tier 2: Wide 16:9 live session / video poster
     val WidePosterWidth = 236.dp
