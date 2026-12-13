@@ -981,7 +981,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playTrack(track: Track) {
         val ctx = getApplication<Application>()
-        val offlineFile = track.ytVideoId?.let { CadenceDownloadManager.localFileFor(ctx, it) }
+        val offlineFile = track.ytVideoId?.let { vid ->
+            val f = CadenceDownloadManager.localFileFor(ctx, vid)
+            if (f != null && InnerTube.isLoggedIn) {
+                val cachedEntry = _uiState.value.downloadedTracks.firstOrNull { it.ytVideoId == vid }
+                val cachedKbps = cachedEntry?.codecLabel?.filter { it.isDigit() }?.toIntOrNull() ?: 0
+                if (cachedKbps in 1..199) null else f
+            } else {
+                f
+            }
+        }
         val resolvedTrack = if (offlineFile != null) {
             track.copy(
                 contentUri = Uri.fromFile(offlineFile).toString(),

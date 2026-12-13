@@ -12,6 +12,8 @@ import com.cadence.music.lyrics.LyricsRepository
 import com.cadence.music.model.DownloadQueueItem
 import com.cadence.music.model.DownloadStatus
 import com.cadence.music.model.Track
+import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.playback.YtPremiumResolver
 import com.enes.innertube.InnerTube
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -247,8 +249,10 @@ object CadenceDownloadManager {
             track
         }
 
-        val stream = runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
-            ?: return@withContext null
+        val preferAac = CadenceDspStore.current().preferAacOnBluetooth
+        val stream = runCatching {
+            YtPremiumResolver.resolve(context, videoId, preferAac) ?: InnerTube.resolveStream(videoId)
+        }.getOrNull() ?: return@withContext null
 
         val ext = if (stream.mimeType.contains("webm", ignoreCase = true)) "webm" else "m4a"
         val outFile = File(downloadsDir(context), "$videoId.$ext")
