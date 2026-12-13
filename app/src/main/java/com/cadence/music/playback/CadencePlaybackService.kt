@@ -13,6 +13,7 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
@@ -197,7 +198,61 @@ class CadencePlaybackService : MediaLibraryService() {
             }
         }
 
-        mediaLibrarySession = MediaLibrarySession.Builder(this, player, callback)
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun getAvailableCommands(): Player.Commands {
+                val base = super.getAvailableCommands()
+                val builder = base.buildUpon()
+                if (CadencePlaybackBridge.onSkipNext != null) {
+                    builder.add(Player.COMMAND_SEEK_TO_NEXT)
+                    builder.add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                }
+                if (CadencePlaybackBridge.onSkipPrevious != null) {
+                    builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                }
+                return builder.build()
+            }
+
+            override fun isCommandAvailable(command: Int): Boolean {
+                return when (command) {
+                    Player.COMMAND_SEEK_TO_NEXT,
+                    Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
+                    -> super.isCommandAvailable(command) || CadencePlaybackBridge.onSkipNext != null
+                    Player.COMMAND_SEEK_TO_PREVIOUS,
+                    Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    -> super.isCommandAvailable(command) || CadencePlaybackBridge.onSkipPrevious != null
+                    else -> super.isCommandAvailable(command)
+                }
+            }
+
+            override fun hasNextMediaItem(): Boolean =
+                super.hasNextMediaItem() || CadencePlaybackBridge.onSkipNext != null
+
+            override fun hasPreviousMediaItem(): Boolean =
+                super.hasPreviousMediaItem() || CadencePlaybackBridge.onSkipPrevious != null
+
+            override fun seekToNext() {
+                CadencePlaybackBridge.onSkipNext?.invoke() ?: super.seekToNext()
+            }
+
+            override fun seekToNextMediaItem() {
+                CadencePlaybackBridge.onSkipNext?.invoke() ?: super.seekToNextMediaItem()
+            }
+
+            override fun seekToPrevious() {
+                if (currentPosition > 3_000L) {
+                    seekTo(0L)
+                } else {
+                    CadencePlaybackBridge.onSkipPrevious?.invoke() ?: super.seekToPrevious()
+                }
+            }
+
+            override fun seekToPreviousMediaItem() {
+                CadencePlaybackBridge.onSkipPrevious?.invoke() ?: super.seekToPreviousMediaItem()
+            }
+        }
+
+        mediaLibrarySession = MediaLibrarySession.Builder(this, sessionPlayer, callback)
             .setCustomLayout(ImmutableList.of(favButton))
             .build()
     }

@@ -773,7 +773,7 @@ fun CadenceRoot(
                 }
 
 
-                // Layer 3: Apple-style GPU container morph — full width near top, contracts width near bottom into miniplayer
+                // Layer 3: Two-phase GPU morph — full width in top half (p >= 0.5), contracts width & height into miniplayer pill in bottom half (p < 0.5)
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
@@ -782,31 +782,66 @@ fun CadenceRoot(
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
                                 val hasMini = miniBounds != Rect.Zero && miniBounds.width > 0f && miniBounds.height > 0f
                                 val settled = p >= 0.995f
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                                if (hasMini) {
-                                    val bottomPhase = ((0.55f - p) / 0.55f).coerceIn(0f, 1f)
-                                    val contract = bottomPhase * bottomPhase
-                                    val targetScale = (miniBounds.width / size.width.coerceAtLeast(1f)).coerceIn(0.86f, 0.96f)
-                                    val sc = 1f - (1f - targetScale) * contract
-                                    scaleX = sc
-                                    scaleY = sc
-                                    translationX = 0f
-                                    val targetY = (miniBounds.top - size.height * 0.04f).coerceIn(size.height * 0.62f, size.height * 0.92f)
-                                    translationY = (1f - p) * targetY
-                                    shape = playerSheetShape
-                                    clip = !settled
-                                    alpha = (p / 0.22f).coerceIn(0f, 1f)
-                                } else {
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                    translationX = 0f
+                                if (hasMini && !settled) {
+                                    val mLeft = (miniBounds.left - rootBounds.left).coerceIn(0f, size.width)
+                                    val mTop = (miniBounds.top - rootBounds.top).coerceIn(0f, size.height)
+                                    val mRight = (miniBounds.right - rootBounds.left).coerceIn(mLeft, size.width)
+                                    val mBottom = (miniBounds.bottom - rootBounds.top).coerceIn(mTop, size.height)
+
+                                    // Top half (p >= 0.5): keep full screen width; Bottom half (p < 0.5): smoothly contract into miniplayer width
+                                    val hT = ((0.5f - p) / 0.5f).coerceIn(0f, 1f)
+                                    val hEase = hT * hT * (3f - 2f * hT)
+                                    val left = mLeft * hEase
+                                    val right = size.width - (size.width - mRight) * hEase
+                                    val top = (1f - p) * mTop
+                                    val bottom = size.height - (size.height - mBottom) * (1f - p)
+
+                                    val midRadius = 28.dp.toPx()
+                                    val miniRadius = ((mBottom - mTop) * 0.5f).coerceAtLeast(midRadius)
+                                    val radius = if (p >= 0.5f) {
+                                        val topT = ((1f - p) / 0.5f).coerceIn(0f, 1f)
+                                        midRadius * topT
+                                    } else {
+                                        midRadius + (miniRadius - midRadius) * hEase
+                                    }
+
+                                    shape = MiniMorphShape(left, top, right, bottom, radius)
+                                    clip = true
+                                    alpha = (p / 0.16f).coerceIn(0f, 1f)
+                                } else if (!hasMini && !settled) {
                                     translationY = (1f - p) * size.height
                                     shape = playerSheetShape
-                                    clip = !settled
+                                    clip = true
+                                    alpha = 1f
+                                } else {
+                                    translationY = 0f
+                                    clip = false
                                     alpha = 1f
                                 }
                             },
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = sheetProgress.value.coerceIn(0f, 1f)
+                                    val hasMini = miniBounds != Rect.Zero && miniBounds.width > 0f && miniBounds.height > 0f
+                                    if (hasMini && p < 0.995f) {
+                                        val mTop = (miniBounds.top - rootBounds.top).coerceIn(0f, size.height)
+                                        val hT = ((0.5f - p) / 0.5f).coerceIn(0f, 1f)
+                                        val hEase = hT * hT * (3f - 2f * hT)
+                                        val sc = 1f - 0.06f * hEase
+                                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                                        scaleX = sc
+                                        scaleY = sc
+                                        translationY = (1f - p) * mTop
+                                    } else {
+                                        scaleX = 1f
+                                        scaleY = 1f
+                                        translationY = 0f
+                                    }
+                                },
+                        ) {
                         NowPlayingSheet(
                             uiState = uiState,
                             playbackPositionFlow = viewModel.playbackPosition,
@@ -864,10 +899,11 @@ fun CadenceRoot(
                                         else -> 1f
                                     }
                                     val initVel = (velocityUp / dragSpanPx).coerceIn(-10f, 10f)
-                                sheetProgress.animateTo(target, sheetSpring, initialVelocity = initVel)
+                                    sheetProgress.animateTo(target, sheetSpring, initialVelocity = initVel)
                                 }
                             },
                         )
+                        }
                     }
                 }
 
@@ -915,5 +951,33 @@ private fun OpaqueRouteContainer(
             .background(background),
     ) {
         content()
+    }
+}
+
+private data class MiniMorphShape(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val radius: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val l = left.coerceIn(0f, size.width)
+        val t = top.coerceIn(0f, size.height)
+        val r = right.coerceIn(l, size.width)
+        val b = bottom.coerceIn(t, size.height)
+        return Outline.Rounded(
+            RoundRect(
+                left = l,
+                top = t,
+                right = r,
+                bottom = b,
+                cornerRadius = CornerRadius(radius, radius),
+            ),
+        )
     }
 }
