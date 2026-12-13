@@ -1412,6 +1412,17 @@ private fun FullBleedArtwork(
             }
         }
 
+        // Solid edgeColor canvas behind tall motion poster so the poster's bottom edge
+        // dissolves into the exact same color with zero possible horizontal seam on any aspect ratio.
+        if (isTallMotion && sharpAlpha > 0.01f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = sharpAlpha }
+                    .background(motionDissolveColor),
+            )
+        }
+
         if (isTallMotion) {
             Box(
                 artModifier
@@ -1439,41 +1450,24 @@ private fun FullBleedArtwork(
                             ),
                         ),
                 )
-                // Single seamless bottom dissolve into true edge color
+                // Reaches 100% opaque motionDissolveColor at 0.84 (above TextureView bottom edge),
+                // matching the solid motionDissolveColor canvas below it with zero seam.
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.42f)
+                        .fillMaxHeight(0.44f)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                0.38f to motionDissolveColor.copy(alpha = 0.45f),
-                                0.78f to motionDissolveColor.copy(alpha = 0.94f),
-                                0.92f to motionDissolveColor,
+                                0.36f to motionDissolveColor.copy(alpha = 0.44f),
+                                0.68f to motionDissolveColor.copy(alpha = 0.86f),
+                                0.84f to motionDissolveColor,
                                 1f to motionDissolveColor,
                             ),
                         ),
                 )
             }
-        }
-
-        if (isTallMotion && sharpAlpha > 0.01f) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.46f)
-                    .align(Alignment.BottomCenter)
-                    .graphicsLayer { alpha = sharpAlpha }
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            0.18f to motionDissolveColor.copy(alpha = 0.94f),
-                            0.30f to motionDissolveColor,
-                            1f to motionDissolveColor,
-                        ),
-                    ),
-            )
         }
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
         // Only apply full-screen ambient scrim for non-tall-motion covers; tall motion stays at 100% native brightness
