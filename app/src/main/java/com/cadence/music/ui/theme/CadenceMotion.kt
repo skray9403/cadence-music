@@ -69,21 +69,21 @@ data class CadenceMotionTokens(
         spring(dampingRatio = 1.0f, stiffness = 4200f)
     } else {
         // Lightest tier: crisp, airy micro-controls & buttons
-        spring(dampingRatio = 0.70f, stiffness = 1200f)
+        spring(dampingRatio = 0.74f, stiffness = 1400f)
     }
 
     fun <T> defaultSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 3400f)
     } else {
         // Mid tier: lighter, flowy cards & panels (still heavier than fastSpatial)
-        spring(dampingRatio = 0.78f, stiffness = 620f)
+        spring(dampingRatio = 0.78f, stiffness = 780f)
     }
 
     fun <T> slowSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 2600f)
     } else {
         // Heavy tier: fluid full-screen sheets (still heaviest relatively, ~35% lighter)
-        spring(dampingRatio = 0.78f, stiffness = 320f)
+        spring(dampingRatio = 0.82f, stiffness = 480f)
     }
 
     fun <T> fastEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 4200f)

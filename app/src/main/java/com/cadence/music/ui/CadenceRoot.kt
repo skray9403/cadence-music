@@ -171,7 +171,7 @@ fun CadenceRoot(
 
     // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
     val sheetProgress = remember { Animatable(0f) }
-    val sheetSpring = remember { spring<Float>(dampingRatio = 0.80f, stiffness = 460f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = 0.84f, stiffness = 660f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }

@@ -566,7 +566,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         subtitle = subtitle,
                         meta = enrichedMeta,
                         artUri = appleMatch?.artworkUrl ?: page.thumbnailUrl ?: tracks.firstOrNull()?.artUri,
-                        upgradedArtUri = appleMatch?.artworkUrl,
+                        upgradedArtUri = null,
                         motionPosterUrl = appleMatch?.motionPosterUrl,
                         type = page.type.name,
                         tracks = tracks,

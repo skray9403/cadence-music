@@ -648,12 +648,12 @@ private fun CadenceMiniPlayer(
     }
     val pillHeight by animateDpAsState(
         targetValue = if (isVolumeMode) 66.dp else BarHeight,
-        animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 780f),
         label = "miniVolH",
     )
     val pillScale by animateFloatAsState(
         targetValue = if (isVolumeMode) 1.03f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 820f),
         label = "miniVolScale",
     )
     val playbackPosState = playbackPositionFlow.collectAsStateWithLifecycle()
@@ -826,7 +826,7 @@ private fun CadenceMiniPlayer(
                                                     swipe.snapTo(-size.width * 0.35f)
                                                 }
                                             }
-                                            swipe.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 460f))
+                                            swipe.animateTo(0f, spring(dampingRatio = 0.80f, stiffness = 800f))
                                         }
                                     }
                                 }

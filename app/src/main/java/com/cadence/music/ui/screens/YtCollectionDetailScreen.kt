@@ -181,7 +181,7 @@ fun YtCollectionDetailScreen(
                     }
 
                     // Crossfade curated Apple Music portrait/hi-res art over base art — NEVER blanks out!
-                    if (!detail.upgradedArtUri.isNullOrBlank()) {
+                    if (!detail.upgradedArtUri.isNullOrBlank() && detail.upgradedArtUri != detail.artUri) {
                         AsyncImage(
                             model = detail.upgradedArtUri,
                             contentDescription = detail.title,

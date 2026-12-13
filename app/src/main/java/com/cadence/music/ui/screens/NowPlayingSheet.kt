@@ -422,7 +422,7 @@ fun NowPlayingSheet(
                             } else {
                                 val staticArtScale by animateFloatAsState(
                                     targetValue = if (!uiState.preferences.breathingBackdropEnabled || uiState.isPlaying) 1f else 0.88f,
-                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
                                     label = "staticArtScale",
                                 )
                                 val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
@@ -619,8 +619,8 @@ fun NowPlayingSheet(
                             val doc = uiState.lyricsDoc
                             CompactHeader(
                                 track = current,
-                                isFavorite = isFavorite,
-                                onFavorite = { onToggleFavorite(current.id) },
+                                isFavorite = true,
+                                onFavorite = { mode = PanelMode.Artwork },
                                 artModifier = headerArt,
                             ) {
                                 CircleButton(
@@ -734,8 +734,8 @@ fun NowPlayingSheet(
                 val showBottomDeck = !(mode == PanelMode.Lyrics && lyricsFull)
                 AnimatedVisibility(
                     visible = showBottomDeck,
-                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
-                    exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
+                    enter = expandVertically(spring(dampingRatio = 0.82f, stiffness = 680f)) + fadeIn(tween(150)),
+                    exit = shrinkVertically(spring(dampingRatio = 0.86f, stiffness = 680f)) + fadeOut(tween(140)),
                 ) {
                     Column {
                         Spacer(Modifier.height(18.dp))
@@ -1508,7 +1508,7 @@ private fun FullBleedArtwork(
                     error = lastFgPainter,
                     onSuccess = { lastFgPainter = it.painter },
                     contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
+                    alignment = Alignment.Center,
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (sharp) {
@@ -1517,29 +1517,32 @@ private fun FullBleedArtwork(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                // Soft top scrim so status bar icons remain legible over tall motion artwork
+                // Status-bar readability scrim (even over bright white artwork like Speak Now)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(64.dp)
+                        .height(96.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.34f), Color.Transparent),
+                                0f to Color.Black.copy(alpha = 0.48f),
+                                0.55f to Color.Black.copy(alpha = 0.18f),
+                                1f to Color.Transparent,
                             ),
                         ),
                 )
-                // Smooth bottom feather into the ambient palette without Offscreen/DstIn TextureView clipping
+                // Feather reaches 100% opaque palette.bottom at 0.84 (above TextureView bottom edge) to eliminate any sharp seam
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.46f)
+                        .fillMaxHeight(0.54f)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                0.38f to palette.top.copy(alpha = 0.45f),
-                                0.76f to palette.bottom.copy(alpha = 0.86f),
+                                0.32f to palette.bottom.copy(alpha = 0.35f),
+                                0.64f to palette.bottom.copy(alpha = 0.84f),
+                                0.84f to palette.bottom,
                                 1f to palette.bottom,
                             ),
                         ),
@@ -1547,6 +1550,23 @@ private fun FullBleedArtwork(
             }
         }
 
+        if (com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(motionPosterUrl) && sharpAlpha > 0.01f) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.50f)
+                    .align(Alignment.BottomCenter)
+                    .graphicsLayer { alpha = sharpAlpha }
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.18f to palette.bottom.copy(alpha = 0.96f),
+                            0.30f to palette.bottom,
+                            1f to palette.bottom,
+                        ),
+                    ),
+            )
+        }
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
         val dim = 0.12f + 0.14f * bright
         Box(
@@ -1792,8 +1812,8 @@ private fun CompactHeader(
         Spacer(Modifier.width(12.dp))
         extra()
         CircleButton(
-            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-            description = "Favorite",
+            icon = Icons.Rounded.FormatQuote,
+            description = "Close lyrics",
             onClick = onFavorite,
         )
     }
@@ -1938,12 +1958,12 @@ private fun PillSlider(
     val trackHeight by animateDpAsState(if (dragging) 12.dp else 7.dp, label = "track")
     val elasticScaleX by animateFloatAsState(
         targetValue = 1f + abs(overshoot).coerceIn(0f, 0.035f),
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 1300f),
         label = "elasticScale",
     )
     val elasticShiftX by animateFloatAsState(
         targetValue = overshoot * 140f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 1300f),
         label = "elasticShift",
     )
     val tint = LocalTint.current
@@ -2396,7 +2416,7 @@ private fun LyricsPanel(
                     distance == 2 -> 0.40f
                     else -> 0.30f
                 },
-                spring(dampingRatio = 0.88f, stiffness = 260f),
+                spring(dampingRatio = 0.80f, stiffness = 620f),
                 label = "la",
             )
             val waveStiffness = (240f - distance.coerceAtMost(4) * 24f).coerceAtLeast(130f)
@@ -2417,7 +2437,7 @@ private fun LyricsPanel(
                     distance == 2 -> 3.0.dp
                     else -> 4.4.dp
                 },
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 620f),
                 label = "lblur",
             )
 
