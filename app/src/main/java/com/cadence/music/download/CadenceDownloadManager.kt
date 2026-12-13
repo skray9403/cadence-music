@@ -90,12 +90,38 @@ object CadenceDownloadManager {
     private fun indexFile(context: Context): File =
         File(downloadsDir(context), INDEX_FILE)
 
+    fun isValidAudioContainer(file: File): Boolean {
+        if (!file.exists() || file.length() <= 4096L) return false
+        return runCatching {
+            val hdr = ByteArray(12)
+            val n = file.inputStream().use { it.read(hdr) }
+            if (n < 8) return@runCatching false
+            val isWebm = hdr[0] == 0x1A.toByte() && hdr[1] == 0x45.toByte() &&
+                hdr[2] == 0xDF.toByte() && hdr[3] == 0xA3.toByte()
+            val isMp4 = hdr[4] == 'f'.code.toByte() && hdr[5] == 't'.code.toByte() &&
+                hdr[6] == 'y'.code.toByte() && hdr[7] == 'p'.code.toByte()
+            val isOgg = hdr[0] == 'O'.code.toByte() && hdr[1] == 'g'.code.toByte() &&
+                hdr[2] == 'g'.code.toByte() && hdr[3] == 'S'.code.toByte()
+            val isFlac = hdr[0] == 'f'.code.toByte() && hdr[1] == 'L'.code.toByte() &&
+                hdr[2] == 'a'.code.toByte() && hdr[3] == 'C'.code.toByte()
+            val isMp3 = (hdr[0] == 'I'.code.toByte() && hdr[1] == 'D'.code.toByte() && hdr[2] == '3'.code.toByte()) ||
+                (hdr[0] == 0xFF.toByte() && (hdr[1].toInt() and 0xE0) == 0xE0)
+            isWebm || isMp4 || isOgg || isFlac || isMp3
+        }.getOrDefault(false)
+    }
+
     fun localFileFor(context: Context, videoId: String): File? {
         val dir = downloadsDir(context)
         val m4a = File(dir, "$videoId.m4a")
-        if (m4a.exists() && m4a.length() > 4096L) return m4a
+        if (m4a.exists()) {
+            if (isValidAudioContainer(m4a)) return m4a
+            m4a.delete()
+        }
         val webm = File(dir, "$videoId.webm")
-        if (webm.exists() && webm.length() > 4096L) return webm
+        if (webm.exists()) {
+            if (isValidAudioContainer(webm)) return webm
+            webm.delete()
+        }
         return null
     }
 
@@ -281,7 +307,7 @@ object CadenceDownloadManager {
                     output.flush()
                 }
             }
-            if (tmpFile.exists() && tmpFile.length() > 4096L) {
+            if (isValidAudioContainer(tmpFile)) {
                 tmpFile.renameTo(outFile)
             } else {
                 tmpFile.delete()

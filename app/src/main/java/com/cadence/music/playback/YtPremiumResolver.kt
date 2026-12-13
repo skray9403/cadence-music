@@ -202,6 +202,10 @@ object YtPremiumResolver {
                     val expiresIn = hookMeta?.expiresInSec?.takeIf { it > 120L } ?: 21_540L
 
                     val cleanUrl = stripQueryParams(captured.url, setOf("range", "ump", "srfvp", "rbuf", "rn"))
+                    if (!probeValidAudioStream(cleanUrl)) {
+                        Log.w(TAG, "Captured URL for $videoId failed container header check (likely UMP/403); falling back")
+                        return@coroutineScope null
+                    }
                     Log.i(TAG, "Captured $videoId itag=${captured.itag} (${bitrate / 1000}kbps, $mime, loudness=$loudnessDb)")
                     StreamInfo(
                         url = cleanUrl,
@@ -364,6 +368,7 @@ object YtPremiumResolver {
                   if (best) {
                     var videos = fmts.filter(function(f){ return !(f && f.mimeType && f.mimeType.indexOf('audio/') === 0); });
                     d.streamingData.adaptiveFormats = videos.concat([best]);
+                    if (d.streamingData.serverAbrStreamingUrl) delete d.streamingData.serverAbrStreamingUrl;
                     var loud = (d.playerConfig && d.playerConfig.audioConfig && typeof d.playerConfig.audioConfig.loudnessDb === 'number') ? d.playerConfig.audioConfig.loudnessDb : NaN;
                     var exp = Number(d.streamingData.expiresInSeconds || 21540);
                     var vdId = (d.videoDetails && d.videoDetails.videoId) ? String(d.videoDetails.videoId) : '';
@@ -591,10 +596,16 @@ object YtPremiumResolver {
 
     private fun stripQueryParams(url: String, keys: Set<String>): String {
         val uri = Uri.parse(url)
-        if (keys.none { uri.getQueryParameter(it) != null }) return url
+        val signedParams = uri.getQueryParameter("sparams")
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.toSet()
+            .orEmpty()
+        val removable = keys - signedParams
+        if (removable.none { uri.getQueryParameter(it) != null }) return url
         val builder = uri.buildUpon().clearQuery()
         for (name in uri.queryParameterNames) {
-            if (name !in keys) {
+            if (name !in removable) {
                 uri.getQueryParameters(name).forEach { v ->
                     builder.appendQueryParameter(name, v)
                 }
@@ -602,6 +613,30 @@ object YtPremiumResolver {
         }
         return builder.build().toString()
     }
+
+    private fun probeValidAudioStream(url: String): Boolean = runCatching {
+        val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 3_000
+            readTimeout = 3_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", UA)
+            setRequestProperty("Range", "bytes=0-15")
+        }
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) return@runCatching false
+            val hdr = ByteArray(16)
+            val n = conn.inputStream.use { it.read(hdr) }
+            if (n < 8) return@runCatching false
+            val isWebm = hdr[0] == 0x1A.toByte() && hdr[1] == 0x45.toByte() &&
+                hdr[2] == 0xDF.toByte() && hdr[3] == 0xA3.toByte()
+            val isMp4 = hdr[4] == 'f'.code.toByte() && hdr[5] == 't'.code.toByte() &&
+                hdr[6] == 'y'.code.toByte() && hdr[7] == 'p'.code.toByte()
+            isWebm || isMp4
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
 
     private fun JsonObject.str(key: String): String? =
         (this[key] as? JsonPrimitive)?.contentOrNull
