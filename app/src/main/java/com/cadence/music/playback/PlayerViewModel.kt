@@ -472,7 +472,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun enrichAppleArtInBackground(candidates: List<Track>) {
         val useApple = _uiState.value.preferences.appleMusicCrossMatch
         viewModelScope.launch(Dispatchers.IO) {
-            val pending = candidates.filter { it.artUri.isNullOrBlank() }
+            val pending = candidates.filter { it.artUri.isNullOrBlank() || !it.artUri.contains("mzstatic.com") }
             if (pending.isEmpty()) return@launch
             pending.chunked(6).forEach { batch ->
                 val resolved = coroutineScope {
@@ -490,7 +490,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (resolved.isEmpty()) return@forEach
                 val artByKey = resolved.associate { (t, art) -> (t.id to t.ytVideoId) to art!! }
                 fun patch(item: Track): Track {
-                    if (!item.artUri.isNullOrBlank()) return item
+                    if (!item.artUri.isNullOrBlank() && item.artUri.contains("mzstatic.com")) return item
                     val resolvedArt = artByKey[item.id to item.ytVideoId] ?: return item
                     return item.copy(artUri = resolvedArt)
                 }
@@ -514,7 +514,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun enrichCollectionsAppleArtInBackground(candidates: List<YtCollection>) {
         val appleEnabled = _uiState.value.preferences.appleMusicCrossMatch
         viewModelScope.launch {
-            val pending = candidates.filter { it.artUri.isNullOrBlank() }.distinctBy { it.browseId }
+            val pending = candidates.filter { it.artUri.isNullOrBlank() || !it.artUri.contains("mzstatic.com") }.distinctBy { it.browseId }
             for (batch in pending.chunked(6)) {
                 val resolved = coroutineScope {
                     batch.map { c ->
@@ -2027,7 +2027,8 @@ private val ytThumbFallbacks = java.util.concurrent.ConcurrentHashMap<String, St
 private fun SongItem.toCadenceTrack(): Track {
     val durMs = parseDurationMs(durationText)
     val numericId = id.hashCode().toLong() and 0x7FFFFFFFL or 0x40000000L
-    thumbnailUrl?.let { ytThumbFallbacks[id] = hiResThumbnail(it, 544) }
+    val ytFallback = thumbnailUrl?.let { hiResThumbnail(it, 544) }
+    if (ytFallback != null) ytThumbFallbacks[id] = ytFallback
     return Track(
         id = numericId,
         title = title,
@@ -2036,7 +2037,7 @@ private fun SongItem.toCadenceTrack(): Track {
         albumId = (albumId ?: id).hashCode().toLong(),
         durationMs = durMs,
         contentUri = CadencePlaybackService.ytPlaceholderUri(id),
-        artUri = AppleMusicMatcher.cachedArtworkUrl(title, artists.ifBlank { "YouTube Music" }, id),
+        artUri = AppleMusicMatcher.cachedArtworkUrl(title, artists.ifBlank { "YouTube Music" }, id) ?: ytFallback,
         motionPosterUrl = AppleMusicMatcher.cachedMotionPosterUrl(title, artists.ifBlank { "YouTube Music" }, id),
         paletteKey = "cobalt",
         codecLabel = "YT Music",

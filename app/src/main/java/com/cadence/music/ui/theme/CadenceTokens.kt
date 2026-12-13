@@ -11,6 +11,7 @@ import androidx.compose.ui.unit.dp
 object CadenceTokens {
     // --- Layout rhythm ---
     val ScreenHorizontalPadding = 16.dp
+    val TrackListHorizontalInset = 24.dp
     val SectionHeaderHorizontalPadding = 20.dp
     val CarouselSpacing = 12.dp
     val GroupedRowGap = 2.dp

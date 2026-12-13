@@ -594,9 +594,9 @@ fun YtCollectionDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (index > 0) 2.dp else 0.dp,
+                            start = CadenceTokens.TrackListHorizontalInset,
+                            end = CadenceTokens.TrackListHorizontalInset,
+                            top = if (index > 0) CadenceTokens.GroupedRowGap else 0.dp,
                         ),
                 ) {
                     Row(
@@ -608,8 +608,8 @@ fun YtCollectionDetailScreen(
                             .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
                             .padding(
-                                start = 14.dp,
-                                end = 6.dp,
+                                start = 16.dp,
+                                end = 10.dp,
                                 top = if (isArtist) 6.dp else 5.dp,
                                 bottom = if (isArtist) 6.dp else 5.dp,
                             ),

@@ -615,6 +615,8 @@ fun CadenceRoot(
                                         ),
                                     )
                                     viewModel.playTrack(track)
+                                    isSearchActive = false
+                                    expandPlayer()
                                 },
                                 onDownloadTrack = viewModel::downloadTrack,
                                 onOpenYtCollection = { browseId ->

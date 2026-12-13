@@ -37,7 +37,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import com.cadence.music.model.YtShelf
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
@@ -143,6 +154,7 @@ fun LibraryScreen(
     var peekTrack by remember { mutableStateOf<Track?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
     var importUrl by remember { mutableStateOf("") }
+    var expandedShelf by remember { mutableStateOf<YtShelf?>(null) }
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
         uiState.filteredTracks
     }
@@ -169,6 +181,7 @@ fun LibraryScreen(
         }
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -413,11 +426,32 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Quick picks",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .tactilePress(0.97f)
+                                .clickable {
+                                    expandedShelf = YtShelf(
+                                        title = "Quick picks",
+                                        tracks = uiState.ytRecommendedTracks,
+                                    )
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Quick picks",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "See all Quick picks",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                     val recColumns = remember(uiState.ytRecommendedTracks) {
                         val deduped = uiState.ytRecommendedTracks
@@ -518,14 +552,32 @@ fun LibraryScreen(
         uniqueShelves.forEachIndexed { shelfIdx, shelf ->
             item(key = "yt_shelf_${shelfIdx}_${shelf.title}") {
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)) {
-                    Text(
-                        text = shelf.title,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .tactilePress(0.98f)
+                            .clickable { expandedShelf = shelf }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = shelf.title,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = "See all ${shelf.title}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
                     when (shelf.style) {
                         ShelfStyle.TOP_PICKS_HERO -> {
                             val heroRowState = rememberLazyListState()
@@ -1619,6 +1671,175 @@ fun LibraryScreen(
                 androidx.compose.material3.TextButton(onClick = { showImportDialog = false }) { Text("Cancel") }
             },
         )
+    }
+
+    val motion = LocalCadenceMotion.current
+    var renderedExpandedShelf by remember { mutableStateOf<YtShelf?>(null) }
+    if (expandedShelf != null) renderedExpandedShelf = expandedShelf
+    BackHandler(enabled = expandedShelf != null) { expandedShelf = null }
+
+    AnimatedVisibility(
+        visible = expandedShelf != null,
+        enter = fadeIn(motion.fastEffects()) + slideInHorizontally(motion.defaultSpatial()) { it / 5 },
+        exit = fadeOut(motion.fastEffects()) + slideOutHorizontally(motion.fastSpatial()) { it / 4 },
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        val shelf = renderedExpandedShelf
+        if (shelf != null) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    FilledTonalIconButton(
+                        onClick = { expandedShelf = null },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                        )
+                    }
+                    Text(
+                        text = shelf.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 20.dp,
+                        end = 20.dp,
+                        top = 6.dp,
+                        bottom = bottomInsetPadding + 48.dp,
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (shelf.collections.isNotEmpty()) {
+                        gridItems(shelf.collections, key = { "exp-col-${it.browseId}" }) { col ->
+                            val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
+                            Column(
+                                horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .tactilePress(0.96f)
+                                    .clickable {
+                                        expandedShelf = null
+                                        onOpenYtCollection(col.browseId)
+                                    },
+                            ) {
+                                ArtworkThumb(
+                                    artUri = col.artUri,
+                                    paletteKey = "cobalt",
+                                    contentDescription = col.title,
+                                    shape = if (isArtistCard) CircleShape else RoundedCornerShape(CadenceTokens.StandardPosterRadius),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = col.title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (col.subtitle.isNotBlank()) {
+                                    Text(
+                                        text = col.subtitle.substringBefore(",").substringBefore("·").trim(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (shelf.tracks.isNotEmpty()) {
+                        gridItemsIndexed(
+                            items = shelf.tracks,
+                            key = { idx, t -> "exp-tr-${t.ytVideoId ?: t.id}_$idx" },
+                            span = { _, _ -> GridItemSpan(2) },
+                        ) { idx, ytTrack ->
+                            val isCurrent = uiState.currentTrack?.id == ytTrack.id
+                            val shape = CadenceTokens.groupedRowShape(idx, shelf.tracks.size)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(shape)
+                                    .background(
+                                        if (isCurrent) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                        else MaterialTheme.colorScheme.surfaceContainerLow
+                                    )
+                                    .tactilePress(0.98f)
+                                    .clickable { onPlayTrack(ytTrack) }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(Modifier.size(CadenceTokens.InlineThumbSize).clip(RoundedCornerShape(CadenceTokens.InlineThumbRadius))) {
+                                    ArtworkThumb(
+                                        artUri = ytTrack.artUri,
+                                        paletteKey = ytTrack.paletteKey,
+                                        contentDescription = null,
+                                        shape = RoundedCornerShape(CadenceTokens.InlineThumbRadius),
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                    if (isCurrent) {
+                                        LiveEqualizerOverlay(
+                                            isPlaying = uiState.isPlaying,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = ytTrack.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     }
 }
 
