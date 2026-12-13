@@ -567,8 +567,8 @@ private fun SearchArtistCard(
     Column(
         modifier = Modifier
             .width(96.dp)
-            .tactilePress(0.94f)
-            .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick),
+            .tactilePress(0.95f)
+            .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ArtworkThumb(
@@ -613,7 +613,7 @@ private fun SearchAlbumCard(
         modifier = Modifier
             .width(CadenceTokens.StandardPosterSize)
             .tactilePress(0.95f)
-            .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick),
+            .clickable(onClick = onClick),
     ) {
         ArtworkThumb(
             artUri = artUri,

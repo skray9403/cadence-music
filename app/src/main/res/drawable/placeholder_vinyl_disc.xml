@@ -5,50 +5,50 @@
     android:viewportHeight="240">
     <!-- Matte dark charcoal canvas -->
     <path
-        android:fillColor="#16161A"
+        android:fillColor="#141418"
         android:pathData="M0,0h240v240h-240z" />
     <!-- Outer vinyl disc -->
     <path
-        android:fillColor="#222228"
-        android:pathData="M120,26 A94,94 0 1,0 120,214 A94,94 0 1,0 120,26 Z" />
+        android:fillColor="#23232A"
+        android:pathData="M120,22 A98,98 0 1,0 120,218 A98,98 0 1,0 120,22 Z" />
     <!-- Outer rim highlight -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#32323B"
-        android:strokeWidth="1.5"
-        android:pathData="M120,26.8 A93.2,93.2 0 1,0 120,213.2 A93.2,93.2 0 1,0 120,26.8 Z" />
-    <!-- Subtle concentric vinyl grooves -->
+        android:strokeColor="#444450"
+        android:strokeWidth="2.2"
+        android:pathData="M120,23.5 A96.5,96.5 0 1,0 120,216.5 A96.5,96.5 0 1,0 120,23.5 Z" />
+    <!-- Crisp concentric vinyl grooves -->
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#2B2B33"
-        android:strokeWidth="1.2"
-        android:pathData="M120,42 A78,78 0 1,0 120,198 A78,78 0 1,0 120,42 Z" />
+        android:strokeColor="#383844"
+        android:strokeWidth="1.8"
+        android:pathData="M120,40 A80,80 0 1,0 120,200 A80,80 0 1,0 120,40 Z" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#2A2A32"
-        android:strokeWidth="1.1"
+        android:strokeColor="#343440"
+        android:strokeWidth="1.6"
         android:pathData="M120,56 A64,64 0 1,0 120,184 A64,64 0 1,0 120,56 Z" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#2C2C35"
-        android:strokeWidth="1.1"
+        android:strokeColor="#383844"
+        android:strokeWidth="1.6"
         android:pathData="M120,70 A50,50 0 1,0 120,170 A50,50 0 1,0 120,70 Z" />
-    <!-- Brushed dark-grey center label -->
+    <!-- Brushed graphite center label -->
     <path
-        android:fillColor="#34343E"
-        android:pathData="M120,86 A34,34 0 1,0 120,154 A34,34 0 1,0 120,86 Z" />
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#454552"
-        android:strokeWidth="1.2"
-        android:pathData="M120,86.6 A33.4,33.4 0 1,0 120,153.4 A33.4,33.4 0 1,0 120,86.6 Z" />
-    <!-- Center spindle ring & hole -->
-    <path
-        android:fillColor="#16161A"
-        android:pathData="M120,111 A9,9 0 1,0 120,129 A9,9 0 1,0 120,111 Z" />
+        android:fillColor="#484854"
+        android:pathData="M120,84 A36,36 0 1,0 120,156 A36,36 0 1,0 120,84 Z" />
     <path
         android:fillColor="#00000000"
-        android:strokeColor="#4A4A57"
-        android:strokeWidth="1"
-        android:pathData="M120,111 A9,9 0 1,0 120,129 A9,9 0 1,0 120,111 Z" />
+        android:strokeColor="#646474"
+        android:strokeWidth="2.0"
+        android:pathData="M120,85 A35,35 0 1,0 120,155 A35,35 0 1,0 120,85 Z" />
+    <!-- Center spindle hole -->
+    <path
+        android:fillColor="#141418"
+        android:pathData="M120,110 A10,10 0 1,0 120,130 A10,10 0 1,0 120,110 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#727282"
+        android:strokeWidth="1.4"
+        android:pathData="M120,110 A10,10 0 1,0 120,130 A10,10 0 1,0 120,110 Z" />
 </vector>

@@ -1726,12 +1726,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 delay(2200L)
                 _uiState.update { if (it.toastMessage == "Apple Music disconnected") it.copy(toastMessage = null) else it }
             } else {
-                syncAppleMusicLibrary(cleaned)
+                syncAppleMusicLibrary(cleaned, showToast = true)
             }
         }
     }
 
-    private fun syncAppleMusicLibrary(token: String) {
+    private fun syncAppleMusicLibrary(token: String, showToast: Boolean = false) {
         if (token.isBlank()) return
         viewModelScope.launch {
             val playlists = AppleMusicMatcher.fetchLibraryPlaylists(token)
@@ -1741,14 +1741,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         .distinctBy { it.browseId }
                     state.copy(
                         ytAlbums = merged,
-                        toastMessage = "Synced ${playlists.size} Apple Music library items",
+                        toastMessage = if (showToast) "Synced ${playlists.size} library items" else state.toastMessage,
                     )
                 }
-            } else {
-                _uiState.update { it.copy(toastMessage = AppleMusicMatcher.lastAppleLibraryError ?: "No Apple Music playlists or albums found") }
+            } else if (showToast) {
+                _uiState.update { it.copy(toastMessage = AppleMusicMatcher.lastAppleLibraryError ?: "No library playlists or albums found") }
             }
-            delay(2600L)
-            _uiState.update { it.copy(toastMessage = null) }
+            if (showToast) {
+                delay(2400L)
+                _uiState.update { it.copy(toastMessage = null) }
+            }
         }
     }
 
@@ -2059,7 +2061,8 @@ private fun parseDurationMs(text: String?): Long {
 private val ytCollectionThumbFallbacks = java.util.concurrent.ConcurrentHashMap<String, String>()
 
 private fun CollectionItem.toYtCollection(): YtCollection {
-    thumbnailUrl?.let { ytCollectionThumbFallbacks[browseId] = hiResThumbnail(it, 544) }
+    val ytFallback = thumbnailUrl?.let { hiResThumbnail(it, 544) }
+    if (ytFallback != null) ytCollectionThumbFallbacks[browseId] = ytFallback
     val sub = subtitle.orEmpty().ifBlank { type.name.lowercase().replaceFirstChar { it.uppercase() } }
     val isArtist = type.name.equals("ARTIST", ignoreCase = true)
     val cachedApple = AppleMusicMatcher.cachedCollectionArtworkUrl(title, sub, isArtist)
@@ -2067,7 +2070,7 @@ private fun CollectionItem.toYtCollection(): YtCollection {
         browseId = browseId,
         title = title,
         subtitle = sub,
-        artUri = cachedApple,
+        artUri = cachedApple ?: ytFallback,
         type = type.name,
     )
 }
