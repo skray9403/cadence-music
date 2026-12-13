@@ -398,7 +398,8 @@ class NectarLinkManager(
             .onFailure { regListener = null }
     }
 
-    private fun startDiscovery() = synchronized(discoveryLock) {
+    private fun startDiscovery() {
+        synchronized(discoveryLock) {
         val manager = nsd ?: return
         if (discListener != null) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
@@ -452,6 +453,7 @@ class NectarLinkManager(
         }.onFailure {
             discListener = null
             _state.update { s -> s.copy(isScanning = false) }
+        }
         }
     }
 
@@ -548,7 +550,7 @@ class NectarLinkManager(
         }
     }
 
-    private fun stopDiscovery() = synchronized(discoveryLock) {
+    private fun stopDiscovery(): Unit = synchronized(discoveryLock) {
         discListener?.let { l -> runCatching { nsd?.stopServiceDiscovery(l) } }
         discListener = null
         legacyResolveQueue.clear()
