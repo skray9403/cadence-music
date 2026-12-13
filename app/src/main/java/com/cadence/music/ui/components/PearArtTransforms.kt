@@ -316,6 +316,7 @@ data class PearArtworkPalette(
     val tint: Color = Color.White,
     val rawDominant: Color = top,
     val vibrant: Color = tint,
+    val edgeColor: Color = rawDominant,
 )
 
 private val DefaultPearPalette = PearArtworkPalette(
@@ -366,7 +367,8 @@ fun rememberPearArtworkPalette(
     val tint by animateColorAsState(target.tint, spec, label = "pearTint")
     val rawDominant by animateColorAsState(target.rawDominant, spec, label = "pearRawDom")
     val vibrant by animateColorAsState(target.vibrant, spec, label = "pearVibrant")
-    return PearArtworkPalette(top = top, bottom = bottom, tint = tint, rawDominant = rawDominant, vibrant = vibrant)
+    val edgeColor by animateColorAsState(target.edgeColor, spec, label = "pearEdge")
+    return PearArtworkPalette(top = top, bottom = bottom, tint = tint, rawDominant = rawDominant, vibrant = vibrant, edgeColor = edgeColor)
 }
 
 private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
@@ -404,12 +406,38 @@ private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
     )
     val vibrant = Color(vibrantInt)
 
+    // Sample the outer sky/perimeter strip (bottom 22% + side edges) so the hero dissolve
+    // matches the actual background hue & luminance instead of being skewed by a bright center subject.
+    var edgeR = 0L
+    var edgeG = 0L
+    var edgeB = 0L
+    var edgeCount = 0
+    for (y in 0 until 24) {
+        for (x in 0 until 24) {
+            if (y >= 19 || x <= 2 || x >= 21) {
+                val c = px[y * 24 + x]
+                edgeR += (c shr 16) and 0xFF
+                edgeG += (c shr 8) and 0xFF
+                edgeB += c and 0xFF
+                edgeCount++
+            }
+        }
+    }
+    val edgeAvg = if (edgeCount > 0) {
+        Color(
+            red = (edgeR / edgeCount).toInt(),
+            green = (edgeG / edgeCount).toInt(),
+            blue = (edgeB / edgeCount).toInt(),
+        )
+    } else dominant
+
     return PearArtworkPalette(
         top = dominant.darkenTo(0.36f),
         bottom = dominant.darkenTo(0.10f),
         tint = lerp(vibrant, Color.White, 0.6f),
         rawDominant = dominant,
         vibrant = vibrant,
+        edgeColor = edgeAvg,
     )
 }
 

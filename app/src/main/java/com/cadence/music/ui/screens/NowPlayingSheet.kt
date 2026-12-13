@@ -1499,7 +1499,18 @@ private fun FullBleedArtwork(
                 .graphicsLayer { alpha = if (breathingBackdropEnabled) 0.64f else 0.42f },
         )
 
-        if (com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(motionPosterUrl) && motionPosterUrl != null) {
+        val isTallMotion = com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(motionPosterUrl) && motionPosterUrl != null
+        // Preserve the true perimeter/sky hue at balanced mid-tone luminance (never crushed to charcoal)
+        val motionDissolveColor = remember(palette.edgeColor, palette.bottom) {
+            val lum = palette.edgeColor.luminance()
+            when {
+                lum > 0.36f -> lerp(palette.edgeColor, Color(0xFF2B3136), 0.32f)
+                lum > 0.22f -> lerp(palette.edgeColor, Color(0xFF1F2429), 0.16f)
+                else -> palette.edgeColor
+            }
+        }
+
+        if (isTallMotion) {
             Box(
                 artModifier
                     .fillMaxWidth()
@@ -1507,86 +1518,86 @@ private fun FullBleedArtwork(
                     .graphicsLayer { alpha = sharpAlpha },
                 contentAlignment = Alignment.TopCenter,
             ) {
-                // Do not draw zoomed-in 1:1 cover inside 3:4 tall box (avoids zoomed-in -> zoomed-out jump);
-                // let the 3:4 motion video fade in seamlessly over the soft blurred ambient backdrop.
                 if (sharp) {
                     MotionPosterLayer(
-                        url = motionPosterUrl,
+                        url = motionPosterUrl!!,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
-                // Status-bar readability scrim (even over bright white artwork like Speak Now)
+                // Whisper-light top feather only (never dims the sky or subject)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(96.dp)
+                        .height(64.dp)
                         .align(Alignment.TopCenter)
                         .background(
                             Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.48f),
-                                0.55f to Color.Black.copy(alpha = 0.18f),
+                                0f to Color.Black.copy(alpha = 0.18f),
                                 1f to Color.Transparent,
                             ),
                         ),
                 )
-                // Feather reaches 100% opaque palette.bottom at 0.84 (above TextureView bottom edge) to eliminate any sharp seam
+                // Single seamless bottom dissolve into true edge color
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight(0.54f)
+                        .fillMaxHeight(0.42f)
                         .align(Alignment.BottomCenter)
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                0.32f to palette.bottom.copy(alpha = 0.35f),
-                                0.64f to palette.bottom.copy(alpha = 0.84f),
-                                0.84f to palette.bottom,
-                                1f to palette.bottom,
+                                0.38f to motionDissolveColor.copy(alpha = 0.45f),
+                                0.78f to motionDissolveColor.copy(alpha = 0.94f),
+                                0.92f to motionDissolveColor,
+                                1f to motionDissolveColor,
                             ),
                         ),
                 )
             }
         }
 
-        if (com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(motionPosterUrl) && sharpAlpha > 0.01f) {
+        if (isTallMotion && sharpAlpha > 0.01f) {
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.50f)
+                    .fillMaxHeight(0.46f)
                     .align(Alignment.BottomCenter)
                     .graphicsLayer { alpha = sharpAlpha }
                     .background(
                         Brush.verticalGradient(
                             0f to Color.Transparent,
-                            0.18f to palette.bottom.copy(alpha = 0.96f),
-                            0.30f to palette.bottom,
-                            1f to palette.bottom,
+                            0.18f to motionDissolveColor.copy(alpha = 0.94f),
+                            0.30f to motionDissolveColor,
+                            1f to motionDissolveColor,
                         ),
                     ),
             )
         }
         val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
-        val dim = 0.12f + 0.14f * bright
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.16f),
-                        0.22f to Color.Black.copy(alpha = 0.04f),
-                        0.56f to Color.Black.copy(alpha = dim * 0.65f),
-                        1f to Color.Black.copy(alpha = dim),
+        // Only apply full-screen ambient scrim for non-tall-motion covers; tall motion stays at 100% native brightness
+        if (!isTallMotion) {
+            val dim = 0.12f + 0.14f * bright
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Black.copy(alpha = 0.14f),
+                            0.22f to Color.Black.copy(alpha = 0.03f),
+                            0.56f to Color.Black.copy(alpha = dim * 0.65f),
+                            1f to Color.Black.copy(alpha = dim),
+                        ),
+                    )
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            0.52f to Color.Transparent,
+                            0.76f to palette.bottom.copy(alpha = 0.26f),
+                            1f to palette.bottom.copy(alpha = 0.44f),
+                        ),
                     ),
-                )
-                .background(
-                    Brush.verticalGradient(
-                        0f to Color.Transparent,
-                        0.52f to Color.Transparent,
-                        0.76f to palette.bottom.copy(alpha = 0.26f),
-                        1f to palette.bottom.copy(alpha = 0.44f),
-                    ),
-                ),
-        )
+            )
+        }
 
         if (sharpAlpha < 1f) {
             val panelDarkAlpha = (0.14f + 0.14f * bright).coerceIn(0.14f, 0.28f)

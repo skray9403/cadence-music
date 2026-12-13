@@ -20,6 +20,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import com.cadence.music.ui.theme.CadenceTokens
 import com.cadence.music.ui.theme.LocalCadenceMotion
 import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.combinedClickable
@@ -458,12 +459,12 @@ fun LibraryScreen(
                                             .padding(vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                                        Box(Modifier.size(CadenceTokens.InlineThumbSize).clip(RoundedCornerShape(CadenceTokens.InlineThumbRadius))) {
                                             ArtworkThumb(
                                                 artUri = ytTrack.artUri,
                                                 paletteKey = ytTrack.paletteKey,
                                                 contentDescription = null,
-                                                shape = RoundedCornerShape(8.dp),
+                                                shape = RoundedCornerShape(CadenceTokens.InlineThumbRadius),
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                             if (isCurrent) {
@@ -540,9 +541,9 @@ fun LibraryScreen(
                                 items(shelf.collections, key = { "hero-${shelfIdx}-${it.browseId}" }, contentType = { "hero_card" }) { col ->
                                     Box(
                                         modifier = Modifier
-                                            .width(196.dp)
-                                            .height(248.dp)
-                                            .clip(RoundedCornerShape(20.dp))
+                                            .width(CadenceTokens.HeroPosterWidth)
+                                            .height(CadenceTokens.HeroPosterHeight)
+                                            .clip(RoundedCornerShape(CadenceTokens.HeroPosterRadius))
                                             .tactilePress(0.96f)
                                             .clickable { onOpenYtCollection(col.browseId) }
                                     ) {
@@ -550,7 +551,7 @@ fun LibraryScreen(
                                             artUri = col.artUri,
                                             paletteKey = "cobalt",
                                             contentDescription = col.title,
-                                            shape = RoundedCornerShape(20.dp),
+                                            shape = RoundedCornerShape(CadenceTokens.HeroPosterRadius),
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                         Box(
@@ -607,7 +608,7 @@ fun LibraryScreen(
                             ) {
                                 items(trackCols, key = { col -> "la-${shelfIdx}-${col.first().ytVideoId ?: col.first().id}" }, contentType = { "listen_again_col" }) { pair ->
                                     Column(
-                                        modifier = Modifier.width(116.dp),
+                                        modifier = Modifier.width(CadenceTokens.CompactPosterSize),
                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
                                         pair.forEach { ytTrack ->
@@ -622,12 +623,12 @@ fun LibraryScreen(
                                                         onLongClick = { peekTrack = ytTrack },
                                                     ),
                                             ) {
-                                                Box(Modifier.size(116.dp).clip(RoundedCornerShape(12.dp))) {
+                                                Box(Modifier.size(CadenceTokens.CompactPosterSize).clip(RoundedCornerShape(CadenceTokens.CompactPosterRadius))) {
                                                     ArtworkThumb(
                                                         artUri = ytTrack.artUri,
                                                         paletteKey = ytTrack.paletteKey,
                                                         contentDescription = null,
-                                                        shape = RoundedCornerShape(12.dp),
+                                                        shape = RoundedCornerShape(CadenceTokens.CompactPosterRadius),
                                                         modifier = Modifier.fillMaxSize(),
                                                     )
                                                     if (isCurrent) {
@@ -670,15 +671,15 @@ fun LibraryScreen(
                                 items(shelf.tracks, key = { "live-t-${shelfIdx}-${it.ytVideoId ?: it.id}" }, contentType = { "live_track" }) { ytTrack ->
                                     Column(
                                         modifier = Modifier
-                                            .width(236.dp)
+                                            .width(CadenceTokens.WidePosterWidth)
                                             .tactilePress(0.96f)
                                             .clickable { onPlayTrack(ytTrack) }
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(236.dp)
-                                                .height(133.dp)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .width(CadenceTokens.WidePosterWidth)
+                                                .height(CadenceTokens.WidePosterHeight)
+                                                .clip(RoundedCornerShape(CadenceTokens.WidePosterRadius))
                                         ) {
                                             ArtworkThumb(
                                                 artUri = ytTrack.artUri,
@@ -724,15 +725,15 @@ fun LibraryScreen(
                                 items(shelf.collections, key = { "live-c-${shelfIdx}-${it.browseId}" }, contentType = { "live_col" }) { col ->
                                     Column(
                                         modifier = Modifier
-                                            .width(236.dp)
+                                            .width(CadenceTokens.WidePosterWidth)
                                             .tactilePress(0.96f)
                                             .clickable { onOpenYtCollection(col.browseId) }
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .width(236.dp)
-                                                .height(133.dp)
-                                                .clip(RoundedCornerShape(16.dp))
+                                                .width(CadenceTokens.WidePosterWidth)
+                                                .height(CadenceTokens.WidePosterHeight)
+                                                .clip(RoundedCornerShape(CadenceTokens.WidePosterRadius))
                                         ) {
                                             ArtworkThumb(
                                                 artUri = col.artUri,
@@ -809,12 +810,12 @@ fun LibraryScreen(
                                                     .padding(vertical = 2.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                                                Box(Modifier.size(CadenceTokens.InlineThumbSize).clip(RoundedCornerShape(CadenceTokens.InlineThumbRadius))) {
                                                     ArtworkThumb(
                                                         artUri = ytTrack.artUri,
                                                         paletteKey = ytTrack.paletteKey,
                                                         contentDescription = null,
-                                                        shape = RoundedCornerShape(8.dp),
+                                                        shape = RoundedCornerShape(CadenceTokens.InlineThumbRadius),
                                                         modifier = Modifier.fillMaxSize(),
                                                     )
                                                     if (isCurrent) {
@@ -859,7 +860,7 @@ fun LibraryScreen(
                                 items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }, contentType = { "shelf_track" }) { ytTrack ->
                                     Column(
                                         modifier = Modifier
-                                            .width(138.dp)
+                                            .width(CadenceTokens.StandardPosterSize)
                                             .tactilePress(0.95f)
                                             .clickable { onPlayTrack(ytTrack) }
                                     ) {
@@ -867,8 +868,8 @@ fun LibraryScreen(
                                             artUri = ytTrack.artUri,
                                             paletteKey = ytTrack.paletteKey,
                                             contentDescription = null,
-                                            shape = RoundedCornerShape(12.dp),
-                                            modifier = Modifier.size(138.dp)
+                                            shape = RoundedCornerShape(CadenceTokens.StandardPosterRadius),
+                                            modifier = Modifier.size(CadenceTokens.StandardPosterSize)
                                         )
                                         Spacer(Modifier.height(6.dp))
                                         Text(
@@ -892,7 +893,7 @@ fun LibraryScreen(
                                     Column(
                                         horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
                                         modifier = Modifier
-                                            .width(146.dp)
+                                            .width(CadenceTokens.StandardPosterSize)
                                             .tactilePress(0.96f)
                                             .clickable { onOpenYtCollection(col.browseId) }
                                     ) {
@@ -900,8 +901,8 @@ fun LibraryScreen(
                                             artUri = col.artUri,
                                             paletteKey = "cobalt",
                                             contentDescription = null,
-                                            shape = if (isArtistCard) CircleShape else RoundedCornerShape(12.dp),
-                                            modifier = Modifier.size(146.dp)
+                                            shape = if (isArtistCard) CircleShape else RoundedCornerShape(CadenceTokens.StandardPosterRadius),
+                                            modifier = Modifier.size(CadenceTokens.StandardPosterSize)
                                         )
                                         Spacer(Modifier.height(6.dp))
                                         Text(

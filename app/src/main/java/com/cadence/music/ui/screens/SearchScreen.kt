@@ -69,6 +69,7 @@ import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.theme.m3eSegmentedItemShape
+import com.cadence.music.ui.theme.CadenceTokens
 import com.cadence.music.ui.theme.tactilePress
 
 private val SearchChipBg = Color(0xFF1C1C1E)
@@ -192,7 +193,7 @@ fun SearchScreen(
                         if (entry.type.equals("QUERY", ignoreCase = true) && entry.artUri.isNullOrBlank()) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(CadenceTokens.InlineThumbSize)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                                 contentAlignment = Alignment.Center,
@@ -209,8 +210,8 @@ fun SearchScreen(
                                 artUri = entry.artUri,
                                 paletteKey = "slate",
                                 contentDescription = entry.title,
-                                shape = if (isArtistEntry) CircleShape else RoundedCornerShape(10.dp),
-                                modifier = Modifier.size(42.dp),
+                                shape = if (isArtistEntry) CircleShape else RoundedCornerShape(CadenceTokens.InlineThumbRadius),
+                                modifier = Modifier.size(CadenceTokens.InlineThumbSize),
                             )
                         }
                         Spacer(Modifier.width(12.dp))
@@ -610,7 +611,7 @@ private fun SearchAlbumCard(
 ) {
     Column(
         modifier = Modifier
-            .width(124.dp)
+            .width(CadenceTokens.StandardPosterSize)
             .tactilePress(0.95f)
             .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick),
     ) {
@@ -618,8 +619,8 @@ private fun SearchAlbumCard(
             artUri = artUri,
             paletteKey = paletteKey,
             contentDescription = null,
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.size(124.dp),
+            shape = RoundedCornerShape(CadenceTokens.StandardPosterRadius),
+            modifier = Modifier.size(CadenceTokens.StandardPosterSize),
         )
         Spacer(Modifier.height(6.dp))
         Text(
@@ -665,8 +666,8 @@ private fun SearchTrackRow(
                 artUri = track.artUri,
                 paletteKey = track.paletteKey,
                 contentDescription = null,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier.size(50.dp),
+                shape = RoundedCornerShape(CadenceTokens.InlineThumbRadius),
+                modifier = Modifier.size(CadenceTokens.InlineThumbSize),
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

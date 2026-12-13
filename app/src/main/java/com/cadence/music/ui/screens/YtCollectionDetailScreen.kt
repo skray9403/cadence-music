@@ -96,6 +96,7 @@ import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.model.YtCollectionDetail
 import com.cadence.music.ui.components.rememberPearArtworkPalette
+import com.cadence.music.ui.theme.CadenceTokens
 import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.theme.tactilePress
 
@@ -118,26 +119,31 @@ fun YtCollectionDetailScreen(
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
     val palette = rememberPearArtworkPalette(effectiveArtUri, "slate")
-    val isLightPalette = remember(palette.rawDominant, isArtist) {
-        !isArtist && palette.rawDominant.luminance() > 0.38f
+    // Sample the true perimeter/sky edgeColor so center subjects (e.g. a pink dress on a blue sky)
+    // never skew the backdrop hue into brown/plum.
+    val isLightPalette = remember(palette.edgeColor, isArtist) {
+        !isArtist && palette.edgeColor.luminance() > 0.48f
     }
-    val ambientBg = remember(palette.rawDominant, palette.vibrant, palette.bottom, palette.top, isLightPalette) {
+    val ambientBg = remember(palette.edgeColor, isLightPalette) {
         if (isLightPalette) {
-            // Luminous pastel album backdrop (e.g., Taylor Swift Lover blush-lavender)
-            val softPastel = lerp(palette.rawDominant, Color.White, 0.24f)
-            lerp(softPastel, palette.vibrant, 0.08f)
+            // Luminous pastel album backdrop (e.g. Lover) — pure soft tint with zero charcoal crush
+            lerp(palette.edgeColor, Color.White, 0.18f)
         } else {
-            // Rich jewel-toned dark backdrop — boost saturation so it never washes into dull grey
+            // Preserve the exact perimeter/sky hue at balanced Apple Music mid-tone brightness
+            // (white ink legible, sky stays cool slate-blue instead of dark brown/charcoal)
             val hsv = FloatArray(3)
-            val base = lerp(palette.rawDominant, palette.vibrant, 0.28f)
             AndroidColor.RGBToHSV(
-                (base.red * 255f).toInt().coerceIn(0, 255),
-                (base.green * 255f).toInt().coerceIn(0, 255),
-                (base.blue * 255f).toInt().coerceIn(0, 255),
+                (palette.edgeColor.red * 255f).toInt().coerceIn(0, 255),
+                (palette.edgeColor.green * 255f).toInt().coerceIn(0, 255),
+                (palette.edgeColor.blue * 255f).toInt().coerceIn(0, 255),
                 hsv,
             )
-            hsv[1] = (hsv[1] * 1.32f).coerceIn(0.24f, 0.72f)
-            hsv[2] = hsv[2].coerceIn(0.16f, 0.28f)
+            hsv[1] = hsv[1].coerceIn(0.12f, 0.62f)
+            hsv[2] = if (palette.edgeColor.luminance() > 0.22f) {
+                hsv[2].coerceIn(0.36f, 0.48f)
+            } else {
+                hsv[2].coerceIn(0.18f, 0.34f)
+            }
             Color(AndroidColor.HSVToColor(hsv))
         }
     }
@@ -581,12 +587,7 @@ fun YtCollectionDetailScreen(
             ) { index, track ->
                 val isActive = track.id == activeTrackId
                 val totalTracks = detail.tracks.size
-                val rowShape = when {
-                    totalTracks <= 1 -> RoundedCornerShape(18.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 5.dp, bottomEnd = 5.dp)
-                    index == totalTracks - 1 -> RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
-                    else -> RoundedCornerShape(5.dp)
-                }
+                val rowShape = CadenceTokens.groupedRowShape(index, totalTracks)
                 val rowBg = if (isActive) trackCardActiveBg else trackCardBg
 
                 Column(
@@ -601,7 +602,7 @@ fun YtCollectionDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = 46.dp)
+                            .defaultMinSize(minHeight = if (isArtist) CadenceTokens.MediaRowMinHeight else CadenceTokens.TrackRowMinHeight)
                             .tactilePress(0.98f)
                             .clip(rowShape)
                             .background(rowBg)
@@ -620,8 +621,8 @@ fun YtCollectionDetailScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .size(CadenceTokens.RowThumbSize)
+                                    .clip(RoundedCornerShape(CadenceTokens.RowThumbRadius))
                                     .background(subtleSurface),
                             )
                             Spacer(Modifier.width(12.dp))
@@ -674,7 +675,7 @@ fun YtCollectionDetailScreen(
                             pressedCorner = 10.dp,
                             containerColor = Color.Transparent,
                             pressedContainerColor = subtleSurfacePressed,
-                            modifier = Modifier.size(34.dp),
+                            modifier = Modifier.size(CadenceTokens.RowIconButtonSize),
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
@@ -723,12 +724,11 @@ fun YtCollectionDetailScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(100.dp)
+                    .height(64.dp)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                Color.Black.copy(alpha = 0.44f),
-                                Color.Black.copy(alpha = 0.16f),
+                                Color.Black.copy(alpha = 0.18f),
                                 Color.Transparent,
                             ),
                         ),
