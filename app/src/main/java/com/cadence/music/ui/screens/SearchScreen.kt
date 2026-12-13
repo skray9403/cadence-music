@@ -193,8 +193,7 @@ fun SearchScreen(
                                     "SONG" -> {
                                         val cleanArtist = entry.subtitle
                                             .removePrefix("Song · ")
-                                            .removePrefix("Song 
- ")
+                                            .removePrefix("Song \u00b7 ")
                                             .trim()
                                             .ifBlank { "Unknown Artist" }
                                         val existing = uiState.tracks.firstOrNull {
