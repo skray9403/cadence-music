@@ -70,12 +70,46 @@ data class CadencePreferences(
     val exportDownloadsToMusicFolder: Boolean = true,
     val searchHistoryRaw: String = "",
 ) {
-    fun searchHistoryList(): List<String> = searchHistoryRaw
+    fun searchHistoryList(): List<String> = recentSearchEntries().map { it.title }.distinct().take(12)
+
+    fun recentSearchEntries(): List<RecentSearchEntry> = searchHistoryRaw
         .split("\n")
         .map { it.trim() }
         .filter { it.isNotBlank() }
-        .distinct()
-        .take(12)
+        .map { line -> RecentSearchEntry.decode(line) }
+        .distinctBy { "${it.type}:${it.targetId.lowercase()}" }
+        .take(15)
+}
+
+@Immutable
+data class RecentSearchEntry(
+    val type: String, // "QUERY" | "ARTIST" | "ALBUM" | "PLAYLIST" | "SONG" | "LOCAL_ALBUM"
+    val targetId: String,
+    val title: String,
+    val subtitle: String = "",
+    val artUri: String? = null,
+) {
+    fun encode(): String {
+        fun clean(s: String?) = s.orEmpty().replace("\t", " ").replace("\n", " ").trim()
+        return listOf(clean(type), clean(targetId), clean(title), clean(subtitle), clean(artUri)).joinToString("\t")
+    }
+
+    companion object {
+        fun decode(line: String): RecentSearchEntry {
+            val parts = line.split("\t")
+            return if (parts.size >= 3) {
+                RecentSearchEntry(
+                    type = parts[0].ifBlank { "QUERY" },
+                    targetId = parts[1],
+                    title = parts[2].ifBlank { parts[1] },
+                    subtitle = parts.getOrNull(3).orEmpty(),
+                    artUri = parts.getOrNull(4)?.takeIf { it.isNotBlank() },
+                )
+            } else {
+                RecentSearchEntry(type = "QUERY", targetId = line, title = line)
+            }
+        }
+    }
 }
 
 @Immutable

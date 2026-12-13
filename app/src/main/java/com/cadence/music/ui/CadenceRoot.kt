@@ -89,6 +89,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
+import com.cadence.music.model.RecentSearchEntry
 import androidx.compose.runtime.CompositionLocalProvider
 import com.cadence.music.download.LocalMusicDlActions
 import com.cadence.music.download.MusicDlActions
@@ -602,22 +603,29 @@ fun CadenceRoot(
                                 bottomInsetPadding = bottomDockClearance,
                                 onQueryChange = viewModel::setSearchQuery,
                                 onPlayTrack = { track ->
-                                    viewModel.recordSearchHistory(uiState.searchQuery)
+                                    viewModel.recordRecentSearch(
+                                        RecentSearchEntry(
+                                            type = "SONG",
+                                            targetId = track.ytVideoId ?: track.id.toString(),
+                                            title = track.title,
+                                            subtitle = "Song · ${track.artist}",
+                                            artUri = track.artUri,
+                                        ),
+                                    )
                                     viewModel.playTrack(track)
                                 },
                                 onDownloadTrack = viewModel::downloadTrack,
                                 onOpenYtCollection = { browseId ->
-                                    viewModel.recordSearchHistory(uiState.searchQuery)
                                     activeAlbumDetailId = null
                                     viewModel.openYtCollection(browseId)
                                     isSearchActive = false
                                 },
                                 onSelectLocalAlbum = { albumId ->
-                                    viewModel.recordSearchHistory(uiState.searchQuery)
                                     viewModel.closeYtCollection()
                                     isSearchActive = false
                                     activeAlbumDetailId = albumId
                                 },
+                                onRecordRecentSearch = viewModel::recordRecentSearch,
                                 onRemoveSearchHistory = viewModel::removeSearchHistory,
                                 onClearSearchHistory = viewModel::clearSearchHistory,
                             )

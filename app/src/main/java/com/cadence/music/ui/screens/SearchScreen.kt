@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cadence.music.model.PlayerUiState
+import com.cadence.music.model.RecentSearchEntry
 import com.cadence.music.data.CleanStudioGuard
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
@@ -80,6 +81,7 @@ fun SearchScreen(
     onDownloadTrack: (Track) -> Unit = {},
     onOpenYtCollection: (String) -> Unit = {},
     onSelectLocalAlbum: (Long) -> Unit = {},
+    onRecordRecentSearch: (RecentSearchEntry) -> Unit = {},
     onRemoveSearchHistory: (String) -> Unit = {},
     onClearSearchHistory: () -> Unit = {},
 ) {
@@ -130,8 +132,8 @@ fun SearchScreen(
         }
 
         if (query.isBlank()) {
-            val recentSearches = uiState.preferences.searchHistoryList()
-            if (recentSearches.isNotEmpty()) {
+            val recentEntries = uiState.preferences.recentSearchEntries()
+            if (recentEntries.isNotEmpty()) {
                 item(key = "recent-searches-header") {
                     Row(
                         modifier = Modifier
@@ -164,35 +166,71 @@ fun SearchScreen(
                         }
                     }
                 }
-                itemsIndexed(recentSearches, key = { _, hist -> "hist_$hist" }) { idx, hist ->
+                itemsIndexed(recentEntries, key = { _, e -> "hist_${e.type}_${e.targetId}" }) { idx, entry ->
+                    val isArtistEntry = entry.type.equals("ARTIST", ignoreCase = true)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 2.dp)
-                            .clip(m3eSegmentedItemShape(idx, recentSearches.size))
+                            .clip(m3eSegmentedItemShape(idx, recentEntries.size))
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
                             .tactilePress(0.97f)
-                            .clickable { onQueryChange(hist) }
-                            .padding(start = 16.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
+                            .clickable {
+                                when (entry.type.uppercase()) {
+                                    "ARTIST", "ALBUM", "PLAYLIST" -> onOpenYtCollection(entry.targetId)
+                                    "LOCAL_ALBUM" -> entry.targetId.toLongOrNull()?.let { onSelectLocalAlbum(it) }
+                                        ?: onQueryChange(entry.title)
+                                    else -> onQueryChange(entry.title)
+                                }
+                            }
+                            .padding(start = 12.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(19.dp),
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            text = hist,
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
+                        if (entry.type.equals("QUERY", ignoreCase = true) && entry.artUri.isNullOrBlank()) {
+                            Box(
+                                modifier = Modifier
+                                    .size(42.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Rounded.History,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                        } else {
+                            ArtworkThumb(
+                                artUri = entry.artUri,
+                                paletteKey = "slate",
+                                contentDescription = entry.title,
+                                shape = if (isArtistEntry) CircleShape else RoundedCornerShape(10.dp),
+                                modifier = Modifier.size(42.dp),
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.title,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (entry.subtitle.isNotBlank()) {
+                                Text(
+                                    text = entry.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                         IconButton(
-                            onClick = { onRemoveSearchHistory(hist) },
+                            onClick = { onRemoveSearchHistory("${entry.type}:${entry.targetId}") },
                             modifier = Modifier.size(34.dp).tactilePress(0.86f),
                         ) {
                             Icon(
@@ -325,7 +363,18 @@ fun SearchScreen(
                         items(uiState.ytSearchArtists, key = { "artist-${it.browseId}" }) { artist ->
                             SearchArtistCard(
                                 artist = artist,
-                                onClick = { onOpenYtCollection(artist.browseId) },
+                                onClick = {
+                                    onRecordRecentSearch(
+                                        RecentSearchEntry(
+                                            type = "ARTIST",
+                                            targetId = artist.browseId,
+                                            title = artist.title,
+                                            subtitle = artist.subtitle.ifBlank { "Artist" },
+                                            artUri = artist.artUri,
+                                        ),
+                                    )
+                                    onOpenYtCollection(artist.browseId)
+                                },
                             )
                         }
                     }
@@ -357,7 +406,18 @@ fun SearchScreen(
                                 subtitle = pl.subtitle,
                                 artUri = pl.artUri,
                                 paletteKey = "cobalt",
-                                onClick = { onOpenYtCollection(pl.browseId) },
+                                onClick = {
+                                    onRecordRecentSearch(
+                                        RecentSearchEntry(
+                                            type = "PLAYLIST",
+                                            targetId = pl.browseId,
+                                            title = pl.title,
+                                            subtitle = pl.subtitle.ifBlank { "Playlist" },
+                                            artUri = pl.artUri,
+                                        ),
+                                    )
+                                    onOpenYtCollection(pl.browseId)
+                                },
                             )
                         }
                     }
@@ -389,7 +449,18 @@ fun SearchScreen(
                                 subtitle = album.subtitle,
                                 artUri = album.artUri,
                                 paletteKey = "cobalt",
-                                onClick = { onOpenYtCollection(album.browseId) },
+                                onClick = {
+                                    onRecordRecentSearch(
+                                        RecentSearchEntry(
+                                            type = "ALBUM",
+                                            targetId = album.browseId,
+                                            title = album.title,
+                                            subtitle = album.subtitle.ifBlank { "Album" },
+                                            artUri = album.artUri,
+                                        ),
+                                    )
+                                    onOpenYtCollection(album.browseId)
+                                },
                             )
                         }
                         items(localAlbums, key = { "loc-alb-${it.id}" }) { album ->
@@ -398,7 +469,18 @@ fun SearchScreen(
                                 subtitle = album.artist,
                                 artUri = album.artUri,
                                 paletteKey = album.paletteKey,
-                                onClick = { onSelectLocalAlbum(album.id) },
+                                onClick = {
+                                    onRecordRecentSearch(
+                                        RecentSearchEntry(
+                                            type = "LOCAL_ALBUM",
+                                            targetId = album.id.toString(),
+                                            title = album.title,
+                                            subtitle = "Album · ${album.artist}",
+                                            artUri = album.artUri,
+                                        ),
+                                    )
+                                    onSelectLocalAlbum(album.id)
+                                },
                             )
                         }
                     }

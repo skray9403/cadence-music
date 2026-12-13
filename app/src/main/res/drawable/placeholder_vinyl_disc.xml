@@ -1,0 +1,54 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="240dp"
+    android:height="240dp"
+    android:viewportWidth="240"
+    android:viewportHeight="240">
+    <!-- Matte dark charcoal canvas -->
+    <path
+        android:fillColor="#16161A"
+        android:pathData="M0,0h240v240h-240z" />
+    <!-- Outer vinyl disc -->
+    <path
+        android:fillColor="#222228"
+        android:pathData="M120,26 A94,94 0 1,0 120,214 A94,94 0 1,0 120,26 Z" />
+    <!-- Outer rim highlight -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#32323B"
+        android:strokeWidth="1.5"
+        android:pathData="M120,26.8 A93.2,93.2 0 1,0 120,213.2 A93.2,93.2 0 1,0 120,26.8 Z" />
+    <!-- Subtle concentric vinyl grooves -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2B2B33"
+        android:strokeWidth="1.2"
+        android:pathData="M120,42 A78,78 0 1,0 120,198 A78,78 0 1,0 120,42 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2A2A32"
+        android:strokeWidth="1.1"
+        android:pathData="M120,56 A64,64 0 1,0 120,184 A64,64 0 1,0 120,56 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#2C2C35"
+        android:strokeWidth="1.1"
+        android:pathData="M120,70 A50,50 0 1,0 120,170 A50,50 0 1,0 120,70 Z" />
+    <!-- Brushed dark-grey center label -->
+    <path
+        android:fillColor="#34343E"
+        android:pathData="M120,86 A34,34 0 1,0 120,154 A34,34 0 1,0 120,86 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#454552"
+        android:strokeWidth="1.2"
+        android:pathData="M120,86.6 A33.4,33.4 0 1,0 120,153.4 A33.4,33.4 0 1,0 120,86.6 Z" />
+    <!-- Center spindle ring & hole -->
+    <path
+        android:fillColor="#16161A"
+        android:pathData="M120,111 A9,9 0 1,0 120,129 A9,9 0 1,0 120,111 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#4A4A57"
+        android:strokeWidth="1"
+        android:pathData="M120,111 A9,9 0 1,0 120,129 A9,9 0 1,0 120,111 Z" />
+</vector>

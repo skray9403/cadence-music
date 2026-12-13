@@ -33,6 +33,7 @@ import com.cadence.music.model.Album
 import com.cadence.music.model.LibraryFilter
 import com.cadence.music.model.PlaybackPosition
 import com.cadence.music.model.PlayerUiState
+import com.cadence.music.model.RecentSearchEntry
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
@@ -198,7 +199,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 var chartShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
                 var appleCharts: Pair<List<YtCollection>, List<YtCollection>> = emptyList<YtCollection>() to emptyList()
                 coroutineScope {
-                    val hDef = async { runCatching { InnerTube.home(maxPages = 2) }.getOrDefault(emptyList()) }
+                    val hDef = async { runCatching { InnerTube.home(maxPages = 4) }.getOrDefault(emptyList()) }
                     val eDef = async { runCatching { InnerTube.explore() }.getOrDefault(emptyList()) }
                     val cDef = async { runCatching { InnerTube.charts() }.getOrDefault(emptyList()) }
                     val aDef = async { runCatching { AppleMusicMatcher.fetchCuratedHomeCharts() }.getOrDefault(emptyList<YtCollection>() to emptyList()) }
@@ -239,23 +240,37 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
 
                 val (appleTopAlbums, appleCuratedPlaylists) = appleCharts
+                // Keep Live performances / recorded sessions prioritized so they are never truncated
+                val liveShelves = baseShelves.filter {
+                    it.title.contains("live", ignoreCase = true) ||
+                        it.title.contains("session", ignoreCase = true) ||
+                        it.title.contains("performance", ignoreCase = true)
+                }
+                val nonLiveShelves = baseShelves.filterNot { it in liveShelves }
+
                 val mappedShelves = buildList {
                     if (historySongs.isNotEmpty()) {
                         add(YtShelf(title = "Listen Again", tracks = historySongs))
                     }
-                    // Personalized YouTube Home shelves first so Home matches your listening taste
-                    addAll(baseShelves.take(3))
+                    // Unified personalized + curated shelves with zero platform branding
+                    addAll(nonLiveShelves.take(4))
                     if (likedPlaylists.isNotEmpty()) {
-                        add(YtShelf(title = "Your YouTube Playlists", collections = likedPlaylists))
+                        add(YtShelf(title = "Your Playlists", collections = likedPlaylists))
+                    }
+                    if (likedAlbums.isNotEmpty()) {
+                        add(YtShelf(title = "Saved Albums", collections = likedAlbums))
                     }
                     if (appleCuratedPlaylists.isNotEmpty()) {
-                        add(YtShelf(title = "Apple Curated Playlists", collections = appleCuratedPlaylists))
+                        add(YtShelf(title = "Curated Playlists", collections = appleCuratedPlaylists))
                     }
                     if (appleTopAlbums.isNotEmpty()) {
-                        add(YtShelf(title = "Top Albums on Apple Music", collections = appleTopAlbums))
+                        add(YtShelf(title = "New & Top Albums", collections = appleTopAlbums))
                     }
-                    addAll(baseShelves.drop(3))
-                }.take(10)
+                    if (liveShelves.isNotEmpty()) {
+                        addAll(liveShelves)
+                    }
+                    addAll(nonLiveShelves.drop(4))
+                }.distinctBy { it.title.lowercase() }.take(16)
 
                 val songsFlat = (historySongs + mappedShelves.flatMap { it.tracks }).distinctBy { it.ytVideoId ?: it.id }
                 val colsFlat = (likedAlbums + likedPlaylists + mappedShelves.flatMap { it.collections }).distinctBy { it.browseId }
@@ -1417,6 +1432,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val clean = query.trim()
         if (clean.length < 2) return
         viewModelScope.launch { runCatching { prefsRepo.addSearchHistory(clean) } }
+    }
+
+    fun recordRecentSearch(entry: RecentSearchEntry) {
+        viewModelScope.launch { runCatching { prefsRepo.addRecentSearch(entry) } }
     }
 
     fun removeSearchHistory(query: String) {

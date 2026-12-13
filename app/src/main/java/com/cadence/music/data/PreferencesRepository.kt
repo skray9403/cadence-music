@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.CadencePreferences
+import com.cadence.music.model.RecentSearchEntry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -125,24 +126,37 @@ class PreferencesRepository(private val context: Context) {
     suspend fun addSearchHistory(query: String) {
         val clean = query.trim().replace("\n", " ")
         if (clean.length < 2) return
+        addRecentSearch(RecentSearchEntry(type = "QUERY", targetId = clean, title = clean))
+    }
+
+    suspend fun addRecentSearch(entry: RecentSearchEntry) {
+        if (entry.title.isBlank() || entry.targetId.isBlank()) return
+        val key = "${entry.type}:${entry.targetId.lowercase()}"
         context.cadenceDataStore.edit { prefs ->
             val existing = prefs[Keys.SEARCH_HISTORY].orEmpty()
                 .split("\n")
                 .map { it.trim() }
-                .filter { it.isNotBlank() && !it.equals(clean, ignoreCase = true) }
-            val updated = (listOf(clean) + existing).take(12).joinToString("\n")
+                .filter { it.isNotBlank() }
+                .map { RecentSearchEntry.decode(it) }
+                .filterNot { "${it.type}:${it.targetId.lowercase()}" == key }
+            val updated = (listOf(entry) + existing).take(15).joinToString("\n") { it.encode() }
             prefs[Keys.SEARCH_HISTORY] = updated
         }
     }
 
-    suspend fun removeSearchHistory(query: String) {
-        val target = query.trim()
+    suspend fun removeSearchHistory(keyOrTitle: String) {
+        val target = keyOrTitle.trim()
         context.cadenceDataStore.edit { prefs ->
             val updated = prefs[Keys.SEARCH_HISTORY].orEmpty()
                 .split("\n")
                 .map { it.trim() }
-                .filter { it.isNotBlank() && !it.equals(target, ignoreCase = true) }
-                .joinToString("\n")
+                .filter { it.isNotBlank() }
+                .map { RecentSearchEntry.decode(it) }
+                .filterNot {
+                    "${it.type}:${it.targetId}".equals(target, ignoreCase = true) ||
+                        it.title.equals(target, ignoreCase = true)
+                }
+                .joinToString("\n") { it.encode() }
             prefs[Keys.SEARCH_HISTORY] = updated
         }
     }

@@ -36,12 +36,7 @@ import com.cadence.music.R
 import com.cadence.music.ui.theme.LocalCadenceMotion
 
 @DrawableRes
-fun editorialCoverRes(paletteKey: String): Int = when (paletteKey) {
-    "cobalt" -> R.drawable.cover_nocturne
-    "amber" -> R.drawable.cover_amber
-    "sage" -> R.drawable.cover_emerald
-    else -> R.drawable.cover_eclipse
-}
+fun editorialCoverRes(paletteKey: String): Int = R.drawable.placeholder_vinyl_disc
 
 @Composable
 fun ArtworkThumb(
