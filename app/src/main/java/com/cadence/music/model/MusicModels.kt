@@ -221,6 +221,7 @@ data class PlaybackPosition(
         get() = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
 }
 
+@Immutable
 data class PlayerUiState(
     val tracks: List<Track> = emptyList(),
     val albums: List<Album> = emptyList(),

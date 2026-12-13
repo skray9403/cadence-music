@@ -14,10 +14,10 @@ private fun com.cadence.music.audio.dsp.AutoEqImportDialog(onDismiss: kotlin.Fun
 
 @Composable
 public fun com.cadence.music.audio.dsp.DspRackCard(config: com.cadence.music.audio.dsp.CadenceDspConfig, isUsbBitPerfectActive: kotlin.Boolean, onUpdate: kotlin.Function1<com.cadence.music.audio.dsp.CadenceDspConfig, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
-  skippable: false
+  skippable: true
   restartable: true
   params:
-    - config: RUNTIME (requires runtime check)
+    - config: STABLE (marked @Stable or @Immutable)
     - isUsbBitPerfectActive: STABLE (primitive type)
     - onUpdate: STABLE (function type)
     - modifier: STABLE (marked @Stable or @Immutable)
@@ -86,7 +86,7 @@ public fun com.cadence.music.ui.CadenceRoot(uiState: com.cadence.music.model.Pla
   skippable: false
   restartable: true
   params:
-    - uiState: RUNTIME (requires runtime check)
+    - uiState: STABLE (marked @Stable or @Immutable)
     - viewModel: UNSTABLE (has mutable properties or unstable members)
     - isExpandedWidth: STABLE (primitive type)
     - isTabletop: STABLE (primitive type)
@@ -250,11 +250,11 @@ public fun com.cadence.music.ui.navigation.rememberNavKey(initialKey: androidx.n
 
 @Composable
 public fun com.cadence.music.ui.screens.AlbumDetailScreen(albumId: kotlin.Long, uiState: com.cadence.music.model.PlayerUiState, bottomInsetPadding: androidx.compose.ui.unit.Dp, onBack: kotlin.Function0<kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>): kotlin.Unit
-  skippable: false
+  skippable: true
   restartable: true
   params:
     - albumId: STABLE (primitive type)
-    - uiState: RUNTIME (requires runtime check)
+    - uiState: STABLE (marked @Stable or @Immutable)
     - bottomInsetPadding: STABLE (marked @Stable or @Immutable)
     - onBack: STABLE (function type)
     - onPlayTrack: STABLE (function type)
@@ -335,7 +335,7 @@ public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music
   skippable: false
   restartable: true
   params:
-    - uiState: RUNTIME (requires runtime check)
+    - uiState: STABLE (marked @Stable or @Immutable)
     - reselectEvents: RUNTIME (requires runtime check)
     - scrollConnection: RUNTIME (requires runtime check)
     - bottomInsetPadding: STABLE (marked @Stable or @Immutable)
@@ -416,7 +416,7 @@ public fun com.cadence.music.ui.screens.NowPlayingSheet(uiState: com.cadence.mus
   skippable: false
   restartable: true
   params:
-    - uiState: RUNTIME (requires runtime check)
+    - uiState: STABLE (marked @Stable or @Immutable)
     - playbackPositionFlow: RUNTIME (requires runtime check)
     - isTabletop: STABLE (primitive type)
     - onDismiss: STABLE (function type)
@@ -527,7 +527,7 @@ public fun com.cadence.music.ui.screens.SearchScreen(uiState: com.cadence.music.
   skippable: false
   restartable: true
   params:
-    - uiState: RUNTIME (requires runtime check)
+    - uiState: STABLE (marked @Stable or @Immutable)
     - scrollConnection: RUNTIME (requires runtime check)
     - bottomInsetPadding: STABLE (marked @Stable or @Immutable)
     - onQueryChange: STABLE (function type)
@@ -554,10 +554,10 @@ private fun com.cadence.music.ui.screens.SearchTrackRow(track: com.cadence.music
 
 @Composable
 public fun com.cadence.music.ui.screens.SettingsScreen(uiState: com.cadence.music.model.PlayerUiState, bottomInsetPadding: androidx.compose.ui.unit.Dp, onBack: kotlin.Function0<kotlin.Unit>, onSelectBlurStrength: kotlin.Function1<kotlin.Float, kotlin.Unit>, onToggleAppleMusicCrossMatch: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onToggleUsbDirectAudio: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onYouTubeSignIn: kotlin.Function1<kotlin.String, kotlin.Unit>, onYouTubeSignOut: kotlin.Function0<kotlin.Unit>, onRequestUsbPermission: kotlin.Function0<kotlin.Unit>, dspConfig: com.cadence.music.audio.dsp.CadenceDspConfig, onUpdateDspConfig: kotlin.Function1<com.cadence.music.audio.dsp.CadenceDspConfig, kotlin.Unit>, onSelectThemeMode: kotlin.Function1<com.cadence.music.model.AppThemeMode, kotlin.Unit>, onToggleBreathingBackdrop: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onSelectCrossfadeSeconds: kotlin.Function1<kotlin.Int, kotlin.Unit>, onToggleGaplessPlayback: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onToggleCleanStudioGuard: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onSelectSmartCacheCapGb: kotlin.Function1<kotlin.Int, kotlin.Unit>, onImportPlaylistUrl: kotlin.Function1<kotlin.String, kotlin.Unit>, onSaveAppleMusicToken: kotlin.Function1<kotlin.String, kotlin.Unit>): kotlin.Unit
-  skippable: false
+  skippable: true
   restartable: true
   params:
-    - uiState: RUNTIME (requires runtime check)
+    - uiState: STABLE (marked @Stable or @Immutable)
     - bottomInsetPadding: STABLE (marked @Stable or @Immutable)
     - onBack: STABLE (function type)
     - onSelectBlurStrength: STABLE (function type)
@@ -566,7 +566,7 @@ public fun com.cadence.music.ui.screens.SettingsScreen(uiState: com.cadence.musi
     - onYouTubeSignIn: STABLE (function type)
     - onYouTubeSignOut: STABLE (function type)
     - onRequestUsbPermission: STABLE (function type)
-    - dspConfig: RUNTIME (requires runtime check)
+    - dspConfig: STABLE (marked @Stable or @Immutable)
     - onUpdateDspConfig: STABLE (function type)
     - onSelectThemeMode: STABLE (function type)
     - onToggleBreathingBackdrop: STABLE (function type)

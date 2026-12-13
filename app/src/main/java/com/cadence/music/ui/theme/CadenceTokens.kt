@@ -1,5 +1,11 @@
 package com.cadence.music.ui.theme
 
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 
@@ -67,5 +73,27 @@ object CadenceTokens {
             bottomEnd = RowOuterRadius,
         )
         else -> RoundedCornerShape(RowInnerRadius)
+    }
+}
+
+
+/** iOS UIScrollView-inspired low-friction fling coasting shared across Home, Search, Lyrics & Queue. */
+fun iosFlingBehavior(): FlingBehavior = object : FlingBehavior {
+    private val decay = exponentialDecay<Float>(frictionMultiplier = 0.72f)
+    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+        if (kotlin.math.abs(initialVelocity) <= 1f) return initialVelocity
+        var velocityLeft = initialVelocity
+        var lastValue = 0f
+        AnimationState(
+            initialValue = 0f,
+            initialVelocity = initialVelocity,
+        ).animateDecay(decay) {
+            val delta = value - lastValue
+            val consumed = scrollBy(delta)
+            lastValue = value
+            velocityLeft = velocity
+            if (kotlin.math.abs(delta - consumed) > 0.5f) cancelAnimation()
+        }
+        return velocityLeft
     }
 }

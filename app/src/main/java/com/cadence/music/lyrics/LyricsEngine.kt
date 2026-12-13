@@ -26,6 +26,7 @@ import java.net.URLEncoder
 import java.util.Collections
 
 @Serializable
+@Immutable
 data class WordTiming(
     val text: String,
     val startMs: Long,

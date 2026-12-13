@@ -2270,8 +2270,10 @@ private fun LyricsPanel(
         }
     }
 
+    val iosFling = remember { com.cadence.music.ui.theme.iosFlingBehavior() }
     LazyColumn(
         state = listState,
+        flingBehavior = iosFling,
         modifier = Modifier
             .fillMaxSize()
             .testTag("lyrics_list")
@@ -2569,12 +2571,14 @@ private fun QueuePanel(
             color = Dim,
         )
         Spacer(Modifier.height(8.dp))
+        val queueFling = remember { com.cadence.music.ui.theme.iosFlingBehavior() }
         LazyColumn(
             Modifier
                 .fillMaxWidth()
                 .heightIn(max = 360.dp)
                 .fadingEdges(),
             contentPadding = PaddingValues(bottom = 12.dp),
+            flingBehavior = queueFling,
         ) {
             itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { idx, track ->
                 val haptic = LocalHapticFeedback.current

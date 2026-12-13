@@ -214,18 +214,57 @@ object YtPremiumResolver {
         activeCookie = cookie
 
         val timeoutMs = if (hasWarmedUp) 8_000L else 12_000L
-        Log.i(TAG, "Starting WebView capture for $videoId (timeout=${timeoutMs}ms, preferAac=$preferAac)")
+        Log.i(TAG, "Starting WebView capture for $videoId (spaBooted=$spaBooted, timeout=${timeoutMs}ms, preferAac=$preferAac)")
 
         mainHandler.removeCallbacks(idleReleaseRunnable)
+        val fastPathSignal = CompletableDeferred<Boolean>()
         withContext(Dispatchers.Main) {
             syncCookies(cookie)
             val wv = webView ?: createWebView(appContext).also { webView = it }
             wv.onResume()
             wv.resumeTimers()
-            wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+            if (spaBooted) {
+                val js = """
+                    (function(){
+                      window.__cadencePreferAac = ${if (preferAac) "true" else "false"};
+                      var p = document.getElementById('movie_player');
+                      if (!p) {
+                        var ym = document.querySelector('ytmusic-player');
+                        p = ym && (ym.playerApi_ || ym.playerApi && ym.playerApi());
+                      }
+                      if (p && typeof p.loadVideoById === 'function') {
+                        p.loadVideoById('$videoId');
+                        return 'OK';
+                      }
+                      return 'NO_PLAYER';
+                    })();
+                """.trimIndent()
+                wv.evaluateJavascript(js) { res ->
+                    val ok = res?.contains("OK") == true
+                    if (!ok) {
+                        wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+                    }
+                    fastPathSignal.complete(ok)
+                }
+            } else {
+                wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+                fastPathSignal.complete(false)
+            }
         }
 
-        val result = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: fallbackCapture
+        val usedLoadVideo = withTimeoutOrNull(500L) { fastPathSignal.await() } == true
+        val result = if (usedLoadVideo) {
+            withTimeoutOrNull(1_500L) { deferred.await() } ?: run {
+                Log.d(TAG, "loadVideoById fallback to full watch load for $videoId")
+                withContext(Dispatchers.Main) {
+                    webView?.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+                }
+                withTimeoutOrNull(timeoutMs) { deferred.await() }
+            }
+        } else {
+            withTimeoutOrNull(timeoutMs) { deferred.await() }
+        } ?: fallbackCapture
+
         if (result != null) {
             hasWarmedUp = true
             spaBooted = true

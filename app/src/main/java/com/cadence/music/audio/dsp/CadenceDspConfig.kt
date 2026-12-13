@@ -1,4 +1,5 @@
 package com.cadence.music.audio.dsp
+import androidx.compose.runtime.Immutable
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,6 +17,7 @@ import kotlin.math.pow
 enum class PeqFilterType { PK, LSC, HSC }
 
 @Serializable
+@Immutable
 data class PeqFilter(
     val type: PeqFilterType = PeqFilterType.PK,
     val freqHz: Double = 1000.0,
@@ -25,6 +27,7 @@ data class PeqFilter(
 )
 
 @Serializable
+@Immutable
 data class CadenceDspConfig(
     val enabled: Boolean = false,
     val bypassOnBitPerfectUsb: Boolean = true,

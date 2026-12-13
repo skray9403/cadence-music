@@ -1,10 +1,12 @@
 package com.cadence.music.playback
+import androidx.compose.runtime.Immutable
 
 import com.cadence.music.model.Track
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+@Immutable
 data class ResolvedAudioInfo(
     val videoId: String,
     val shortLabel: String,
@@ -12,6 +14,7 @@ data class ResolvedAudioInfo(
     val loudnessDb: Float? = null,
 )
 
+@Immutable
 data class LivePlaybackSnapshot(
     val track: Track? = null,
     val isPlaying: Boolean = false,

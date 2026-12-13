@@ -123,7 +123,9 @@ fun SearchScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
+    val iosFling = remember { com.cadence.music.ui.theme.iosFlingBehavior() }
     LazyColumn(
+        flingBehavior = iosFling,
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollConnection)

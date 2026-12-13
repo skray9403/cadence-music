@@ -188,27 +188,7 @@ fun LibraryScreen(
         }
     }
 
-    val iosFling = remember {
-        object : FlingBehavior {
-            private val decay = exponentialDecay<Float>(frictionMultiplier = 0.72f)
-            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
-                if (kotlin.math.abs(initialVelocity) <= 1f) return initialVelocity
-                var velocityLeft = initialVelocity
-                var lastValue = 0f
-                AnimationState(
-                    initialValue = 0f,
-                    initialVelocity = initialVelocity,
-                ).animateDecay(decay) {
-                        val delta = value - lastValue
-                        val consumed = scrollBy(delta)
-                        lastValue = value
-                        velocityLeft = velocity
-                        if (kotlin.math.abs(delta - consumed) > 0.5f) cancelAnimation()
-                }
-                return velocityLeft
-            }
-        }
-    }
+    val iosFling = remember { com.cadence.music.ui.theme.iosFlingBehavior() }
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
