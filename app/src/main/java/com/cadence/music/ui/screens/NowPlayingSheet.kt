@@ -1424,24 +1424,40 @@ private fun FullBleedArtwork(
 
         // Solid edgeColor canvas behind tall motion poster so the poster's bottom edge
         // dissolves into the exact same color with zero possible horizontal seam on any aspect ratio.
-        if (isTallMotion && sharpAlpha > 0.01f) {
+        if (isTallMotion) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = sharpAlpha }
                     .background(motionDissolveColor),
             )
-        }
-
-        if (isTallMotion) {
+            val heroKey = "cadence_np_card_$data"
+            val heroStaticRequest = remember(data) {
+                ImageRequest.Builder(context)
+                    .data(data)
+                    .size(1080)
+                    .memoryCacheKey(heroKey)
+                    .placeholderMemoryCacheKey(heroKey)
+                    .transformations(TrimBlackBarsTransformation())
+                    .crossfade(false)
+                    .build()
+            }
             Box(
                 artModifier
                     .fillMaxWidth()
                     .aspectRatio(CoverAspect)
-                    .clipToBounds()
-                    .graphicsLayer { alpha = sharpAlpha },
+                    .clipToBounds(),
                 contentAlignment = Alignment.TopCenter,
             ) {
+                // Crisp pre-warmed static artwork visible immediately from frame 0 (zero blur->sharp reload flash)
+                AsyncImage(
+                    model = heroStaticRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    filterQuality = FilterQuality.High,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                // Starts animating the moment sheet reaches full screen; blends smoothly on onRenderedFirstFrame
                 if (sharp) {
                     MotionPosterLayer(
                         url = motionPosterUrl!!,

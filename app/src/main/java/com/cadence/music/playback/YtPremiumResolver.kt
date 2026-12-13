@@ -202,8 +202,9 @@ object YtPremiumResolver {
                     val expiresIn = hookMeta?.expiresInSec?.takeIf { it > 120L } ?: 21_540L
 
                     val cleanUrl = stripQueryParams(captured.url, setOf("range", "ump", "srfvp", "rbuf", "rn"))
-                    if (!probeValidAudioStream(cleanUrl)) {
-                        Log.w(TAG, "Captured URL for $videoId failed container header check (likely UMP/403); falling back")
+                    val hasSignedUmp = Uri.parse(cleanUrl).getQueryParameter("ump") != null
+                    if (hasSignedUmp && !probeValidAudioStream(cleanUrl)) {
+                        Log.w(TAG, "Captured URL for $videoId has signed UMP and failed header check; falling back")
                         return@coroutineScope null
                     }
                     Log.i(TAG, "Captured $videoId itag=${captured.itag} (${bitrate / 1000}kbps, $mime, loudness=$loudnessDb)")

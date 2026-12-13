@@ -131,33 +131,6 @@ import com.cadence.music.ui.theme.LocalCadenceMotion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-/**
- * Syncotube-style clip-morphing shape: keeps NowPlayingSheet laid out at full viewport size
- * (zero squishing/reflow) while smoothly interpolating the clip outline from the miniplayer's
- * measured screen Rect to full screen.
- */
-private class PlayerSheetClipShape(
-    private val collapsedRectProvider: () -> Rect,
-    private val expandedCornerPx: Float,
-    private val progressProvider: () -> Float,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val p = progressProvider().coerceIn(0f, 1f)
-        if (p >= 0.995f) return Outline.Rectangle(Rect(Offset.Zero, size))
-        val collapsed = collapsedRectProvider()
-        if (collapsed == Rect.Zero || collapsed.width <= 0f || collapsed.height <= 0f) {
-            return Outline.Rounded(RoundRect(Rect(Offset.Zero, size), CornerRadius(expandedCornerPx, expandedCornerPx)))
-        }
-        val rect = lerp(collapsed, Rect(Offset.Zero, size), p)
-        val collapsedCorner = (collapsed.height * 0.5f).coerceAtLeast(24f)
-        val r = collapsedCorner + (expandedCornerPx - collapsedCorner) * p
-        return Outline.Rounded(RoundRect(rect, CornerRadius(r, r)))
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -800,14 +773,7 @@ fun CadenceRoot(
                 }
 
 
-                // Layer 3: Smooth miniplayer-to-fullscreen clip-morph (emerges from & collapses back into miniBounds)
-                val morphClipShape = remember {
-                    PlayerSheetClipShape(
-                        collapsedRectProvider = { miniBounds },
-                        expandedCornerPx = 0f,
-                        progressProvider = { sheetProgress.value },
-                    )
-                }
+                // Layer 3: Apple-style GPU container morph — full width near top, contracts width near bottom into miniplayer
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
@@ -816,13 +782,23 @@ fun CadenceRoot(
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
                                 val hasMini = miniBounds != Rect.Zero && miniBounds.width > 0f && miniBounds.height > 0f
                                 val settled = p >= 0.995f
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
                                 if (hasMini) {
+                                    val bottomPhase = ((0.55f - p) / 0.55f).coerceIn(0f, 1f)
+                                    val contract = bottomPhase * bottomPhase
+                                    val targetScale = (miniBounds.width / size.width.coerceAtLeast(1f)).coerceIn(0.86f, 0.96f)
+                                    val sc = 1f - (1f - targetScale) * contract
+                                    scaleX = sc
+                                    scaleY = sc
                                     translationX = 0f
-                                    translationY = (1f - p) * 24f
-                                    shape = morphClipShape
+                                    val targetY = (miniBounds.top - size.height * 0.04f).coerceIn(size.height * 0.62f, size.height * 0.92f)
+                                    translationY = (1f - p) * targetY
+                                    shape = playerSheetShape
                                     clip = !settled
-                                    alpha = (p / 0.16f).coerceIn(0f, 1f)
+                                    alpha = (p / 0.22f).coerceIn(0f, 1f)
                                 } else {
+                                    scaleX = 1f
+                                    scaleY = 1f
                                     translationX = 0f
                                     translationY = (1f - p) * size.height
                                     shape = playerSheetShape
