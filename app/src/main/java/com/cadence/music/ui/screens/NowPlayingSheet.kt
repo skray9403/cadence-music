@@ -2302,16 +2302,6 @@ private fun LyricsPanel(
                 spring(dampingRatio = 0.72f, stiffness = waveStiffness),
                 label = "ly",
             )
-            val blurDpState = animateDpAsState(
-                targetValue = when {
-                    isActive || isManualScrolling -> 0.dp
-                    distance == 1 -> 1.6.dp
-                    distance == 2 -> 3.0.dp
-                    else -> 4.4.dp
-                },
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = 620f),
-                label = "lblur",
-            )
 
             // Draw-phase-only 60-120fps fluid karaoke clock (zero Compose recompositions per frame)
             val karaokeTickState = remember { mutableLongStateOf(0L) }
@@ -2345,12 +2335,6 @@ private fun LyricsPanel(
                         scaleY = scaleState.value
                         translationY = liftYState.value
                         transformOrigin = TransformOrigin(0f, 0.5f)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val bPx = blurDpState.value.toPx()
-                            renderEffect = if (bPx > 0.5f) {
-                                BlurEffect(bPx, bPx, TileMode.Decal)
-                            } else null
-                        }
                     }
                     .combinedClickable(
                         onClick = {
@@ -2733,8 +2717,8 @@ private fun Modifier.fadingEdges(): Modifier = this
         drawRect(
             brush = Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.06f to Color.Black,
-                0.82f to Color.Black,
+                0.10f to Color.Black,
+                0.80f to Color.Black,
                 1f to Color.Transparent,
             ),
             blendMode = BlendMode.DstIn,
