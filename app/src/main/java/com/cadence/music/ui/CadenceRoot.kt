@@ -161,7 +161,7 @@ fun CadenceRoot(
 
     // Pre-warm BOTH exact Now Playing card (1080px) & backdrop (544px) with matching cache keys so opening never reloads
     val prewarmContext = LocalContext.current
-    LaunchedEffect(uiState.currentTrack?.artUri, uiState.currentTrack?.paletteKey) {
+    LaunchedEffect(uiState.currentTrack?.artUri, uiState.currentTrack?.paletteKey, uiState.currentTrack?.motionPosterUrl) {
         val t = uiState.currentTrack ?: return@LaunchedEffect
         val artData: Any = t.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(t.paletteKey)
         val loader = SingletonImageLoader.get(prewarmContext)
@@ -174,6 +174,16 @@ fun CadenceRoot(
                 .transformations(TrimBlackBarsTransformation())
                 .build(),
         )
+        com.cadence.music.catalog.AppleMusicMatcher.getPreviewFrameUrl(t.motionPosterUrl)?.let { previewUrl ->
+            val previewKey = "cadence_np_motion_preview_$previewUrl"
+            loader.enqueue(
+                ImageRequest.Builder(prewarmContext)
+                    .data(previewUrl)
+                    .size(1080)
+                    .memoryCacheKey(previewKey)
+                    .build(),
+            )
+        }
         val bgKey = "cadence_np_bg_${artData}_0.068"
         loader.enqueue(
             ImageRequest.Builder(prewarmContext)

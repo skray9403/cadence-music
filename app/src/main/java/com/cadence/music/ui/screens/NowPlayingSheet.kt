@@ -23,6 +23,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
@@ -1430,14 +1433,30 @@ private fun FullBleedArtwork(
                     .fillMaxSize()
                     .background(motionDissolveColor),
             )
-            val heroKey = "cadence_np_card_$data"
-            val heroStaticRequest = remember(data) {
+            val cleanMotionUrl = remember(motionPosterUrl) {
+                com.cadence.music.catalog.AppleMusicMatcher.stripMotionTag(motionPosterUrl.orEmpty())
+            }
+            val cachedVideoFrame = remember(cleanMotionUrl, sharp) {
+                MotionPosterFrameCache.get(cleanMotionUrl)
+            }
+            val previewFrameUrl = remember(motionPosterUrl) {
+                com.cadence.music.catalog.AppleMusicMatcher.getPreviewFrameUrl(motionPosterUrl)
+            }
+            val heroSource: Any = previewFrameUrl ?: data
+            val heroKey = if (previewFrameUrl != null) {
+                "cadence_np_motion_preview_$previewFrameUrl"
+            } else {
+                "cadence_np_card_$data"
+            }
+            val heroStaticRequest = remember(heroSource, heroKey) {
                 ImageRequest.Builder(context)
-                    .data(data)
+                    .data(heroSource)
                     .size(1080)
                     .memoryCacheKey(heroKey)
                     .placeholderMemoryCacheKey(heroKey)
-                    .transformations(TrimBlackBarsTransformation())
+                    .apply {
+                        if (previewFrameUrl == null) transformations(TrimBlackBarsTransformation())
+                    }
                     .crossfade(false)
                     .build()
             }
@@ -1446,21 +1465,33 @@ private fun FullBleedArtwork(
                     .fillMaxWidth()
                     .aspectRatio(CoverAspect)
                     .clipToBounds(),
-                contentAlignment = Alignment.TopCenter,
+                contentAlignment = Alignment.Center,
             ) {
-                // Crisp pre-warmed static artwork visible immediately from frame 0 (zero blur->sharp reload flash)
-                AsyncImage(
-                    model = heroStaticRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    filterQuality = FilterQuality.High,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                // Starts animating the moment sheet reaches full screen; blends smoothly on onRenderedFirstFrame
+                // Pixel-exact frozen video frame (after 1st play) or Apple Music 3:4 previewFrame (1st open) — matches RESIZE_MODE_ZOOM with zero jump
+                if (cachedVideoFrame != null) {
+                    Image(
+                        bitmap = cachedVideoFrame,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.Center,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                } else {
+                    AsyncImage(
+                        model = heroStaticRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.Center,
+                        filterQuality = FilterQuality.High,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                // Starts animating the moment sheet reaches full screen; blends seamlessly from frozen frame -> motion
                 if (sharp) {
                     MotionPosterLayer(
                         url = motionPosterUrl!!,
+                        hasExactPoster = cachedVideoFrame != null || previewFrameUrl != null,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -2784,16 +2815,30 @@ private fun ForceLightSystemBars() {
 
 
 @Composable
+private object MotionPosterFrameCache {
+    private val cache = android.util.LruCache<String, ImageBitmap>(6)
+    fun get(url: String): ImageBitmap? = if (url.isBlank()) null else cache.get(url)
+    fun put(url: String, frame: ImageBitmap) {
+        if (url.isNotBlank()) cache.put(url, frame)
+    }
+}
+
 internal fun MotionPosterLayer(
     url: String,
     modifier: Modifier = Modifier,
+    hasExactPoster: Boolean = false,
 ) {
     val context = LocalContext.current
     val cleanUrl = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.stripMotionTag(url) }
     val isTall = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(url) }
     val tallFailedState = LocalTallMotionFailed.current
     var videoReady by remember(cleanUrl) { mutableStateOf(false) }
-    val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(340), label = "motionAlpha")
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val videoAlpha by animateFloatAsState(
+        targetValue = if (videoReady) 1f else 0f,
+        animationSpec = tween(if (hasExactPoster) 90 else 220),
+        label = "motionAlpha",
+    )
 
     val exoPlayer = remember(cleanUrl) {
         val trackSelector = DefaultTrackSelector(context).apply {
@@ -2810,6 +2855,25 @@ internal fun MotionPosterLayer(
                 addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         videoReady = true
+                        val pv = playerViewRef
+                        if (pv != null && MotionPosterFrameCache.get(cleanUrl) == null) {
+                            pv.post {
+                                runCatching {
+                                    val tv = pv.videoSurfaceView as? TextureView
+                                    val tvW = tv?.width ?: 0
+                                    val tvH = tv?.height ?: 0
+                                    val bmp = if (tv != null && tvW > 0 && tvH > 0) {
+                                        val scale = (720f / tvW.coerceAtLeast(1)).coerceAtMost(1f)
+                                        tv.getBitmap((tvW * scale).toInt().coerceAtLeast(64), (tvH * scale).toInt().coerceAtLeast(64))
+                                    } else {
+                                        null
+                                    }
+                                    if (bmp != null) {
+                                        MotionPosterFrameCache.put(cleanUrl, bmp.asImageBitmap())
+                                    }
+                                }
+                            }
+                        }
                     }
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         if (playbackState == Player.STATE_READY && !isPlaying) {
@@ -2840,9 +2904,11 @@ internal fun MotionPosterLayer(
                 clipChildren = true
                 clipToPadding = true
                 player = exoPlayer
+                playerViewRef = this
             }
         },
         update = { view ->
+            playerViewRef = view
             if (view.player !== exoPlayer) {
                 view.player = exoPlayer
             }

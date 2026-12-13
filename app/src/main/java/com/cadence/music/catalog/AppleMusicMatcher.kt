@@ -565,18 +565,41 @@ object AppleMusicMatcher {
         conn.inputStream.bufferedReader().use { it.readText() }.also { conn.disconnect() }
     }.getOrNull()
 
+    private val motionPreviewFrames = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    fun getPreviewFrameUrl(motionUrl: String?): String? {
+        if (motionUrl.isNullOrBlank()) return null
+        return motionPreviewFrames[stripMotionTag(motionUrl)]
+    }
+
+    private fun formatPreviewFrameUrl(rawUrl: String?, w: Int, h: Int): String? {
+        val raw = rawUrl?.takeIf { it.startsWith("http") } ?: return null
+        return raw
+            .replace("{w}", w.toString())
+            .replace("{h}", h.toString())
+            .replace("{f}", "jpg")
+            .replace("{c}", "sr")
+    }
+
     private fun extractEditorialVideoUrl(ev: JSONObject?): String? {
         if (ev == null) return null
-        val tall = listOf("motionDetailTall", "motionTallVideo3x4")
-            .firstNotNullOfOrNull { k ->
-                ev.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+        for (k in listOf("motionDetailTall", "motionTallVideo3x4")) {
+            val obj = ev.optJSONObject(k) ?: continue
+            val video = obj.optString("video").takeIf { it.startsWith("http") } ?: continue
+            formatPreviewFrameUrl(obj.optJSONObject("previewFrame")?.optString("url"), 1080, 1440)?.let {
+                motionPreviewFrames[video] = it
             }
-        if (tall != null) return tall
-        val square = listOf("motionDetailSquare", "motionSquareVideo1x1")
-            .firstNotNullOfOrNull { k ->
-                ev.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+            return video
+        }
+        for (k in listOf("motionDetailSquare", "motionSquareVideo1x1")) {
+            val obj = ev.optJSONObject(k) ?: continue
+            val video = obj.optString("video").takeIf { it.startsWith("http") } ?: continue
+            formatPreviewFrameUrl(obj.optJSONObject("previewFrame")?.optString("url"), 1080, 1080)?.let {
+                motionPreviewFrames[video] = it
             }
-        return square?.let { "$it$SQUARE_MOTION_SUFFIX" }
+            return "$video$SQUARE_MOTION_SUFFIX"
+        }
+        return null
     }
 
     private fun fetchMotionPosterM3u8(albumUrl: String): String? {
