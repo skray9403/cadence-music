@@ -2814,7 +2814,6 @@ private fun ForceLightSystemBars() {
 }
 
 
-@Composable
 private object MotionPosterFrameCache {
     private val cache = android.util.LruCache<String, ImageBitmap>(6)
     fun get(url: String): ImageBitmap? = if (url.isBlank()) null else cache.get(url)
@@ -2823,6 +2822,7 @@ private object MotionPosterFrameCache {
     }
 }
 
+@Composable
 internal fun MotionPosterLayer(
     url: String,
     modifier: Modifier = Modifier,
