@@ -41,6 +41,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -183,9 +188,31 @@ fun LibraryScreen(
         }
     }
 
+    val iosFling = remember {
+        object : FlingBehavior {
+            private val decay = exponentialDecay<Float>(frictionMultiplier = 0.72f)
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                if (kotlin.math.abs(initialVelocity) <= 1f) return initialVelocity
+                var velocityLeft = initialVelocity
+                var lastValue = 0f
+                AnimationState(
+                    initialValue = 0f,
+                    initialVelocity = initialVelocity,
+                ).animateDecay(decay) {
+                        val delta = value - lastValue
+                        val consumed = scrollBy(delta)
+                        lastValue = value
+                        velocityLeft = velocity
+                        if (kotlin.math.abs(delta - consumed) > 0.5f) cancelAnimation()
+                }
+                return velocityLeft
+            }
+        }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
+        flingBehavior = iosFling,
         modifier = Modifier
             .fillMaxSize()
             .testTag("playlist_tracks")

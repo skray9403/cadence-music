@@ -758,7 +758,8 @@ fun CadenceRoot(
                                     sheetProgress.value > 0.22f -> 1f
                                     else -> 0f
                                 }
-                                sheetProgress.animateTo(target, sheetSpring)
+                                val initVel = (velocityUp / dragSpanPx).coerceIn(-10f, 10f)
+                                sheetProgress.animateTo(target, sheetSpring, initialVelocity = initVel)
                             }
                         },
                         miniAlpha = 1f,
@@ -782,11 +783,15 @@ fun CadenceRoot(
                 }
 
 
-                // Layer 3: Opaque iOS Sheet-Stack slide + continuous 0dp->36dp corner rounding (zero ghosting)
-                if (isPlayerVisible) {
+                // Layer 3: Pre-mounted iOS Sheet-Stack slide (eliminates frame-1 cold-compose spike on expand)
+                val isPlayerMotionActive by remember(hasSong) {
+                    derivedStateOf { hasSong && sheetProgress.value >= 0.85f }
+                }
+                if (hasSong) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(if (!isPlayerVisible) Modifier.semantics { invisibleToUser() } else Modifier)
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
                                 translationX = 0f
@@ -794,7 +799,7 @@ fun CadenceRoot(
                                 val settled = p >= 0.995f
                                 shape = playerSheetShape
                                 clip = !settled
-                                alpha = 1f
+                                alpha = if (p > 0.004f) 1f else 0f
                             },
                     ) {
                         NowPlayingSheet(
@@ -838,7 +843,7 @@ fun CadenceRoot(
                                 viewModel.openAlbumForTrack(track)
                             },
                             artModifier = Modifier,
-                            shown = isPlayerSettled,
+                            shown = isPlayerMotionActive,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
                                     val next = (sheetProgress.value - (dy * 1.12f) / dragSpanPx).coerceIn(0f, 1f)
@@ -853,7 +858,8 @@ fun CadenceRoot(
                                         sheetProgress.value < 0.78f -> 0f
                                         else -> 1f
                                     }
-                                    sheetProgress.animateTo(target, sheetSpring)
+                                    val initVel = (velocityUp / dragSpanPx).coerceIn(-10f, 10f)
+                                sheetProgress.animateTo(target, sheetSpring, initialVelocity = initVel)
                                 }
                             },
                         )

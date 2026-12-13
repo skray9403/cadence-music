@@ -64,7 +64,11 @@ object YtPremiumResolver {
     @Volatile private var activeCookie: String = ""
     @Volatile private var cookiesSyncedHash: Int = 0
     @Volatile private var hasWarmedUp: Boolean = false
+    @Volatile private var spaBooted: Boolean = false
     @Volatile private var lastHookMeta: HookMeta? = null
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val idleReleaseRunnable = Runnable { release() }
+    private const val IDLE_DESTROY_MS = 5 * 60_000L
 
     val loudnessCache = ConcurrentHashMap<String, Float>()
     private val resolvedCache = ConcurrentHashMap<String, StreamInfo>()
@@ -97,17 +101,21 @@ object YtPremiumResolver {
     }
 
     fun release() {
-        android.os.Handler(android.os.Looper.getMainLooper()).post {
+        mainHandler.removeCallbacks(idleReleaseRunnable)
+        mainHandler.post {
             activeCapture = null
             fallbackCapture = null
             hasWarmedUp = false
+            spaBooted = false
             runCatching {
                 webView?.stopLoading()
                 webView?.loadUrl("about:blank")
                 webView?.onPause()
+                webView?.pauseTimers()
                 webView?.destroy()
             }
             webView = null
+            Log.i(TAG, "Released idle WebView renderer")
         }
     }
 
@@ -205,32 +213,71 @@ object YtPremiumResolver {
         activePreferAac = preferAac
         activeCookie = cookie
 
-        val timeoutMs = if (hasWarmedUp) 8_000L else 12_000L
-        Log.i(TAG, "Starting WebView capture for $videoId (timeout=${timeoutMs}ms, preferAac=$preferAac)")
+        val timeoutMs = if (spaBooted) 6_000L else if (hasWarmedUp) 8_000L else 12_000L
+        Log.i(TAG, "Starting WebView capture for $videoId (spaBooted=$spaBooted, timeout=${timeoutMs}ms, preferAac=$preferAac)")
 
+        mainHandler.removeCallbacks(idleReleaseRunnable)
+        var usedSpaNav = false
         withContext(Dispatchers.Main) {
             syncCookies(cookie)
             val wv = webView ?: createWebView(appContext).also { webView = it }
             wv.onResume()
             wv.resumeTimers()
-            wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+            if (spaBooted) {
+                usedSpaNav = true
+                val navJs = """
+                    (function(){
+                      window.__cadencePreferAac = ${if (preferAac) "true" else "false"};
+                      var app = document.querySelector('ytmusic-app');
+                      if (app) {
+                        var ev = new CustomEvent('yt-navigate', {
+                          bubbles: true,
+                          composed: true,
+                          detail: { endpoint: { watchEndpoint: { videoId: '$videoId' } } }
+                        });
+                        app.dispatchEvent(ev);
+                        return 'SPA_OK';
+                      }
+                      return 'NO_APP';
+                    })();
+                """.trimIndent()
+                wv.evaluateJavascript(navJs, null)
+            } else {
+                wv.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+            }
         }
 
-        val result = withTimeoutOrNull(timeoutMs) { deferred.await() } ?: fallbackCapture
-        if (result != null) hasWarmedUp = true
+        var result = if (usedSpaNav) {
+            withTimeoutOrNull(2_500L) { deferred.await() } ?: run {
+                // Fallback to full watch load if in-page SPA nav didn't trigger player
+                Log.d(TAG, "SPA nav fallback to full load for $videoId")
+                withContext(Dispatchers.Main) {
+                    webView?.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+                }
+                withTimeoutOrNull(timeoutMs) { deferred.await() }
+            }
+        } else {
+            withTimeoutOrNull(timeoutMs) { deferred.await() }
+        } ?: fallbackCapture
+
+        if (result != null) {
+            hasWarmedUp = true
+            spaBooted = true
+        }
 
         withContext(Dispatchers.Main) {
             activeCapture = null
             fallbackCapture = null
             runCatching {
                 webView?.evaluateJavascript(
-                    "document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;e.pause();e.removeAttribute('src');e.load();});",
+                    "document.querySelectorAll('video,audio').forEach(function(e){e.muted=true;e.pause();});",
                     null,
                 )
-                webView?.stopLoading()
-                webView?.loadUrl("about:blank")
+                // Freeze WebView timers & rendering immediately (0% idle CPU) while keeping base.js warm in V8
                 webView?.onPause()
+                webView?.pauseTimers()
             }
+            mainHandler.postDelayed(idleReleaseRunnable, IDLE_DESTROY_MS)
         }
         return result
     }
@@ -258,14 +305,14 @@ object YtPremiumResolver {
         val nonceAttr = if (!nonce.isNullOrBlank()) """ nonce="$nonce"""" else ""
         val js = """
             (function(){
-              var preferAac = ${if (preferAac) "true" else "false"};
+              window.__cadencePreferAac = ${if (preferAac) "true" else "false"};
               function filterPlayerJson(text) {
                 try {
                   var d = JSON.parse(text);
                   var fmts = d && d.streamingData && d.streamingData.adaptiveFormats;
                   if (!Array.isArray(fmts)) return text;
                   var audios = fmts.filter(function(f){ return f && f.mimeType && f.mimeType.indexOf('audio/') === 0; });
-                  var want = preferAac ? [141, 774] : [774, 141];
+                  var want = window.__cadencePreferAac ? [141, 774] : [774, 141];
                   var best = null;
                   for (var i = 0; i < want.length; i++) {
                     for (var j = 0; j < audios.length; j++) {

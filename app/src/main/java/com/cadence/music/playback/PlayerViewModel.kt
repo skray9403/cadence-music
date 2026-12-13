@@ -845,7 +845,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (prefs.ytCookie.isNotBlank()) {
                         fetchYouTubeAccountInfo()
                         viewModelScope.launch(Dispatchers.IO) {
-                            kotlinx.coroutines.delay(2_500L)
+                            kotlinx.coroutines.delay(5_000L)
                             YtPremiumResolver.warmUp(getApplication())
                         }
                     } else {
@@ -986,16 +986,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var prefetchJob: Job? = null
 
     private fun prefetchNextPremiumTrack(current: Track) {
-        if (!InnerTube.isLoggedIn) return
+        val ctx = getApplication<Application>()
+        val mc = controller
+        val nextItem = if (mc != null && mc.mediaItemCount > 1) {
+            val nextIdx = mc.currentMediaItemIndex + 1
+            if (nextIdx in 0 until mc.mediaItemCount) mc.getMediaItemAt(nextIdx) else null
+        } else null
         val list = _uiState.value.tracks
         val idx = list.indexOfFirst { it.id == current.id }
-        val nextVid = if (idx >= 0 && idx + 1 < list.size) list[idx + 1].ytVideoId else null
-        if (nextVid.isNullOrBlank() || nextVid == current.ytVideoId) return
+        val fallbackTrack = if (idx >= 0 && idx + 1 < list.size) list[idx + 1] else null
+
+        val nextVid = nextItem?.mediaId?.takeIf { it.length == 11 && it != current.ytVideoId }
+            ?: fallbackTrack?.ytVideoId?.takeIf { it != current.ytVideoId }
+        val nextArt = nextItem?.mediaMetadata?.artworkUri?.toString()
+            ?: fallbackTrack?.artUri
+
+        if (!nextArt.isNullOrBlank()) {
+            runCatching {
+                val req = coil3.request.ImageRequest.Builder(ctx).data(nextArt).build()
+                coil3.SingletonImageLoader.get(ctx).enqueue(req)
+            }
+        }
+        if (!InnerTube.isLoggedIn || nextVid.isNullOrBlank()) return
         prefetchJob?.cancel()
         prefetchJob = viewModelScope.launch(Dispatchers.IO) {
-            kotlinx.coroutines.delay(1_800L)
+            kotlinx.coroutines.delay(1_500L)
             val preferAac = com.cadence.music.audio.dsp.CadenceDspStore.current().preferAacOnBluetooth
-            YtPremiumResolver.prefetch(getApplication(), nextVid, preferAac)
+            YtPremiumResolver.prefetch(ctx, nextVid, preferAac)
         }
     }
 
