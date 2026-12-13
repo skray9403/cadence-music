@@ -268,25 +268,46 @@ object LyricsRepository {
         // 2. In-memory LRU hit
         lruCache[key]?.let { return@withContext it }
 
-        // 3. Local .lrc file auto-matcher
-        findLocalLrc(track)?.let { localDoc ->
+        // 3. Local .lrc file auto-matcher (checks app-private cache + Music folders)
+        findLocalLrc(context, track)?.let { localDoc ->
             lruCache[key] = localDoc
             return@withContext localDoc
         }
 
-        // 4a. LyricsPlus v2 (Apple Music / Musixmatch true word & syllable-synced JSON, no API key)
+        // Helper: reject studio lyrics whose timeline is wildly mismatched from the playing cut
+        // (e.g. a 2:46 studio master vs a 3:24 music video / live cut with a 35s intro).
+        fun isDurationCompatible(doc: LyricsDocument): Boolean {
+            if (track.durationMs < 30_000L || doc.lines.isEmpty()) return true
+            val lastEndMs = doc.lines.maxOf { it.endMs }
+            if (lastEndMs < 20_000L) return true
+            // Studio lyrics shouldn't end >28s before the track ends OR run >10s past the track end
+            val diff = track.durationMs - lastEndMs
+            return diff in -10_000L..28_000L
+        }
+
+        var mismatchedAppleFallback: LyricsDocument? = null
+
+        // 4a. LyricsPlus v2 (Apple Music / Musixmatch true word & syllable-synced JSON, duration-matched)
         fetchLyricsPlusWordLyrics(track)?.let { lpDoc ->
-            lruCache[key] = lpDoc
-            return@withContext lpDoc
+            if (isDurationCompatible(lpDoc)) {
+                lruCache[key] = lpDoc
+                return@withContext lpDoc
+            } else {
+                mismatchedAppleFallback = lpDoc
+            }
         }
 
         // 4b. Apple Music TTML fallback (boidu.dev cached hits)
         fetchAppleTtmlLyrics(track)?.let { ttmlDoc ->
-            lruCache[key] = ttmlDoc
-            return@withContext ttmlDoc
+            if (isDurationCompatible(ttmlDoc)) {
+                lruCache[key] = ttmlDoc
+                return@withContext ttmlDoc
+            } else if (mismatchedAppleFallback == null) {
+                mismatchedAppleFallback = ttmlDoc
+            }
         }
 
-        // 5. YouTube Music InnerTube fallback (strict Apple Music -> YouTube Music chain)
+        // 5. YouTube Music InnerTube fallback (exact videoId match — prevents desynced studio lyrics on live/MV cuts)
         val videoId = track.ytVideoId
         if (videoId != null) {
             val yt = runCatching { InnerTube.lyrics(videoId) }.getOrNull()
@@ -296,6 +317,11 @@ object LyricsRepository {
                     return@withContext ytDoc
                 }
             }
+        }
+
+        mismatchedAppleFallback?.let {
+            lruCache[key] = it
+            return@withContext it
         }
 
         // 7. Embedded sample track lyrics
@@ -315,8 +341,9 @@ object LyricsRepository {
         null
     }
 
-    private fun findLocalLrc(track: Track): LyricsDocument? {
+    private fun findLocalLrc(context: Context, track: Track): LyricsDocument? {
         val dirs = listOfNotNull(
+            File(context.filesDir, "cadence_lyrics"),
             Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
             File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Lyrics"),
             File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Cadence"),
@@ -350,7 +377,10 @@ object LyricsRepository {
             .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
         val qTitle = java.net.URLEncoder.encode(cleanTitle, "UTF-8")
         val qArtist = java.net.URLEncoder.encode(primaryArtist, "UTF-8")
-        val url = java.net.URL("https://lyricsplus.binimum.org/v2/lyrics/get?title=$qTitle&artist=$qArtist")
+        val durSec = (track.durationMs / 1000L).takeIf { it in 20L..1200L }
+        val qAlbum = track.album.trim().takeIf { it.isNotBlank() && !it.equals("YouTube Music", ignoreCase = true) }?.let { "&album=" + java.net.URLEncoder.encode(it, "UTF-8") }.orEmpty()
+        val qDur = durSec?.let { "&duration=$it" }.orEmpty()
+        val url = java.net.URL("https://lyricsplus.binimum.org/v2/lyrics/get?title=$qTitle&artist=$qArtist$qAlbum$qDur")
         val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 8000
             readTimeout = 10000

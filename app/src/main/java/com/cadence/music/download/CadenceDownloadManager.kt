@@ -378,23 +378,21 @@ object CadenceDownloadManager {
 
     private suspend fun exportSidecarAssets(context: Context, track: Track) {
         val baseName = sanitizeFileName("${track.artist} - ${track.title}")
+        // Store lyrics & cover art in app-private storage (hidden from Gallery/MediaStore)
+        // while keeping the downloaded audio files in public userspace (Music/Cadence).
+        val privateLrcDir = File(context.filesDir, "cadence_lyrics").apply { mkdirs() }
+        val privateCoverDir = File(context.filesDir, "cadence_covers").apply { mkdirs() }
 
-        // 1. Export synced .lrc lyrics into Music/Cadence/
+        // 1. Cache synced .lrc lyrics in app-private storage
         runCatching {
             val doc = LyricsRepository.resolveLyrics(context, track)
             if (doc != null && doc.lines.isNotEmpty()) {
                 val lrcText = LrcParser.exportLrc(doc, track.title, track.artist)
-                writePublicDocument(
-                    context = context,
-                    subDir = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_MUSIC_SUBDIR",
-                    fileName = "$baseName.lrc",
-                    mimeType = "text/plain",
-                    bytes = lrcText.toByteArray(Charsets.UTF_8),
-                )
+                File(privateLrcDir, "$baseName.lrc").writeText(lrcText, Charsets.UTF_8)
             }
         }
 
-        // 2. Export hi-res cover art into Music/Cadence/Covers/
+        // 2. Cache hi-res cover art in app-private storage (never indexed by Android Gallery)
         val artUrl = track.artUri?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return
         runCatching {
             val conn = (URL(artUrl).openConnection() as HttpURLConnection).apply {
@@ -404,13 +402,7 @@ object CadenceDownloadManager {
             val bytes = conn.inputStream.use { it.readBytes() }
             conn.disconnect()
             if (bytes.size > 512) {
-                writePublicDocument(
-                    context = context,
-                    subDir = "${Environment.DIRECTORY_DOWNLOADS}/$PUBLIC_MUSIC_SUBDIR/Covers",
-                    fileName = "$baseName.jpg",
-                    mimeType = "image/jpeg",
-                    bytes = bytes,
-                )
+                File(privateCoverDir, "$baseName.jpg").writeBytes(bytes)
             }
         }
     }
