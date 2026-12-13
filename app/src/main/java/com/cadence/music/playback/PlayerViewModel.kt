@@ -44,6 +44,7 @@ import com.cadence.music.model.YtShelf
 import com.cadence.music.nectar.IncomingHandoff
 import com.cadence.music.nectar.NectarLinkManager
 import com.cadence.music.nectar.NectarPeer
+import com.cadence.music.nectar.RemotePlaybackState
 import com.enes.innertube.InnerTube
 import com.enes.innertube.hiResThumbnail
 import com.enes.innertube.models.CollectionItem
@@ -96,6 +97,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         scope = viewModelScope,
         onIncomingHandoff = ::handleIncomingNectarHandoff,
         onIncomingCommand = ::handleIncomingNectarCommand,
+        getLocalPlaybackState = ::snapshotLocalPlaybackState,
+        onRemoteStateSync = ::applyRemoteNectarState,
     )
 
     init {
@@ -1504,6 +1507,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipNext() {
+        if (_uiState.value.nectarLink.activePeer != null) {
+            nectarLinkManager.sendRemoteCommand("next")
+            return
+        }
         val state = _uiState.value
         val cur = state.currentTrack
         val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
@@ -1537,6 +1544,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun skipPrevious() {
+        if (_uiState.value.nectarLink.activePeer != null) {
+            nectarLinkManager.sendRemoteCommand("previous")
+            return
+        }
         val state = _uiState.value
         val cur = state.currentTrack
         val list = if (cur?.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
@@ -1730,14 +1741,31 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun nectarReturnToPhone() {
-        nectarLinkManager.returnToPhone {
-            controller?.play()
-            _uiState.update { it.copy(isPlaying = true) }
+        nectarLinkManager.returnToPhone { remoteState ->
+            viewModelScope.launch {
+                val remoteVid = remoteState?.activeVideoId
+                val curVid = _uiState.value.currentTrack?.ytVideoId
+                if (remoteVid != null && remoteVid != curVid) {
+                    val match = _uiState.value.ytQueue.firstOrNull { it.ytVideoId == remoteVid }
+                    if (match != null) {
+                        playTrack(match)
+                        if (remoteState.positionMs > 0L) {
+                            awaitReadyAndSeek(remoteVid, remoteState.positionMs, playAfter = true)
+                        }
+                        return@launch
+                    }
+                }
+                if (remoteState != null && remoteState.positionMs > 0L) {
+                    controller?.seekTo(remoteState.positionMs)
+                    _playbackPosition.value = _playbackPosition.value.copy(positionMs = remoteState.positionMs)
+                }
+                controller?.play()
+                _uiState.update { it.copy(isPlaying = true) }
+            }
         }
     }
 
     fun nectarRescan() {
-        nectarLinkManager.start()
         nectarLinkManager.rescan()
     }
 
@@ -2029,15 +2057,74 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(ytQueue = handoff.queue) }
             }
             playTrack(target)
-            if (handoff.positionMs > 0L) {
-                delay(400L)
-                controller?.seekTo(handoff.positionMs)
-                _playbackPosition.value = _playbackPosition.value.copy(positionMs = handoff.positionMs)
+            if (handoff.positionMs > 0L || !handoff.isPlaying) {
+                awaitReadyAndSeek(
+                    expectedVideoId = handoff.activeVideoId,
+                    positionMs = handoff.positionMs,
+                    playAfter = handoff.isPlaying,
+                )
             }
-            if (!handoff.isPlaying) {
-                controller?.pause()
-                _uiState.update { it.copy(isPlaying = false) }
+        }
+    }
+
+    private suspend fun awaitReadyAndSeek(
+        expectedVideoId: String,
+        positionMs: Long,
+        playAfter: Boolean,
+    ) {
+        repeat(80) {
+            if (_uiState.value.currentTrack?.ytVideoId != expectedVideoId) return
+            val c = controller
+            if (c != null && c.playbackState == Player.STATE_READY) {
+                if (positionMs > 0L) {
+                    c.seekTo(positionMs)
+                    _playbackPosition.value = _playbackPosition.value.copy(positionMs = positionMs)
+                }
+                if (playAfter) {
+                    c.play()
+                    _uiState.update { it.copy(isPlaying = true) }
+                } else {
+                    c.pause()
+                    _uiState.update { it.copy(isPlaying = false) }
+                }
+                return
             }
+            delay(100L)
+        }
+    }
+
+    private fun snapshotLocalPlaybackState(): RemotePlaybackState {
+        val st = _uiState.value
+        val pos = _playbackPosition.value
+        val cur = st.currentTrack
+        return RemotePlaybackState(
+            activeVideoId = cur?.ytVideoId,
+            positionMs = pos.positionMs.coerceAtLeast(0L),
+            durationMs = pos.durationMs.coerceAtLeast(st.durationMs).coerceAtLeast(0L),
+            isPlaying = st.isPlaying,
+            title = cur?.title,
+            artist = cur?.artist,
+        )
+    }
+
+    private fun applyRemoteNectarState(remote: RemotePlaybackState) {
+        if (_uiState.value.nectarLink.activePeer == null) return
+        val dur = remote.durationMs.takeIf { it > 0L }
+            ?: _playbackPosition.value.durationMs.coerceAtLeast(_uiState.value.durationMs)
+        _playbackPosition.value = PlaybackPosition(
+            positionMs = remote.positionMs.coerceAtMost(dur.coerceAtLeast(remote.positionMs)),
+            durationMs = dur,
+        )
+        _uiState.update { st ->
+            val matchedTrack = remote.activeVideoId?.let { vid ->
+                if (st.currentTrack?.ytVideoId == vid) st.currentTrack
+                else st.ytQueue.firstOrNull { it.ytVideoId == vid }
+            }
+            st.copy(
+                currentTrack = matchedTrack ?: st.currentTrack,
+                isPlaying = remote.isPlaying,
+                durationMs = if (dur > 0L) dur else st.durationMs,
+            )
         }
     }
 

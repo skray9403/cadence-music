@@ -89,6 +89,12 @@ fun NectarLinkInlinePanel(
     var manualHostPort by remember { mutableStateOf("") }
     var showManualIp by remember { mutableStateOf(false) }
 
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (!state.isScanning && state.localEndpoint.isBlank()) {
+            onRescan()
+        }
+    }
+
     // Total rows in the segmented output group:
     // Row 0 = This Phone & Bluetooth, Rows 1..N = discovered peers (or 1 compact status row when empty)
     val peerRowCount = if (state.peers.isEmpty()) 1 else state.peers.size
