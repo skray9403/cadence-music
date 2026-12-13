@@ -1491,7 +1491,6 @@ private fun FullBleedArtwork(
                 if (sharp) {
                     MotionPosterLayer(
                         url = motionPosterUrl!!,
-                        hasExactPoster = cachedVideoFrame != null || previewFrameUrl != null,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
@@ -2826,11 +2825,14 @@ private object MotionPosterFrameCache {
 internal fun MotionPosterLayer(
     url: String,
     modifier: Modifier = Modifier,
-    hasExactPoster: Boolean = false,
 ) {
     val context = LocalContext.current
     val cleanUrl = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.stripMotionTag(url) }
     val isTall = remember(url) { com.cadence.music.catalog.AppleMusicMatcher.isTallMotionPoster(url) }
+    val hasExactPoster = remember(cleanUrl, url) {
+        MotionPosterFrameCache.get(cleanUrl) != null ||
+            com.cadence.music.catalog.AppleMusicMatcher.getPreviewFrameUrl(url) != null
+    }
     val tallFailedState = LocalTallMotionFailed.current
     var videoReady by remember(cleanUrl) { mutableStateOf(false) }
     var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
