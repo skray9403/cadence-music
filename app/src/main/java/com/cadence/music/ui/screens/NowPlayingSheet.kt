@@ -293,11 +293,10 @@ fun NowPlayingSheet(
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
     val palette = rememberPearArtworkPaletteTarget(current.artUri, current.paletteKey)
+    // Song-by-song luminous glass accent harmonized to the artwork's edge/sky color
+    // (crisp ice-white on blue skies, soft blush-white on pastel covers — never muddy peach/salmon)
     val albumAccent by animateColorAsState(
-        targetValue = run {
-            val base = if (palette.tint != Color.White) palette.tint else palette.top
-            if (base.luminance() < 0.24f) lerp(base, Color.White, 0.48f) else base
-        },
+        targetValue = lerp(Color.White, palette.edgeColor, 0.16f),
         animationSpec = LocalCadenceMotion.current.defaultEffects(),
         label = "albumAccent",
     )
