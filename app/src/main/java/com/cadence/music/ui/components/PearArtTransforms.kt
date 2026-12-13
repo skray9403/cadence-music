@@ -323,7 +323,7 @@ private val DefaultPearPalette = PearArtworkPalette(
 )
 
 @Composable
-fun rememberPearArtworkPalette(
+fun rememberPearArtworkPaletteTarget(
     artUri: String?,
     paletteKey: String,
 ): PearArtworkPalette {
@@ -332,10 +332,6 @@ fun rememberPearArtworkPalette(
     var target by remember { mutableStateOf(DefaultPearPalette) }
 
     LaunchedEffect(data) {
-        if (data == null) {
-            target = DefaultPearPalette
-            return@LaunchedEffect
-        }
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val request = ImageRequest.Builder(context)
@@ -353,6 +349,15 @@ fun rememberPearArtworkPalette(
         target = extracted
     }
 
+    return target
+}
+
+@Composable
+fun rememberPearArtworkPalette(
+    artUri: String?,
+    paletteKey: String,
+): PearArtworkPalette {
+    val target = rememberPearArtworkPaletteTarget(artUri, paletteKey)
     val spec = tween<Color>(900)
     val top by animateColorAsState(target.top, spec, label = "pearTop")
     val bottom by animateColorAsState(target.bottom, spec, label = "pearBottom")

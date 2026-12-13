@@ -10,12 +10,17 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.drawBehind
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -87,12 +92,19 @@ fun AgslFluidNowPlayingBackdrop(
     val deepLow = remember(bottomColor) { deepenForMood(bottomColor, 0.09f) }
     val baseColor = remember(deepLow) { lerp(deepLow, Color(0xFF060507), 0.62f) }
 
-    val c1 by animateColorAsState(deepTop, motion.defaultEffects(), label = "agslC1")
-    val c2 by animateColorAsState(deepMid, motion.defaultEffects(), label = "agslC2")
-    val c3 by animateColorAsState(deepLow, motion.defaultEffects(), label = "agslC3")
-    val base by animateColorAsState(baseColor, motion.defaultEffects(), label = "agslBase")
+    // Keep animated Color/Float values as State handles and read .value strictly in the draw phase
+    // so 120 Hz shader/palette frames produce 0 main-thread recompositions.
+    val c1State = animateColorAsState(deepTop, motion.defaultEffects(), label = "agslC1")
+    val c2State = animateColorAsState(deepMid, motion.defaultEffects(), label = "agslC2")
+    val c3State = animateColorAsState(deepLow, motion.defaultEffects(), label = "agslC3")
+    val baseState = animateColorAsState(baseColor, motion.defaultEffects(), label = "agslBase")
 
-    val time = if (animateMotion && isPlaying && !motion.reducedMotion) {
+    val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val isResumed = lifecycleState.isAtLeast(Lifecycle.State.RESUMED)
+    val shouldAnimate = animateMotion && isPlaying && !motion.reducedMotion && isResumed
+
+    val staticTimeState = remember { mutableFloatStateOf(1.2f) }
+    val timeState: State<Float> = if (shouldAnimate) {
         val infinite = rememberInfiniteTransition(label = "agslTime")
         infinite.animateFloat(
             initialValue = 0f,
@@ -102,9 +114,9 @@ fun AgslFluidNowPlayingBackdrop(
                 repeatMode = RepeatMode.Restart,
             ),
             label = "uTime",
-        ).value
+        )
     } else {
-        1.2f
+        staticTimeState
     }
 
     val shader = remember {
@@ -118,6 +130,11 @@ fun AgslFluidNowPlayingBackdrop(
     if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val brush = remember(shader) { ShaderBrush(shader) }
         Canvas(modifier = modifier.fillMaxSize()) {
+            val c1 = c1State.value
+            val c2 = c2State.value
+            val c3 = c3State.value
+            val base = baseState.value
+            val time = timeState.value
             val ok = runCatching {
                 shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
                 shader.setFloatUniform("uTime", time)
@@ -134,16 +151,18 @@ fun AgslFluidNowPlayingBackdrop(
             }
         }
     } else {
-        Box(
+        Spacer(
             modifier = modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(c1, c2, base),
-                        center = Offset(260f, 320f),
-                        radius = 1280f,
-                    ),
-                ),
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(c1State.value, c2State.value, baseState.value),
+                            center = Offset(260f, 320f),
+                            radius = 1280f,
+                        ),
+                    )
+                },
         )
     }
 }

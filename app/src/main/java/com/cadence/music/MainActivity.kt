@@ -25,7 +25,7 @@ import androidx.window.layout.WindowInfoTracker
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.ui.CadenceRoot
 import androidx.compose.ui.graphics.Color
-import com.cadence.music.ui.components.rememberPearArtworkPalette
+import com.cadence.music.ui.components.rememberPearArtworkPaletteTarget
 import com.cadence.music.ui.theme.CadenceTheme
 
 class MainActivity : ComponentActivity() {
@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val activeTrack = uiState.currentTrack
-            val activePalette = rememberPearArtworkPalette(activeTrack?.artUri, activeTrack?.paletteKey ?: "cobalt")
+            val activePalette = rememberPearArtworkPaletteTarget(activeTrack?.artUri, activeTrack?.paletteKey ?: "cobalt")
             val dynamicSeed = if (activeTrack != null) {
                 if (activePalette.tint != Color.White) activePalette.tint else activePalette.top
             } else null

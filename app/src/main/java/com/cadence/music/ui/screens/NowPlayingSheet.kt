@@ -203,7 +203,7 @@ import com.cadence.music.ui.components.PearBlurredImage
 import com.cadence.music.ui.components.ProgressiveArtTransformation
 import com.cadence.music.ui.components.TrimBlackBarsTransformation
 import com.cadence.music.ui.components.editorialCoverRes
-import com.cadence.music.ui.components.rememberPearArtworkPalette
+import com.cadence.music.ui.components.rememberPearArtworkPaletteTarget
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -293,7 +293,7 @@ fun NowPlayingSheet(
 ) {
     val current = uiState.currentTrack ?: return
     val isFavorite = current.id in uiState.favoriteIds
-    val palette = rememberPearArtworkPalette(current.artUri, current.paletteKey)
+    val palette = rememberPearArtworkPaletteTarget(current.artUri, current.paletteKey)
     val albumAccent by animateColorAsState(
         targetValue = run {
             val base = if (palette.tint != Color.White) palette.tint else palette.top
