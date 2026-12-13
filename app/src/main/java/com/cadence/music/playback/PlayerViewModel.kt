@@ -38,6 +38,8 @@ import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.model.YtCollectionDetail
+import com.cadence.music.model.HomeMoodChip
+import com.cadence.music.model.ShelfStyle
 import com.cadence.music.model.YtShelf
 import com.cadence.music.nectar.IncomingHandoff
 import com.cadence.music.nectar.NectarLinkManager
@@ -82,6 +84,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var localTracks: List<Track> = emptyList()
     private var lastAppliedCookie: String? = null
     private var dspRestored = false
+    private var homeContinuationToken: String? = null
+    private var activeHomeChipParams: String? = null
+    private var homeLoadJob: Job? = null
+    private var loadMoreHomeJob: Job? = null
 
     private val usbAudioController = UsbAudioController(application.applicationContext)
 
@@ -187,117 +193,281 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshYouTubeHome() {
-        loadYouTubeMusicHome()
+        loadYouTubeMusicHome(chipParams = activeHomeChipParams, chipTitle = _uiState.value.selectedHomeChip)
     }
 
-    private fun loadYouTubeMusicHome() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isLoadingYtHome = true) }
-            val (shelves, allSongs, allCollections) = withContext(Dispatchers.IO) {
-                var homeShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
-                var exploreShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
-                var chartShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
-                var appleCharts: Pair<List<YtCollection>, List<YtCollection>> = emptyList<YtCollection>() to emptyList()
-                coroutineScope {
-                    val hDef = async { runCatching { InnerTube.home(maxPages = 4) }.getOrDefault(emptyList()) }
-                    val eDef = async { runCatching { InnerTube.explore() }.getOrDefault(emptyList()) }
-                    val cDef = async { runCatching { InnerTube.charts() }.getOrDefault(emptyList()) }
-                    val aDef = async { runCatching { AppleMusicMatcher.fetchCuratedHomeCharts() }.getOrDefault(emptyList<YtCollection>() to emptyList()) }
-                    homeShelves = hDef.await()
-                    exploreShelves = eDef.await()
-                    chartShelves = cDef.await()
-                    appleCharts = aDef.await()
-                }
-                val historySongs = if (InnerTube.isLoggedIn) {
-                    runCatching { InnerTube.history().take(18).map { it.toCadenceTrack() } }.getOrDefault(emptyList())
-                } else emptyList()
-                val likedPlaylists = if (InnerTube.isLoggedIn) {
-                    runCatching { InnerTube.library("FEmusic_liked_playlists").map { it.toYtCollection() } }.getOrDefault(emptyList())
-                } else emptyList()
-                val likedAlbums = if (InnerTube.isLoggedIn) {
-                    runCatching { InnerTube.library("FEmusic_liked_albums").map { it.toYtCollection() } }.getOrDefault(emptyList())
-                } else emptyList()
+    fun selectHomeChip(chip: HomeMoodChip?) {
+        val current = _uiState.value.selectedHomeChip
+        val nextChip = if (chip == null || chip.title == current) null else chip
+        activeHomeChipParams = nextChip?.params
+        _uiState.update { it.copy(selectedHomeChip = nextChip?.title) }
+        loadYouTubeMusicHome(chipParams = nextChip?.params, chipTitle = nextChip?.title)
+    }
 
-                val merged = (homeShelves + exploreShelves + chartShelves)
-                    .filter { it.items.isNotEmpty() }
-                    .distinctBy { it.title.lowercase() }
+    private fun inferShelfStyle(title: String, tracks: List<Track>, collections: List<YtCollection>): ShelfStyle {
+        val lower = title.lowercase()
+        return when {
+            lower.contains("live") || lower.contains("session") || lower.contains("performance") || lower.contains("concert") ->
+                ShelfStyle.LIVE_WIDE
+            lower.contains("listen again") ->
+                ShelfStyle.LISTEN_AGAIN_GRID
+            (lower.contains("quick pick") || lower.contains("trending song") || lower.contains("songs for you") || lower.contains("start radio")) && tracks.size >= 4 && collections.isEmpty() ->
+                ShelfStyle.QUICK_PICKS_ROWS
+            lower.contains("top pick") || lower.contains("made for you") || lower.contains("mixed for you") ->
+                ShelfStyle.TOP_PICKS_HERO
+            else -> ShelfStyle.STANDARD
+        }
+    }
 
-                val baseShelves = merged.mapNotNull { shelf ->
-                    val songs = shelf.items.filterIsInstance<SongItem>()
-                        .distinctBy { it.id }
-                        .take(18)
-                        .map { it.toCadenceTrack() }
-                    val cols = shelf.items.filterIsInstance<CollectionItem>()
+    private fun mapFeedShelf(shelf: com.enes.innertube.models.FeedShelf): YtShelf? {
+        val songs = shelf.items.filterIsInstance<SongItem>()
+            .distinctBy { it.id }
+            .take(20)
+            .map { it.toCadenceTrack() }
+        val cols = shelf.items.filterIsInstance<CollectionItem>()
+            .distinctBy { it.browseId }
+            .take(16)
+            .map { it.toYtCollection() }
+        if (songs.isEmpty() && cols.isEmpty()) return null
+        val title = shelf.title.ifBlank { "Recommended" }
+        return YtShelf(
+            title = title,
+            tracks = songs,
+            collections = cols,
+            style = inferShelfStyle(title, songs, cols),
+        )
+    }
+
+    private fun loadYouTubeMusicHome(chipParams: String? = null, chipTitle: String? = null) {
+        homeLoadJob?.cancel()
+        loadMoreHomeJob?.cancel()
+        homeLoadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingYtHome = true, isLoadingMoreHome = false) }
+            val result = withContext(Dispatchers.IO) {
+                if (chipParams != null) {
+                    val feed = runCatching { InnerTube.homeFeed(chipParams, maxPages = 4) }
+                        .getOrDefault(com.enes.innertube.models.HomeFeed(emptyList(), emptyList(), null))
+                    val mapped = feed.shelves
+                        .filter { it.items.isNotEmpty() }
+                        .distinctBy { it.title.lowercase() }
+                        .mapNotNull(::mapFeedShelf)
+                    val songsFlat = mapped.flatMap { it.tracks }.distinctBy { it.ytVideoId ?: it.id }
+                    val colsFlat = mapped.flatMap { it.collections }.distinctBy { it.browseId }
+                    val chips = feed.chips.map { HomeMoodChip(it.title, it.params) }
+                    HomeLoadBundle(
+                        shelves = mapped,
+                        allSongs = songsFlat,
+                        allCollections = colsFlat,
+                        chips = chips,
+                        continuation = feed.continuation,
+                    )
+                } else {
+                    var homeFeed = com.enes.innertube.models.HomeFeed(emptyList(), emptyList(), null)
+                    var exploreShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
+                    var chartShelves: List<com.enes.innertube.models.FeedShelf> = emptyList()
+                    var appleCharts: Pair<List<YtCollection>, List<YtCollection>> = emptyList<YtCollection>() to emptyList()
+                    var historySongs: List<Track> = emptyList()
+                    var likedPlaylists: List<YtCollection> = emptyList()
+                    var likedAlbums: List<YtCollection> = emptyList()
+
+                    coroutineScope {
+                        val hDef = async {
+                            runCatching { InnerTube.homeFeed(null, maxPages = 4) }
+                                .getOrDefault(com.enes.innertube.models.HomeFeed(emptyList(), emptyList(), null))
+                        }
+                        val eDef = async { runCatching { InnerTube.explore() }.getOrDefault(emptyList()) }
+                        val cDef = async { runCatching { InnerTube.charts() }.getOrDefault(emptyList()) }
+                        val aDef = async { runCatching { AppleMusicMatcher.fetchCuratedHomeCharts() }.getOrDefault(emptyList<YtCollection>() to emptyList()) }
+                        val histDef = async {
+                            if (InnerTube.isLoggedIn) runCatching { InnerTube.history().take(20).map { it.toCadenceTrack() } }.getOrDefault(emptyList())
+                            else emptyList()
+                        }
+                        val lpDef = async {
+                            if (InnerTube.isLoggedIn) runCatching { InnerTube.library("FEmusic_liked_playlists").map { it.toYtCollection() } }.getOrDefault(emptyList())
+                            else emptyList()
+                        }
+                        val laDef = async {
+                            if (InnerTube.isLoggedIn) runCatching { InnerTube.library("FEmusic_liked_albums").map { it.toYtCollection() } }.getOrDefault(emptyList())
+                            else emptyList()
+                        }
+                        homeFeed = hDef.await()
+                        exploreShelves = eDef.await()
+                        chartShelves = cDef.await()
+                        appleCharts = aDef.await()
+                        historySongs = histDef.await()
+                        likedPlaylists = lpDef.await()
+                        likedAlbums = laDef.await()
+                    }
+
+                    val merged = (homeFeed.shelves + exploreShelves + chartShelves)
+                        .filter { it.items.isNotEmpty() }
+                        .distinctBy { it.title.lowercase() }
+
+                    val baseShelves = merged.mapNotNull(::mapFeedShelf)
+                    val (appleTopAlbums, appleCuratedPlaylists) = appleCharts
+
+                    // History-seeded artist discovery shelves ("Because you listened to..." & "New Releases for You")
+                    val seedArtists = (historySongs + baseShelves.flatMap { it.tracks })
+                        .map { it.artist.substringBefore(",").substringBefore("·").substringBefore("&").trim() }
+                        .filter { it.length >= 2 && !it.equals("Unknown Artist", ignoreCase = true) }
+                        .distinctBy { it.lowercase() }
+                        .take(2)
+
+                    val seededShelves = mutableListOf<YtShelf>()
+                    val newReleasePool = mutableListOf<YtCollection>()
+                    if (seedArtists.isNotEmpty()) {
+                        coroutineScope {
+                            val jobs = seedArtists.map { artist ->
+                                async {
+                                    val albums = runCatching { AppleMusicMatcher.searchCatalogAlbums(artist).take(8) }.getOrDefault(emptyList())
+                                    val playlists = runCatching { AppleMusicMatcher.searchEditorialPlaylists(artist).take(4) }.getOrDefault(emptyList())
+                                    Triple(artist, albums, playlists)
+                                }
+                            }
+                            jobs.awaitAll().forEach { (artist, albums, playlists) ->
+                                val combined = (albums + playlists).distinctBy { it.browseId }
+                                if (combined.size >= 2) {
+                                    seededShelves += YtShelf(
+                                        title = "Because you listened to $artist",
+                                        collections = combined,
+                                        style = ShelfStyle.STANDARD,
+                                    )
+                                }
+                                newReleasePool += albums.take(4)
+                            }
+                        }
+                    }
+
+                    // Build Apple Music–style Top Picks hero shelf from highest-priority personalized collections
+                    val heroCollections = buildList {
+                        addAll(
+                            baseShelves
+                                .filter { it.style == ShelfStyle.TOP_PICKS_HERO || it.title.contains("mix", ignoreCase = true) || it.title.contains("pick", ignoreCase = true) }
+                                .flatMap { it.collections }
+                        )
+                        addAll(appleCuratedPlaylists.take(6))
+                        addAll(likedAlbums.take(4))
+                        addAll(baseShelves.flatMap { it.collections }.take(6))
+                    }.distinctBy { it.browseId }.take(10)
+
+                    val liveShelves = baseShelves.filter { it.style == ShelfStyle.LIVE_WIDE }
+                    val nonLiveShelves = baseShelves.filterNot { it.style == ShelfStyle.LIVE_WIDE }
+
+                    val newReleasesCombined = (newReleasePool + appleTopAlbums)
                         .distinctBy { it.browseId }
                         .take(14)
-                        .map { it.toYtCollection() }
-                    if (songs.isEmpty() && cols.isEmpty()) null
-                    else YtShelf(
-                        title = shelf.title.ifBlank { "Recommended" },
-                        tracks = songs,
-                        collections = cols,
+
+                    val mappedShelves = buildList {
+                        if (heroCollections.size >= 3) {
+                            add(YtShelf(title = "Top Picks for You", collections = heroCollections, style = ShelfStyle.TOP_PICKS_HERO))
+                        }
+                        if (historySongs.isNotEmpty()) {
+                            add(YtShelf(title = "Listen Again", tracks = historySongs, style = ShelfStyle.LISTEN_AGAIN_GRID))
+                        }
+                        addAll(nonLiveShelves.take(4))
+                        addAll(seededShelves)
+                        if (newReleasesCombined.isNotEmpty()) {
+                            add(YtShelf(title = "New Releases for You", collections = newReleasesCombined, style = ShelfStyle.STANDARD))
+                        }
+                        if (likedPlaylists.isNotEmpty()) {
+                            add(YtShelf(title = "Your Playlists", collections = likedPlaylists, style = ShelfStyle.STANDARD))
+                        }
+                        if (likedAlbums.isNotEmpty()) {
+                            add(YtShelf(title = "Saved Albums", collections = likedAlbums, style = ShelfStyle.STANDARD))
+                        }
+                        if (appleCuratedPlaylists.isNotEmpty()) {
+                            add(YtShelf(title = "Curated Playlists", collections = appleCuratedPlaylists, style = ShelfStyle.STANDARD))
+                        }
+                        if (liveShelves.isNotEmpty()) {
+                            addAll(liveShelves)
+                        }
+                        addAll(nonLiveShelves.drop(4))
+                    }.distinctBy { it.title.lowercase() }
+
+                    val songsFlat = (historySongs + mappedShelves.flatMap { it.tracks }).distinctBy { it.ytVideoId ?: it.id }
+                    val colsFlat = (likedAlbums + likedPlaylists + mappedShelves.flatMap { it.collections }).distinctBy { it.browseId }
+                    val chips = homeFeed.chips.map { HomeMoodChip(it.title, it.params) }
+                    HomeLoadBundle(
+                        shelves = mappedShelves,
+                        allSongs = songsFlat,
+                        allCollections = colsFlat,
+                        chips = chips,
+                        continuation = homeFeed.continuation,
                     )
                 }
-
-                val (appleTopAlbums, appleCuratedPlaylists) = appleCharts
-                // Keep Live performances / recorded sessions prioritized so they are never truncated
-                val liveShelves = baseShelves.filter {
-                    it.title.contains("live", ignoreCase = true) ||
-                        it.title.contains("session", ignoreCase = true) ||
-                        it.title.contains("performance", ignoreCase = true)
-                }
-                val nonLiveShelves = baseShelves.filterNot { it in liveShelves }
-
-                val mappedShelves = buildList {
-                    if (historySongs.isNotEmpty()) {
-                        add(YtShelf(title = "Listen Again", tracks = historySongs))
-                    }
-                    // Unified personalized + curated shelves with zero platform branding
-                    addAll(nonLiveShelves.take(4))
-                    if (likedPlaylists.isNotEmpty()) {
-                        add(YtShelf(title = "Your Playlists", collections = likedPlaylists))
-                    }
-                    if (likedAlbums.isNotEmpty()) {
-                        add(YtShelf(title = "Saved Albums", collections = likedAlbums))
-                    }
-                    if (appleCuratedPlaylists.isNotEmpty()) {
-                        add(YtShelf(title = "Curated Playlists", collections = appleCuratedPlaylists))
-                    }
-                    if (appleTopAlbums.isNotEmpty()) {
-                        add(YtShelf(title = "New & Top Albums", collections = appleTopAlbums))
-                    }
-                    if (liveShelves.isNotEmpty()) {
-                        addAll(liveShelves)
-                    }
-                    addAll(nonLiveShelves.drop(4))
-                }.distinctBy { it.title.lowercase() }.take(16)
-
-                val songsFlat = (historySongs + mappedShelves.flatMap { it.tracks }).distinctBy { it.ytVideoId ?: it.id }
-                val colsFlat = (likedAlbums + likedPlaylists + mappedShelves.flatMap { it.collections }).distinctBy { it.browseId }
-                Triple(mappedShelves, songsFlat, colsFlat)
             }
 
+            homeContinuationToken = result.continuation
             _uiState.update { state ->
-                val mergedLibrary = (localTracks + state.downloadedTracks + allSongs).distinctBy { it.ytVideoId ?: it.id }
+                val mergedLibrary = (localTracks + state.downloadedTracks + result.allSongs).distinctBy { it.ytVideoId ?: it.id }
                 val nextCurrent = state.currentTrack ?: mergedLibrary.firstOrNull()
+                val nextChips = if (result.chips.isNotEmpty()) result.chips else state.homeChips
                 state.copy(
                     tracks = mergedLibrary,
                     albums = buildAlbums(mergedLibrary),
                     currentTrack = nextCurrent,
                     durationMs = nextCurrent?.durationMs ?: state.durationMs,
-                    ytHomeTracks = CleanStudioGuard.filterIfEnabled(allSongs, state.preferences.cleanStudioGuard).take(24),
-                    ytHomeShelves = shelves,
-                    ytRecommendedTracks = if (state.ytRecommendedTracks.isEmpty()) CleanStudioGuard.filterIfEnabled(allSongs, state.preferences.cleanStudioGuard).take(18) else state.ytRecommendedTracks,
-                    ytAlbums = allCollections,
+                    ytHomeTracks = CleanStudioGuard.filterIfEnabled(result.allSongs, state.preferences.cleanStudioGuard).take(36),
+                    ytHomeShelves = result.shelves,
+                    homeChips = nextChips,
+                    selectedHomeChip = chipTitle,
+                    canLoadMoreHome = result.continuation != null,
+                    ytRecommendedTracks = if (chipParams == null) {
+                        CleanStudioGuard.filterIfEnabled(result.allSongs, state.preferences.cleanStudioGuard).take(24)
+                    } else state.ytRecommendedTracks,
+                    ytAlbums = if (chipParams == null) result.allCollections else state.ytAlbums,
                     isLoadingYtHome = false,
                 )
             }
-            enrichAppleArtInBackground(allSongs.take(48))
-            enrichCollectionsAppleArtInBackground(allCollections.take(32))
-            val amToken = _uiState.value.preferences.appleMusicToken
-            if (amToken.isNotBlank()) syncAppleMusicLibrary(amToken)
+            enrichAppleArtInBackground(result.allSongs.take(48))
+            enrichCollectionsAppleArtInBackground(result.allCollections.take(36))
+            if (chipParams == null) {
+                val amToken = _uiState.value.preferences.appleMusicToken
+                if (amToken.isNotBlank()) syncAppleMusicLibrary(amToken)
+            }
         }
     }
+
+    fun loadMoreHomeShelves() {
+        val token = homeContinuationToken ?: return
+        if (_uiState.value.isLoadingMoreHome || _uiState.value.isLoadingYtHome) return
+        loadMoreHomeJob?.cancel()
+        loadMoreHomeJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingMoreHome = true) }
+            val (moreRaw, nextToken) = withContext(Dispatchers.IO) {
+                runCatching { InnerTube.homeContinuation(token) }
+                    .getOrDefault(emptyList<com.enes.innertube.models.FeedShelf>() to null)
+            }
+            homeContinuationToken = nextToken
+            val existingTitles = _uiState.value.ytHomeShelves.map { it.title.trim().lowercase() }.toSet()
+            val mappedMore = moreRaw
+                .filter { it.items.isNotEmpty() }
+                .mapNotNull(::mapFeedShelf)
+                .filterNot { it.title.trim().lowercase() in existingTitles }
+                .distinctBy { it.title.trim().lowercase() }
+
+            val newSongs = mappedMore.flatMap { it.tracks }
+            val newCols = mappedMore.flatMap { it.collections }
+
+            _uiState.update { state ->
+                state.copy(
+                    ytHomeShelves = state.ytHomeShelves + mappedMore,
+                    isLoadingMoreHome = false,
+                    canLoadMoreHome = nextToken != null,
+                )
+            }
+            if (newSongs.isNotEmpty()) enrichAppleArtInBackground(newSongs.take(24))
+            if (newCols.isNotEmpty()) enrichCollectionsAppleArtInBackground(newCols.take(24))
+        }
+    }
+
+    private data class HomeLoadBundle(
+        val shelves: List<YtShelf>,
+        val allSongs: List<Track>,
+        val allCollections: List<YtCollection>,
+        val chips: List<HomeMoodChip>,
+        val continuation: String?,
+    )
 
     private fun enrichAppleArtInBackground(candidates: List<Track>) {
         val useApple = _uiState.value.preferences.appleMusicCrossMatch

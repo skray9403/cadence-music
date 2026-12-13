@@ -98,7 +98,7 @@ data class SearchPage(val items: List<Any>, val continuation: String?)
 /** A mood/genre chip on Home ("Relax", "Workout"…); [params] re-browses Home filtered by it. */
 data class HomeChip(val title: String, val params: String)
 
-data class HomeFeed(val shelves: List<FeedShelf>, val chips: List<HomeChip>)
+data class HomeFeed(val shelves: List<FeedShelf>, val chips: List<HomeChip>, val continuation: String? = null)
 
 data class SearchResults(
     val topSong: SongItem? = null,

@@ -256,6 +256,8 @@ fun CadenceRoot(
                     onPlayNext = viewModel::playNextInQueue,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
+                    onSelectHomeChip = viewModel::selectHomeChip,
+                    onLoadMoreHome = viewModel::loadMoreHomeShelves,
                 )
             }
         }
@@ -511,6 +513,8 @@ fun CadenceRoot(
                     onPlayNext = viewModel::playNextInQueue,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
+                    onSelectHomeChip = viewModel::selectHomeChip,
+                    onLoadMoreHome = viewModel::loadMoreHomeShelves,
                             )
                         }
                         else -> OpaqueRouteContainer(surfaceBg) {

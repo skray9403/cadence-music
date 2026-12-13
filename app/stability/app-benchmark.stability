@@ -363,7 +363,7 @@ private fun com.cadence.music.ui.screens.LibraryCategoryRow(icon: androidx.compo
     - onClick: STABLE (function type)
 
 @Composable
-public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music.model.PlayerUiState, reselectEvents: kotlinx.coroutines.flow.SharedFlow<androidx.navigation3.runtime.NavKey>, scrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, bottomInsetPadding: androidx.compose.ui.unit.Dp, onSelectFilter: kotlin.Function1<com.cadence.music.model.LibraryFilter, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onShuffleAll: kotlin.Function0<kotlin.Unit>, onOpenAlbums: kotlin.Function0<kotlin.Unit>, onOpenSettings: kotlin.Function0<kotlin.Unit>, onRequestPermission: kotlin.Function0<kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onOpenYtCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onRefreshYouTube: kotlin.Function0<kotlin.Unit>, onStartMoodStation: kotlin.Function1<kotlin.String, kotlin.Unit>, onTogglePinCollection: kotlin.Function1<com.cadence.music.model.YtCollection, kotlin.Unit>, onPlayNext: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onToggleFavorite: kotlin.Function1<kotlin.Long, kotlin.Unit>, onImportPlaylistUrl: kotlin.Function1<kotlin.String, kotlin.Unit>): kotlin.Unit
+public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music.model.PlayerUiState, reselectEvents: kotlinx.coroutines.flow.SharedFlow<androidx.navigation3.runtime.NavKey>, scrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, bottomInsetPadding: androidx.compose.ui.unit.Dp, onSelectFilter: kotlin.Function1<com.cadence.music.model.LibraryFilter, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onShuffleAll: kotlin.Function0<kotlin.Unit>, onOpenAlbums: kotlin.Function0<kotlin.Unit>, onOpenSettings: kotlin.Function0<kotlin.Unit>, onRequestPermission: kotlin.Function0<kotlin.Unit>, onDownloadTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onOpenYtCollection: kotlin.Function1<kotlin.String, kotlin.Unit>, onRefreshYouTube: kotlin.Function0<kotlin.Unit>, onStartMoodStation: kotlin.Function1<kotlin.String, kotlin.Unit>, onTogglePinCollection: kotlin.Function1<com.cadence.music.model.YtCollection, kotlin.Unit>, onPlayNext: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onToggleFavorite: kotlin.Function1<kotlin.Long, kotlin.Unit>, onImportPlaylistUrl: kotlin.Function1<kotlin.String, kotlin.Unit>, onSelectHomeChip: kotlin.Function1<com.cadence.music.model.HomeMoodChip?, kotlin.Unit>, onLoadMoreHome: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: false
   restartable: true
   params:
@@ -385,6 +385,8 @@ public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music
     - onPlayNext: STABLE (function type)
     - onToggleFavorite: STABLE (function type)
     - onImportPlaylistUrl: STABLE (function type)
+    - onSelectHomeChip: STABLE (function type)
+    - onLoadMoreHome: STABLE (function type)
 
 @Composable
 private fun com.cadence.music.ui.screens.LyricsLineEditorDialog(line: com.cadence.music.lyrics.SyncedLyricLine, onDismiss: kotlin.Function0<kotlin.Unit>, onSave: kotlin.Function3<kotlin.String, kotlin.Long, kotlin.Boolean, kotlin.Unit>): kotlin.Unit

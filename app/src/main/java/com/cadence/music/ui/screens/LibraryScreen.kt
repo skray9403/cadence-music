@@ -102,7 +102,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.cadence.music.download.LocalMusicDlActions
 import com.cadence.music.model.DownloadStatus
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Brush
+import com.cadence.music.model.HomeMoodChip
 import com.cadence.music.model.LibraryFilter
+import com.cadence.music.model.ShelfStyle
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
@@ -131,6 +135,8 @@ fun LibraryScreen(
     onPlayNext: (Track) -> Unit = {},
     onToggleFavorite: (Long) -> Unit = {},
     onImportPlaylistUrl: (String) -> Unit = {},
+    onSelectHomeChip: (HomeMoodChip?) -> Unit = {},
+    onLoadMoreHome: () -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     var showStatsDialog by remember { mutableStateOf(false) }
@@ -147,6 +153,18 @@ fun LibraryScreen(
         reselectEvents.collect { route ->
             if (route == LibraryRoute) {
                 listState.animateScrollToItem(0)
+            }
+        }
+    }
+
+    LaunchedEffect(listState, uiState.canLoadMoreHome, uiState.isLoadingMoreHome, uiState.isLoadingYtHome) {
+        snapshotFlow {
+            val total = listState.layoutInfo.totalItemsCount
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 0 && lastVisible >= total - 4
+        }.collect { nearBottom ->
+            if (nearBottom && uiState.canLoadMoreHome && !uiState.isLoadingMoreHome && !uiState.isLoadingYtHome) {
+                onLoadMoreHome()
             }
         }
     }
@@ -244,6 +262,77 @@ fun LibraryScreen(
             }
         }
 
+        if (uiState.homeChips.isNotEmpty()) {
+            item(key = "home_mood_chips") {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (uiState.selectedHomeChip != null) {
+                            item(key = "chip_all_reset") {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    shape = CircleShape,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .tactilePress(0.95f)
+                                        .clickable { onSelectHomeChip(null) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear filter",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                        Text(
+                                            text = "All",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        items(uiState.homeChips, key = { "mood_${it.title}" }) { chip ->
+                            val isSelected = uiState.selectedHomeChip == chip.title
+                            Surface(
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = CircleShape,
+                                border = if (isSelected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)) else null,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .tactilePress(0.95f)
+                                    .clickable { onSelectHomeChip(chip) },
+                            ) {
+                                Text(
+                                    text = chip.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.isLoadingYtHome && uiState.selectedHomeChip != null) {
+                        LinearProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 4.dp)
+                                .height(2.dp)
+                                .clip(CircleShape),
+                        )
+                    }
+                }
+            }
+        }
+
         if (uiState.pinnedCollections.isNotEmpty()) {
             item(key = "pinnedGrid") {
                 Column(
@@ -314,7 +403,7 @@ fun LibraryScreen(
             }
         }
 
-        if (uiState.ytRecommendedTracks.isNotEmpty()) {
+        if (uiState.ytRecommendedTracks.isNotEmpty() && uiState.selectedHomeChip == null) {
             item(key = "yt_recommended_shelf") {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
                     Row(
@@ -329,27 +418,27 @@ fun LibraryScreen(
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-
                     }
                     val recColumns = remember(uiState.ytRecommendedTracks) {
-                        uiState.ytRecommendedTracks
+                        val deduped = uiState.ytRecommendedTracks
                             .distinctBy { t ->
                                 val normTitle = AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
                                 val normArtist = t.artist.substringBefore(",").substringBefore("·").trim().lowercase()
                                 "$normTitle|$normArtist"
                             }
-                            .chunked(2)
+                        val rowsPerCol = if (deduped.size >= 8) 4 else 2
+                        deduped.chunked(rowsPerCol)
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        items(recColumns, key = { col -> "yt-rec-col-${col.first().ytVideoId ?: col.first().id}" }) { pair ->
+                        items(recColumns, key = { col -> "yt-rec-col-${col.first().ytVideoId ?: col.first().id}" }) { colTracks ->
                             Column(
-                                modifier = Modifier.width(244.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.width(282.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                pair.forEach { ytTrack ->
+                                colTracks.forEach { ytTrack ->
                                     val primaryArtist = ytTrack.artist.substringBefore(",").substringBefore("·").trim()
                                     val isCurrent = uiState.currentTrack?.id == ytTrack.id
                                     @OptIn(ExperimentalFoundationApi::class)
@@ -364,7 +453,7 @@ fun LibraryScreen(
                                             .padding(vertical = 2.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp))) {
+                                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
                                             ArtworkThumb(
                                                 artUri = ytTrack.artUri,
                                                 paletteKey = ytTrack.paletteKey,
@@ -384,7 +473,7 @@ fun LibraryScreen(
                                             Text(
                                                 text = ytTrack.title,
                                                 style = MaterialTheme.typography.bodyMedium,
-                                                color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -405,26 +494,25 @@ fun LibraryScreen(
             }
         }
 
-        val recNormKeys = uiState.ytRecommendedTracks.map { t ->
-            AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
-        }.toSet()
+        val recNormKeys = if (uiState.selectedHomeChip == null) {
+            uiState.ytRecommendedTracks.map { t ->
+                AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+            }.toSet()
+        } else emptySet()
+
         val uniqueShelves = uiState.ytHomeShelves
             .distinctBy { it.title.trim().lowercase() }
             .map { shelf ->
-                val filtered = shelf.tracks.filterNot { track ->
-                    AppleMusicMatcher.cleanTitle(track.title).lowercase().trim() in recNormKeys
+                if (shelf.style == ShelfStyle.LISTEN_AGAIN_GRID || recNormKeys.isEmpty()) shelf
+                else {
+                    val filtered = shelf.tracks.filterNot { track ->
+                        AppleMusicMatcher.cleanTitle(track.title).lowercase().trim() in recNormKeys
+                    }
+                    shelf.copy(tracks = if (filtered.size >= 2) filtered else shelf.tracks)
                 }
-                shelf.copy(tracks = if (filtered.size >= 2) filtered else shelf.tracks)
             }
-            .filterNot { shelf ->
-                shelf.title.contains("listen again", ignoreCase = true) &&
-                    shelf.tracks.isNotEmpty() &&
-                    shelf.tracks.all { AppleMusicMatcher.cleanTitle(it.title).lowercase().trim() in recNormKeys }
-            }
-            .take(3)
+
         uniqueShelves.forEachIndexed { shelfIdx, shelf ->
-            val cardSize = if (shelfIdx == 0) 154.dp else 132.dp
-            val cardRadius = if (shelfIdx == 0) 16.dp else 12.dp
             item(key = "yt_shelf_${shelfIdx}_${shelf.title}") {
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)) {
                     Text(
@@ -435,75 +523,399 @@ fun LibraryScreen(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }, contentType = { "shelf_track" }) { ytTrack ->
-                            Column(
-                                modifier = Modifier
-                                    .width(cardSize)
-                                    .tactilePress(0.95f)
-                                    .clickable { onPlayTrack(ytTrack) }
+                    when (shelf.style) {
+                        ShelfStyle.TOP_PICKS_HERO -> {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
                             ) {
-                                ArtworkThumb(
-                                    artUri = ytTrack.artUri,
-                                    paletteKey = ytTrack.paletteKey,
-                                    contentDescription = null,
-                                    shape = RoundedCornerShape(cardRadius),
-                                    modifier = Modifier.size(cardSize)
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = ytTrack.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                items(shelf.collections, key = { "hero-${shelfIdx}-${it.browseId}" }, contentType = { "hero_card" }) { col ->
+                                    Box(
+                                        modifier = Modifier
+                                            .width(196.dp)
+                                            .height(248.dp)
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .tactilePress(0.96f)
+                                            .clickable { onOpenYtCollection(col.browseId) }
+                                    ) {
+                                        ArtworkThumb(
+                                            artUri = col.artUri,
+                                            paletteKey = "cobalt",
+                                            contentDescription = col.title,
+                                            shape = RoundedCornerShape(20.dp),
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(
+                                                            Color.Transparent,
+                                                            Color.Black.copy(alpha = 0.18f),
+                                                            Color.Black.copy(alpha = 0.82f),
+                                                        )
+                                                    )
+                                                )
+                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(14.dp),
+                                        ) {
+                                            Text(
+                                                text = col.title,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            val sub = col.subtitle.substringBefore(",").substringBefore("·").trim()
+                                            if (sub.isNotBlank()) {
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = sub,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color.White.copy(alpha = 0.82f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
-                        items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }, contentType = { "shelf_collection" }) { col ->
-                            val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
-                            Column(
-                                horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
-                                modifier = Modifier
-                                    .width(146.dp)
-                                    .tactilePress(0.96f)
-                                        .clickable { onOpenYtCollection(col.browseId) }
+
+                        ShelfStyle.LISTEN_AGAIN_GRID -> {
+                            val trackCols = remember(shelf.tracks) { shelf.tracks.chunked(2) }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                ArtworkThumb(
-                                    artUri = col.artUri,
-                                    paletteKey = "cobalt",
-                                    contentDescription = null,
-                                    shape = if (isArtistCard) CircleShape else RoundedCornerShape(12.dp),
-                                    modifier = Modifier.size(146.dp)
-                                )
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = col.title,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = col.subtitle.substringBefore(",").substringBefore("·").trim(),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                items(trackCols, key = { col -> "la-${shelfIdx}-${col.first().ytVideoId ?: col.first().id}" }, contentType = { "listen_again_col" }) { pair ->
+                                    Column(
+                                        modifier = Modifier.width(116.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        pair.forEach { ytTrack ->
+                                            val isCurrent = uiState.currentTrack?.id == ytTrack.id
+                                            @OptIn(ExperimentalFoundationApi::class)
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .tactilePress(0.95f)
+                                                    .combinedClickable(
+                                                        onClick = { onPlayTrack(ytTrack) },
+                                                        onLongClick = { peekTrack = ytTrack },
+                                                    ),
+                                            ) {
+                                                Box(Modifier.size(116.dp).clip(RoundedCornerShape(12.dp))) {
+                                                    ArtworkThumb(
+                                                        artUri = ytTrack.artUri,
+                                                        paletteKey = ytTrack.paletteKey,
+                                                        contentDescription = null,
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                    if (isCurrent) {
+                                                        LiveEqualizerOverlay(
+                                                            isPlaying = uiState.isPlaying,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.height(5.dp))
+                                                Text(
+                                                    text = ytTrack.title,
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                    color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ShelfStyle.LIVE_WIDE -> {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(shelf.tracks, key = { "live-t-${shelfIdx}-${it.ytVideoId ?: it.id}" }, contentType = { "live_track" }) { ytTrack ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(236.dp)
+                                            .tactilePress(0.96f)
+                                            .clickable { onPlayTrack(ytTrack) }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(236.dp)
+                                                .height(133.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                        ) {
+                                            ArtworkThumb(
+                                                artUri = ytTrack.artUri,
+                                                paletteKey = ytTrack.paletteKey,
+                                                contentDescription = ytTrack.title,
+                                                shape = RoundedCornerShape(16.dp),
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.65f),
+                                                shape = CircleShape,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = "LIVE SESSION",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = ytTrack.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                items(shelf.collections, key = { "live-c-${shelfIdx}-${it.browseId}" }, contentType = { "live_col" }) { col ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(236.dp)
+                                            .tactilePress(0.96f)
+                                            .clickable { onOpenYtCollection(col.browseId) }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(236.dp)
+                                                .height(133.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                        ) {
+                                            ArtworkThumb(
+                                                artUri = col.artUri,
+                                                paletteKey = "cobalt",
+                                                contentDescription = col.title,
+                                                shape = RoundedCornerShape(16.dp),
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Surface(
+                                                color = Color.Black.copy(alpha = 0.65f),
+                                                shape = CircleShape,
+                                                modifier = Modifier
+                                                    .align(Alignment.TopStart)
+                                                    .padding(8.dp),
+                                            ) {
+                                                Text(
+                                                    text = "LIVE SESSION",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Color.White,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = col.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = col.subtitle.substringBefore(",").substringBefore("·").trim(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        ShelfStyle.QUICK_PICKS_ROWS -> {
+                            val cols = remember(shelf.tracks) {
+                                val rows = if (shelf.tracks.size >= 8) 4 else 2
+                                shelf.tracks.chunked(rows)
+                            }
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                items(cols, key = { c -> "qpr-${shelfIdx}-${c.first().ytVideoId ?: c.first().id}" }, contentType = { "qp_col" }) { colTracks ->
+                                    Column(
+                                        modifier = Modifier.width(276.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        colTracks.forEach { ytTrack ->
+                                            val isCurrent = uiState.currentTrack?.id == ytTrack.id
+                                            @OptIn(ExperimentalFoundationApi::class)
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .combinedClickable(
+                                                        onClick = { onPlayTrack(ytTrack) },
+                                                        onLongClick = { peekTrack = ytTrack },
+                                                    )
+                                                    .padding(vertical = 2.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(8.dp))) {
+                                                    ArtworkThumb(
+                                                        artUri = ytTrack.artUri,
+                                                        paletteKey = ytTrack.paletteKey,
+                                                        contentDescription = null,
+                                                        shape = RoundedCornerShape(8.dp),
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                    if (isCurrent) {
+                                                        LiveEqualizerOverlay(
+                                                            isPlaying = uiState.isPlaying,
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = ytTrack.title,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Text(
+                                                        text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ShelfStyle.STANDARD -> {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 20.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }, contentType = { "shelf_track" }) { ytTrack ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(138.dp)
+                                            .tactilePress(0.95f)
+                                            .clickable { onPlayTrack(ytTrack) }
+                                    ) {
+                                        ArtworkThumb(
+                                            artUri = ytTrack.artUri,
+                                            paletteKey = ytTrack.paletteKey,
+                                            contentDescription = null,
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.size(138.dp)
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = ytTrack.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (uiState.currentTrack?.id == ytTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = ytTrack.artist.substringBefore(",").substringBefore("·").trim(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                                items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }, contentType = { "shelf_collection" }) { col ->
+                                    val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
+                                    Column(
+                                        horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
+                                        modifier = Modifier
+                                            .width(146.dp)
+                                            .tactilePress(0.96f)
+                                            .clickable { onOpenYtCollection(col.browseId) }
+                                    ) {
+                                        ArtworkThumb(
+                                            artUri = col.artUri,
+                                            paletteKey = "cobalt",
+                                            contentDescription = null,
+                                            shape = if (isArtistCard) CircleShape else RoundedCornerShape(12.dp),
+                                            modifier = Modifier.size(146.dp)
+                                        )
+                                        Spacer(Modifier.height(6.dp))
+                                        Text(
+                                            text = col.title,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = col.subtitle.substringBefore(",").substringBefore("·").trim(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+                }
+            }
+        }
+
+        if (uiState.isLoadingMoreHome) {
+            item(key = "home_load_more_indicator") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(32.dp))
                 }
             }
         }

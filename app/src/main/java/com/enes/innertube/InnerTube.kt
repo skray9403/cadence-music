@@ -217,14 +217,24 @@ object InnerTube {
             HomeChip(title, p)
         }.distinctBy { it.title }
         val shelves = parseCarousels(res).toMutableList()
+        var nextToken = findFirst(res, "nextContinuationData")?.str("continuation")
         repeat(maxPages - 1) {
-            val token = findFirst(res, "nextContinuationData")?.str("continuation") ?: return HomeFeed(shelves, chips)
+            val token = nextToken ?: return HomeFeed(shelves, chips, null)
             res = webContinuation(token, query = true)
             val more = parseCarousels(res)
-            if (more.isEmpty()) return HomeFeed(shelves, chips)
+            nextToken = findFirst(res, "nextContinuationData")?.str("continuation")
+            if (more.isEmpty()) return HomeFeed(shelves, chips, nextToken)
             shelves += more
         }
-        return HomeFeed(shelves, chips)
+        return HomeFeed(shelves, chips, nextToken)
+    }
+
+    /** Loads one additional continuation page of Home shelves. */
+    suspend fun homeContinuation(token: String): Pair<List<FeedShelf>, String?> {
+        val res = webContinuation(token, query = true)
+        val more = parseCarousels(res)
+        val nextToken = findFirst(res, "nextContinuationData")?.str("continuation")
+        return more to nextToken
     }
 
     /** Explore: new albums & singles, trending, new videos. */

@@ -192,10 +192,25 @@ data class YtCollectionDetail(
 )
 
 @Immutable
+data class HomeMoodChip(
+    val title: String,
+    val params: String,
+)
+
+enum class ShelfStyle {
+    STANDARD,
+    TOP_PICKS_HERO,
+    QUICK_PICKS_ROWS,
+    LISTEN_AGAIN_GRID,
+    LIVE_WIDE,
+}
+
+@Immutable
 data class YtShelf(
     val title: String,
     val tracks: List<Track> = emptyList(),
     val collections: List<YtCollection> = emptyList(),
+    val style: ShelfStyle = ShelfStyle.STANDARD,
 )
 
 @Immutable
@@ -230,6 +245,10 @@ data class PlayerUiState(
     val isSearchingYt: Boolean = false,
     val isLoadingYtHome: Boolean = false,
     val ytHomeShelves: List<YtShelf> = emptyList(),
+    val homeChips: List<HomeMoodChip> = emptyList(),
+    val selectedHomeChip: String? = null,
+    val isLoadingMoreHome: Boolean = false,
+    val canLoadMoreHome: Boolean = false,
     val ytRecommendedTracks: List<Track> = emptyList(),
     val ytAlbums: List<YtCollection> = emptyList(),
     val isLoadingYtBrowse: Boolean = false,
