@@ -1690,8 +1690,10 @@ fun LibraryScreen(
             .graphicsLayer { alpha = topStatusScrimAlpha }
             .background(
                 Brush.verticalGradient(
-                    0.0f to surfaceBg.copy(alpha = 0.56f),
-                    0.55f to surfaceBg.copy(alpha = 0.22f),
+                    0.0f to surfaceBg.copy(alpha = 0.98f),
+                    0.58f to surfaceBg.copy(alpha = 0.90f),
+                    0.80f to surfaceBg.copy(alpha = 0.56f),
+                    0.93f to surfaceBg.copy(alpha = 0.18f),
                     1.0f to Color.Transparent,
                 ),
             ),
