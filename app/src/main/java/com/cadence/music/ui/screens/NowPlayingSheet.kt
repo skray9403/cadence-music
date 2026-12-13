@@ -433,12 +433,15 @@ fun NowPlayingSheet(
                                     label = "staticArtScale",
                                 )
                                 val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
+                                val cardKey = "cadence_np_card_$artData"
                                 val cardRequest = remember(artData) {
                                     ImageRequest.Builder(context)
                                         .data(artData)
                                         .size(1080)
+                                        .memoryCacheKey(cardKey)
+                                        .placeholderMemoryCacheKey(cardKey)
                                         .transformations(TrimBlackBarsTransformation())
-                                        .crossfade(true)
+                                        .crossfade(false)
                                         .build()
                                 }
                                 var lastCardPainter by remember { mutableStateOf<Painter?>(null) }
@@ -1367,14 +1370,18 @@ private fun FullBleedArtwork(
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
     val effectiveBackdropBlur = 0.068f
+    val bgKey = "cadence_np_bg_${data}_$effectiveBackdropBlur"
     val backdrop = remember(data, effectiveBackdropBlur) {
         ImageRequest.Builder(context)
             .data(data)
             .size(544)
+            .memoryCacheKey(bgKey)
+            .placeholderMemoryCacheKey(bgKey)
             .transformations(
                 TrimBlackBarsTransformation(),
                 ProgressiveArtTransformation(CoverAspect, blurFraction = effectiveBackdropBlur),
             )
+            .crossfade(false)
             .build()
     }
 

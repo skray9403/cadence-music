@@ -109,6 +109,7 @@ import coil3.request.transformations
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.CadenceBottomDock
 import com.cadence.music.ui.components.ProgressiveArtTransformation
+import com.cadence.music.ui.components.TrimBlackBarsTransformation
 import com.cadence.music.ui.components.editorialCoverRes
 import kotlin.math.roundToInt
 import com.cadence.music.ui.navigation.AlbumDetailRoute
@@ -136,20 +137,24 @@ import kotlinx.coroutines.launch
  * measured screen Rect to full screen.
  */
 private class PlayerSheetClipShape(
-    private val collapsedRect: Rect,
-    private val collapsedCornerPx: Float,
+    private val collapsedRectProvider: () -> Rect,
     private val expandedCornerPx: Float,
-    private val progress: Float,
+    private val progressProvider: () -> Float,
 ) : Shape {
     override fun createOutline(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
     ): Outline {
-        val p = progress.coerceIn(0f, 1f)
-        if (p >= 0.999f) return Outline.Rectangle(Rect(Offset.Zero, size))
-        val rect = lerp(collapsedRect, Rect(Offset.Zero, size), p)
-        val r = collapsedCornerPx + (expandedCornerPx - collapsedCornerPx) * p
+        val p = progressProvider().coerceIn(0f, 1f)
+        if (p >= 0.995f) return Outline.Rectangle(Rect(Offset.Zero, size))
+        val collapsed = collapsedRectProvider()
+        if (collapsed == Rect.Zero || collapsed.width <= 0f || collapsed.height <= 0f) {
+            return Outline.Rounded(RoundRect(Rect(Offset.Zero, size), CornerRadius(expandedCornerPx, expandedCornerPx)))
+        }
+        val rect = lerp(collapsed, Rect(Offset.Zero, size), p)
+        val collapsedCorner = (collapsed.height * 0.5f).coerceAtLeast(24f)
+        val r = collapsedCorner + (expandedCornerPx - collapsedCorner) * p
         return Outline.Rounded(RoundRect(rect, CornerRadius(r, r)))
     }
 }
@@ -181,16 +186,31 @@ fun CadenceRoot(
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
 
-    // Pre-warm the diffused Now Playing backdrop as soon as a track loads so expanding has zero Frame-1 decode hitch
+    // Pre-warm BOTH exact Now Playing card (1080px) & backdrop (544px) with matching cache keys so opening never reloads
     val prewarmContext = LocalContext.current
     LaunchedEffect(uiState.currentTrack?.artUri, uiState.currentTrack?.paletteKey) {
         val t = uiState.currentTrack ?: return@LaunchedEffect
         val artData: Any = t.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(t.paletteKey)
-        SingletonImageLoader.get(prewarmContext).enqueue(
+        val loader = SingletonImageLoader.get(prewarmContext)
+        val cardKey = "cadence_np_card_$artData"
+        loader.enqueue(
             ImageRequest.Builder(prewarmContext)
                 .data(artData)
-                .size(256)
-                .transformations(ProgressiveArtTransformation(0.76f))
+                .size(1080)
+                .memoryCacheKey(cardKey)
+                .transformations(TrimBlackBarsTransformation())
+                .build(),
+        )
+        val bgKey = "cadence_np_bg_${artData}_0.068"
+        loader.enqueue(
+            ImageRequest.Builder(prewarmContext)
+                .data(artData)
+                .size(544)
+                .memoryCacheKey(bgKey)
+                .transformations(
+                    TrimBlackBarsTransformation(),
+                    ProgressiveArtTransformation(0.76f, blurFraction = 0.068f),
+                )
                 .build(),
         )
     }
@@ -740,10 +760,7 @@ fun CadenceRoot(
                         onOpenNowPlaying = { expandPlayer() },
                         onMiniBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniBounds = rect },
                         onMiniArtBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniArtBounds = rect },
-                        hideMiniArt = uiState.currentTrack != null &&
-                            uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
-                            isSheetInFlight &&
-                            miniArtBounds != Rect.Zero,
+                        hideMiniArt = false,
                         onDragExpandDelta = { dy ->
                             scope.launch {
                                 val next = (sheetProgress.value - (dy * 1.12f) / dragSpanPx).coerceIn(0f, 1f)
@@ -783,19 +800,35 @@ fun CadenceRoot(
                 }
 
 
-                // Layer 3: Opaque iOS Sheet-Stack slide (only mounted when visible — preserves 238ms cold start & 0.00% scroll jank)
+                // Layer 3: Smooth miniplayer-to-fullscreen clip-morph (emerges from & collapses back into miniBounds)
+                val morphClipShape = remember {
+                    PlayerSheetClipShape(
+                        collapsedRectProvider = { miniBounds },
+                        expandedCornerPx = 0f,
+                        progressProvider = { sheetProgress.value },
+                    )
+                }
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
-                                translationX = 0f
-                                translationY = (1f - p) * size.height
+                                val hasMini = miniBounds != Rect.Zero && miniBounds.width > 0f && miniBounds.height > 0f
                                 val settled = p >= 0.995f
-                                shape = playerSheetShape
-                                clip = !settled
-                                alpha = 1f
+                                if (hasMini) {
+                                    translationX = 0f
+                                    translationY = (1f - p) * 24f
+                                    shape = morphClipShape
+                                    clip = !settled
+                                    alpha = (p / 0.16f).coerceIn(0f, 1f)
+                                } else {
+                                    translationX = 0f
+                                    translationY = (1f - p) * size.height
+                                    shape = playerSheetShape
+                                    clip = !settled
+                                    alpha = 1f
+                                }
                             },
                     ) {
                         NowPlayingSheet(
