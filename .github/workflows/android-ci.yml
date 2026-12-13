@@ -73,6 +73,11 @@ jobs:
         with:
           name: cadence-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload AndroidTest APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-androidtest-apk
+          path: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - name: Upload Benchmark APKs
         uses: actions/upload-artifact@v4
         with:

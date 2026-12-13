@@ -36,7 +36,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,16 +94,6 @@ fun SearchScreen(
             it.title.contains(query, ignoreCase = true) ||
                 it.artist.contains(query, ignoreCase = true)
         }.take(8)
-    }
-
-    val quickQueries = remember(uiState.ytHomeTracks, uiState.tracks) {
-        val dynamic = (uiState.ytHomeTracks + uiState.tracks)
-            .filter { CleanStudioGuard.isCleanStudioTrack(it) }
-            .map { it.artist.substringBefore(",").substringBefore("&").substringBefore("·").trim() }
-            .filter { it.length in 2..26 && !it.equals("Unknown Artist", ignoreCase = true) }
-            .distinct()
-            .take(6)
-        dynamic.ifEmpty { listOf("Arijit Singh", "AR Rahman", "Pritam", "Shreya Ghoshal", "Taylor Swift") }
     }
 
     var searchScope by rememberSaveable { mutableStateOf(0) } // 0 = Catalog, 1 = Your library
@@ -175,32 +164,6 @@ fun SearchScreen(
                     }
                 }
             }
-            item(key = "quick-chips") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(quickQueries) { chip ->
-                        SuggestionChip(
-                            modifier = Modifier.tactilePress(0.94f),
-                            onClick = { onQueryChange(chip) },
-                            label = {
-                                Text(
-                                    chip,
-                                    style = MaterialTheme.typography.labelLarge,
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            border = null,
-                            colors = SuggestionChipDefaults.suggestionChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                labelColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                        )
-                    }
-                }
-            }
-
             if (uiState.isLoadingYtHome && uiState.ytHomeTracks.isEmpty()) {
                 item(key = "yt-loading") {
                     Box(
