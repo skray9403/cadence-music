@@ -11,6 +11,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.lerp
 import com.cadence.music.ui.components.rememberPearArtworkPalette
@@ -524,8 +526,8 @@ fun CadenceRoot(
                 // Layer 1: Detail overlays with snappy M3E spatial transitions + 1:1 Predictive Back peel
                 AnimatedVisibility(
                     visible = activeAlbumDetailId != null,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 18 },
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 22 },
                 ) {
                     activeAlbumDetailId?.let { albId ->
                         PredictiveBackContainer(
@@ -551,8 +553,8 @@ fun CadenceRoot(
                 }
                 AnimatedVisibility(
                     visible = hasYtDetail,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 18 },
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 22 },
                 ) {
                     (uiState.activeYtCollection ?: renderedYtCollection)?.let { detail ->
                         PredictiveBackContainer(
@@ -580,8 +582,8 @@ fun CadenceRoot(
                 // Search always renders ABOVE detail overlays with 1:1 Predictive Back
                 AnimatedVisibility(
                     visible = isSearchActive,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial()),
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial()) + slideInVertically(motion.fastSpatial()) { it / 22 },
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 26 },
                 ) {
                     PredictiveBackContainer(
                         enabled = !showSettings && !isPlayerExpanded,
@@ -614,8 +616,8 @@ fun CadenceRoot(
 
                 AnimatedVisibility(
                     visible = showSettings,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()) + slideInVertically(motion.defaultSpatial()) { it / 18 },
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()) + slideOutVertically(motion.fastSpatial()) { it / 22 },
                 ) {
                     PredictiveBackContainer(
                         enabled = !isPlayerExpanded,
@@ -661,7 +663,12 @@ fun CadenceRoot(
                 // Bottom vignette removed so Artist/Album/Settings/Search stay crisp without white fog
 
                 // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
-                if (!showSettings && activeAlbumDetailId == null) {
+                AnimatedVisibility(
+                    visible = !showSettings && activeAlbumDetailId == null,
+                    enter = slideInVertically(motion.defaultSpatial()) { it / 2 } + fadeIn(motion.fastEffects()),
+                    exit = slideOutVertically(motion.fastSpatial()) { it / 2 } + fadeOut(motion.fastEffects()),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
                     CadenceBottomDock(
                         pagerPosition = activeDockPage.toFloat(),
                         track = uiState.currentTrack,
@@ -703,16 +710,16 @@ fun CadenceRoot(
                             miniArtBounds != Rect.Zero,
                         onDragExpandDelta = { dy ->
                             scope.launch {
-                                val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
+                                val next = (sheetProgress.value - (dy * 1.12f) / dragSpanPx).coerceIn(0f, 1f)
                                 sheetProgress.snapTo(next)
                             }
                         },
                         onDragExpandEnd = { velocityUp ->
                             scope.launch {
                                 val target = when {
-                                    velocityUp > 300f -> 1f
-                                    velocityUp < -300f -> 0f
-                                    sheetProgress.value > 0.28f -> 1f
+                                    velocityUp > 200f -> 1f
+                                    velocityUp < -200f -> 0f
+                                    sheetProgress.value > 0.22f -> 1f
                                     else -> 0f
                                 }
                                 sheetProgress.animateTo(target, sheetSpring)

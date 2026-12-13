@@ -17,6 +17,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
@@ -406,7 +408,10 @@ fun NowPlayingSheet(
 
                 AnimatedContent(
                     targetState = mode,
-                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                    transitionSpec = {
+                        (fadeIn(tween(190)) + scaleIn(initialScale = 0.96f, animationSpec = spring(dampingRatio = 0.80f, stiffness = 700f))) togetherWith
+                            (fadeOut(tween(130)) + scaleOut(targetScale = 0.96f, animationSpec = spring(dampingRatio = 0.84f, stiffness = 900f)))
+                    },
                     modifier = Modifier.weight(1f),
                     label = "pearPanel",
                 ) { panel ->
@@ -990,7 +995,14 @@ fun NowPlayingSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(if (isFavorite) albumAccent.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f))
+                                .tactilePress(0.96f)
+                                .background(
+                                    animateColorAsState(
+                                        targetValue = if (isFavorite) albumAccent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f),
+                                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 800f),
+                                        label = "likeFlyoutBg",
+                                    ).value
+                                )
                                 .clickable {
                                     onToggleFavorite(current.id)
                                 }
@@ -1022,6 +1034,7 @@ fun NowPlayingSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .tactilePress(0.96f)
                                     .clip(RoundedCornerShape(18.dp))
                                     .background(Color.White.copy(alpha = 0.08f))
                                     .clickable {
@@ -1086,6 +1099,7 @@ fun NowPlayingSheet(
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .tactilePress(0.92f)
                                         .clip(RoundedCornerShape(16.dp))
                                         .background(Color.White.copy(alpha = 0.08f))
                                         .clickable(onClick = action)
@@ -1684,7 +1698,7 @@ private fun TitleRow(
                 color = LocalTint.current,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.clickable(onClick = onArtistClick),
+                modifier = Modifier.tactilePress(0.96f).clickable(onClick = onArtistClick),
             )
         }
         Spacer(Modifier.width(10.dp))

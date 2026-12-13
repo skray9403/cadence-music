@@ -154,6 +154,7 @@ fun SearchScreen(
                     ) {
                         items(recentSearches, key = { "hist_$it" }) { hist ->
                             SuggestionChip(
+                                modifier = Modifier.tactilePress(0.94f),
                                 onClick = { onQueryChange(hist) },
                                 icon = {
                                     Icon(
@@ -181,6 +182,7 @@ fun SearchScreen(
                 ) {
                     items(quickQueries) { chip ->
                         SuggestionChip(
+                            modifier = Modifier.tactilePress(0.94f),
                             onClick = { onQueryChange(chip) },
                             label = {
                                 Text(

@@ -15,6 +15,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import com.cadence.music.ui.theme.LocalCadenceMotion
+import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -266,6 +273,7 @@ fun LibraryScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(16.dp))
+                                        .tactilePress(0.96f)
                                         .clickable { onOpenYtCollection(col.browseId) },
                                 ) {
                                     Row(
@@ -435,6 +443,7 @@ fun LibraryScreen(
                             Column(
                                 modifier = Modifier
                                     .width(cardSize)
+                                    .tactilePress(0.95f)
                                     .clickable { onPlayTrack(ytTrack) }
                             ) {
                                 ArtworkThumb(
@@ -467,7 +476,8 @@ fun LibraryScreen(
                                 horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
                                 modifier = Modifier
                                     .width(146.dp)
-                                    .clickable { onOpenYtCollection(col.browseId) }
+                                    .tactilePress(0.96f)
+                                        .clickable { onOpenYtCollection(col.browseId) }
                             ) {
                                 ArtworkThumb(
                                     artUri = col.artUri,
@@ -548,7 +558,12 @@ fun LibraryScreen(
                     }
                 }
 
-                if (showLinkBar) {
+                val motion = LocalCadenceMotion.current
+                AnimatedVisibility(
+                    visible = showLinkBar,
+                    enter = expandVertically(motion.defaultSpatial()) + fadeIn(motion.fastEffects()),
+                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                ) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -597,7 +612,11 @@ fun LibraryScreen(
                     }
                 }
 
-                if (showQueue && uiState.downloadQueue.isNotEmpty()) {
+                AnimatedVisibility(
+                    visible = showQueue && uiState.downloadQueue.isNotEmpty(),
+                    enter = expandVertically(motion.defaultSpatial()) + fadeIn(motion.fastEffects()),
+                    exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                ) {
                     Surface(
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -725,6 +744,7 @@ fun LibraryScreen(
                             Column(
                                 modifier = Modifier
                                     .width(136.dp)
+                                    .tactilePress(0.95f)
                                     .clickable { onPlayTrack(dlTrack) }
                             ) {
                                 ArtworkThumb(
@@ -885,6 +905,7 @@ fun LibraryScreen(
                         Column(
                             modifier = Modifier
                                 .width(168.dp)
+                                .tactilePress(0.95f)
                                 .clickable { onPlayTrack(track) }
                         ) {
                             ArtworkThumb(
@@ -993,7 +1014,7 @@ fun LibraryScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                        modifier = Modifier.fillMaxWidth().tactilePress(0.96f).clip(RoundedCornerShape(14.dp)).clickable {
                             onPlayTrack(pt); peekTrack = null
                         },
                     ) {
@@ -1002,7 +1023,7 @@ fun LibraryScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                        modifier = Modifier.fillMaxWidth().tactilePress(0.96f).clip(RoundedCornerShape(14.dp)).clickable {
                             onPlayNext(pt); peekTrack = null
                         },
                     ) {
@@ -1011,7 +1032,7 @@ fun LibraryScreen(
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                        modifier = Modifier.fillMaxWidth().tactilePress(0.96f).clip(RoundedCornerShape(14.dp)).clickable {
                             onToggleFavorite(pt.id); peekTrack = null
                         },
                     ) {
@@ -1195,6 +1216,7 @@ private fun LibraryCategoryRow(
             .fillMaxWidth()
             .clip(shape)
             .background(containerColor)
+            .tactilePress(0.97f)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1234,6 +1256,7 @@ fun TrackListRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .tactilePress(0.97f)
             .clickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,

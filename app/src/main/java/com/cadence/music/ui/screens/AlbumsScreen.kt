@@ -2,6 +2,7 @@ package com.cadence.music.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.cadence.music.ui.theme.tactilePress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,6 +95,7 @@ fun AlbumsScreen(
                     modifier = Modifier
                         .clip(RoundedCornerShape(24.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .tactilePress(0.95f)
                         .clickable { onOpenYtCollection(col.browseId) }
                         .padding(10.dp)
                 ) {
@@ -130,6 +132,7 @@ fun AlbumsScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(24.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .tactilePress(0.95f)
                     .clickable { onSelectAlbum(album.id) }
                     .padding(10.dp)
             ) {
