@@ -327,6 +327,38 @@ fun NectarLinkInlinePanel(
         }
 
         // Action chips: Android System Audio Output Switcher + Connect by IP
+        if (state.activePeer != null) {
+            item(key = "nl_remote_volume") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Speaker,
+                        contentDescription = "Cast volume",
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    androidx.compose.material3.Slider(
+                        value = state.remoteVolume,
+                        onValueChange = { v ->
+                            com.cadence.music.playback.CadencePlaybackBridge.onRemoteSetVolume?.invoke(v)
+                        },
+                        valueRange = 0f..1f,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "${(state.remoteVolume * 100f).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White.copy(alpha = 0.78f),
+                    )
+                }
+            }
+        }
+
         item(key = "nl_manual_toggle") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(

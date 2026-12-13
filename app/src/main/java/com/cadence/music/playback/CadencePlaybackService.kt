@@ -14,6 +14,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.ForwardingPlayer
+import androidx.media3.common.DeviceInfo
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSpec
@@ -198,7 +199,26 @@ class CadencePlaybackService : MediaLibraryService() {
             }
         }
 
+        val sessionListeners = java.util.concurrent.CopyOnWriteArraySet<Player.Listener>()
+        val mainHandler = Handler(Looper.getMainLooper())
+        val remoteDeviceInfo = DeviceInfo.Builder(DeviceInfo.PLAYBACK_TYPE_REMOTE)
+            .setMinVolume(0)
+            .setMaxVolume(100)
+            .build()
+
         val sessionPlayer = object : ForwardingPlayer(player) {
+            private fun remoteState() = CadencePlaybackBridge.remoteCastState.value
+
+            override fun addListener(listener: Player.Listener) {
+                sessionListeners.add(listener)
+                super.addListener(listener)
+            }
+
+            override fun removeListener(listener: Player.Listener) {
+                sessionListeners.remove(listener)
+                super.removeListener(listener)
+            }
+
             override fun getAvailableCommands(): Player.Commands {
                 val base = super.getAvailableCommands()
                 val builder = base.buildUpon()
@@ -210,10 +230,27 @@ class CadencePlaybackService : MediaLibraryService() {
                     builder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
                     builder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
                 }
+                if (remoteState().active) {
+                    builder.add(Player.COMMAND_PLAY_PAUSE)
+                    builder.add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+                    builder.add(Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS)
+                    builder.add(Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS)
+                    builder.add(Player.COMMAND_GET_DEVICE_VOLUME)
+                }
                 return builder.build()
             }
 
             override fun isCommandAvailable(command: Int): Boolean {
+                if (remoteState().active) {
+                    when (command) {
+                        Player.COMMAND_PLAY_PAUSE,
+                        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM,
+                        Player.COMMAND_SET_DEVICE_VOLUME_WITH_FLAGS,
+                        Player.COMMAND_ADJUST_DEVICE_VOLUME_WITH_FLAGS,
+                        Player.COMMAND_GET_DEVICE_VOLUME,
+                        -> return true
+                    }
+                }
                 return when (command) {
                     Player.COMMAND_SEEK_TO_NEXT,
                     Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
@@ -222,6 +259,87 @@ class CadencePlaybackService : MediaLibraryService() {
                     Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
                     -> super.isCommandAvailable(command) || CadencePlaybackBridge.onSkipPrevious != null
                     else -> super.isCommandAvailable(command)
+                }
+            }
+
+            override fun getPlaybackState(): Int =
+                if (remoteState().active) Player.STATE_READY else super.getPlaybackState()
+
+            override fun getPlayWhenReady(): Boolean =
+                if (remoteState().active) remoteState().isPlaying else super.getPlayWhenReady()
+
+            override fun isPlaying(): Boolean =
+                if (remoteState().active) remoteState().isPlaying else super.isPlaying()
+
+            override fun getCurrentPosition(): Long =
+                if (remoteState().active) remoteState().positionMs else super.getCurrentPosition()
+
+            override fun getDuration(): Long {
+                val r = remoteState()
+                return if (r.active && r.durationMs > 0L) r.durationMs else super.getDuration()
+            }
+
+            override fun getDeviceInfo(): DeviceInfo =
+                if (remoteState().active) remoteDeviceInfo else super.getDeviceInfo()
+
+            override fun getDeviceVolume(): Int =
+                if (remoteState().active) (remoteState().volume * 100f).toInt().coerceIn(0, 100) else super.getDeviceVolume()
+
+            override fun setDeviceVolume(volume: Int, flags: Int) {
+                if (remoteState().active) {
+                    CadencePlaybackBridge.onRemoteSetVolume?.invoke((volume.coerceIn(0, 100)) / 100f)
+                } else {
+                    super.setDeviceVolume(volume, flags)
+                }
+            }
+
+            override fun increaseDeviceVolume(flags: Int) {
+                if (remoteState().active) {
+                    val next = (remoteState().volume + 0.08f).coerceIn(0f, 1f)
+                    CadencePlaybackBridge.onRemoteSetVolume?.invoke(next)
+                } else {
+                    super.increaseDeviceVolume(flags)
+                }
+            }
+
+            override fun decreaseDeviceVolume(flags: Int) {
+                if (remoteState().active) {
+                    val next = (remoteState().volume - 0.08f).coerceIn(0f, 1f)
+                    CadencePlaybackBridge.onRemoteSetVolume?.invoke(next)
+                } else {
+                    super.decreaseDeviceVolume(flags)
+                }
+            }
+
+            override fun play() {
+                if (remoteState().active) {
+                    CadencePlaybackBridge.onRemoteSetPlaying?.invoke(true)
+                } else {
+                    super.play()
+                }
+            }
+
+            override fun pause() {
+                if (remoteState().active) {
+                    CadencePlaybackBridge.onRemoteSetPlaying?.invoke(false)
+                } else {
+                    super.pause()
+                }
+            }
+
+            override fun setPlayWhenReady(playWhenReady: Boolean) {
+                if (remoteState().active) {
+                    CadencePlaybackBridge.onRemoteSetPlaying?.invoke(playWhenReady)
+                } else {
+                    super.setPlayWhenReady(playWhenReady)
+                }
+            }
+
+            override fun seekTo(positionMs: Long) {
+                if (remoteState().active) {
+                    CadencePlaybackBridge.onRemoteSeekMs?.invoke(positionMs.coerceAtLeast(0L))
+                } else {
+                    super.seekTo(positionMs)
                 }
             }
 
@@ -249,6 +367,40 @@ class CadencePlaybackService : MediaLibraryService() {
 
             override fun seekToPreviousMediaItem() {
                 CadencePlaybackBridge.onSkipPrevious?.invoke() ?: super.seekToPreviousMediaItem()
+            }
+        }
+
+        var lastRemoteActive = false
+        var lastRemotePlaying = false
+        var lastRemoteVol = -1
+        CadencePlaybackBridge.onRemoteCastStateChanged = { st ->
+            mainHandler.post {
+                val volInt = (st.volume * 100f).toInt().coerceIn(0, 100)
+                if (st.active != lastRemoteActive) {
+                    lastRemoteActive = st.active
+                    val info = if (st.active) remoteDeviceInfo else player.deviceInfo
+                    sessionListeners.forEach { l ->
+                        l.onDeviceInfoChanged(info)
+                        l.onAvailableCommandsChanged(sessionPlayer.availableCommands)
+                        l.onPlaybackStateChanged(sessionPlayer.playbackState)
+                        l.onPlayWhenReadyChanged(sessionPlayer.playWhenReady, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+                        l.onIsPlayingChanged(sessionPlayer.isPlaying)
+                    }
+                } else if (st.active) {
+                    if (st.isPlaying != lastRemotePlaying) {
+                        sessionListeners.forEach { l ->
+                            l.onPlayWhenReadyChanged(st.isPlaying, Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE)
+                            l.onIsPlayingChanged(st.isPlaying)
+                        }
+                    }
+                    if (volInt != lastRemoteVol) {
+                        sessionListeners.forEach { l ->
+                            l.onDeviceVolumeChanged(volInt, volInt == 0)
+                        }
+                    }
+                }
+                lastRemotePlaying = st.isPlaying
+                lastRemoteVol = volInt
             }
         }
 

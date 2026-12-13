@@ -11,6 +11,7 @@ pub struct PlayerEngine {
     pub queue: Vec<QueueTrack>,
     pub queue_index: usize,
     pub is_playing: bool,
+    pub volume: f64,
     pub position_ms: u64,
     pub duration_ms: u64,
     last_tick: Instant,
@@ -26,6 +27,7 @@ impl PlayerEngine {
             queue: Vec::new(),
             queue_index: 0,
             is_playing: false,
+            volume: 1.0,
             position_ms: 0,
             duration_ms: 0,
             last_tick: Instant::now(),
@@ -138,7 +140,7 @@ impl PlayerEngine {
         }
     }
 
-    pub fn handle_command(&mut self, action: &str, position_ms: Option<u64>) {
+    pub fn handle_command(&mut self, action: &str, position_ms: Option<u64>, volume: Option<f64>) {
         self.refresh_position();
         match action {
             "play" => {
@@ -152,7 +154,7 @@ impl PlayerEngine {
             }
             "toggle" => {
                 let next = !self.is_playing;
-                self.handle_command(if next { "play" } else { "pause" }, None);
+                self.handle_command(if next { "play" } else { "pause" }, None, None);
             }
             "seek" => {
                 if let Some(pos) = position_ms {
@@ -160,6 +162,16 @@ impl PlayerEngine {
                     self.last_tick = Instant::now();
                     let _ = self.mpv_command(json!({
                         "command": ["seek", pos as f64 / 1000.0, "absolute"]
+                    }));
+                }
+            }
+            "set_volume" => {
+                if let Some(v) = volume {
+                    let clamped = v.clamp(0.0, 1.0);
+                    self.volume = clamped;
+                    let mpv_vol = clamped * 100.0;
+                    let _ = self.mpv_command(json!({
+                        "command": ["set_property", "volume", mpv_vol]
                     }));
                 }
             }
@@ -174,7 +186,7 @@ impl PlayerEngine {
             "previous" => {
                 if !self.queue.is_empty() {
                     if self.position_ms > 3_500 {
-                        self.handle_command("seek", Some(0));
+                        self.handle_command("seek", Some(0), None);
                     } else {
                         self.queue_index =
                             (self.queue_index + self.queue.len() - 1) % self.queue.len();
@@ -203,6 +215,7 @@ impl PlayerEngine {
             position_ms: self.position_ms,
             duration_ms: self.duration_ms,
             is_playing: self.is_playing,
+            volume: self.volume,
             title: track.map(|t| t.title.clone()),
             artist: track.map(|t| t.artist_display()),
         }

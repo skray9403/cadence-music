@@ -78,14 +78,25 @@ fn main() {
     let local_port = listener.local_addr().unwrap().port();
     let lan_ip = detect_lan_ipv4().unwrap_or_else(|| "127.0.0.1".to_string());
 
+    let bt_mac = detect_bluetooth_mac();
+    let enc_name = device_name.replace(' ', "%20");
+    let pairing_uri = match &bt_mac {
+        Some(mac) => format!("nectar://{device_id}@{lan_ip}:{local_port}?name={enc_name}&bt={mac}&plat=2"),
+        None => format!("nectar://{device_id}@{lan_ip}:{local_port}?name={enc_name}&plat=2"),
+    };
+
     println!("============================================================");
     println!(" NectarCast GNOME (Linux) · {}", device_name);
     println!(" Endpoint : {lan_ip}:{local_port}");
+    if let Some(mac) = &bt_mac {
+        println!(" Bluetooth: {mac}");
+    }
     println!(" Device ID: {device_id}");
+    println!(" Pair URI : {pairing_uri}");
     println!(" Mode     : {}", if dry_run { "dry-run (no audio)" } else { "mpv + yt-dlp" });
     println!("============================================================");
 
-    let _avahi = spawn_avahi_publisher(&device_id, &device_name, local_port);
+    let _avahi = spawn_avahi_publisher(&device_id, &device_name, local_port, bt_mac.as_deref());
 
     let state = Arc::new(Mutex::new(AppState {
         device_id: device_id.clone(),
@@ -209,15 +220,16 @@ fn handle_client(mut stream: TcpStream, state: Arc<Mutex<AppState>>) {
                     .trim();
                 let allowed = matches!(
                     action,
-                    "play" | "pause" | "toggle" | "next" | "previous" | "seek"
+                    "play" | "pause" | "toggle" | "next" | "previous" | "seek" | "set_volume"
                 );
                 if expected.is_none() || expected != Some(sender_id) || !allowed {
                     eprintln!("[sec] Rejected command '{action}' from {peer_addr}");
                     false
                 } else {
                     let pos = json.get("positionMs").and_then(Value::as_u64);
-                    println!("[command] {action} (pos={pos:?})");
-                    st.player.handle_command(action, pos);
+                    let vol = json.get("volume").and_then(Value::as_f64);
+                    println!("[command] {action} (pos={pos:?}, vol={vol:?})");
+                    st.player.handle_command(action, pos, vol);
                     include_state = true;
                     true
                 }
@@ -302,7 +314,7 @@ fn run_repl(state: Arc<Mutex<AppState>>, local_port: u16) {
             }
             "play" | "pause" | "toggle" | "next" | "prev" | "previous" => {
                 let act = if parts[0] == "prev" { "previous" } else { parts[0] };
-                state.lock().unwrap().player.handle_command(act, None);
+                state.lock().unwrap().player.handle_command(act, None, None);
             }
             "seek" => {
                 if let Some(sec) = parts.get(1).and_then(|s| s.parse::<u64>().ok()) {
@@ -310,7 +322,7 @@ fn run_repl(state: Arc<Mutex<AppState>>, local_port: u16) {
                         .lock()
                         .unwrap()
                         .player
-                        .handle_command("seek", Some(sec * 1000));
+                        .handle_command("seek", Some(sec * 1000), None);
                 } else {
                     println!("Usage: seek <seconds>");
                 }
@@ -367,18 +379,22 @@ fn run_repl(state: Arc<Mutex<AppState>>, local_port: u16) {
     }
 }
 
-fn spawn_avahi_publisher(device_id: &str, device_name: &str, port: u16) -> AvahiGuard {
+fn spawn_avahi_publisher(device_id: &str, device_name: &str, port: u16, bt_mac: Option<&str>) -> AvahiGuard {
     let svc_name = format!("Nectar-{}", &device_id[..device_id.len().min(6)]);
-    let child = Command::new("avahi-publish-service")
-        .args([
-            &svc_name,
-            "_nectarcast._udp",
-            &port.to_string(),
-            &format!("id={device_id}"),
-            &format!("name={device_name}"),
-            "plat=2",
-            "t=tcp",
-        ])
+    let mut cmd = Command::new("avahi-publish-service");
+    cmd.args([
+        &svc_name,
+        "_nectarcast._udp",
+        &port.to_string(),
+        &format!("id={device_id}"),
+        &format!("name={device_name}"),
+        "plat=2",
+        "t=tcp",
+    ]);
+    if let Some(mac) = bt_mac {
+        cmd.arg(format!("bt={mac}"));
+    }
+    let child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -446,4 +462,11 @@ fn detect_lan_ipv4() -> Option<String> {
     let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
     sock.connect("8.8.8.8:80").ok()?;
     Some(sock.local_addr().ok()?.ip().to_string())
+}
+
+fn detect_bluetooth_mac() -> Option<String> {
+    std::fs::read_to_string("/sys/class/bluetooth/hci0/address")
+        .ok()
+        .map(|s| s.trim().to_uppercase())
+        .filter(|s| s.len() == 17 && s.contains(':'))
 }

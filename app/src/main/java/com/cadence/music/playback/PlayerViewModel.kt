@@ -82,6 +82,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var appleMatchJob: Job? = null
     private var sleepTimerJob: Job? = null
     private var crossfadeTriggeredTrackKey: String? = null
+    private var lastSeekTimestampMs: Long = 0L
+    private var lastSeekTargetMs: Long = 0L
     private var localTracks: List<Track> = emptyList()
     private var lastAppliedCookie: String? = null
     private var dspRestored = false
@@ -156,6 +158,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             nectarLinkManager.state.collect { nlState ->
                 _uiState.update { it.copy(nectarLink = nlState) }
+                CadencePlaybackBridge.publishCastPeers(nlState.peers)
+                val pos = _playbackPosition.value
+                CadencePlaybackBridge.publishRemoteCastState(
+                    RemoteCastBridgeState(
+                        active = nlState.activePeer != null,
+                        peerId = nlState.activePeer?.deviceId,
+                        peerName = nlState.activePeer?.displayName,
+                        isPlaying = _uiState.value.isPlaying,
+                        positionMs = pos.positionMs,
+                        durationMs = pos.durationMs.coerceAtLeast(_uiState.value.durationMs),
+                        volume = nlState.remoteVolume,
+                    ),
+                )
             }
         }
         viewModelScope.launch {
@@ -171,6 +186,29 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.value.currentTrack?.let { toggleFavorite(it.id) }
         }
         CadencePlaybackBridge.onSeek = { frac -> seekTo(frac) }
+        CadencePlaybackBridge.onRemoteSetPlaying = { playing ->
+            if (_uiState.value.nectarLink.activePeer != null) {
+                _uiState.update { it.copy(isPlaying = playing) }
+                nectarLinkManager.sendRemoteCommand(if (playing) "play" else "pause")
+                publishRemoteCastBridgeSnapshot()
+            }
+        }
+        CadencePlaybackBridge.onRemoteSeekMs = { targetMs ->
+            val dur = _playbackPosition.value.durationMs.coerceAtLeast(_uiState.value.durationMs).coerceAtLeast(1L)
+            seekTo((targetMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f))
+        }
+        CadencePlaybackBridge.onRemoteSetVolume = { vol ->
+            nectarLinkManager.sendRemoteVolume(vol)
+            publishRemoteCastBridgeSnapshot(volumeOverride = vol)
+        }
+        CadencePlaybackBridge.onSelectCastPeerById = { peerId ->
+            _uiState.value.nectarLink.peers.firstOrNull { it.deviceId == peerId }?.let(::nectarSelectPeer)
+        }
+        CadencePlaybackBridge.onReleaseCastPeer = { nectarReturnToPhone() }
+        CadencePlaybackBridge.onNectarPairUri = { uri -> nectarLinkManager.pairFromUri(uri) }
+        CadencePlaybackBridge.onNectarPairPeer = { peer -> nectarLinkManager.pairPeer(peer) }
+        CadencePlaybackBridge.onNectarUnpairDevice = { id -> nectarLinkManager.unpairDevice(id) }
+        CadencePlaybackBridge.onNectarSetMobileDataEnabled = { enabled -> nectarLinkManager.setMobileDataEnabled(enabled) }
         viewModelScope.launch {
             var lastWidgetKey: Triple<String?, String?, Boolean>? = null
             _uiState.collect { st ->
@@ -894,12 +932,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             controller = mediaController
             mediaController.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    if (_uiState.value.nectarLink.activePeer != null) return
                     if (_uiState.value.currentTrack?.contentUri != null) {
                         _uiState.update { it.copy(isPlaying = isPlaying) }
                     }
                 }
 
                 override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (_uiState.value.nectarLink.activePeer != null) return
                     if (playbackState == Player.STATE_ENDED && _uiState.value.currentTrack?.contentUri != null) {
                         skipNext()
                     }
@@ -917,9 +957,22 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val prev = _playbackPosition.value
                 var nextPos = prev.positionMs
                 var nextDur = prev.durationMs.coerceAtLeast(track.durationMs)
+                val isRemoteCast = state.nectarLink.activePeer != null
+                if (isRemoteCast) {
+                    if (state.isPlaying) {
+                        nextDur = prev.durationMs.coerceAtLeast(track.durationMs).coerceAtLeast(1L)
+                        nextPos = (prev.positionMs + 250L).coerceAtMost(nextDur)
+                        _playbackPosition.value = PlaybackPosition(nextPos, nextDur)
+                        publishRemoteCastBridgeSnapshot()
+                    }
+                    continue
+                }
                 if (track.contentUri != null && controller != null) {
                     if (!state.isPlaying && prev.durationMs > 0L) continue
-                    nextPos = (controller?.currentPosition ?: prev.positionMs).coerceAtLeast(0L)
+                    val rawPos = (controller?.currentPosition ?: prev.positionMs).coerceAtLeast(0L)
+                    val withinSeekHold = (System.currentTimeMillis() - lastSeekTimestampMs) < 1_200L &&
+                        kotlin.math.abs(rawPos - lastSeekTargetMs) > 1_500L
+                    nextPos = if (withinSeekHold) prev.positionMs else rawPos
                     val rawDur = controller?.duration ?: -1L
                     nextDur = if (rawDur > 0L) rawDur else track.durationMs.coerceAtLeast(1L)
                     if (nextPos != prev.positionMs || nextDur != prev.durationMs) {
@@ -1499,6 +1552,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(isPlaying = nextPlaying) }
         if (_uiState.value.nectarLink.activePeer != null) {
             nectarLinkManager.sendRemoteCommand(if (nextPlaying) "play" else "pause")
+            publishRemoteCastBridgeSnapshot()
             return
         }
         if (current.contentUri != null) {
@@ -1569,9 +1623,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun seekTo(fraction: Float) {
         val dur = _playbackPosition.value.durationMs.coerceAtLeast(_uiState.value.durationMs).coerceAtLeast(1L)
         val targetMs = (fraction.coerceIn(0f, 1f) * dur).toLong()
+        lastSeekTimestampMs = System.currentTimeMillis()
+        lastSeekTargetMs = targetMs
         _playbackPosition.value = PlaybackPosition(targetMs, dur)
         if (_uiState.value.nectarLink.activePeer != null) {
             nectarLinkManager.sendRemoteCommand("seek", targetMs)
+            publishRemoteCastBridgeSnapshot()
             return
         }
         if (_uiState.value.currentTrack?.contentUri != null) {
@@ -2111,10 +2168,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (_uiState.value.nectarLink.activePeer == null) return
         val dur = remote.durationMs.takeIf { it > 0L }
             ?: _playbackPosition.value.durationMs.coerceAtLeast(_uiState.value.durationMs)
-        _playbackPosition.value = PlaybackPosition(
-            positionMs = remote.positionMs.coerceAtMost(dur.coerceAtLeast(remote.positionMs)),
-            durationMs = dur,
-        )
+        val withinSeekHold = (System.currentTimeMillis() - lastSeekTimestampMs) < 1_500L &&
+            kotlin.math.abs(remote.positionMs - lastSeekTargetMs) > 2_000L
+        if (!withinSeekHold) {
+            _playbackPosition.value = PlaybackPosition(
+                positionMs = remote.positionMs.coerceAtMost(dur.coerceAtLeast(remote.positionMs)),
+                durationMs = dur,
+            )
+        }
         _uiState.update { st ->
             val matchedTrack = remote.activeVideoId?.let { vid ->
                 if (st.currentTrack?.ytVideoId == vid) st.currentTrack
@@ -2126,9 +2187,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 durationMs = if (dur > 0L) dur else st.durationMs,
             )
         }
+        publishRemoteCastBridgeSnapshot(volumeOverride = remote.volume)
     }
 
-    private fun handleIncomingNectarCommand(action: String, positionMs: Long?) {
+    private fun publishRemoteCastBridgeSnapshot(volumeOverride: Float? = null) {
+        val st = _uiState.value
+        val nl = st.nectarLink
+        val pos = _playbackPosition.value
+        CadencePlaybackBridge.publishRemoteCastState(
+            RemoteCastBridgeState(
+                active = nl.activePeer != null,
+                peerId = nl.activePeer?.deviceId,
+                peerName = nl.activePeer?.displayName,
+                isPlaying = st.isPlaying,
+                positionMs = pos.positionMs,
+                durationMs = pos.durationMs.coerceAtLeast(st.durationMs),
+                volume = volumeOverride ?: nl.remoteVolume,
+            ),
+        )
+    }
+
+    private fun handleIncomingNectarCommand(action: String, positionMs: Long?, volume: Float?) {
         viewModelScope.launch {
             when (action) {
                 "play" -> {
@@ -2139,11 +2218,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     controller?.pause()
                     _uiState.update { it.copy(isPlaying = false) }
                 }
+                "toggle" -> togglePlayPause()
                 "next" -> skipNext()
                 "previous" -> skipPrevious()
                 "seek" -> positionMs?.let { pos ->
+                    lastSeekTimestampMs = System.currentTimeMillis()
+                    lastSeekTargetMs = pos
                     controller?.seekTo(pos)
-                    _uiState.update { it.copy(positionMs = pos) }
+                    _playbackPosition.value = _playbackPosition.value.copy(positionMs = pos)
+                }
+                "set_volume" -> volume?.let { vol ->
+                    controller?.volume = vol.coerceIn(0f, 1f)
                 }
             }
         }

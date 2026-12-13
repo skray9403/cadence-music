@@ -39,6 +39,7 @@ pub struct RemotePlaybackState {
     pub duration_ms: u64,
     #[serde(rename = "isPlaying")]
     pub is_playing: bool,
+    pub volume: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

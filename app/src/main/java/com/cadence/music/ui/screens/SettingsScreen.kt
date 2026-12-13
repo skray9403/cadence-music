@@ -714,6 +714,173 @@ fun SettingsScreen(
                 }
             }
         }
+
+        item(key = "nectarCastPairing") {
+            val nl = uiState.nectarLink
+            var pairInput by rememberSaveable { mutableStateOf("") }
+            var pairFeedback by rememberSaveable { mutableStateOf<String?>(null) }
+            val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "NectarCast Pairing",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Pair devices once so they always appear in Cast & Android Sound Output across Wi-Fi LAN, Bluetooth, and Mobile Data.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Connect over mobile data",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Allow paired devices to connect via remote relay when off Wi-Fi",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = nl.mobileDataEnabled,
+                            onCheckedChange = { enabled ->
+                                com.cadence.music.playback.CadencePlaybackBridge.onNectarSetMobileDataEnabled?.invoke(enabled)
+                            },
+                        )
+                    }
+
+                    if (nl.localPairingUri.isNotBlank()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = nl.localPairingUri,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = {
+                                    clipboard.setText(androidx.compose.ui.text.AnnotatedString(nl.localPairingUri))
+                                    pairFeedback = "Copied this phone's pairing link"
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                            ) {
+                                Text("Copy", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = pairInput,
+                        onValueChange = { pairInput = it },
+                        placeholder = { Text("Paste nectar://... link or host:port") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = pairFeedback.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        FilledTonalButton(
+                            onClick = {
+                                val err = com.cadence.music.playback.CadencePlaybackBridge.onNectarPairUri?.invoke(pairInput)
+                                if (err == null) {
+                                    pairInput = ""
+                                    pairFeedback = "Device paired and saved"
+                                } else {
+                                    pairFeedback = err
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                        ) {
+                            Text("Pair", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+
+                    if (nl.pairedDevices.isNotEmpty()) {
+                        Text(
+                            text = "Paired Devices (${nl.pairedDevices.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        nl.pairedDevices.forEach { dev ->
+                            val paths = buildList {
+                                if (dev.lanHost.isNotBlank() && dev.lanPort > 0) add("LAN")
+                                if (dev.btAddress.isNotBlank()) add("BT")
+                                if (dev.relayEndpoint.isNotBlank()) add("Mobile Data")
+                            }.joinToString(" · ").ifBlank { "Saved" }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = dev.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = "${dev.platform.label} · $paths",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = {
+                                        com.cadence.music.playback.CadencePlaybackBridge.onNectarUnpairDevice?.invoke(dev.deviceId)
+                                        pairFeedback = "Unpaired ${dev.displayName}"
+                                    },
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Text("Unpair", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     Box(
