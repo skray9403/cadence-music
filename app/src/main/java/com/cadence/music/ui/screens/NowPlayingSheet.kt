@@ -325,7 +325,7 @@ fun NowPlayingSheet(
     val dlProgress = videoId?.let { uiState.downloadProgress[it] }
     val isDownloaded = videoId != null && videoId in uiState.downloadedVideoIds
 
-    CompositionLocalProvider(LocalTint provides palette.tint) {
+    CompositionLocalProvider(LocalTint provides Color.White) {
         Box(
             containerModifier
                 .fillMaxSize()
@@ -1614,7 +1614,7 @@ private fun TitleRow(
                     lineHeight = 25.sp,
                     letterSpacing = (-0.45).sp,
                 ),
-                color = LocalTint.current,
+                color = LocalTint.current.copy(alpha = 0.74f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.tactilePress(0.96f).clickable(onClick = onArtistClick),

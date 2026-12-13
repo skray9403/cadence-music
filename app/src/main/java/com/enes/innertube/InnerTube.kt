@@ -131,6 +131,47 @@ object InnerTube {
             .distinctBy { it.id }
     }
 
+    /**
+     * Find the official YouTube Music Audio Track (ATV) counterpart for a UGC/OMV video
+     * that lacks Premium itag 774/141 streams.
+     */
+    suspend fun findOfficialAudioVideoId(
+        rawTitle: String,
+        rawAuthor: String,
+        excludeVideoId: String,
+    ): String? = runCatching {
+        val cleanTitle = rawTitle
+            .replace(Regex("""\s*[\(\[]\s*(official|lyric|music|audio|video|hd|4k|hq|mv|visualizer|full\s+song|explicit)[^\)\]]*[\)\]]""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+        val cleanAuthor = rawAuthor
+            .replace(Regex("""\s*-\s*Topic$""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""VEVO$""", RegexOption.IGNORE_CASE), "")
+            .trim()
+        if (cleanTitle.isBlank()) return@runCatching null
+        val query = if (cleanAuthor.isNotBlank() && !cleanTitle.contains(cleanAuthor, ignoreCase = true)) {
+            "$cleanTitle $cleanAuthor"
+        } else {
+            cleanTitle
+        }
+        val normTitle = cleanTitle.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val normAuthor = cleanAuthor.lowercase().replace(Regex("[^a-z0-9]"), "")
+        val songs = searchSongs(query)
+        songs.firstOrNull { song ->
+            if (song.id == excludeVideoId || song.id.length != 11) return@firstOrNull false
+            val sTitle = song.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+            val titleMatch = sTitle == normTitle || sTitle.contains(normTitle) || normTitle.contains(sTitle)
+            if (!titleMatch) return@firstOrNull false
+            if (normAuthor.length < 2) return@firstOrNull true
+            val sArtists = song.artists.joinToString(" ") { it.name }.lowercase().replace(Regex("[^a-z0-9]"), "")
+            sArtists.contains(normAuthor) || normAuthor.contains(sArtists) || sArtists.isEmpty()
+        }?.id ?: songs.firstOrNull { song ->
+            if (song.id == excludeVideoId || song.id.length != 11) return@firstOrNull false
+            val sTitle = song.title.lowercase().replace(Regex("[^a-z0-9]"), "")
+            sTitle == normTitle || (normTitle.length >= 4 && sTitle.contains(normTitle))
+        }?.id
+    }.getOrNull()
+
     /** One filter's results (e.g. only albums), paged. */
     suspend fun searchFiltered(query: String, filter: SearchFilter): SearchPage {
         val res = web("search", buildJsonObject {

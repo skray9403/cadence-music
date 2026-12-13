@@ -60,6 +60,9 @@ object YtPremiumResolver {
     @Volatile private var webView: WebView? = null
     @Volatile private var activeCapture: CompletableDeferred<CapturedStream?>? = null
     @Volatile private var fallbackCapture: CapturedStream? = null
+    private data class NoPremiumHint(val videoId: String, val title: String, val author: String)
+    @Volatile private var lastNoPremiumHint: NoPremiumHint? = null
+    private val atvCounterpartCache = ConcurrentHashMap<String, String>()
     @Volatile private var activePreferAac: Boolean = false
     @Volatile private var activeCookie: String = ""
     @Volatile private var cookiesSyncedHash: Int = 0
@@ -150,12 +153,34 @@ object YtPremiumResolver {
             resolvedCache[cacheKey]?.takeIf { it.expiresAtMs > System.currentTimeMillis() }?.let { return@withLock it }
             try {
                 coroutineScope {
+                    val mappedAtv = atvCounterpartCache[videoId]
+                    var targetId = mappedAtv ?: videoId
                     lastHookMeta = null
-                    val captured = captureViaWebView(context.applicationContext, videoId, cookie, preferAac)
-                    val hookMeta = lastHookMeta
+                    lastNoPremiumHint = null
+                    var captured = captureViaWebView(context.applicationContext, targetId, cookie, preferAac)
+                    var hookMeta = lastHookMeta
+
+                    // If the original video is UGC/OMV without itag 774/141, auto-upgrade to Official Audio (ATV)
+                    val noPremium = lastNoPremiumHint
+                    val gotPremium = captured != null && (captured.itag == 774 || captured.itag == 141)
+                    if (!gotPremium && noPremium != null && targetId == videoId && noPremium.title.isNotBlank()) {
+                        val atvId = InnerTube.findOfficialAudioVideoId(noPremium.title, noPremium.author, videoId)
+                        if (atvId != null) {
+                            atvCounterpartCache[videoId] = atvId
+                            targetId = atvId
+                            Log.i(TAG, "Upgrading non-Premium $videoId -> Official Audio ATV $atvId (\"${noPremium.title}\")")
+                            lastHookMeta = null
+                            lastNoPremiumHint = null
+                            val upgraded = captureViaWebView(context.applicationContext, atvId, cookie, preferAac)
+                            if (upgraded != null) {
+                                captured = upgraded
+                                hookMeta = lastHookMeta
+                            }
+                        }
+                    }
 
                     if (captured == null) {
-                        Log.w(TAG, "WebView capture timed out for $videoId; falling back")
+                        Log.w(TAG, "WebView capture returned no Premium stream for $videoId; falling back")
                         return@coroutineScope null
                     }
 
@@ -191,6 +216,7 @@ object YtPremiumResolver {
                             if (resolvedCache.size > 64) resolvedCache.clear()
                         }
                         resolvedCache[cacheKey] = info
+                        if (targetId != videoId) resolvedCache["$targetId:$preferAac"] = info
                     }
                 }
             } catch (t: Throwable) {
@@ -254,18 +280,22 @@ object YtPremiumResolver {
 
         val usedLoadVideo = withTimeoutOrNull(500L) { fastPathSignal.await() } == true
         val result = if (usedLoadVideo) {
-            withTimeoutOrNull(1_500L) { deferred.await() } ?: run {
-                Log.d(TAG, "loadVideoById fallback to full watch load for $videoId")
-                withContext(Dispatchers.Main) {
-                    webView?.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+            withTimeoutOrNull(2_500L) { deferred.await() } ?: run {
+                if (lastNoPremiumHint != null) {
+                    null
+                } else {
+                    Log.d(TAG, "loadVideoById fallback to full watch load for $videoId")
+                    withContext(Dispatchers.Main) {
+                        webView?.loadUrl("$MUSIC_ORIGIN/watch?v=$videoId")
+                    }
+                    withTimeoutOrNull(timeoutMs) { deferred.await() }
                 }
-                withTimeoutOrNull(timeoutMs) { deferred.await() }
             }
         } else {
             withTimeoutOrNull(timeoutMs) { deferred.await() }
-        } ?: fallbackCapture
+        } ?: if (lastNoPremiumHint != null) null else fallbackCapture
 
-        if (result != null) {
+        if (result != null || lastNoPremiumHint != null) {
             hasWarmedUp = true
             spaBooted = true
         }
@@ -337,7 +367,11 @@ object YtPremiumResolver {
                     return JSON.stringify(d);
                   } else {
                     var itags = audios.map(function(a){ return a.itag; }).join(',');
-                    console.log('[CadenceHook] no 774/141 in adaptiveFormats: [' + itags + ']');
+                    var vd = d.videoDetails || {};
+                    console.log('[CadenceHook] no 774/141 in adaptiveFormats: [' + itags + '] title=' + (vd.title || ''));
+                    if (window.CadenceNative && window.CadenceNative.onNoPremium) {
+                      window.CadenceNative.onNoPremium(String(vd.videoId || ''), String(vd.title || ''), String(vd.author || ''));
+                    }
                   }
                 } catch(e) {
                   console.log('[CadenceHook] parse err: ' + e);
@@ -458,6 +492,12 @@ object YtPremiumResolver {
                         loudnessDb = if (loudnessDb > -900.0) loudnessDb.toFloat() else null,
                         expiresInSec = expiresInSec,
                     )
+                }
+
+                @JavascriptInterface
+                fun onNoPremium(videoId: String, title: String, author: String) {
+                    lastNoPremiumHint = NoPremiumHint(videoId, title, author)
+                    activeCapture?.takeIf { !it.isCompleted }?.complete(null)
                 }
             }, "CadenceNative")
             measure(

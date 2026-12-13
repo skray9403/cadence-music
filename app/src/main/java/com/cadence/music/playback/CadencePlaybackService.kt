@@ -266,7 +266,12 @@ class CadencePlaybackService : MediaLibraryService() {
                 YtPremiumResolver.resolve(applicationContext, videoId, preferAac)
                     ?: InnerTube.resolveStream(videoId)
             }?.also {
-                streamCache[cacheKey] = it
+                val cached = if (it.clientName.contains("Premium", ignoreCase = true)) {
+                    it
+                } else {
+                    it.copy(expiresAtMs = minOf(it.expiresAtMs, now + 5 * 60_000L))
+                }
+                streamCache[cacheKey] = cached
                 Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps (loudnessDb=${it.loudnessDb ?: YtPremiumResolver.loudnessCache[videoId]})")
             }
             ?: throw IOException("Could not resolve YouTube Music stream for $videoId")
