@@ -83,6 +83,7 @@ import com.cadence.music.catalog.SpotifySyncManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
