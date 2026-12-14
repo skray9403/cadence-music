@@ -13,6 +13,8 @@ class CadenceApp : Application(), SingletonImageLoader.Factory {
     override fun onCreate() {
         super.onCreate()
         com.cadence.music.catalog.AppleMusicMatcher.init(this)
+        com.cadence.music.catalog.LosslessAudioResolver.init(this)
+        com.cadence.music.catalog.SpotifySyncManager.init(this)
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {

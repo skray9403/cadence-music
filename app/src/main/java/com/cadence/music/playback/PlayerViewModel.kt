@@ -166,6 +166,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         CadencePlaybackBridge.onSeek = { frac -> seekTo(frac) }
         CadencePlaybackBridge.onSetJioSaavnUpgrade = { enabled -> setJioSaavnUpgrade(enabled) }
+        CadencePlaybackBridge.onSetTidalLossless = { enabled -> setTidalLosslessEnabled(enabled) }
+        CadencePlaybackBridge.onSetQobuzLossless = { enabled -> setQobuzLosslessEnabled(enabled) }
+        CadencePlaybackBridge.onSetSkipSilence = { enabled -> setSkipSilence(enabled) }
+        CadencePlaybackBridge.onSetWifiAudioQuality = { q -> setWifiAudioQuality(q) }
+        CadencePlaybackBridge.onSetCellularAudioQuality = { q -> setCellularAudioQuality(q) }
+        CadencePlaybackBridge.onSetSpotifyCookie = { cookie -> setSpotifyCookie(cookie) }
+        CadencePlaybackBridge.onOpenSpotifyPlaylist = { pl -> openSpotifyPlaylist(pl) }
         CadencePlaybackBridge.onSetDacHardwareVolumeDb = { db -> setDacHardwareVolumeDb(db) }
         CadencePlaybackBridge.onCrossfadeCompleted = { nextTrack ->
             _uiState.update { it.copy(currentTrack = nextTrack, isPlaying = true) }
@@ -797,6 +804,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             prefsRepo.preferencesFlow.collect { prefs ->
                 CadencePlaybackBridge.jioSaavnEnabled = prefs.jioSaavnUpgrade
+                CadencePlaybackBridge.tidalLosslessEnabled = prefs.tidalLosslessEnabled
+                CadencePlaybackBridge.qobuzLosslessEnabled = prefs.qobuzLosslessEnabled
+                CadencePlaybackBridge.skipSilenceEnabled = prefs.skipSilence
+                CadencePlaybackBridge.onApplySkipSilence?.invoke(prefs.skipSilence)
+                CadencePlaybackBridge.wifiAudioQuality = prefs.wifiAudioQuality
+                CadencePlaybackBridge.cellularAudioQuality = prefs.cellularAudioQuality
+                com.cadence.music.catalog.SpotifySyncManager.updateCookie(prefs.spotifySpdcCookie)
                 _uiState.update { it.copy(preferences = prefs) }
                 usbAudioController.setDirectEnabled(prefs.usbDirectAudio)
                 if (!dspRestored && prefs.dspConfigJson.isNotBlank()) {
@@ -2073,6 +2087,76 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setJioSaavnUpgrade(enabled: Boolean) {
         CadencePlaybackBridge.jioSaavnEnabled = enabled
         viewModelScope.launch { prefsRepo.setJioSaavnUpgrade(enabled) }
+    }
+
+    fun setTidalLosslessEnabled(enabled: Boolean) {
+        CadencePlaybackBridge.tidalLosslessEnabled = enabled
+        viewModelScope.launch { prefsRepo.setTidalLosslessEnabled(enabled) }
+    }
+
+    fun setQobuzLosslessEnabled(enabled: Boolean) {
+        CadencePlaybackBridge.qobuzLosslessEnabled = enabled
+        viewModelScope.launch { prefsRepo.setQobuzLosslessEnabled(enabled) }
+    }
+
+    fun setSkipSilence(enabled: Boolean) {
+        CadencePlaybackBridge.skipSilenceEnabled = enabled
+        CadencePlaybackBridge.onApplySkipSilence?.invoke(enabled)
+        viewModelScope.launch { prefsRepo.setSkipSilence(enabled) }
+    }
+
+    fun setWifiAudioQuality(quality: String) {
+        CadencePlaybackBridge.wifiAudioQuality = quality
+        viewModelScope.launch { prefsRepo.setWifiAudioQuality(quality) }
+    }
+
+    fun setCellularAudioQuality(quality: String) {
+        CadencePlaybackBridge.cellularAudioQuality = quality
+        viewModelScope.launch { prefsRepo.setCellularAudioQuality(quality) }
+    }
+
+    fun setSpotifyCookie(cookie: String) {
+        com.cadence.music.catalog.SpotifySyncManager.updateCookie(cookie)
+        viewModelScope.launch {
+            prefsRepo.setSpotifySpdcCookie(cookie)
+            if (cookie.isNotBlank()) {
+                com.cadence.music.catalog.SpotifySyncManager.syncPlaylists()
+            }
+        }
+    }
+
+    fun openSpotifyPlaylist(playlist: com.cadence.music.catalog.SpotifySyncedPlaylist) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(importStatusMessage = "Loading ${playlist.name} from Spotify…") }
+            val spTracks = runCatching {
+                com.cadence.music.catalog.SpotifySyncManager.fetchPlaylistTracks(playlist.id)
+            }.getOrElse { err ->
+                _uiState.update { it.copy(importStatusMessage = "Spotify: ${err.message ?: "Failed to load playlist"}") }
+                return@launch
+            }
+            if (spTracks.isEmpty()) {
+                _uiState.update { it.copy(importStatusMessage = "${playlist.name} has no playable tracks") }
+                return@launch
+            }
+            val matched = withContext(Dispatchers.IO) {
+                spTracks.take(40).mapNotNull { st ->
+                    val q = "${st.title} ${st.artist}".trim()
+                    runCatching { InnerTube.searchSongs(q).firstOrNull()?.toCadenceTrack() }.getOrNull()
+                        ?.let { t -> if (t.artUri.isNullOrBlank() && !st.imageUrl.isNullOrBlank()) t.copy(artUri = st.imageUrl) else t }
+                }
+            }
+            if (matched.isNotEmpty()) {
+                _uiState.update {
+                    it.copy(
+                        ytQueue = matched,
+                        importStatusMessage = "Queued ${matched.size} tracks from ${playlist.name}",
+                    )
+                }
+                playTrack(matched.first())
+            } else {
+                _uiState.update { it.copy(importStatusMessage = "Could not match tracks from ${playlist.name}") }
+            }
+        }
     }
 
     fun setDacHardwareVolumeDb(db: Float) {

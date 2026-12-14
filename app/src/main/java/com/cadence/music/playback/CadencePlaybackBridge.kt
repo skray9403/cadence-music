@@ -6,6 +6,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+data class AudioStatsSnapshot(
+    val sourceLabel: String = "Idle",
+    val codec: String = "—",
+    val mimeType: String = "—",
+    val sampleRateHz: Int = 0,
+    val bitDepth: Int = 0,
+    val bitrateKbps: Int = 0,
+    val channels: Int = 0,
+    val networkLabel: String = "Wi-Fi",
+    val qualityCeiling: String = "LOSSLESS",
+)
+
 data class LivePlaybackSnapshot(
     val track: Track? = null,
     val isPlaying: Boolean = false,
@@ -26,13 +38,33 @@ object CadencePlaybackBridge {
     @Volatile var librarySnapshot: List<Track> = emptyList()
     @Volatile var favoritesSnapshot: List<Track> = emptyList()
     @Volatile var downloadsSnapshot: List<Track> = emptyList()
+    private val _audioStats = MutableStateFlow(AudioStatsSnapshot())
+    val audioStats: StateFlow<AudioStatsSnapshot> = _audioStats.asStateFlow()
+
     @Volatile var jioSaavnEnabled: Boolean = true
+    @Volatile var tidalLosslessEnabled: Boolean = false
+    @Volatile var qobuzLosslessEnabled: Boolean = false
+    @Volatile var skipSilenceEnabled: Boolean = false
+    @Volatile var wifiAudioQuality: String = "LOSSLESS"
+    @Volatile var cellularAudioQuality: String = "HIGH"
     @Volatile var isBitPerfectUsbActive: Boolean = false
     @Volatile var onCrossfadeToNext: ((Track, Int) -> Boolean)? = null
     @Volatile var onCrossfadeCompleted: ((Track) -> Unit)? = null
     @Volatile var onSetJioSaavnUpgrade: ((Boolean) -> Unit)? = null
+    @Volatile var onSetTidalLossless: ((Boolean) -> Unit)? = null
+    @Volatile var onSetQobuzLossless: ((Boolean) -> Unit)? = null
+    @Volatile var onSetSkipSilence: ((Boolean) -> Unit)? = null
+    @Volatile var onApplySkipSilence: ((Boolean) -> Unit)? = null
+    @Volatile var onSetWifiAudioQuality: ((String) -> Unit)? = null
+    @Volatile var onSetCellularAudioQuality: ((String) -> Unit)? = null
+    @Volatile var onSetSpotifyCookie: ((String) -> Unit)? = null
+    @Volatile var onOpenSpotifyPlaylist: ((com.cadence.music.catalog.SpotifySyncedPlaylist) -> Unit)? = null
     @Volatile var onSetDacHardwareVolumeDb: ((Float) -> Unit)? = null
     val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
+
+    fun publishAudioStats(stats: AudioStatsSnapshot) {
+        _audioStats.value = stats
+    }
 
     fun publish(
         track: Track?,

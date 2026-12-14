@@ -74,6 +74,12 @@ import coil3.compose.AsyncImage
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
+import androidx.compose.runtime.collectAsState
+import com.cadence.music.auth.LosslessVerifyDialog
+import com.cadence.music.auth.SpotifyLoginDialog
+import com.cadence.music.auth.clearSpotifyWebSession
+import com.cadence.music.catalog.LosslessProvider
+import com.cadence.music.catalog.SpotifySyncManager
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -135,6 +141,13 @@ fun SettingsScreen(
     fun matches(vararg keywords: String): Boolean =
         isSearching && keywords.any { it.contains(q) }
 
+    var verifyLosslessProvider by remember { mutableStateOf<LosslessProvider?>(null) }
+    var showSpotifyLogin by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
+    val qobuzVerified by LosslessProvider.Qobuz.session.verified.collectAsState()
+    val tidalVerified by LosslessProvider.Tidal.session.verified.collectAsState()
+    val spotifyState by SpotifySyncManager.state.collectAsState()
+
     if (showLoginDialog) {
         YouTubeLoginDialog(
             onCookieCaptured = { cookie ->
@@ -142,6 +155,21 @@ fun SettingsScreen(
                 onYouTubeSignIn(cookie)
             },
             onDismiss = { showLoginDialog = false },
+        )
+    }
+    verifyLosslessProvider?.let { provider ->
+        LosslessVerifyDialog(
+            provider = provider,
+            onDone = { verifyLosslessProvider = null },
+        )
+    }
+    if (showSpotifyLogin) {
+        SpotifyLoginDialog(
+            onConnected = { spdc ->
+                showSpotifyLogin = false
+                com.cadence.music.playback.CadencePlaybackBridge.onSetSpotifyCookie?.invoke(spdc)
+            },
+            onDismiss = { showSpotifyLogin = false },
         )
     }
 
@@ -255,7 +283,7 @@ fun SettingsScreen(
                         SettingsHubCard(
                             icon = Icons.Rounded.Headphones,
                             title = "Playback & Audio",
-                            subtitle = "Quality, USB DAC, JioSaavn 320k, crossfade & gapless",
+                            subtitle = "Tidal/Qobuz FLAC, Wi-Fi/Mobile quality, skip silence & crossfade",
                             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
                             onClick = { activePageName = SettingsSubPage.PLAYBACK.name },
                         )
@@ -273,7 +301,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.AccountCircle,
                         title = "Accounts & Playlists",
                         subtitle = if (uiState.isYtLoggedIn) {
-                            "${uiState.ytAccountName ?: "YouTube Music"} · Apple Music & URL import"
+                            "${uiState.ytAccountName ?: "YouTube Music"} · Spotify, Apple Music & URL import"
                         } else {
                             "YouTube Music, Apple Music & Spotify/Apple URL import"
                         },
@@ -395,6 +423,107 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .padding(16.dp),
                 )
+            }
+        }
+
+        item(key = "spotifySyncAccount") {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Spotify Playlists & Liked Songs",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = if (spotifyState.isConnected)
+                            "Connected · ${spotifyState.playlists.size} playlists synced (plays via active audio sources)"
+                        else
+                            "Sign in to sync your Spotify playlists and Liked Songs into Cadence",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (!spotifyState.error.isNullOrBlank()) {
+                        Text(
+                            text = spotifyState.error.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (spotifyState.isConnected) {
+                            Button(
+                                onClick = { settingsScope.launch { SpotifySyncManager.syncPlaylists() } },
+                                enabled = !spotifyState.isLoading,
+                            ) {
+                                Text(if (spotifyState.isLoading) "Syncing…" else "Sync Playlists")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    clearSpotifyWebSession()
+                                    com.cadence.music.playback.CadencePlaybackBridge.onSetSpotifyCookie?.invoke("")
+                                },
+                            ) {
+                                Text("Sign out")
+                            }
+                        } else {
+                            Button(onClick = { showSpotifyLogin = true }) {
+                                Text("Sign in with Spotify")
+                            }
+                        }
+                    }
+                    if (spotifyState.playlists.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            spotifyState.playlists.take(12).forEach { pl ->
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            com.cadence.music.playback.CadencePlaybackBridge.onOpenSpotifyPlaylist?.invoke(pl)
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    ) {
+                                        Column(Modifier.weight(1f)) {
+                                            Text(
+                                                text = pl.name,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                            )
+                                            if (!pl.owner.isNullOrBlank()) {
+                                                Text(
+                                                    text = pl.owner,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "Play",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -867,6 +996,161 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("tidal", "qobuz", "lossless", "flac", "hires", "source")) {
+        item(key = "losslessSourcesCard") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        text = "Tidal & Qobuz Lossless Audio",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Hi-Res FLAC audio streams with one-time verification (audio only — keeps Apple Motion Artwork).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Qobuz Hi-Res FLAC", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (qobuzVerified) "Verified · up to 24-bit/192kHz FLAC" else "Verification required",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (qobuzVerified) LosslessProvider.Qobuz.session.forget()
+                                else verifyLosslessProvider = LosslessProvider.Qobuz
+                            },
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            Text(if (qobuzVerified) "Reset" else "Verify")
+                        }
+                        Switch(
+                            checked = prefs.qobuzLosslessEnabled,
+                            onCheckedChange = { enabled ->
+                                com.cadence.music.playback.CadencePlaybackBridge.onSetQobuzLossless?.invoke(enabled)
+                                if (enabled && !qobuzVerified) verifyLosslessProvider = LosslessProvider.Qobuz
+                            },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Tidal Lossless FLAC", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                if (tidalVerified) "Verified · 16-bit/44.1kHz FLAC & DASH" else "Verification required",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (tidalVerified) LosslessProvider.Tidal.session.forget()
+                                else verifyLosslessProvider = LosslessProvider.Tidal
+                            },
+                            modifier = Modifier.padding(end = 8.dp),
+                        ) {
+                            Text(if (tidalVerified) "Reset" else "Verify")
+                        }
+                        Switch(
+                            checked = prefs.tidalLosslessEnabled,
+                            onCheckedChange = { enabled ->
+                                com.cadence.music.playback.CadencePlaybackBridge.onSetTidalLossless?.invoke(enabled)
+                                if (enabled && !tidalVerified) verifyLosslessProvider = LosslessProvider.Tidal
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network")) {
+        item(key = "networkQualityAndSilenceCard") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "Per-Network Quality & Skip Silence",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text("Wi-Fi Audio Ceiling", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("LOSSLESS" to "Lossless", "HIGH" to "High 320k", "NORMAL" to "Normal").forEach { (key, label) ->
+                            val selected = prefs.wifiAudioQuality == key
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { com.cadence.music.playback.CadencePlaybackBridge.onSetWifiAudioQuality?.invoke(key) },
+                            ) {
+                                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Text("Mobile Data Ceiling", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        listOf("LOSSLESS" to "Lossless", "HIGH" to "High 320k", "NORMAL" to "Normal").forEach { (key, label) ->
+                            val selected = prefs.cellularAudioQuality == key
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { com.cadence.music.playback.CadencePlaybackBridge.onSetCellularAudioQuality?.invoke(key) },
+                            ) {
+                                Box(Modifier.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Skip silence", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Trim silent gaps automatically during playback", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.skipSilence,
+                            onCheckedChange = { enabled ->
+                                com.cadence.music.playback.CadencePlaybackBridge.onSetSkipSilence?.invoke(enabled)
+                            },
+                        )
+                    }
+                }
+            }
+        }
         }
         if (activePage == SettingsSubPage.PLAYBACK || matches("crossfade", "gapless", "playback", "cache", "studio", "guard")) {
         item(key = "playbackEngineCard") {

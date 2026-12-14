@@ -109,6 +109,22 @@ private fun com.cadence.music.audio.dsp.TonePadSection(config: com.cadence.music
     - onUpdate: STABLE (function type)
 
 @Composable
+public fun com.cadence.music.auth.LosslessVerifyDialog(provider: com.cadence.music.catalog.LosslessProvider, onDone: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - provider: STABLE (marked @Stable or @Immutable)
+    - onDone: STABLE (function type)
+
+@Composable
+public fun com.cadence.music.auth.SpotifyLoginDialog(onConnected: kotlin.Function1<kotlin.String, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - onConnected: STABLE (function type)
+    - onDismiss: STABLE (function type)
+
+@Composable
 public fun com.cadence.music.auth.YouTubeLoginDialog(onCookieCaptured: kotlin.Function1<kotlin.String, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -483,17 +499,6 @@ private fun com.cadence.music.ui.screens.MoreQuickTile(icon: androidx.compose.ui
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.MoreSheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: kotlin.String, subtitle: kotlin.String, shape: androidx.compose.foundation.shape.RoundedCornerShape, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - icon: STABLE (marked @Stable or @Immutable)
-    - title: STABLE (String is immutable)
-    - subtitle: STABLE (String is immutable)
-    - shape: STABLE (known stable type)
-    - onClick: STABLE (function type)
-
-@Composable
 private fun com.cadence.music.ui.screens.MoreQuickTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: kotlin.String, tint: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -502,6 +507,17 @@ private fun com.cadence.music.ui.screens.MoreQuickTile(icon: androidx.compose.ui
     - label: STABLE (String is immutable)
     - tint: STABLE (marked @Stable or @Immutable)
     - modifier: STABLE (marked @Stable or @Immutable)
+    - onClick: STABLE (function type)
+
+@Composable
+private fun com.cadence.music.ui.screens.MoreSheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: kotlin.String, subtitle: kotlin.String, shape: androidx.compose.foundation.shape.RoundedCornerShape, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - icon: STABLE (marked @Stable or @Immutable)
+    - title: STABLE (String is immutable)
+    - subtitle: STABLE (String is immutable)
+    - shape: STABLE (known stable type)
     - onClick: STABLE (function type)
 
 @Composable
@@ -688,13 +704,6 @@ private fun com.cadence.music.ui.screens.SettingsHubCard(icon: androidx.compose.
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.SettingsHubGroupLabel(text: kotlin.String): kotlin.Unit
-  skippable: true
-  restartable: true
-  params:
-    - text: STABLE (String is immutable)
-
-@Composable
 private fun com.cadence.music.ui.screens.SettingsHubCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: kotlin.String, subtitle: kotlin.String, shape: androidx.compose.foundation.shape.RoundedCornerShape, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -704,6 +713,13 @@ private fun com.cadence.music.ui.screens.SettingsHubCard(icon: androidx.compose.
     - subtitle: STABLE (String is immutable)
     - shape: STABLE (known stable type)
     - onClick: STABLE (function type)
+
+@Composable
+private fun com.cadence.music.ui.screens.SettingsHubGroupLabel(text: kotlin.String): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - text: STABLE (String is immutable)
 
 @Composable
 private fun com.cadence.music.ui.screens.SettingsHubGroupLabel(text: kotlin.String): kotlin.Unit

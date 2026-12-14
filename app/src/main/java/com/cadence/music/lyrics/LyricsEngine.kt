@@ -278,13 +278,24 @@ object LyricsRepository {
             return@withContext localDoc
         }
 
+        // 3b. Embedded audio file tags (FLAC Vorbis, MP4 ©lyr, MP3 ID3v2 USLT, WebM)
+        EmbeddedLyricsReader.readForTrack(context, track)?.let { tagDoc ->
+            val enriched = tagDoc.copy(lines = insertInterludeGaps(tagDoc.lines))
+            lruCache[key] = enriched
+            return@withContext enriched
+        }
+
         // 4. Parallel word-synced provider cascade, awaited in strict priority order so misses don't stack timeouts
         val parallelWordDoc = coroutineScope {
             val lpJob = async { fetchLyricsPlusWordLyrics(track) }
             val ttmlJob = async { fetchAppleTtmlLyrics(track) }
+            val paxJob = async { ExtraLyricsProviders.fetchPaxSenix(track) }
+            val mxmJob = async { ExtraLyricsProviders.fetchMusixmatch(track) }
             val neJob = async { fetchNetEaseLyrics(track) }
-            lpJob.await()?.also { ttmlJob.cancel(); neJob.cancel() }
-                ?: ttmlJob.await()?.also { neJob.cancel() }
+            lpJob.await()?.also { ttmlJob.cancel(); paxJob.cancel(); mxmJob.cancel(); neJob.cancel() }
+                ?: ttmlJob.await()?.also { paxJob.cancel(); mxmJob.cancel(); neJob.cancel() }
+                ?: paxJob.await()?.also { mxmJob.cancel(); neJob.cancel() }
+                ?: mxmJob.await()?.also { neJob.cancel() }
                 ?: neJob.await()
         }
         if (parallelWordDoc != null) {
@@ -331,6 +342,21 @@ object LyricsRepository {
             }
         }
 
+        // 5b. Extra synced providers (KuGou, Unison, Megalobiz) in parallel priority order
+        val extraSyncedDoc = coroutineScope {
+            val kgJob = async { ExtraLyricsProviders.fetchKuGou(track) }
+            val uniJob = async { ExtraLyricsProviders.fetchUnison(track) }
+            val megJob = async { ExtraLyricsProviders.fetchMegalobiz(track) }
+            kgJob.await()?.also { uniJob.cancel(); megJob.cancel() }
+                ?: uniJob.await()?.also { megJob.cancel() }
+                ?: megJob.await()
+        }
+        if (extraSyncedDoc != null) {
+            val enriched = extraSyncedDoc.copy(lines = insertInterludeGaps(extraSyncedDoc.lines))
+            lruCache[key] = enriched
+            return@withContext enriched
+        }
+
         // 6. YouTube Music InnerTube fallback
         val videoId = track.ytVideoId
         if (videoId != null) {
@@ -341,6 +367,12 @@ object LyricsRepository {
                     return@withContext ytDoc
                 }
             }
+        }
+
+        // 6b. Genius last-resort unsynced fallback
+        ExtraLyricsProviders.fetchGenius(track)?.let { geniusDoc ->
+            lruCache[key] = geniusDoc
+            return@withContext geniusDoc
         }
 
         // 7. Embedded sample track lyrics

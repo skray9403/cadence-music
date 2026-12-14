@@ -1016,10 +1016,20 @@ fun NowPlayingSheet(
 
             if (showSignalPathSheet) {
                 val dspState = CadenceDspStore.current()
+                val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
                 val sourceCodec = when {
+                    liveStats.sourceLabel != "Idle" -> liveStats.sourceLabel
                     current.isLossless -> current.codecLabel.ifBlank { "FLAC / Lossless" }
                     current.ytVideoId != null -> "Opus 160 kbps (48 kHz)"
                     else -> current.codecLabel.ifBlank { "AAC 256 kbps" }
+                }
+                val srStr = if (liveStats.sampleRateHz > 0) "${"%.1f".format(liveStats.sampleRateHz / 1000.0)} kHz" else "—"
+                val bdStr = if (liveStats.bitDepth > 0) "${liveStats.bitDepth}-bit" else "—"
+                val brStr = if (liveStats.bitrateKbps > 0) "${liveStats.bitrateKbps} kbps" else "—"
+                val chStr = when (liveStats.channels) {
+                    1 -> "Mono"
+                    2 -> "Stereo"
+                    else -> if (liveStats.channels > 2) "${liveStats.channels}ch" else "—"
                 }
                 val outputRoute = when {
                     uiState.usbAudio.isBitPerfectActive -> "USB DAC · Bit-Perfect Direct"
@@ -1044,7 +1054,7 @@ fun NowPlayingSheet(
                         verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         Text(
-                            text = "Audio effects & signal path",
+                            text = "Stats for nerds & signal path",
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = Color.White,
                         )
@@ -1054,15 +1064,23 @@ fun NowPlayingSheet(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(Color.White.copy(alpha = 0.07f))
                                 .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            Text("Source · $sourceCodec", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.90f))
+                            Text("Source · $sourceCodec", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Codec · ${liveStats.codec} (${liveStats.mimeType})", fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
+                            Text("Format · $bdStr / $srStr · $brStr · $chStr", fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
+                            Text("Network · ${liveStats.networkLabel} (ceiling: ${liveStats.qualityCeiling})", fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
                             Text(
-                                "Audio effects · ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)} dB · Treble ${"%.1f".format(dspState.trebleDb)} dB)" else "Off"}",
-                                fontSize = 13.5.sp,
-                                color = Color.White.copy(alpha = 0.84f),
+                                "Playback · ${"%.2fx".format(uiState.playbackSpeed)} · Skip silence: ${if (uiState.preferences.skipSilence) "On" else "Off"}",
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.82f),
                             )
-                            Text("Output · $outputRoute", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.84f))
+                            Text(
+                                "DSP · ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)} dB · Treble ${"%.1f".format(dspState.trebleDb)} dB)" else "Off"}",
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.82f),
+                            )
+                            Text("Output · $outputRoute", fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
                         }
                         Text("Quick preset", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1242,22 +1260,45 @@ fun NowPlayingSheet(
                                 }
                             }
                             HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                            Text("Playback Speed · ${"%.1fx".format(uiState.playbackSpeed)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                                listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { spd ->
-                                    val active = abs(uiState.playbackSpeed - spd) < 0.04f
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
-                                            .clickable { onSetSpeedPitch(spd, uiState.playbackPitch) }
-                                            .padding(vertical = 8.dp),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text("${spd}x", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                            Text("Playback Speed · ${"%.2fx".format(uiState.playbackSpeed)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            listOf(listOf(0.5f, 0.75f, 1.0f), listOf(1.25f, 1.5f, 2.0f)).forEach { rowSpeeds ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                    rowSpeeds.forEach { spd ->
+                                        val active = abs(uiState.playbackSpeed - spd) < 0.04f
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                                .clickable { onSetSpeedPitch(spd, uiState.playbackPitch) }
+                                                .padding(vertical = 8.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text("${spd}x", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                        }
                                     }
                                 }
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (uiState.preferences.skipSilence) topColor.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f))
+                                    .clickable {
+                                        com.cadence.music.playback.CadencePlaybackBridge.onSetSkipSilence?.invoke(!uiState.preferences.skipSilence)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("Skip silence", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                Text(
+                                    if (uiState.preferences.skipSilence) "On" else "Off",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (uiState.preferences.skipSilence) Color(0xFFD0BCFF) else Color.White.copy(alpha = 0.65f),
+                                )
                             }
                         }
                     },

@@ -50,6 +50,12 @@ data class CadencePreferences(
     val recentSearchesJson: String = "",
     val hiddenHomeSectionsCsv: String = "",
     val homeSectionOrderCsv: String = "",
+    val tidalLosslessEnabled: Boolean = false,
+    val qobuzLosslessEnabled: Boolean = false,
+    val skipSilence: Boolean = false,
+    val wifiAudioQuality: String = "LOSSLESS",
+    val cellularAudioQuality: String = "HIGH",
+    val spotifySpdcCookie: String = "",
 )
 
 @Immutable

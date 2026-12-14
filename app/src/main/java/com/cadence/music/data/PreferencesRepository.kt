@@ -39,6 +39,12 @@ class PreferencesRepository(private val context: Context) {
         val RECENT_SEARCHES_JSON = stringPreferencesKey("recent_searches_json")
         val HIDDEN_HOME_SECTIONS_CSV = stringPreferencesKey("hidden_home_sections_csv")
         val HOME_SECTION_ORDER_CSV = stringPreferencesKey("home_section_order_csv")
+        val TIDAL_LOSSLESS_ENABLED = booleanPreferencesKey("tidal_lossless_enabled")
+        val QOBUZ_LOSSLESS_ENABLED = booleanPreferencesKey("qobuz_lossless_enabled")
+        val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
+        val WIFI_AUDIO_QUALITY = stringPreferencesKey("wifi_audio_quality")
+        val CELLULAR_AUDIO_QUALITY = stringPreferencesKey("cellular_audio_quality")
+        val SPOTIFY_SPDC_COOKIE = stringPreferencesKey("spotify_spdc_cookie")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -63,6 +69,12 @@ class PreferencesRepository(private val context: Context) {
             recentSearchesJson = prefs[Keys.RECENT_SEARCHES_JSON].orEmpty(),
             hiddenHomeSectionsCsv = prefs[Keys.HIDDEN_HOME_SECTIONS_CSV].orEmpty(),
             homeSectionOrderCsv = prefs[Keys.HOME_SECTION_ORDER_CSV].orEmpty(),
+            tidalLosslessEnabled = prefs[Keys.TIDAL_LOSSLESS_ENABLED] ?: false,
+            qobuzLosslessEnabled = prefs[Keys.QOBUZ_LOSSLESS_ENABLED] ?: false,
+            skipSilence = prefs[Keys.SKIP_SILENCE] ?: false,
+            wifiAudioQuality = prefs[Keys.WIFI_AUDIO_QUALITY] ?: "LOSSLESS",
+            cellularAudioQuality = prefs[Keys.CELLULAR_AUDIO_QUALITY] ?: "HIGH",
+            spotifySpdcCookie = prefs[Keys.SPOTIFY_SPDC_COOKIE].orEmpty(),
         )
     }
 
@@ -137,5 +149,29 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setHomeSectionOrderCsv(csv: String) {
         context.cadenceDataStore.edit { it[Keys.HOME_SECTION_ORDER_CSV] = csv }
+    }
+
+    suspend fun setTidalLosslessEnabled(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.TIDAL_LOSSLESS_ENABLED] = enabled }
+    }
+
+    suspend fun setQobuzLosslessEnabled(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.QOBUZ_LOSSLESS_ENABLED] = enabled }
+    }
+
+    suspend fun setSkipSilence(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SKIP_SILENCE] = enabled }
+    }
+
+    suspend fun setWifiAudioQuality(quality: String) {
+        context.cadenceDataStore.edit { it[Keys.WIFI_AUDIO_QUALITY] = quality }
+    }
+
+    suspend fun setCellularAudioQuality(quality: String) {
+        context.cadenceDataStore.edit { it[Keys.CELLULAR_AUDIO_QUALITY] = quality }
+    }
+
+    suspend fun setSpotifySpdcCookie(cookie: String) {
+        context.cadenceDataStore.edit { it[Keys.SPOTIFY_SPDC_COOKIE] = cookie.trim() }
     }
 }

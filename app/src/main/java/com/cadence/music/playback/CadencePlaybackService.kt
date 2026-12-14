@@ -44,7 +44,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.cadence.music.audio.dsp.CadenceDspProcessor
 import kotlinx.coroutines.Dispatchers
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import androidx.media3.common.Tracks
 import com.cadence.music.catalog.JioSaavnResolver
+import com.cadence.music.catalog.LosslessAudioResolver
 import com.cadence.music.model.Track
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -133,6 +137,14 @@ class CadencePlaybackService : MediaLibraryService() {
             .setAudioAttributes(audioAttributes, false)
             .build()
 
+        player.skipSilenceEnabled = CadencePlaybackBridge.skipSilenceEnabled
+        standbyExoPlayer?.skipSilenceEnabled = CadencePlaybackBridge.skipSilenceEnabled
+        CadencePlaybackBridge.onApplySkipSilence = { enabled ->
+            serviceScope.launch {
+                exoPlayer?.skipSilenceEnabled = enabled
+                standbyExoPlayer?.skipSilenceEnabled = enabled
+            }
+        }
         CadencePlaybackBridge.onCrossfadeToNext = { nextTrack, cfSec ->
             startDualPlayerCrossfade(nextTrack, cfSec)
         }
@@ -151,6 +163,35 @@ class CadencePlaybackService : MediaLibraryService() {
 
             override fun onPlaybackStateChanged(playbackState: Int) {
                 PlaybackPerfTracer.onBufferingChanged(playbackState == Player.STATE_BUFFERING)
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                val audioFmt = tracks.groups
+                    .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                    ?.let { grp -> (0 until grp.length).firstOrNull { grp.isTrackSelected(it) }?.let { grp.getTrackFormat(it) } }
+                if (audioFmt != null) {
+                    val prev = CadencePlaybackBridge.audioStats.value
+                    val bitDepth = when (audioFmt.pcmEncoding) {
+                        C.ENCODING_PCM_8BIT -> 8
+                        C.ENCODING_PCM_16BIT -> 16
+                        C.ENCODING_PCM_24BIT -> 24
+                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
+                        else -> prev.bitDepth
+                    }
+                    val mime = audioFmt.sampleMimeType ?: prev.mimeType
+                    val codec = audioFmt.codecs?.takeIf { it.isNotBlank() }
+                        ?: mime.substringAfter('/').uppercase().ifBlank { prev.codec }
+                    CadencePlaybackBridge.publishAudioStats(
+                        prev.copy(
+                            codec = codec,
+                            mimeType = mime,
+                            sampleRateHz = if (audioFmt.sampleRate > 0) audioFmt.sampleRate else prev.sampleRateHz,
+                            bitDepth = if (bitDepth > 0) bitDepth else prev.bitDepth,
+                            bitrateKbps = if (audioFmt.bitrate > 0) audioFmt.bitrate / 1000 else prev.bitrateKbps,
+                            channels = if (audioFmt.channelCount > 0) audioFmt.channelCount else prev.channels,
+                        ),
+                    )
+                }
             }
         })
         player.addAnalyticsListener(object : AnalyticsListener {
@@ -291,34 +332,81 @@ class CadencePlaybackService : MediaLibraryService() {
         )
         .build()
 
+    private fun isWifiNetwork(): Boolean {
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+        val net = cm.activeNetwork ?: return true
+        val caps = cm.getNetworkCapabilities(net) ?: return true
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
     @OptIn(UnstableApi::class)
     private fun resolveStream(spec: DataSpec): DataSpec {
         if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
         val videoId = spec.uri.getQueryParameter("v") ?: return spec
         val now = System.currentTimeMillis()
-        val useJioSaavn = CadencePlaybackBridge.jioSaavnEnabled
-        val cacheKey = if (useJioSaavn) "js:$videoId" else "yt:$videoId"
+        val isWifi = isWifiNetwork()
+        val networkLabel = if (isWifi) "Wi-Fi" else "Mobile Data"
+        val qualityCeiling = if (isWifi) CadencePlaybackBridge.wifiAudioQuality else CadencePlaybackBridge.cellularAudioQuality
+        val allowLossless = qualityCeiling == "LOSSLESS" && (CadencePlaybackBridge.qobuzLosslessEnabled || CadencePlaybackBridge.tidalLosslessEnabled)
+        val useJioSaavn = CadencePlaybackBridge.jioSaavnEnabled && qualityCeiling != "NORMAL"
+        val cacheKey = "${qualityCeiling}:${if (CadencePlaybackBridge.qobuzLosslessEnabled) 'q' else '-'}${if (CadencePlaybackBridge.tidalLosslessEnabled) 't' else '-'}${if (useJioSaavn) 'j' else '-'}:$videoId"
         val meta = CadencePlaybackBridge.trackMetadataByVideoId[videoId]
             ?: CadencePlaybackBridge.snapshot.value.track?.takeIf { it.ytVideoId == videoId }
 
+        var resolvedBitDepth = 0
+        var resolvedSampleRate = 0
         val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: runBlocking(Dispatchers.IO) {
-                val saavn = if (useJioSaavn && meta != null) {
-                    JioSaavnResolver.resolve(
+                val lossless = if (allowLossless && meta != null) {
+                    LosslessAudioResolver.resolve(
                         cacheKey = videoId,
                         title = meta.title,
                         artist = meta.artist,
                         durationMs = meta.durationMs,
+                        enableQobuz = CadencePlaybackBridge.qobuzLosslessEnabled,
+                        enableTidal = CadencePlaybackBridge.tidalLosslessEnabled,
                     )
                 } else {
                     null
                 }
-                saavn ?: InnerTube.resolveStream(videoId)
+                if (lossless != null) {
+                    resolvedBitDepth = lossless.second.bitDepth ?: 16
+                    resolvedSampleRate = lossless.second.sampleRateHz ?: 44_100
+                    lossless.first
+                } else {
+                    val saavn = if (useJioSaavn && meta != null) {
+                        JioSaavnResolver.resolve(
+                            cacheKey = videoId,
+                            title = meta.title,
+                            artist = meta.artist,
+                            durationMs = meta.durationMs,
+                        )
+                    } else {
+                        null
+                    }
+                    saavn ?: InnerTube.resolveStream(videoId)
+                }
             }?.also {
                 streamCache[cacheKey] = it
                 Log.i(TAG, "Resolved $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
             }
             ?: throw IOException("Could not resolve stream for $videoId")
+
+        CadencePlaybackBridge.publishAudioStats(
+            AudioStatsSnapshot(
+                sourceLabel = stream.clientName,
+                codec = stream.mimeType.substringAfter('/').substringBefore(';').uppercase(),
+                mimeType = stream.mimeType,
+                sampleRateHz = resolvedSampleRate,
+                bitDepth = resolvedBitDepth,
+                bitrateKbps = stream.bitrate / 1000,
+                channels = 2,
+                networkLabel = networkLabel,
+                qualityCeiling = qualityCeiling,
+            ),
+        )
 
         return spec
             .withUri(stream.url.toUri())
