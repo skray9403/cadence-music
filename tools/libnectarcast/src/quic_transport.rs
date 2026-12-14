@@ -198,10 +198,17 @@ impl QuicNode {
             .map_err(|e| NectarError::Quic(format!("incoming handshake rejected: {e}")))?;
 
         let peer = extract_trusted_peer(&conn, &self.trust_store)?;
-        let (send, recv) = conn
+        let (send, mut recv) = conn
             .accept_bi()
             .await
             .map_err(|e| NectarError::Quic(format!("accept control stream failed: {e}")))?;
+        let mut magic = [0u8; 4];
+        recv.read_exact(&mut magic)
+            .await
+            .map_err(|e| NectarError::Quic(format!("control stream preface read failed: {e}")))?;
+        if &magic != b"NC2\0" {
+            return Err(NectarError::Quic("invalid control stream preface".into()));
+        }
 
         Ok(QuicSession {
             conn,
@@ -246,10 +253,17 @@ impl QuicNode {
             .await
             .map_err(|e| NectarError::Quic(format!("QUIC connect failed: {e}")))?;
 
-        let (send, recv) = conn
+        let (mut send, recv) = conn
             .open_bi()
             .await
             .map_err(|e| NectarError::Quic(format!("open control stream failed: {e}")))?;
+        // Write 4-byte preface immediately so QUIC materializes Stream 0 on the server.
+        send.write_all(b"NC2\0")
+            .await
+            .map_err(|e| NectarError::Quic(format!("control stream preface write failed: {e}")))?;
+        send.flush()
+            .await
+            .map_err(|e| NectarError::Quic(format!("control stream preface flush failed: {e}")))?;
 
         Ok(QuicSession {
             conn,
