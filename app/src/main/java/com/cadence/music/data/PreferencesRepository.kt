@@ -35,6 +35,11 @@ class PreferencesRepository(private val context: Context) {
         val CLEAN_STUDIO_GUARD = booleanPreferencesKey("clean_studio_guard")
         val SMART_CACHE_CAP_GB = intPreferencesKey("smart_cache_cap_gb")
         val JIOSAAVN_UPGRADE = booleanPreferencesKey("jio_saavn_upgrade")
+        val SHOW_PLAYER_CODEC_LINE = booleanPreferencesKey("show_player_codec_line")
+        val ANIMATED_COVER_ON_CELLULAR = booleanPreferencesKey("animated_cover_on_cellular")
+        val RECENT_SEARCHES_JSON = stringPreferencesKey("recent_searches_json")
+        val HIDDEN_HOME_SECTIONS_CSV = stringPreferencesKey("hidden_home_sections_csv")
+        val HOME_SECTION_ORDER_CSV = stringPreferencesKey("home_section_order_csv")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -55,6 +60,11 @@ class PreferencesRepository(private val context: Context) {
             cleanStudioGuard = prefs[Keys.CLEAN_STUDIO_GUARD] ?: true,
             smartCacheCapGb = (prefs[Keys.SMART_CACHE_CAP_GB] ?: 2).coerceIn(0, 10),
             jioSaavnUpgrade = prefs[Keys.JIOSAAVN_UPGRADE] ?: true,
+            showPlayerCodecLine = prefs[Keys.SHOW_PLAYER_CODEC_LINE] ?: false,
+            animatedCoverOnCellular = prefs[Keys.ANIMATED_COVER_ON_CELLULAR] ?: false,
+            recentSearchesJson = prefs[Keys.RECENT_SEARCHES_JSON].orEmpty(),
+            hiddenHomeSectionsCsv = prefs[Keys.HIDDEN_HOME_SECTIONS_CSV].orEmpty(),
+            homeSectionOrderCsv = prefs[Keys.HOME_SECTION_ORDER_CSV].orEmpty(),
         )
     }
 
@@ -112,5 +122,25 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setJioSaavnUpgrade(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.JIOSAAVN_UPGRADE] = enabled }
+    }
+
+    suspend fun setShowPlayerCodecLine(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SHOW_PLAYER_CODEC_LINE] = enabled }
+    }
+
+    suspend fun setAnimatedCoverOnCellular(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.ANIMATED_COVER_ON_CELLULAR] = enabled }
+    }
+
+    suspend fun setRecentSearchesJson(json: String) {
+        context.cadenceDataStore.edit { it[Keys.RECENT_SEARCHES_JSON] = json }
+    }
+
+    suspend fun setHiddenHomeSectionsCsv(csv: String) {
+        context.cadenceDataStore.edit { it[Keys.HIDDEN_HOME_SECTIONS_CSV] = csv }
+    }
+
+    suspend fun setHomeSectionOrderCsv(csv: String) {
+        context.cadenceDataStore.edit { it[Keys.HOME_SECTION_ORDER_CSV] = csv }
     }
 }

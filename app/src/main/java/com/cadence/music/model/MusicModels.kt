@@ -46,6 +46,11 @@ data class CadencePreferences(
     val cleanStudioGuard: Boolean = true,
     val smartCacheCapGb: Int = 2,
     val jioSaavnUpgrade: Boolean = true,
+    val showPlayerCodecLine: Boolean = false,
+    val animatedCoverOnCellular: Boolean = false,
+    val recentSearchesJson: String = "",
+    val hiddenHomeSectionsCsv: String = "",
+    val homeSectionOrderCsv: String = "",
 )
 
 @Immutable

@@ -38,6 +38,10 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -114,6 +118,24 @@ fun YtCollectionDetailScreen(
         lerp(tinted, Color(0xFF0A0D12), 0.32f)
     }
     var savedToLibrary by remember(detail.browseId, isPinned) { mutableStateOf(isPinned) }
+    var showListSearch by rememberSaveable(detail.browseId) { mutableStateOf(false) }
+    var listFilter by rememberSaveable(detail.browseId) { mutableStateOf("") }
+    var sortMode by rememberSaveable(detail.browseId) { mutableStateOf(0) } // 0 = Default, 1 = Title A-Z, 2 = Duration
+    val displayTracks = remember(detail.tracks, listFilter, sortMode) {
+        val filtered = if (listFilter.isBlank()) {
+            detail.tracks
+        } else {
+            val q = listFilter.trim()
+            detail.tracks.filter {
+                it.title.contains(q, ignoreCase = true) || it.artist.contains(q, ignoreCase = true)
+            }
+        }
+        when (sortMode) {
+            1 -> filtered.sortedBy { it.title.lowercase() }
+            2 -> filtered.sortedBy { it.durationMs }
+            else -> filtered
+        }
+    }
     var sheetTrack by remember { mutableStateOf<Track?>(null) }
     var showArtistInfoSheet by remember { mutableStateOf(false) }
     var upgradedLoaded by remember(detail.upgradedArtUri) { mutableStateOf(false) }
@@ -527,12 +549,100 @@ fun YtCollectionDetailScreen(
                 }
             }
 
+            if (detail.tracks.size > 3) {
+                item(key = "listSearchSortBar") {
+                    // In-list search & sort floating pill controls
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "${displayTracks.size} tracks",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = Color.White.copy(alpha = 0.65f),
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.White.copy(alpha = 0.12f),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { showListSearch = !showListSearch; if (!showListSearch) listFilter = "" }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (showListSearch) Icons.Rounded.Close else Icons.Rounded.Search,
+                                            contentDescription = "Search this list",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = "Search",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { sortMode = (sortMode + 1) % 3 }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.SwapVert,
+                                            contentDescription = "Sort songs",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = when (sortMode) {
+                                                1 -> "A–Z"
+                                                2 -> "Length"
+                                                else -> "Default"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (showListSearch) {
+                            OutlinedTextField(
+                                value = listFilter,
+                                onValueChange = { listFilter = it },
+                                placeholder = { Text("Filter songs in this list…", color = Color.White.copy(alpha = 0.55f)) },
+                                singleLine = true,
+                                shape = CircleShape,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+            }
+
             itemsIndexed(
-                items = detail.tracks,
+                items = displayTracks,
                 key = { idx, t -> "${t.id}_$idx" },
             ) { index, track ->
                 val isActive = track.id == activeTrackId
-                val totalTracks = detail.tracks.size
+                val totalTracks = displayTracks.size
                 val rowShape = when {
                     totalTracks <= 1 -> RoundedCornerShape(20.dp)
                     index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)

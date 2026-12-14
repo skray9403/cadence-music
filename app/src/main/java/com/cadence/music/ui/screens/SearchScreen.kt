@@ -59,7 +59,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.data.CleanStudioGuard
+import android.content.Intent
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.cadence.music.MainActivity
+import com.cadence.music.data.PreferencesRepository
 import com.cadence.music.model.Track
+import com.cadence.music.recognition.RecognitionTileService
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.theme.m3eSegmentedItemShape
@@ -106,8 +118,29 @@ fun SearchScreen(
         dynamic.ifEmpty { listOf("Arijit Singh", "AR Rahman", "Pritam", "Shreya Ghoshal", "Taylor Swift") }
     }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefsRepo = remember(context) { PreferencesRepository(context.applicationContext) }
     var searchScope by rememberSaveable { mutableStateOf(0) } // 0 = Catalog, 1 = Your library
     var searchCategory by rememberSaveable { mutableStateOf(0) } // 0 = Top results, 1 = Artists, 2 = Albums, 3 = Playlists, 4 = Songs
+
+    val recentItems = remember(uiState.preferences.recentSearchesJson) {
+        uiState.preferences.recentSearchesJson
+            .split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(10)
+    }
+
+    LaunchedEffect(query) {
+        val cleaned = query.trim()
+        if (cleaned.length >= 3) {
+            delay(1200)
+            val updated = (listOf(cleaned) + recentItems.filterNot { it.equals(cleaned, ignoreCase = true) }).take(10)
+            prefsRepo.setRecentSearchesJson(updated.joinToString("\n"))
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -123,19 +156,176 @@ fun SearchScreen(
         contentPadding = PaddingValues(top = 14.dp, bottom = bottomInsetPadding + 132.dp),
     ) {
         item(key = "header") {
-            Text(
-                "Search",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 34.sp,
-                    letterSpacing = (-0.8).sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 20.dp),
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Search",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 34.sp,
+                            letterSpacing = (-0.8).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                val intent = Intent(context, MainActivity::class.java).apply {
+                                    action = RecognitionTileService.ACTION_RECOGNIZE_SONG
+                                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                }
+                                context.startActivity(intent)
+                            },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.GraphicEq,
+                                contentDescription = "Recognize song",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = "Recognize",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+                // Source switcher pills (YouTube vs Library)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "YouTube", 1 to "Library").forEach { (idx, label) ->
+                        val selected = searchScope == idx
+                        Surface(
+                            shape = CircleShape,
+                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { searchScope = idx },
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (query.isBlank()) {
+            if (recentItems.isNotEmpty()) {
+                item(key = "recent-searches") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Recent searches",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        scope.launch { prefsRepo.setRecentSearchesJson("") }
+                                    },
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            recentItems.forEachIndexed { idx, entry ->
+                                val rowShape = when {
+                                    recentItems.size <= 1 -> RoundedCornerShape(18.dp)
+                                    idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                                    idx == recentItems.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                    else -> RoundedCornerShape(6.dp)
+                                }
+                                Surface(
+                                    shape = rowShape,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(rowShape)
+                                        .clickable { onQueryChange(entry) },
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.History,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = entry,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Remove recent search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .size(18.dp)
+                                                .clickable {
+                                                    val remaining = recentItems.filterNot { it == entry }
+                                                    scope.launch { prefsRepo.setRecentSearchesJson(remaining.joinToString("\n")) }
+                                                },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             item(key = "quick-chips") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),

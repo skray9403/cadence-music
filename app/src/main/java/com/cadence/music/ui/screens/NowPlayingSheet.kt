@@ -480,6 +480,58 @@ fun NowPlayingSheet(
                                 }
                                 if (path.isBlank()) codec else "$codec · $path"
                             }
+                            if (uiState.preferences.showPlayerCodecLine) {
+                                val outputDeviceLabel = when {
+                                    uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.displayName}"
+                                    uiState.usbAudio.connectedDeviceName != null -> uiState.usbAudio.connectedDeviceName
+                                    else -> "This phone"
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 8.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = Color.White.copy(alpha = 0.14f),
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .clickable { showNectarLinkSheet = true },
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Usb,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.88f),
+                                                modifier = Modifier.size(13.dp),
+                                            )
+                                            Text(
+                                                text = outputDeviceLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = audioPathLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFeatureSettings = "tnum",
+                                        ),
+                                        color = Color.White.copy(alpha = 0.65f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                             TitleRow(
                                 track = current,
                                 isFavorite = isFavorite,
@@ -490,107 +542,166 @@ fun NowPlayingSheet(
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { showMoreMenu = true },
                                 moreMenuContent = {
-                                    val menuBg = Color(0xFF202028)
-                                    DropdownMenu(
-                                        expanded = showMoreMenu,
-                                        onDismissRequest = { showMoreMenu = false },
-                                        containerColor = menuBg,
-                                        shape = RoundedCornerShape(22.dp),
-                                    ) {
-                                    DropdownMenuItem(
-                                        text = {
-                                            Column {
-                                                Text(audioPathLabel, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                                Text(
-                                                    uiState.usbAudio.connectedDeviceName ?: "Phone / Bluetooth Output",
-                                                    color = Color.White.copy(alpha = 0.6f),
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                )
+                                    if (showMoreMenu) {
+                                        ModalBottomSheet(
+                                            onDismissRequest = { showMoreMenu = false },
+                                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                            containerColor = Color(0xFF1A1A22),
+                                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 18.dp)
+                                                    .padding(bottom = 28.dp),
+                                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                            ) {
+                                                // Track Header
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                ) {
+                                                    AsyncImage(
+                                                        model = current.artUri,
+                                                        contentDescription = null,
+                                                        contentScale = ContentScale.Crop,
+                                                        modifier = Modifier
+                                                            .size(50.dp)
+                                                            .clip(RoundedCornerShape(12.dp))
+                                                            .background(Color.White.copy(alpha = 0.08f)),
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = current.title,
+                                                            style = MaterialTheme.typography.titleMedium,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = Color.White,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = "${current.artist} · $audioPathLabel",
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = Color.White.copy(alpha = 0.65f),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                }
+
+                                                // 4-up Quick Action Squircle Tile Grid
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    MoreQuickTile(
+                                                        icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                        label = if (isFavorite) "Liked" else "Like",
+                                                        tint = if (isFavorite) albumAccent else Color.White,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            onToggleFavorite(current.id)
+                                                        },
+                                                    )
+                                                    MoreQuickTile(
+                                                        icon = Icons.Rounded.Radio,
+                                                        label = "Radio",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            onStartSongRadio(current)
+                                                        },
+                                                    )
+                                                    MoreQuickTile(
+                                                        icon = Icons.Rounded.GraphicEq,
+                                                        label = "Audio",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            showSignalPathSheet = true
+                                                        },
+                                                    )
+                                                    MoreQuickTile(
+                                                        icon = Icons.Rounded.Share,
+                                                        label = "Share",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.weight(1f),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                                                type = "text/plain"
+                                                                putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
+                                                            }
+                                                            context.startActivity(Intent.createChooser(sendIntent, "Share track"))
+                                                        },
+                                                    )
+                                                }
+
+                                                // Grouped Segmented Action Rows
+                                                val suffix = if (uiState.sleepTimerMode != "Off") " (${uiState.sleepTimerMode})" else ""
+                                                val outputLabel = uiState.usbAudio.connectedDeviceName
+                                                    ?: uiState.nectarLink.activePeer?.displayName
+                                                    ?: "Phone / Bluetooth Output"
+                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                                    MoreSheetRow(
+                                                        icon = Icons.Rounded.Usb,
+                                                        title = "Audio output & NectarLink",
+                                                        subtitle = outputLabel,
+                                                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            showNectarLinkSheet = true
+                                                        },
+                                                    )
+                                                    MoreSheetRow(
+                                                        icon = Icons.Rounded.Person,
+                                                        title = "Go to artist",
+                                                        subtitle = current.artist,
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            onGoToArtist(current)
+                                                        },
+                                                    )
+                                                    MoreSheetRow(
+                                                        icon = Icons.Rounded.Album,
+                                                        title = "Go to album",
+                                                        subtitle = current.album.ifBlank { "Open album" },
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            onGoToAlbum(current)
+                                                        },
+                                                    )
+                                                    MoreSheetRow(
+                                                        icon = Icons.Rounded.Bedtime,
+                                                        title = "Sleep timer & speed$suffix",
+                                                        subtitle = "Playback speed ${"%.1fx".format(uiState.playbackSpeed)}",
+                                                        shape = if (current.ytVideoId != null) RoundedCornerShape(6.dp) else RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            showSleepSpeedDialog = true
+                                                        },
+                                                    )
+                                                    if (current.ytVideoId != null) {
+                                                        MoreSheetRow(
+                                                            icon = if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline,
+                                                            title = if (isDownloaded) "Downloaded" else "Download track",
+                                                            subtitle = if (isDownloaded) "Saved for offline playback" else "Save locally with artwork & lyrics",
+                                                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                                            onClick = {
+                                                                showMoreMenu = false
+                                                                onDownloadTrack(current)
+                                                            },
+                                                        )
+                                                    }
+                                                }
                                             }
-                                        },
-                                        leadingIcon = { Icon(Icons.Rounded.Usb, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = { showMoreMenu = false },
-                                    )
-                                    HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
-                                    DropdownMenuItem(
-                                        text = { Text(if (isFavorite) "Remove from favorites" else "Add to favorites", color = Color.White) },
-                                        leadingIcon = {
-                                            Icon(
-                                                if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                null,
-                                                tint = if (isFavorite) albumAccent else Color.White.copy(alpha = 0.85f),
-                                            )
-                                        },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onToggleFavorite(current.id)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Go to artist", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.Rounded.Person, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onGoToArtist(current)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Go to album", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.Rounded.Album, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onGoToAlbum(current)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            val suffix = if (uiState.sleepTimerMode != "Off") " (${uiState.sleepTimerMode})" else ""
-                                            Text("Sleep timer & speed$suffix", color = Color.White)
-                                        },
-                                        leadingIcon = { Icon(Icons.Rounded.Bedtime, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showSleepSpeedDialog = true
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Start song radio", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.Rounded.Radio, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            onStartSongRadio(current)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text("Audio effects & signal path", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.Rounded.GraphicEq, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            showSignalPathSheet = true
-                                        },
-                                    )
-                                    if (current.ytVideoId != null) {
-                                        DropdownMenuItem(
-                                            text = { Text(if (isDownloaded) "Downloaded" else "Download", color = Color.White) },
-                                            leadingIcon = { Icon(if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                            onClick = {
-                                                showMoreMenu = false
-                                                onDownloadTrack(current)
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text("Share track", color = Color.White) },
-                                        leadingIcon = { Icon(Icons.Rounded.Share, null, tint = Color.White.copy(alpha = 0.85f)) },
-                                        onClick = {
-                                            showMoreMenu = false
-                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
-                                            }
-                                            context.startActivity(Intent.createChooser(sendIntent, "Share track"))
-                                        },
-                                    )
+                                        }
                                     }
                                 },
                             )
@@ -763,6 +874,52 @@ fun NowPlayingSheet(
                         val scrubberPosState = playbackPositionFlow.collectAsStateWithLifecycle()
                         val scrubberDurationMs by remember(current.durationMs) {
                             derivedStateOf { scrubberPosState.value.durationMs.coerceAtLeast(current.durationMs) }
+                        }
+                        val liveLyricPreview = remember(uiState.lyricsDoc, scrubberPosState.value.positionMs, mode) {
+                            val doc = uiState.lyricsDoc
+                            if (mode == PanelMode.Lyrics || doc == null || !doc.isSynced || doc.lines.isEmpty()) {
+                                null
+                            } else {
+                                val pos = scrubberPosState.value.positionMs + doc.offsetMs
+                                doc.lines.lastOrNull { !it.isInterlude && it.text.isNotBlank() && it.startMs <= pos }?.text
+                            }
+                        }
+                        if (!liveLyricPreview.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        lyricsTouchTick++
+                                        mode = PanelMode.Lyrics
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        text = liveLyricPreview,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White.copy(alpha = 0.92f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Text(
+                                        text = "Lyrics",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.55f),
+                                    )
+                                }
+                            }
                         }
                         Scrubber(
                             positionProvider = { scrubberPosState.value.positionMs },
@@ -2567,16 +2724,97 @@ private fun QueuePanel(
                 onClick = onToggleAutoplay,
             )
         }
-        Text(
-            "Playing Next",
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
-            color = Color.White,
-        )
-        Text(
-            when (upNext.size) { 0 -> "Nothing queued"; 1 -> "1 song"; else -> "${upNext.size} songs" },
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-            color = Dim,
-        )
+        var selectMode by remember { mutableStateOf(false) }
+        var selectedKeys by remember { mutableStateOf(setOf<Long>()) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Playing Next",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
+                    color = Color.White,
+                )
+                Text(
+                    when (upNext.size) { 0 -> "Nothing queued"; 1 -> "1 song"; else -> "${upNext.size} songs" },
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    color = Dim,
+                )
+            }
+            if (upNext.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (selectMode && selectedKeys.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xFFFF453A).copy(alpha = 0.22f),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable {
+                                    upNext.filter { it.id in selectedKeys }.forEach { onRemoveItem(it) }
+                                    selectedKeys = emptySet()
+                                    selectMode = false
+                                },
+                        ) {
+                            Text(
+                                text = "Remove (${selectedKeys.size})",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFFF6961),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (selectMode) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                selectMode = !selectMode
+                                if (!selectMode) selectedKeys = emptySet()
+                            },
+                    ) {
+                        Text(
+                            text = if (selectMode) "Done" else "Select",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
+        if (selectMode && upNext.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                upNext.take(6).forEach { track ->
+                    val picked = track.id in selectedKeys
+                    Surface(
+                        shape = CircleShape,
+                        color = if (picked) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable {
+                                selectedKeys = if (picked) selectedKeys - track.id else selectedKeys + track.id
+                            },
+                    ) {
+                        Text(
+                            text = track.title.take(12),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             Modifier
@@ -2818,4 +3056,92 @@ internal fun MotionPosterLayer(
         },
         modifier = modifier.graphicsLayer { alpha = videoAlpha },
     )
+}
+
+
+@Composable
+private fun MoreQuickTile(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White.copy(alpha = 0.08f),
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.88f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MoreSheetRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = shape,
+        color = Color.White.copy(alpha = 0.07f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.86f),
+                modifier = Modifier.size(20.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.58f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
 }

@@ -1,7 +1,13 @@
 package com.cadence.music.audio.dsp
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +65,8 @@ fun DspRackCard(
     onUpdate: (CadenceDspConfig) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(true) }
+    var useTonePad by remember { mutableStateOf(true) }
     var showGeq by remember { mutableStateOf(false) }
     var showAutoEqDialog by remember { mutableStateOf(false) }
 
@@ -154,6 +161,52 @@ fun DspRackCard(
             AnimatedVisibility(visible = expanded) {
             Box(modifier = Modifier.graphicsLayer { alpha = if (config.enabled) 1f else 0.45f }) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // Dynamic (Tone Pad) vs Manual (Pro Rack) segmented switcher
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = cs.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            listOf(true to "Dynamic", false to "Manual").forEach { (isPad, label) ->
+                                val selected = useTonePad == isPad
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (selected) accent else Color.Transparent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { useTonePad = isPad },
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (selected) cs.onPrimary else onCard.copy(alpha = 0.78f),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (useTonePad) {
+                        TonePadSection(
+                            config = config,
+                            accent = accent,
+                            surfaceBg = cs.surfaceContainerHigh,
+                            onCard = onCard,
+                            muted = muted,
+                            onUpdate = onUpdate,
+                        )
+                    } else {
                     // Quick Presets Row
                     Row(
                         modifier = Modifier
@@ -476,6 +529,7 @@ fun DspRackCard(
                             }
                         }
                     }
+                    }
                 }
             }
                     }
@@ -646,4 +700,225 @@ private fun AutoEqImportDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
+}
+
+
+@Composable
+private fun TonePadSection(
+    config: CadenceDspConfig,
+    accent: Color,
+    surfaceBg: Color,
+    onCard: Color,
+    muted: Color,
+    onUpdate: (CadenceDspConfig) -> Unit,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val scale = if (focused) 1.15f else 0.78f
+
+    val tilt = remember(config.bassDb, config.trebleDb, scale) {
+        ((config.trebleDb - config.bassDb) / (12f * scale)).coerceIn(-1f, 1f)
+    }
+    val contour = remember(config.graphicBandsDb, config.clarityEnabled, config.clarityStrength) {
+        val midAvg = if (config.graphicBandsDb.size >= 6) {
+            (config.graphicBandsDb[3] + config.graphicBandsDb[4] + config.graphicBandsDb[5]) / 3f
+        } else 0f
+        (midAvg / 5f).coerceIn(-1f, 1f)
+    }
+
+    fun applyPad(nx: Float, ny: Float, isFocused: Boolean) {
+        val s = if (isFocused) 1.15f else 0.78f
+        val cx = nx.coerceIn(-1f, 1f)
+        val cy = ny.coerceIn(-1f, 1f)
+        val newBass = (-cx * 6f * s).coerceIn(-9f, 9f)
+        val newTreble = (cx * 6f * s).coerceIn(-9f, 9f)
+        val midGain = (cy * 5f * s).coerceIn(-7f, 7f)
+        val bands = if (config.graphicBandsDb.size == 9) {
+            config.graphicBandsDb.toMutableList()
+        } else {
+            MutableList(9) { 0f }
+        }
+        bands[3] = (midGain * 0.75f).coerceIn(-9f, 9f)
+        bands[4] = midGain.coerceIn(-9f, 9f)
+        bands[5] = (midGain * 0.75f).coerceIn(-9f, 9f)
+        onUpdate(
+            config.copy(
+                enabled = true,
+                bassDb = newBass,
+                trebleDb = newTreble,
+                clarityEnabled = cy > 0.12f,
+                clarityStrength = if (cy > 0.12f) (cy * 0.75f).coerceIn(0.1f, 0.85f) else config.clarityStrength,
+                graphicBandsDb = bands,
+            )
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "TONE",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = muted,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Tilt ${(tilt * 10f).roundToInt()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onCard.copy(alpha = 0.8f),
+                )
+                Text(
+                    text = "Contour ${(contour * 10f).roundToInt()}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = onCard.copy(alpha = 0.8f),
+                )
+                Text(
+                    text = "Reset",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accent,
+                    modifier = Modifier.clickable { applyPad(0f, 0f, focused) },
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(210.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(surfaceBg)
+                .pointerInput(focused) {
+                    detectTapGestures { offset ->
+                        val nx = ((offset.x / size.width) * 2f - 1f).coerceIn(-1f, 1f)
+                        val ny = (1f - (offset.y / size.height) * 2f).coerceIn(-1f, 1f)
+                        applyPad(nx, ny, focused)
+                    }
+                }
+                .pointerInput(focused) {
+                    detectDragGestures { change, _ ->
+                        change.consume()
+                        val pos = change.position
+                        val nx = ((pos.x / size.width) * 2f - 1f).coerceIn(-1f, 1f)
+                        val ny = (1f - (pos.y / size.height) * 2f).coerceIn(-1f, 1f)
+                        applyPad(nx, ny, focused)
+                    }
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxWidth().height(210.dp)) {
+                val cols = 9
+                val rows = 7
+                val padX = 22.dp.toPx()
+                val padY = 22.dp.toPx()
+                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                val usableH = (size.height - padY * 2f).coerceAtLeast(1f)
+
+                drawLine(
+                    color = onCard.copy(alpha = 0.12f),
+                    start = Offset(size.width / 2f, padY),
+                    end = Offset(size.width / 2f, size.height - padY),
+                    strokeWidth = 1.dp.toPx(),
+                )
+                drawLine(
+                    color = onCard.copy(alpha = 0.12f),
+                    start = Offset(padX, size.height / 2f),
+                    end = Offset(size.width - padX, size.height / 2f),
+                    strokeWidth = 1.dp.toPx(),
+                )
+
+                for (r in 0 until rows) {
+                    for (c in 0 until cols) {
+                        val x = padX + (c.toFloat() / (cols - 1)) * usableW
+                        val y = padY + (r.toFloat() / (rows - 1)) * usableH
+                        drawCircle(
+                            color = onCard.copy(alpha = 0.16f),
+                            radius = 1.8.dp.toPx(),
+                            center = Offset(x, y),
+                        )
+                    }
+                }
+
+                val puckX = ((tilt + 1f) / 2f) * size.width
+                val puckY = ((1f - contour) / 2f) * size.height
+                val clampedX = puckX.coerceIn(padX, size.width - padX)
+                val clampedY = puckY.coerceIn(padY, size.height - padY)
+                drawCircle(
+                    color = accent.copy(alpha = 0.24f),
+                    radius = 22.dp.toPx(),
+                    center = Offset(clampedX, clampedY),
+                )
+                drawCircle(
+                    color = accent,
+                    radius = 9.dp.toPx(),
+                    center = Offset(clampedX, clampedY),
+                )
+            }
+
+            Text(
+                text = "Forward",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp),
+            )
+            Text(
+                text = "Scooped",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
+            )
+            Text(
+                text = "Warm",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                modifier = Modifier.align(Alignment.CenterStart).padding(start = 10.dp),
+            )
+            Text(
+                text = "Bright",
+                style = MaterialTheme.typography.labelSmall,
+                color = muted,
+                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp),
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            listOf(false to "Broad", true to "Focused").forEach { (isFoc, label) ->
+                val selected = focused == isFoc
+                Surface(
+                    shape = CircleShape,
+                    color = if (selected) accent.copy(alpha = 0.20f) else surfaceBg,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(CircleShape)
+                        .clickable {
+                            focused = isFoc
+                            applyPad(tilt, contour, isFoc)
+                        },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) accent else onCard.copy(alpha = 0.78f),
+                        )
+                    }
+                }
+            }
+        }
+
+        Text(
+            text = "Drag left for a warmer sound and right for a brighter one; down scoops the middle.",
+            style = MaterialTheme.typography.bodySmall,
+            color = muted,
+        )
+    }
 }

@@ -49,7 +49,15 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import com.cadence.music.data.PreferencesRepository
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import com.cadence.music.model.YtCollection
@@ -121,6 +129,17 @@ fun LibraryScreen(
     var showStatsDialog by remember { mutableStateOf(false) }
     var peekTrack by remember { mutableStateOf<Track?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var showCustomizeSheet by remember { mutableStateOf(false) }
+    val libContext = LocalContext.current
+    val libScope = rememberCoroutineScope()
+    val libPrefsRepo = remember(libContext) { PreferencesRepository(libContext.applicationContext) }
+    val hiddenSections = remember(uiState.preferences.hiddenHomeSectionsCsv) {
+        uiState.preferences.hiddenHomeSectionsCsv
+            .split(",")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+    }
     var importUrl by remember { mutableStateOf("") }
     val filteredTracks = remember(uiState.tracks, uiState.activeFilter, uiState.favoriteIds) {
         uiState.filteredTracks
@@ -200,6 +219,19 @@ fun LibraryScreen(
                         }
                     }
                     FilledTonalIconButton(
+                        onClick = { showCustomizeSheet = true },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ViewList,
+                            contentDescription = "Customize Home",
+                        )
+                    }
+                    FilledTonalIconButton(
                         onClick = { showImportDialog = true },
                         shapes = IconButtonDefaults.shapes(),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
@@ -229,7 +261,7 @@ fun LibraryScreen(
             }
         }
 
-        if (uiState.pinnedCollections.isNotEmpty()) {
+        if ("pinned" !in hiddenSections && uiState.pinnedCollections.isNotEmpty()) {
             item(key = "pinnedGrid") {
                 Column(
                     modifier = Modifier
@@ -781,7 +813,7 @@ fun LibraryScreen(
             }
         } else {
             // M3 Expressive gap-grouped segmented category rows
-            item(key = "category_rows") {
+            if ("categories" !in hiddenSections) item(key = "category_rows") {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1088,6 +1120,163 @@ fun LibraryScreen(
                                 maxLines = 1,
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCustomizeSheet) {
+        val allSections = remember {
+            listOf(
+                Triple("pinned", "Pinned collections", "Your library"),
+                Triple("quick_picks", "Quick picks", "YouTube Music"),
+                Triple("categories", "Library shortcuts", "Your library"),
+            )
+        }
+        val shownList = allSections.filter { it.first !in hiddenSections }
+        val hiddenList = allSections.filter { it.first in hiddenSections }
+        ModalBottomSheet(
+            onDismissRequest = { showCustomizeSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Customize Home",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    FilledTonalIconButton(
+                        onClick = { showCustomizeSheet = false },
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = "Done")
+                    }
+                }
+                Text(
+                    text = "Choose which sections appear on your Home screen.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                if (shownList.isNotEmpty()) {
+                    Text(
+                        text = "SHOWN",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        shownList.forEachIndexed { idx, (key, title, source) ->
+                            val rowShape = when {
+                                shownList.size <= 1 -> RoundedCornerShape(18.dp)
+                                idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                                idx == shownList.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                else -> RoundedCornerShape(6.dp)
+                            }
+                            Surface(
+                                shape = rowShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(rowShape)
+                                    .clickable {
+                                        val next = hiddenSections + key
+                                        libScope.launch { libPrefsRepo.setHiddenHomeSectionsCsv(next.joinToString(",")) }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Shown",
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                                        Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hiddenList.isNotEmpty()) {
+                    Text(
+                        text = "HIDDEN",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        hiddenList.forEachIndexed { idx, (key, title, source) ->
+                            val rowShape = when {
+                                hiddenList.size <= 1 -> RoundedCornerShape(18.dp)
+                                idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                                idx == hiddenList.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
+                                else -> RoundedCornerShape(6.dp)
+                            }
+                            Surface(
+                                shape = rowShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(rowShape)
+                                    .clickable {
+                                        val next = hiddenSections - key
+                                        libScope.launch { libPrefsRepo.setHiddenHomeSectionsCsv(next.joinToString(",")) }
+                                    },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.RadioButtonUnchecked,
+                                        contentDescription = "Hidden",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (hiddenSections.isNotEmpty()) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            libScope.launch { libPrefsRepo.setHiddenHomeSectionsCsv("") }
+                        },
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    ) {
+                        Text("Reset to default", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

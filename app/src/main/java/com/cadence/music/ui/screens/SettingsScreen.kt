@@ -2,7 +2,23 @@ package com.cadence.music.ui.screens
 
 import androidx.compose.ui.platform.LocalContext
 import com.cadence.music.applemusic.AppleMusicConnectPanel
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.cadence.music.data.PreferencesRepository
 import com.cadence.music.ui.theme.tactilePress
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -90,7 +106,32 @@ fun SettingsScreen(
     onSaveAppleMusicToken: (String) -> Unit = {},
 ) {
     val prefs = uiState.preferences
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val prefsRepo = remember(context) { PreferencesRepository(context.applicationContext) }
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
+    var activePageName by rememberSaveable { mutableStateOf("HUB") }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+
+    val activePage = remember(activePageName) {
+        runCatching { SettingsSubPage.valueOf(activePageName) }.getOrDefault(SettingsSubPage.HUB)
+    }
+    BackHandler(enabled = activePage != SettingsSubPage.HUB) {
+        activePageName = SettingsSubPage.HUB.name
+    }
+
+    val isOnWifi = remember(context) {
+        runCatching {
+            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+            caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }.getOrDefault(true)
+    }
+
+    val q = searchQuery.trim().lowercase()
+    val isSearching = activePage == SettingsSubPage.HUB && q.isNotEmpty()
+    fun matches(vararg keywords: String): Boolean =
+        isSearching && keywords.any { it.contains(q) }
 
     if (showLoginDialog) {
         YouTubeLoginDialog(
@@ -127,7 +168,13 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 FilledTonalIconButton(
-                    onClick = onBack,
+                    onClick = {
+                        if (activePage != SettingsSubPage.HUB) {
+                            activePageName = SettingsSubPage.HUB.name
+                        } else {
+                            onBack()
+                        }
+                    },
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -137,20 +184,106 @@ fun SettingsScreen(
                 }
                 Column {
                     Text(
-                        text = "Settings",
+                        text = activePage.title,
                         style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        text = "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (activePage.subtitle.isNotEmpty()) {
+                        Text(
+                            text = activePage.subtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Search Settings pill bar on Hub
+        if (activePage == SettingsSubPage.HUB) {
+            item(key = "settingsSearch") {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search settings…") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            FilledTonalIconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.size(30.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Clear search",
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        // Hub category groups (when not searching)
+        if (activePage == SettingsSubPage.HUB && !isSearching) {
+            item(key = "hubCategories") {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    SettingsHubGroupLabel("LOOK")
+                    SettingsHubCard(
+                        icon = Icons.Rounded.Palette,
+                        title = "Appearance",
+                        subtitle = "Theme, backdrop, blur, player codec stats & motion covers",
+                        shape = RoundedCornerShape(24.dp),
+                        onClick = { activePageName = SettingsSubPage.APPEARANCE.name },
+                    )
+
+                    SettingsHubGroupLabel("LISTENING")
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SettingsHubCard(
+                            icon = Icons.Rounded.Headphones,
+                            title = "Playback & Audio",
+                            subtitle = "Quality, USB DAC, JioSaavn 320k, crossfade & gapless",
+                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                            onClick = { activePageName = SettingsSubPage.PLAYBACK.name },
+                        )
+                        SettingsHubCard(
+                            icon = Icons.Rounded.GraphicEq,
+                            title = "Equalizer & DSP",
+                            subtitle = "2D Tone Pad, 64-bit biquad EQ, reverb & AutoEQ PEQ",
+                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+                            onClick = { activePageName = SettingsSubPage.DSP.name },
+                        )
+                    }
+
+                    SettingsHubGroupLabel("ACCOUNT & IMPORT")
+                    SettingsHubCard(
+                        icon = Icons.Rounded.AccountCircle,
+                        title = "Accounts & Playlists",
+                        subtitle = if (uiState.isYtLoggedIn) {
+                            "${uiState.ytAccountName ?: "YouTube Music"} · Apple Music & URL import"
+                        } else {
+                            "YouTube Music, Apple Music & Spotify/Apple URL import"
+                        },
+                        shape = RoundedCornerShape(24.dp),
+                        onClick = { activePageName = SettingsSubPage.ACCOUNT.name },
                     )
                 }
             }
         }
 
         // YouTube Music Account
+        if (activePage == SettingsSubPage.ACCOUNT || matches("youtube", "account", "sign in", "login")) {
         item(key = "ytAccount") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -246,7 +379,9 @@ fun SettingsScreen(
         }
 
         // Theme Mode Picker (System / Light / Dark / AMOLED)
+        }
         // Apple Music Wrapper Auth + Direct Playback Engine
+        if (activePage == SettingsSubPage.ACCOUNT || matches("apple", "account", "musickit", "token")) {
         item(key = "appleMusicDirectAccount") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -261,6 +396,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (activePage == SettingsSubPage.APPEARANCE || matches("theme", "dark", "light", "system", "amoled", "appearance")) {
         item(key = "themeModeCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -312,6 +449,8 @@ fun SettingsScreen(
 
 
         // Display & Catalog segmented group (Android 16 M3E 24dp/6dp corners, 3dp inner gap)
+        }
+        if (activePage == SettingsSubPage.APPEARANCE || matches("blur", "backdrop", "breathing", "apple", "artwork", "codec", "cellular", "motion", "stats")) {
         item(key = "displayCatalogGroup") {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Surface(
@@ -409,6 +548,79 @@ fun SettingsScreen(
         }
 
         // Cadence DSP Engine (64-bit Biquad, ISO 226, BS2B, Clarity & AutoEQ)
+        item(key = "playerHudAndDataCard") {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "PLAYER HUD & MOTION COVERS",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Show stats for nerds on player",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Codec, sample rate & active output pill directly on Now Playing",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = prefs.showPlayerCodecLine,
+                            onCheckedChange = { enabled ->
+                                scope.launch { prefsRepo.setShowPlayerCodecLine(enabled) }
+                            },
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Play animated cover over cellular",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Stream Apple Music motion posters on mobile data",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = prefs.animatedCoverOnCellular,
+                            onCheckedChange = { enabled ->
+                                scope.launch { prefsRepo.setAnimatedCoverOnCellular(enabled) }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+        }
+        if (activePage == SettingsSubPage.DSP || matches("dsp", "equalizer", "eq", "tone", "reverb", "bass", "treble", "peq", "crossfeed")) {
         item(key = "dspRack") {
             DspRackCard(
                 config = dspConfig,
@@ -418,6 +630,65 @@ fun SettingsScreen(
         }
 
         // Direct USB Audio (UAC & Bit-Perfect DAC)
+        }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("usb", "dac", "bit-perfect", "audio", "output", "wifi", "mobile", "pipeline")) {
+        item(key = "liveOutputPipelineCard") {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "ACTIVE PATH & NETWORK",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Output pipeline",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val hwPath = if (uiState.usbAudio.connectedDeviceName != null) {
+                                "USB DAC · ${uiState.usbAudio.connectedDeviceName}"
+                            } else {
+                                "AudioTrack · ${Build.MODEL}"
+                            }
+                            Text(
+                                text = hwPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = ActiveGreen.copy(alpha = 0.16f),
+                        ) {
+                            Text(
+                                text = if (isOnWifi) "WI-FI · IN USE" else "MOBILE · IN USE",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ActiveGreen,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
         item(key = "usbDirectAudio") {
             val usb = uiState.usbAudio
             val rateLabel = usb.activeSampleRateHz?.let { "${it / 1000f} kHz" }
@@ -522,6 +793,8 @@ fun SettingsScreen(
 
 
         // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
+        }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("jiosaavn", "320", "aac", "source", "quality")) {
         item(key = "jioSaavnUpgrade") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -564,6 +837,8 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("crossfade", "gapless", "playback", "cache", "studio", "guard")) {
         item(key = "playbackEngineCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -633,7 +908,9 @@ fun SettingsScreen(
             }
         }
 
+        }
         // Playlist URL Importer (Spotify / Apple Music / YouTube Music)
+        if (activePage == SettingsSubPage.ACCOUNT || matches("import", "playlist", "spotify", "apple", "url")) {
         item(key = "playlistImportCard") {
             var importUrl by rememberSaveable { mutableStateOf("") }
             Surface(
@@ -687,6 +964,7 @@ fun SettingsScreen(
                 }
             }
         }
+        }
     }
 
     Box(
@@ -703,5 +981,89 @@ fun SettingsScreen(
             .statusBarsPadding()
             .height(8.dp),
     )
+    }
+}
+
+
+private enum class SettingsSubPage(val title: String, val subtitle: String) {
+    HUB("Settings", ""),
+    APPEARANCE("Appearance", "Theme, player HUD & motion covers"),
+    PLAYBACK("Playback & Audio", "Sources, USB DAC, crossfade & cache"),
+    DSP("Equalizer & DSP", "2D Tone Pad, 64-bit EQ & reverb"),
+    ACCOUNT("Accounts & Playlists", "YouTube Music, Apple Music & import"),
+}
+
+@Composable
+private fun SettingsHubGroupLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+    )
+}
+
+@Composable
+private fun SettingsHubCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    shape: RoundedCornerShape,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
