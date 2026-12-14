@@ -207,7 +207,7 @@ object JioSaavnResolver {
 
     private fun selectBestStream(decryptedUrl: String, supports320: Boolean): Pair<String, Int?>? {
         if (decryptedUrl.isBlank()) return null
-        val match = Regex("_(48|96|160|320)\.(mp4|aac|mp3)(?=[?#]|$)", RegexOption.IGNORE_CASE)
+        val match = Regex("""_(48|96|160|320)\.(mp4|aac|mp3)(?=[?#]|$)""", RegexOption.IGNORE_CASE)
             .find(decryptedUrl) ?: return decryptedUrl to null
         val offered = match.groupValues[1].toIntOrNull()
         if (!supports320) return decryptedUrl to offered
@@ -216,12 +216,12 @@ object JioSaavnResolver {
     }
 
     private fun normalize(s: String): String =
-        s.lowercase().replace(Regex("[^a-z0-9\s]"), " ").replace(Regex("\s+"), " ").trim()
+        s.lowercase().replace(Regex("""[^a-z0-9\s]"""), " ").replace(Regex("""\s+"""), " ").trim()
 
     private fun versionTokens(s: String): Set<String> {
         val low = s.lowercase()
         val markers = listOf("remix", "live", "acoustic", "instrumental", "karaoke", "slowed", "reverb", "sped up", "lofi", "unplugged")
-        return markers.filter { Regex("\b${Regex.escape(it)}\b").containsMatchIn(low) }.toSet()
+        return markers.filter { Regex("""\b${Regex.escape(it)}\b""").containsMatchIn(low) }.toSet()
     }
 
     private fun tokenOverlapScore(a: String, b: String): Int {
@@ -233,7 +233,7 @@ object JioSaavnResolver {
     }
 
     private fun decodeHtmlEntities(s: String): String = s
-        .replace("&quot;", """)
+        .replace("&quot;", "\"")
         .replace("&#039;", "'")
         .replace("&amp;", "&")
         .replace("&lt;", "<")
