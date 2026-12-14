@@ -62,9 +62,10 @@ async fn quic_mutual_tls_push_replay_and_datagram_roundtrip() {
         QuicNode::bind("127.0.0.1:0".parse().unwrap(), client_id.clone(), client_trust).unwrap();
     let expected_server = TrustedPeer::from(server_id.public_bundle());
 
+    let expected_client_id = client_id.device_id();
     let server_task = tokio::spawn(async move {
         let mut session = server_node.accept().await.expect("accept paired peer");
-        assert_eq!(session.peer().device_id, client_id.device_id());
+        assert_eq!(session.peer().device_id, expected_client_id);
 
         let hello = session.recv_frame().await.expect("recv hello");
         assert!(matches!(hello.payload, FramePayload::Hello { .. }));
