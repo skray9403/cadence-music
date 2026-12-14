@@ -203,7 +203,9 @@ import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material3.SwipeToDismissBox
@@ -246,6 +248,7 @@ private enum class PanelMode { Artwork, Lyrics }
 
 private const val CoverAspect = 0.76f
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingSheet(
     uiState: PlayerUiState,
