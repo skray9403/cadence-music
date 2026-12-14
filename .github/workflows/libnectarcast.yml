@@ -1,0 +1,38 @@
+name: libnectarcast (NectarCast v2 Core)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/libnectarcast/**'
+      - '.github/workflows/libnectarcast.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/libnectarcast/**'
+      - '.github/workflows/libnectarcast.yml'
+  workflow_dispatch:
+
+jobs:
+  test-and-lint:
+    name: Test, Clippy & Release Check (Linux x86_64)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/libnectarcast
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run cargo test (unit + integration)
+        run: cargo test --all-targets -- --nocapture
+
+      - name: Run cargo clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build release library
+        run: cargo build --release
