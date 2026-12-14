@@ -92,7 +92,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import coil3.SingletonImageLoader
@@ -168,9 +171,10 @@ fun CadenceRoot(
 
     // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
     val sheetProgress = remember { Animatable(0f) }
-    val sheetSpring = remember { spring<Float>(dampingRatio = 0.94f, stiffness = 320f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 360f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
+    var expandedArtBounds by remember { mutableStateOf(Rect.Zero) }
     var rootBounds by remember { mutableStateOf(Rect.Zero) }
 
     // Pre-warm the diffused Now Playing backdrop as soon as a track loads so expanding has zero Frame-1 decode hitch
@@ -685,7 +689,8 @@ fun CadenceRoot(
                         hideMiniArt = uiState.currentTrack != null &&
                             uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
                             isSheetInFlight &&
-                            miniArtBounds != Rect.Zero,
+                            miniArtBounds != Rect.Zero &&
+                            expandedArtBounds != Rect.Zero,
                         onDragExpandDelta = { dy ->
                             scope.launch {
                                 val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
@@ -706,7 +711,7 @@ fun CadenceRoot(
                         miniAlpha = 1f,
                         modifier = Modifier.graphicsLayer {
                             val p = sheetProgress.value.coerceIn(0f, 1f)
-                            alpha = (1f - p * 3.2f).coerceIn(0f, 1f)
+                            alpha = (1f - p * 4.2f).coerceIn(0f, 1f)
                         },
                     )
                 }
@@ -724,20 +729,48 @@ fun CadenceRoot(
                 }
 
 
-                // Layer 3: Opaque iOS Sheet-Stack slide + continuous 0dp->36dp corner rounding (zero ghosting)
+                val showFlyingArt = uiState.currentTrack != null &&
+                    uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
+                    isSheetInFlight &&
+                    miniArtBounds != Rect.Zero &&
+                    expandedArtBounds != Rect.Zero
+
+                // Layer 3: True pill-to-fullscreen container transform (Laya/Apple Music style)
+                // Keeps NowPlayingSheet at full viewport layout (zero squishing/reflow) while
+                // smoothly morphing its GPU clip outline from miniBounds -> full screen and back.
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
-                                translationX = 0f
-                                translationY = (1f - p) * size.height
                                 val settled = p >= 0.995f
-                                val corner = if (settled) 0f else (36.dp.toPx() * (1f - p) + 18.dp.toPx() * p).coerceAtLeast(0f)
-                                shape = RoundedCornerShape(corner)
-                                clip = !settled
-                                alpha = 1f
+                                if (settled) {
+                                    translationX = 0f
+                                    translationY = 0f
+                                    clip = false
+                                    alpha = 1f
+                                } else {
+                                    val collapsed = if (miniBounds != Rect.Zero && rootBounds != Rect.Zero) {
+                                        miniBounds.translate(-rootBounds.left, -rootBounds.top)
+                                    } else {
+                                        Rect(
+                                            left = 20.dp.toPx(),
+                                            top = (size.height - 92.dp.toPx()).coerceAtLeast(0f),
+                                            right = (size.width - 20.dp.toPx()).coerceAtLeast(21.dp.toPx()),
+                                            bottom = (size.height - 28.dp.toPx()).coerceAtLeast(1f),
+                                        )
+                                    }
+                                    val startCorner = (collapsed.height * 0.5f).coerceAtMost(32.dp.toPx())
+                                    shape = PlayerSheetClipShape(
+                                        collapsedRect = collapsed,
+                                        collapsedCornerPx = startCorner,
+                                        expandedCornerPx = 0f,
+                                        progress = p,
+                                    )
+                                    clip = true
+                                    alpha = (p / 0.14f).coerceIn(0f, 1f)
+                                }
                             },
                     ) {
                         NowPlayingSheet(
@@ -780,7 +813,14 @@ fun CadenceRoot(
                                 activeAlbumDetailId = null
                                 viewModel.openAlbumForTrack(track)
                             },
-                            artModifier = Modifier,
+                            artModifier = Modifier
+                                .onGloballyPositioned { coords ->
+                                    val r = coords.boundsInRoot()
+                                    if (r.width > 0f && r.height > 0f) expandedArtBounds = r
+                                }
+                                .graphicsLayer {
+                                    alpha = if (showFlyingArt) 0f else 1f
+                                },
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
                                 scope.launch {
@@ -803,6 +843,38 @@ fun CadenceRoot(
                     }
                 }
 
+
+                // Layer 3.5: GPU-only shared-element artwork flight (miniArtBounds <-> expandedArtBounds)
+                if (showFlyingArt && rootBounds != Rect.Zero) {
+                    val artUri = uiState.currentTrack?.artUri
+                    val localStart = miniArtBounds.translate(-rootBounds.left, -rootBounds.top)
+                    val localEnd = expandedArtBounds.translate(-rootBounds.left, -rootBounds.top)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = sheetProgress.value.coerceIn(0f, 1f)
+                                val curRect = lerp(localStart, localEnd, p)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                translationX = curRect.left
+                                translationY = curRect.top
+                                scaleX = (curRect.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
+                                scaleY = (curRect.height / size.height.coerceAtLeast(1f)).coerceAtLeast(0.01f)
+                                val cornerPx = (12.dp.toPx() * (1f - p) + 22.dp.toPx() * p)
+                                // Compensate corner radius for scale so visual rounding stays crisp
+                                val invScale = 1f / scaleX.coerceAtLeast(0.05f)
+                                shape = RoundedCornerShape(cornerPx * invScale)
+                                clip = true
+                            },
+                    ) {
+                        AsyncImage(
+                            model = artUri,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
 
                 // Top Capsule Toast Pill (Apple Music style)
                 androidx.compose.animation.AnimatedVisibility(
