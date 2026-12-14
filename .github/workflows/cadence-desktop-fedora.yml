@@ -56,10 +56,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAR="tools/cadence-desktop/cadence-desktop-fedora-x86_64.tar.gz"
-          if gh release view cadence-desktop-fedora-latest >/dev/null 2>&1; then
-            gh release upload cadence-desktop-fedora-latest "$TAR#cadence-desktop-fedora-x86_64.tar.gz" --clobber
+          REPO="${{ github.repository }}"
+          if gh release view cadence-desktop-fedora-latest -R "$REPO" >/dev/null 2>&1; then
+            gh release upload cadence-desktop-fedora-latest "$TAR#cadence-desktop-fedora-x86_64.tar.gz" -R "$REPO" --clobber
           else
-            gh release create cadence-desktop-fedora-latest "$TAR#cadence-desktop-fedora-x86_64.tar.gz" \
+            gh release create cadence-desktop-fedora-latest "$TAR#cadence-desktop-fedora-x86_64.tar.gz" -R "$REPO" \
               --title "Cadence Desktop for Fedora GNOME (Latest)" \
               --notes "Native GTK4 + Libadwaita Fedora x86_64 bundle (binary + .desktop + icon + install.sh)." \
               --prerelease
