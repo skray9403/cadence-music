@@ -21,7 +21,10 @@ pub struct PlayerEngine {
 
 impl PlayerEngine {
     pub fn new(dry_run: bool) -> Self {
-        let ipc_path = PathBuf::from(format!("/tmp/nectarcast-mpv-{}.sock", std::process::id()));
+        let ipc_path = crate::protocol::private_runtime_socket_path(
+            "nectarcast-gnome",
+            &format!("mpv-{}.sock", std::process::id()),
+        );
         Self {
             dry_run,
             queue: Vec::new(),
@@ -285,6 +288,7 @@ fn notify_gnome(summary: &str, body: &str) {
             "NectarCast",
             "-i",
             "audio-speakers-symbolic",
+            "--",
             summary,
             body,
         ])

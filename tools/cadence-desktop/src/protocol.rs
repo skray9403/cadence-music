@@ -76,7 +76,11 @@ pub fn is_valid_video_id(id: &str) -> bool {
 
 pub fn is_lan_or_loopback(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local(),
+        IpAddr::V4(v4) => {
+            let oct = v4.octets();
+            let is_cgnat = oct[0] == 100 && (oct[1] & 0xc0) == 64; // Tailscale 100.64.0.0/10
+            v4.is_loopback() || v4.is_private() || v4.is_link_local() || is_cgnat
+        }
         IpAddr::V6(v6) => {
             v6.is_loopback()
                 || ((v6.segments()[0] & 0xfe00) == 0xfc00)
@@ -137,6 +141,7 @@ pub fn spawn_avahi_publisher(
     let svc_name = format!("Nectar-{}", &device_id[..device_id.len().min(6)]);
     let mut cmd = Command::new("avahi-publish-service");
     cmd.args([
+        "--",
         &svc_name,
         "_nectarcast._udp",
         &port.to_string(),
@@ -227,20 +232,6 @@ pub fn default_hostname() -> String {
         .unwrap_or_else(|| "Fedora GNOME".to_string())
 }
 
-pub fn generate_device_id(seed: &str) -> String {
-    let mut hash: u64 = 0xcbf29ce484222325;
-    for b in seed.as_bytes() {
-        hash ^= *b as u64;
-        hash = hash.wrapping_mul(0x100000001b3);
-    }
-    let machine_id = std::fs::read_to_string("/etc/machine-id").unwrap_or_default();
-    let mut h2: u64 = 0x84222325cbf29ce4;
-    for b in machine_id.trim().as_bytes() {
-        h2 ^= *b as u64;
-        h2 = h2.wrapping_mul(0x100000001b3);
-    }
-    format!("{hash:016x}{h2:016x}")
-}
 
 pub fn detect_lan_ipv4() -> String {
     UdpSocket::bind("0.0.0.0:0")
@@ -257,4 +248,113 @@ pub fn detect_bluetooth_mac() -> Option<String> {
         .ok()
         .map(|s| s.trim().to_uppercase())
         .filter(|s| s.len() == 17 && s.contains(':'))
+}
+
+
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.is_empty() || a.len() != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+pub fn random_hex(num_bytes: usize) -> String {
+    let mut buf = vec![0u8; num_bytes];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut buf);
+    } else {
+        // Fallback seeded from time + pid if /dev/urandom is unavailable
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64
+            ^ (std::process::id() as u64).rotate_left(17);
+        let mut x = seed;
+        for b in &mut buf {
+            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            *b = (x >> 56) as u8;
+        }
+    }
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub fn load_or_create_identity(app_dir: &str) -> (String, String) {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let dir = base.join(app_dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    let file_path = dir.join("identity.json");
+
+    if let Ok(raw) = std::fs::read_to_string(&file_path) {
+        if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw) {
+            let id = val.get("deviceId").and_then(|v| v.as_str()).unwrap_or("").trim();
+            let tok = val.get("pairingToken").and_then(|v| v.as_str()).unwrap_or("").trim();
+            if id.len() >= 16 && tok.len() >= 16 {
+                return (id.to_string(), tok.to_string());
+            }
+        }
+    }
+
+    let id = random_hex(16);
+    let tok = random_hex(16);
+    let payload = serde_json::json!({ "deviceId": id, "pairingToken": tok });
+    if let Ok(text) = serde_json::to_string_pretty(&payload) {
+        if std::fs::write(&file_path, text).is_ok() {
+            let _ = std::fs::set_permissions(&file_path, std::fs::Permissions::from_mode(0o600));
+        }
+    }
+    (id, tok)
+}
+
+pub fn url_encode_component(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for b in input.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+pub fn private_runtime_socket_path(app_dir: &str, filename: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::var("XDG_RUNTIME_DIR")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .map(std::path::PathBuf::from)
+        .or_else(|| std::env::var("HOME").ok().map(|h| std::path::PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    let dir = base.join(app_dir);
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    dir.join(filename)
+}
+
+pub fn sanitize_art_url(raw: Option<&str>) -> Option<String> {
+    let trimmed = raw?.trim();
+    if trimmed.is_empty() || !trimmed.starts_with("https://") {
+        return None;
+    }
+    let rest = &trimmed["https://".len()..];
+    let host_port = rest.split('/').next()?;
+    let host = host_port.split(':').next()?.to_ascii_lowercase();
+    let trusted = ["ytimg.com", "ggpht.com", "googleusercontent.com", "mzstatic.com"];
+    if trusted.iter().any(|t| host == *t || host.ends_with(&format!(".{t}"))) {
+        Some(trimmed.to_string())
+    } else {
+        None
+    }
 }

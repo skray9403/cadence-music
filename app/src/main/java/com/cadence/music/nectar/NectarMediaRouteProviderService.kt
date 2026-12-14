@@ -128,6 +128,10 @@ class NectarMediaRouteProviderService : MediaRoute2ProviderService() {
     }
 
     override fun onSetRouteVolume(requestId: Long, routeId: String, volume: Int) {
+        if (routeId != activeRouteId) {
+            notifyRequestFailed(requestId, REASON_ROUTE_NOT_AVAILABLE)
+            return
+        }
         val clamped = volume.coerceIn(0, 100)
         currentVolume = clamped
         CadencePlaybackBridge.onRemoteSetVolume?.invoke(clamped / 100f)
@@ -136,6 +140,10 @@ class NectarMediaRouteProviderService : MediaRoute2ProviderService() {
     }
 
     override fun onSetSessionVolume(requestId: Long, sessionId: String, volume: Int) {
+        if (sessionId != activeSessionId) {
+            notifyRequestFailed(requestId, REASON_REJECTED)
+            return
+        }
         val clamped = volume.coerceIn(0, 100)
         currentVolume = clamped
         CadencePlaybackBridge.onRemoteSetVolume?.invoke(clamped / 100f)

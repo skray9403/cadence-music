@@ -1,7 +1,9 @@
 package com.cadence.music.nectar
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothManager
+import android.content.pm.PackageManager
 import android.bluetooth.BluetoothServerSocket
 import android.bluetooth.BluetoothSocket
 import android.content.Context
@@ -15,6 +17,7 @@ import android.os.Looper
 import android.os.ext.SdkExtensions
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Immutable
+import androidx.core.content.ContextCompat
 import com.cadence.music.model.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,6 +29,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -37,6 +41,8 @@ import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.Inet6Address
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -129,6 +135,7 @@ class NectarLinkManager(
         const val MDNS_SERVICE_TYPE = "_nectarcast._udp."
         val NECTAR_BT_SPP_UUID: UUID = UUID.fromString("a8d7e910-4b2c-4f3a-9c1d-7e6f5a4b3c2d")
         private const val MAX_FRAME_BYTES = 512 * 1024
+        private const val MAX_CONCURRENT_CLIENTS = 16
         private const val STATUS_POLL_INTERVAL_MS = 2_500L
         private const val KEY_PAIRED_DEVICES = "paired_devices_json"
         private const val KEY_MOBILE_DATA = "mobile_data_enabled"
@@ -142,6 +149,7 @@ class NectarLinkManager(
     private val transferSeq = AtomicLong(System.currentTimeMillis())
     private val stateVersion = AtomicLong(1L)
     private val discoveryLock = Any()
+    private val clientSemaphore = Semaphore(MAX_CONCURRENT_CLIENTS)
 
     private val legacyResolveQueue = ConcurrentLinkedQueue<NsdServiceInfo>()
     private val legacyResolving = AtomicBoolean(false)
@@ -190,6 +198,39 @@ class NectarLinkManager(
         .also { SecureRandom().nextBytes(it) }
         .joinToString("") { "%02x".format(it) }
 
+    private fun constantTimeTokenEquals(provided: String, expected: String): Boolean {
+        if (provided.isBlank() || expected.isBlank()) return false
+        return MessageDigest.isEqual(
+            provided.toByteArray(Charsets.UTF_8),
+            expected.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private fun hasBluetoothConnectPermission(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.BLUETOOTH_CONNECT,
+            ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun isTrustedLocalOrTailscale(addr: InetAddress): Boolean {
+        if (addr.isLoopbackAddress || addr.isSiteLocalAddress || addr.isLinkLocalAddress) return true
+        val bytes = addr.address
+        if (addr is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            // Tailscale / CGNAT 100.64.0.0/10
+            if (b0 == 100 && (b1 and 0xC0) == 64) return true
+        }
+        if (addr is Inet6Address && bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            // IPv6 Unique Local Address fc00::/7
+            if ((b0 and 0xFE) == 0xFC) return true
+        }
+        return false
+    }
+
     private fun sanitizeArtUrl(raw: String?): String? {
         val trimmed = raw?.trim()?.takeIf { it.isNotBlank() && it != "null" } ?: return null
         val uri = runCatching { Uri.parse(trimmed) }.getOrNull() ?: return null
@@ -221,7 +262,17 @@ class NectarLinkManager(
 
             while (isActive && !server.isClosed) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
-                launch(Dispatchers.IO) { handleTcpClient(client) }
+                if (!clientSemaphore.tryAcquire()) {
+                    runCatching { client.close() }
+                    continue
+                }
+                launch(Dispatchers.IO) {
+                    try {
+                        handleTcpClient(client)
+                    } finally {
+                        clientSemaphore.release()
+                    }
+                }
             }
         }
     }
@@ -635,6 +686,7 @@ class NectarLinkManager(
 
     @SuppressLint("MissingPermission")
     private fun sendBluetoothFrame(btAddress: String, json: JSONObject): Result<JSONObject> = runCatching {
+        if (!hasBluetoothConnectPermission()) error("Bluetooth permission not granted")
         val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
             ?: error("Bluetooth unavailable")
         if (!adapter.isEnabled) error("Bluetooth is off")
@@ -669,6 +721,7 @@ class NectarLinkManager(
 
     @SuppressLint("MissingPermission")
     private fun scanBluetoothBondedPeers() {
+        if (!hasBluetoothConnectPermission()) return
         runCatching {
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return
             if (!adapter.isEnabled) return
@@ -689,7 +742,7 @@ class NectarLinkManager(
 
     @SuppressLint("MissingPermission")
     private fun startBluetoothRfcommServer() {
-        if (btServerJob?.isActive == true) return
+        if (btServerJob?.isActive == true || !hasBluetoothConnectPermission()) return
         btServerJob = scope.launch(Dispatchers.IO) {
             val server = runCatching {
                 val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return@runCatching null
@@ -699,15 +752,23 @@ class NectarLinkManager(
             btServerSocket = server
             while (isActive) {
                 val client = runCatching { server.accept() }.getOrNull() ?: break
+                if (!clientSemaphore.tryAcquire()) {
+                    runCatching { client.close() }
+                    continue
+                }
                 launch(Dispatchers.IO) {
-                    client.use { s ->
-                        runCatching {
-                            handleFramedStream(
-                                input = DataInputStream(s.inputStream),
-                                output = DataOutputStream(s.outputStream),
-                                requirePairingToken = false,
-                            )
+                    try {
+                        client.use { s ->
+                            runCatching {
+                                handleFramedStream(
+                                    input = DataInputStream(s.inputStream),
+                                    output = DataOutputStream(s.outputStream),
+                                    requirePairingToken = true,
+                                )
+                            }
                         }
+                    } finally {
+                        clientSemaphore.release()
                     }
                 }
             }
@@ -974,13 +1035,13 @@ class NectarLinkManager(
         socket.use { s ->
             runCatching {
                 val remoteAddr = s.inetAddress ?: return
-                val isLan = remoteAddr.isSiteLocalAddress || remoteAddr.isLoopbackAddress
-                if (!isLan && !_state.value.mobileDataEnabled) return
+                val isLocal = isTrustedLocalOrTailscale(remoteAddr)
+                if (!isLocal && !_state.value.mobileDataEnabled) return
                 s.soTimeout = 4_000
                 handleFramedStream(
                     input = DataInputStream(s.getInputStream()),
                     output = DataOutputStream(s.getOutputStream()),
-                    requirePairingToken = !isLan,
+                    requirePairingToken = true,
                 )
             }
         }
@@ -999,8 +1060,8 @@ class NectarLinkManager(
         val senderId = json.optString("senderDeviceId").trim()
         val token = json.optString("pairingToken").trim()
 
-        if (requirePairingToken && token != localPairingToken) {
-            val reject = JSONObject().put("accepted", false).put("error", "Unauthorized pairing token")
+        if (requirePairingToken && !constantTimeTokenEquals(token, localPairingToken)) {
+            val reject = JSONObject().put("accepted", false).put("error", "Pairing required — pair using this device's NectarCast link first")
             val outBytes = reject.toString().encodeToByteArray()
             output.writeInt(outBytes.size)
             output.write(outBytes)

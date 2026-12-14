@@ -21,7 +21,10 @@ pub struct PlayerEngine {
 
 impl PlayerEngine {
     pub fn new(dry_run: bool) -> Self {
-        let ipc_path = PathBuf::from(format!("/tmp/cadence-desktop-mpv-{}.sock", std::process::id()));
+        let ipc_path = crate::protocol::private_runtime_socket_path(
+            "cadence-desktop",
+            &format!("mpv-{}.sock", std::process::id()),
+        );
         Self {
             dry_run,
             queue: Vec::new(),
@@ -299,7 +302,7 @@ impl Drop for PlayerEngine {
 
 fn notify_gnome(summary: &str, body: &str) {
     let _ = Command::new("notify-send")
-        .args(["-a", "Cadence", "-i", "audio-x-generic-symbolic", summary, body])
+        .args(["-a", "Cadence", "-i", "audio-x-generic-symbolic", "--", summary, body])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

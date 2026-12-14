@@ -8,10 +8,12 @@ use gtk4 as gtk;
 use libadwaita as adw;
 use player::PlayerEngine;
 use protocol::{
-    browse_avahi_peers, default_hostname, detect_bluetooth_mac, detect_lan_ipv4,
-    generate_device_id, is_lan_or_loopback, is_valid_video_id, read_frame, send_frame,
-    spawn_avahi_publisher, write_frame, DiscoveredPeer, QueueTrack,
+    browse_avahi_peers, constant_time_eq, default_hostname, detect_bluetooth_mac, detect_lan_ipv4,
+    is_lan_or_loopback, is_valid_video_id, load_or_create_identity, read_frame, sanitize_art_url,
+    send_frame, spawn_avahi_publisher, url_encode_component, write_frame, DiscoveredPeer,
+    QueueTrack,
 };
+use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::net::{TcpListener, TcpStream};
@@ -21,8 +23,18 @@ use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ytmusic::{fetch_image_bytes, fetch_synced_lyrics, search_songs, LyricLine};
 
+const MAX_CONCURRENT_CLIENTS: usize = 16;
+
+struct ClientSlotGuard(Arc<AtomicUsize>);
+impl Drop for ClientSlotGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 struct SharedState {
     device_id: String,
+    pairing_token: String,
     device_name: String,
     local_port: u16,
     lan_ip: String,
@@ -109,23 +121,24 @@ fn main() {
     }
 
     let device_name = custom_name.unwrap_or_else(default_hostname);
-    let device_id = generate_device_id(&device_name);
+    let (device_id, pairing_token) = load_or_create_identity("cadence-desktop");
     let listener = TcpListener::bind(("0.0.0.0", port))
         .or_else(|_| TcpListener::bind(("0.0.0.0", 0)))
         .expect("failed to bind NectarCast TCP listener");
     let local_port = listener.local_addr().unwrap().port();
     let lan_ip = detect_lan_ipv4();
     let bt_mac = detect_bluetooth_mac();
-    let enc_name = device_name.replace(' ', "%20");
+    let enc_name = url_encode_component(&device_name);
     let pairing_uri = match &bt_mac {
-        Some(mac) => format!("nectar://{device_id}@{lan_ip}:{local_port}?name={enc_name}&bt={mac}&plat=2"),
-        None => format!("nectar://{device_id}@{lan_ip}:{local_port}?name={enc_name}&plat=2"),
+        Some(mac) => format!("nectar://{device_id}@{lan_ip}:{local_port}?name={enc_name}&bt={mac}&token={pairing_token}&plat=2"),
+        None => format!("nectar://{device_id}@{lan_ip}:{local_port}?name={enc_name}&token={pairing_token}&plat=2"),
     };
 
     let _avahi = spawn_avahi_publisher(&device_id, &device_name, local_port, bt_mac.as_deref());
 
     let shared = Arc::new(Mutex::new(SharedState {
         device_id,
+        pairing_token,
         device_name,
         local_port,
         lan_ip,
@@ -143,12 +156,23 @@ fn main() {
     // Background NectarCast TCP listener
     let tcp_state = Arc::clone(&shared);
     let tcp_tx = tx.clone();
+    let active_clients = Arc::new(AtomicUsize::new(0));
     thread::spawn(move || {
         for incoming in listener.incoming() {
             if let Ok(stream) = incoming {
+                let prev = active_clients.fetch_add(1, Ordering::AcqRel);
+                if prev >= MAX_CONCURRENT_CLIENTS {
+                    active_clients.fetch_sub(1, Ordering::AcqRel);
+                    drop(stream);
+                    continue;
+                }
+                let guard = ClientSlotGuard(Arc::clone(&active_clients));
                 let st = Arc::clone(&tcp_state);
                 let ev_tx = tcp_tx.clone();
-                thread::spawn(move || handle_nectar_client(stream, st, ev_tx));
+                thread::spawn(move || {
+                    let _guard = guard;
+                    handle_nectar_client(stream, st, ev_tx);
+                });
             }
         }
     });
@@ -188,12 +212,26 @@ fn handle_nectar_client(mut stream: TcpStream, state: Arc<Mutex<SharedState>>, t
 
     let msg_type = json.get("type").and_then(Value::as_str).unwrap_or("");
     let sender_id = json.get("senderDeviceId").and_then(Value::as_str).unwrap_or("").trim();
+    let provided_token = json.get("pairingToken").and_then(Value::as_str).unwrap_or("").trim();
+
+    let token_valid = {
+        let st = state.lock().unwrap_or_else(|e| e.into_inner());
+        constant_time_eq(provided_token.as_bytes(), st.pairing_token.as_bytes())
+    };
+    if !token_valid {
+        let reject = json!({
+            "accepted": false,
+            "error": "Pairing required — pair using this device's NectarCast link first"
+        });
+        let _ = write_frame(&mut stream, &reject);
+        return;
+    }
 
     let mut include_state = false;
     let mut final_snap = None;
 
     let accepted = {
-        let mut st = state.lock().unwrap();
+        let mut st = state.lock().unwrap_or_else(|e| e.into_inner());
         match msg_type {
             "handoff" => {
                 let active_vid = json.get("activeVideoId").and_then(Value::as_str).unwrap_or("").trim();
@@ -218,8 +256,9 @@ fn handle_nectar_client(mut stream: TcpStream, state: Arc<Mutex<SharedState>>, t
                     let mut queue = Vec::new();
                     if let Some(arr) = json.get("queue").and_then(Value::as_array) {
                         for item in arr.iter().take(30) {
-                            if let Ok(t) = serde_json::from_value::<QueueTrack>(item.clone()) {
+                            if let Ok(mut t) = serde_json::from_value::<QueueTrack>(item.clone()) {
                                 if is_valid_video_id(&t.video_id) {
+                                    t.thumbnail_url = sanitize_art_url(t.thumbnail_url.as_deref());
                                     queue.push(t);
                                 }
                             }
@@ -298,7 +337,7 @@ fn handle_nectar_client(mut stream: TcpStream, state: Arc<Mutex<SharedState>>, t
 
     let mut ack = json!({ "accepted": accepted });
     if accepted && include_state {
-        let snap = final_snap.unwrap_or_else(|| state.lock().unwrap().player.snapshot());
+        let snap = final_snap.unwrap_or_else(|| state.lock().unwrap_or_else(|e| e.into_inner()).player.snapshot());
         if let Ok(Value::Object(map)) = serde_json::to_value(&snap) {
             if let Some(obj) = ack.as_object_mut() {
                 for (k, v) in map {
@@ -479,7 +518,7 @@ fn build_ui(
     dev_vbox.set_margin_end(24);
 
     let (dev_name, endpoint_str, bt_str, pair_uri) = {
-        let st = shared.lock().unwrap();
+        let st = shared.lock().unwrap_or_else(|e| e.into_inner());
         (
             st.device_name.clone(),
             format!("{}:{}", st.lan_ip, st.local_port),
@@ -632,7 +671,7 @@ fn build_ui(
         let st_c = Arc::clone(&shared);
         let tx_c = tx.clone();
         btn.connect_clicked(move |_| {
-            let mut st = st_c.lock().unwrap();
+            let mut st = st_c.lock().unwrap_or_else(|e| e.into_inner());
             let prev_vid = st.player.current_track().map(|t| t.video_id.clone());
             st.player.handle_command(action, None, None);
             if let Some(cur) = st.player.current_track().cloned() {
@@ -663,7 +702,7 @@ fn build_ui(
                 return;
             }
             let val = s.value().max(0.0) as u64;
-            st_c.lock().unwrap().player.handle_command("seek", Some(val), None);
+            st_c.lock().unwrap_or_else(|e| e.into_inner()).player.handle_command("seek", Some(val), None);
         });
     }
 
@@ -676,7 +715,7 @@ fn build_ui(
                 return;
             }
             let vol = (s.value() / 100.0).clamp(0.0, 1.0);
-            st_c.lock().unwrap().player.handle_command("set_volume", None, Some(vol));
+            st_c.lock().unwrap_or_else(|e| e.into_inner()).player.handle_command("set_volume", None, Some(vol));
         });
     }
 
@@ -701,7 +740,7 @@ fn build_ui(
         let st_c = Arc::clone(&shared);
         let tx_c = tx.clone();
         scan_btn.connect_clicked(move |_| {
-            let self_id = st_c.lock().unwrap().device_id.clone();
+            let self_id = st_c.lock().unwrap_or_else(|e| e.into_inner()).device_id.clone();
             let tx_bg = tx_c.clone();
             thread::spawn(move || {
                 let peers = browse_avahi_peers(&self_id);
@@ -712,7 +751,7 @@ fn build_ui(
 
     // Initial background peer scan
     {
-        let self_id = shared.lock().unwrap().device_id.clone();
+        let self_id = shared.lock().unwrap_or_else(|e| e.into_inner()).device_id.clone();
         let tx_bg = tx.clone();
         thread::spawn(move || {
             let peers = browse_avahi_peers(&self_id);
@@ -727,7 +766,7 @@ fn build_ui(
     let tick_guard = Rc::clone(&updating_ui);
     glib::timeout_add_local(Duration::from_millis(150), move || {
         // 1. Drain UI events from background threads
-        while let Ok(ev) = tick_rx.lock().unwrap().try_recv() {
+        while let Ok(ev) = tick_rx.lock().unwrap_or_else(|e| e.into_inner()).try_recv() {
             match ev {
                 UiEvent::TrackChanged { video_id, title, artist, art_url } => {
                     hero_title.set_text(&title);
@@ -794,7 +833,7 @@ fn build_ui(
                             let st_play = Arc::clone(&tick_shared);
                             let tx_play = tick_tx.clone();
                             play_btn.connect_clicked(move |_| {
-                                let mut st = st_play.lock().unwrap();
+                                let mut st = st_play.lock().unwrap_or_else(|e| e.into_inner());
                                 st.player.play_queue(all_songs.clone(), idx, 0, true);
                                 if let Some(cur) = st.player.current_track().cloned() {
                                     let _ = tx_play.send(UiEvent::TrackChanged {
@@ -810,7 +849,7 @@ fn build_ui(
                             let st_add = Arc::clone(&tick_shared);
                             let to_add = toast_overlay.clone();
                             q_btn.connect_clicked(move |_| {
-                                st_add.lock().unwrap().player.enqueue(t_add.clone());
+                                st_add.lock().unwrap_or_else(|e| e.into_inner()).player.enqueue(t_add.clone());
                                 to_add.add_toast(adw::Toast::new(&format!("Queued {}", t_add.title)));
                             });
 
@@ -842,7 +881,7 @@ fn build_ui(
                             let tx_c = tick_tx.clone();
                             cast_btn.connect_clicked(move |_| {
                                 let (dev_id, dev_name, local_port, cur, queue, pos, playing) = {
-                                    let mut st = st_c.lock().unwrap();
+                                    let mut st = st_c.lock().unwrap_or_else(|e| e.into_inner());
                                     let snap = st.player.snapshot();
                                     (
                                         st.device_id.clone(),
@@ -880,7 +919,7 @@ fn build_ui(
                                 thread::spawn(move || {
                                     match send_frame(&peer_send.host, peer_send.port, &frame) {
                                         Ok(_) => {
-                                            let mut st = st_bg.lock().unwrap();
+                                            let mut st = st_bg.lock().unwrap_or_else(|e| e.into_inner());
                                             st.player.handle_command("pause", None, None);
                                             st.casting_to_peer = Some(peer_send.clone());
                                             let _ = tx_bg.send(UiEvent::Toast(format!("Cast to {}", peer_send.name)));
@@ -904,7 +943,7 @@ fn build_ui(
 
         // 2. Poll player state + auto-advance
         let (snap, ctrl_name, queue_snapshot, q_idx, advanced_track) = {
-            let mut st = tick_shared.lock().unwrap();
+            let mut st = tick_shared.lock().unwrap_or_else(|e| e.into_inner());
             let advanced = st.player.poll_and_check_eof();
             let adv_track = if advanced { st.player.current_track().cloned() } else { None };
             let snap = st.player.snapshot();
@@ -989,7 +1028,7 @@ fn build_ui(
                 let st_j = Arc::clone(&tick_shared);
                 let tx_j = tick_tx.clone();
                 row.connect_activated(move |_| {
-                    let mut st = st_j.lock().unwrap();
+                    let mut st = st_j.lock().unwrap_or_else(|e| e.into_inner());
                     st.player.jump_to_index(i);
                     if let Some(cur) = st.player.current_track().cloned() {
                         let _ = tx_j.send(UiEvent::TrackChanged {
