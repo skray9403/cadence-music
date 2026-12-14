@@ -2790,34 +2790,7 @@ private fun QueuePanel(
                 }
             }
         }
-        if (selectMode && upNext.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                upNext.take(6).forEach { track ->
-                    val picked = track.id in selectedKeys
-                    Surface(
-                        shape = CircleShape,
-                        color = if (picked) accent.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                selectedKeys = if (picked) selectedKeys - track.id else selectedKeys + track.id
-                            },
-                    ) {
-                        Text(
-                            text = track.title.take(12),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        )
-                    }
-                }
-            }
-        }
+
         Spacer(Modifier.height(8.dp))
         LazyColumn(
             Modifier

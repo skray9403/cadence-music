@@ -53,6 +53,9 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.ViewList
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -218,6 +221,21 @@ fun LibraryScreen(
                             )
                         }
                     }
+                    if (uiState.listeningStats.totalPlays > 0) {
+                        FilledTonalIconButton(
+                            onClick = { showStatsDialog = true },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "Listening History",
+                            )
+                        }
+                    }
                     FilledTonalIconButton(
                         onClick = { showCustomizeSheet = true },
                         shapes = IconButtonDefaults.shapes(),
@@ -261,6 +279,86 @@ fun LibraryScreen(
             }
         }
 
+        if ("stats_pass" !in hiddenSections && uiState.listeningStats.totalPlays > 0) {
+            item(key = "listening_pass_cards") {
+                val stats = uiState.listeningStats
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    item(key = "pass_minutes") {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                            modifier = Modifier
+                                .width(220.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable { showStatsDialog = true },
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = "LISTENING PASS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
+                                )
+                                Text(
+                                    text = "${stats.totalMinutes}",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                )
+                                Text(
+                                    text = "MINUTES LISTENED · ${stats.totalPlays} PLAYS",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                )
+                            }
+                        }
+                    }
+                    stats.topArtists.firstOrNull()?.let { top ->
+                        item(key = "pass_top_artist") {
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .width(220.dp)
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .clickable { showStatsDialog = true },
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        text = "TOP ARTIST",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+                                    )
+                                    Text(
+                                        text = top.name,
+                                        style = MaterialTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${top.playCount} plays · ${stats.streakDays}d streak",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if ("pinned" !in hiddenSections && uiState.pinnedCollections.isNotEmpty()) {
             item(key = "pinnedGrid") {
                 Column(
@@ -1127,12 +1225,20 @@ fun LibraryScreen(
     }
 
     if (showCustomizeSheet) {
-        val allSections = remember {
+        val baseSections = remember {
             listOf(
+                Triple("stats_pass", "Listening Pass cards", "Your stats"),
                 Triple("pinned", "Pinned collections", "Your library"),
                 Triple("quick_picks", "Quick picks", "YouTube Music"),
                 Triple("categories", "Library shortcuts", "Your library"),
             )
+        }
+        val customOrder = remember(uiState.preferences.homeSectionOrderCsv) {
+            uiState.preferences.homeSectionOrderCsv.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        }
+        val allSections = remember(customOrder) {
+            if (customOrder.isEmpty()) baseSections
+            else baseSections.sortedBy { s -> customOrder.indexOf(s.first).let { if (it < 0) 99 else it } }
         }
         val shownList = allSections.filter { it.first !in hiddenSections }
         val hiddenList = allSections.filter { it.first in hiddenSections }
@@ -1213,6 +1319,40 @@ fun LibraryScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                         Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                    if (idx > 0) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowUpward,
+                                            contentDescription = "Move up",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clickable {
+                                                    val keys = allSections.map { it.first }.toMutableList()
+                                                    val i = keys.indexOf(key)
+                                                    if (i > 0) {
+                                                        keys.add(i - 1, keys.removeAt(i))
+                                                        libScope.launch { libPrefsRepo.setHomeSectionOrderCsv(keys.joinToString(",")) }
+                                                    }
+                                                },
+                                        )
+                                    }
+                                    if (idx < shownList.lastIndex) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDownward,
+                                            contentDescription = "Move down",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier
+                                                .size(20.dp)
+                                                .clickable {
+                                                    val keys = allSections.map { it.first }.toMutableList()
+                                                    val i = keys.indexOf(key)
+                                                    if (i in 0 until keys.lastIndex) {
+                                                        keys.add(i + 1, keys.removeAt(i))
+                                                        libScope.launch { libPrefsRepo.setHomeSectionOrderCsv(keys.joinToString(",")) }
+                                                    }
+                                                },
+                                        )
                                     }
                                 }
                             }

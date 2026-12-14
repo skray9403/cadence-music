@@ -75,6 +75,8 @@ import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedTextField
 import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
@@ -591,30 +593,58 @@ fun SettingsScreen(
                             },
                         )
                     }
+                    // Visual App Icon Carousel
+                    var selectedIconStyle by rememberSaveable { mutableStateOf("Default") }
+                    Text(
+                        text = "APP ICON",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text(
-                                text = "Play animated cover over cellular",
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Stream Apple Music motion posters on mobile data",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        listOf(
+                            Triple("Default", Color(0xFF1F1F26), Color.White),
+                            Triple("Expressive", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer),
+                            Triple("OLED Dark", Color(0xFF0A0A0C), Color(0xFFE5E5EA)),
+                            Triple("Monochrome", Color(0xFF2C2C34), Color(0xFFD0BCFF)),
+                        ).forEach { (label, bg, fg) ->
+                            val picked = selectedIconStyle == label
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { selectedIconStyle = label }
+                                    .padding(4.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = bg,
+                                    tonalElevation = if (picked) 6.dp else 0.dp,
+                                    modifier = Modifier.size(62.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.GraphicEq,
+                                            contentDescription = label,
+                                            tint = fg,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (picked) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        Switch(
-                            checked = prefs.animatedCoverOnCellular,
-                            onCheckedChange = { enabled ->
-                                scope.launch { prefsRepo.setAnimatedCoverOnCellular(enabled) }
-                            },
-                        )
                     }
                 }
             }

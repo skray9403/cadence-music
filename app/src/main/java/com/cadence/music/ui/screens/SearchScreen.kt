@@ -286,7 +286,7 @@ fun SearchScreen(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(rowShape)
-                                        .clickable { onQueryChange(entry) },
+                                        .clickable { val parts = entry.split("|"); onQueryChange(if (parts.size >= 2) parts[1] else entry) },
                                 ) {
                                     Row(
                                         modifier = Modifier
@@ -295,20 +295,48 @@ fun SearchScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.History,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Text(
-                                            text = entry,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
+                                        val parts = entry.split("|")
+                                        val isEntity = parts.size >= 3
+                                        val rType = if (isEntity) parts[0] else "query"
+                                        val rTitle = if (isEntity) parts[1] else entry
+                                        val rSubtitle = if (isEntity) parts[2] else ""
+                                        val rArt = if (parts.size >= 4) parts[3].takeIf { it.isNotBlank() } else null
+                                        if (rArt != null) {
+                                            AsyncImage(
+                                                model = rArt,
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .size(38.dp)
+                                                    .clip(if (rType == "artist") CircleShape else RoundedCornerShape(8.dp)),
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = Icons.Rounded.History,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = rTitle,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = if (isEntity) FontWeight.Medium else FontWeight.Normal,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (rSubtitle.isNotBlank()) {
+                                                Text(
+                                                    text = rSubtitle,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
                                             contentDescription = "Remove recent search",
