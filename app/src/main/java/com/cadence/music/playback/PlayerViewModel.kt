@@ -154,6 +154,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             usbAudioController.state.collect { usbState ->
                 CadenceDspStore.setUsbBitPerfectActive(usbState.isBitPerfectActive)
+                CadencePlaybackBridge.isBitPerfectUsbActive = usbState.isBitPerfectActive
                 _uiState.update { it.copy(usbAudio = usbState) }
             }
         }
@@ -164,6 +165,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.value.currentTrack?.let { toggleFavorite(it.id) }
         }
         CadencePlaybackBridge.onSeek = { frac -> seekTo(frac) }
+        CadencePlaybackBridge.onSetJioSaavnUpgrade = { enabled -> setJioSaavnUpgrade(enabled) }
+        CadencePlaybackBridge.onSetDacHardwareVolumeDb = { db -> setDacHardwareVolumeDb(db) }
+        CadencePlaybackBridge.onCrossfadeCompleted = { nextTrack ->
+            _uiState.update { it.copy(currentTrack = nextTrack, isPlaying = true) }
+        }
         viewModelScope.launch {
             var lastWidgetKey: Triple<String?, String?, Boolean>? = null
             _uiState.collect { st ->
@@ -172,6 +178,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CadencePlaybackBridge.librarySnapshot = st.tracks
                 CadencePlaybackBridge.favoritesSnapshot = st.tracks.filter { it.id in st.favoriteIds }
                 CadencePlaybackBridge.downloadsSnapshot = st.downloadedTracks
+                cur?.ytVideoId?.let { vid -> CadencePlaybackBridge.trackMetadataByVideoId[vid] = cur }
                 CadencePlaybackBridge.publish(
                     track = cur,
                     isPlaying = st.isPlaying,
@@ -789,6 +796,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun observePreferences() {
         viewModelScope.launch {
             prefsRepo.preferencesFlow.collect { prefs ->
+                CadencePlaybackBridge.jioSaavnEnabled = prefs.jioSaavnUpgrade
                 _uiState.update { it.copy(preferences = prefs) }
                 usbAudioController.setDirectEnabled(prefs.usbDirectAudio)
                 if (!dspRestored && prefs.dspConfigJson.isNotBlank()) {
@@ -928,19 +936,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 val cfSec = state.preferences.crossfadeSeconds
                 val mediaCtrl = controller
-                if (cfSec > 0 && state.isPlaying && nextDur > 20_000L && mediaCtrl != null) {
+                if (cfSec > 0 && state.isPlaying && !state.usbAudio.isBitPerfectActive && nextDur > 20_000L && mediaCtrl != null) {
                     val remainingMs = nextDur - nextPos
                     val cfMs = cfSec * 1000L
                     val trackKey = track.ytVideoId ?: track.id.toString()
-                    if (remainingMs in 1..cfMs) {
-                        val frac = (remainingMs.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1f)
-                        mediaCtrl.volume = frac
-                        if (remainingMs <= 450L && crossfadeTriggeredTrackKey != trackKey) {
+                    if (remainingMs in 1..cfMs && crossfadeTriggeredTrackKey != trackKey) {
+                        val nextCandidate = peekNextTrack(state)
+                        if (nextCandidate != null && CadencePlaybackBridge.onCrossfadeToNext?.invoke(nextCandidate, cfSec) == true) {
                             crossfadeTriggeredTrackKey = trackKey
-                            skipNext()
-                            mediaCtrl.volume = 1f
+                        } else {
+                            val frac = (remainingMs.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1f)
+                            mediaCtrl.volume = frac
+                            if (remainingMs <= 450L) {
+                                crossfadeTriggeredTrackKey = trackKey
+                                skipNext()
+                                mediaCtrl.volume = 1f
+                            }
                         }
-                    } else if (mediaCtrl.volume < 0.99f) {
+                    } else if (remainingMs > cfMs && mediaCtrl.volume < 0.99f) {
                         mediaCtrl.volume = 1f
                     }
                 }
@@ -2045,6 +2058,40 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller?.release()
         controller = null
         super.onCleared()
+    }
+    private fun peekNextTrack(state: PlayerUiState): Track? {
+        val cur = state.currentTrack ?: return null
+        if (cur.isAppleMusicTrack) return null
+        val list = if (cur.ytVideoId != null && state.ytQueue.isNotEmpty()) state.ytQueue else state.tracks
+        if (list.size <= 1) return null
+        if (state.repeatMode == RepeatMode.ONE) return cur
+        if (state.isShuffleEnabled) return list.filter { it.id != cur.id }.randomOrNull()
+        val curIdx = list.indexOfFirst { it.id == cur.id }
+        return list[(curIdx + 1).mod(list.size)]
+    }
+
+    fun setJioSaavnUpgrade(enabled: Boolean) {
+        CadencePlaybackBridge.jioSaavnEnabled = enabled
+        viewModelScope.launch { prefsRepo.setJioSaavnUpgrade(enabled) }
+    }
+
+    fun setDacHardwareVolumeDb(db: Float) {
+        viewModelScope.launch(Dispatchers.IO) {
+            usbAudioController.setDacHardwareVolumeDb(db)
+        }
+    }
+
+    fun playRecognizedSong(title: String, artist: String) {
+        viewModelScope.launch {
+            val query = "$title $artist".trim()
+            val results = runCatching { withContext(Dispatchers.IO) { InnerTube.searchSongs(query) } }.getOrDefault(emptyList())
+            val first = results.firstOrNull()?.toCadenceTrack()
+            if (first != null) {
+                playTrack(first)
+            } else {
+                Toast.makeText(getApplication(), "Recognized: $title — $artist", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 }
 

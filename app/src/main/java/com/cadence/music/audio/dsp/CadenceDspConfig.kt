@@ -16,6 +16,19 @@ import kotlin.math.pow
 enum class PeqFilterType { PK, LSC, HSC }
 
 @Serializable
+enum class ReverbPreset(
+    val label: String,
+    val decaySec: Float,
+    val preDelayMs: Float,
+    val dampingHz: Float,
+) {
+    ROOM("Room", 0.6f, 5f, 6000f),
+    HALL("Hall", 2.2f, 20f, 4500f),
+    PLATE("Plate", 1.5f, 0f, 9000f),
+    CATHEDRAL("Cathedral", 4.0f, 30f, 3000f),
+}
+
+@Serializable
 data class PeqFilter(
     val type: PeqFilterType = PeqFilterType.PK,
     val freqHz: Double = 1000.0,
@@ -45,6 +58,13 @@ data class CadenceDspConfig(
     val peqProfileName: String? = null,
     val peqPreampDb: Float = 0f,
     val peqFilters: List<PeqFilter> = emptyList(),
+    val reverbEnabled: Boolean = false,
+    val reverbPreset: ReverbPreset = ReverbPreset.HALL,
+    val reverbDecaySec: Float = 2.2f,
+    val reverbPreDelayMs: Float = 20f,
+    val reverbDampingHz: Float = 4500f,
+    val reverbMix: Float = 0.35f,
+    val reverbWidth: Float = 1.0f,
 ) {
     val activePeqCount: Int get() = peqFilters.count { it.enabled && kotlin.math.abs(it.gainDb) > 0.05 }
 

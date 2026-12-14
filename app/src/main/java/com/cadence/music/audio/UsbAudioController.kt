@@ -35,6 +35,10 @@ data class UsbAudioState(
     val uacPermissionGranted: Boolean = false,
     val uacExclusiveClaimed: Boolean = false,
     val uacDescriptorSummary: String? = null,
+    val dacVolumeAvailable: Boolean = false,
+    val dacVolumeMinDb: Float = -60f,
+    val dacVolumeMaxDb: Float = 0f,
+    val dacVolumeCurrentDb: Float = 0f,
 )
 
 class UsbAudioController(private val context: Context) {
@@ -188,11 +192,173 @@ class UsbAudioController(private val context: Context) {
             // Release immediately after verifying descriptor & UAC control capability so ExoPlayer audio isn't silenced
             runCatching { conn.releaseInterface(streamingIf) }
             runCatching { conn.close() }
+            val rawDesc = runCatching { conn.rawDescriptors }.getOrNull()
+            val feat = rawDesc?.let { parseUacVolumeFeature(it) }
+            activeUacFeature = feat
+            val volSnap = if (feat != null) readUacVolume(conn, feat) else null
+            // Release immediately after verifying descriptor & UAC control capability so ExoPlayer audio isn't silenced
+            runCatching { conn.releaseInterface(streamingIf) }
+            runCatching { conn.close() }
             activeUacDevice = dev
-            _state.update { it.copy(uacExclusiveClaimed = true, uacPermissionGranted = true) }
+            _state.update {
+                it.copy(
+                    uacExclusiveClaimed = true,
+                    uacPermissionGranted = true,
+                    dacVolumeAvailable = volSnap != null,
+                    dacVolumeMinDb = volSnap?.first ?: it.dacVolumeMinDb,
+                    dacVolumeMaxDb = volSnap?.second ?: it.dacVolumeMaxDb,
+                    dacVolumeCurrentDb = volSnap?.third ?: it.dacVolumeCurrentDb,
+                )
+            }
         } else {
             runCatching { conn.close() }
         }
+    }
+
+    private data class UacVolumeFeature(
+        val unitId: Int,
+        val controlInterface: Int,
+        val isUac2: Boolean,
+        val channels: List<Int>,
+    )
+
+    @Volatile private var activeUacFeature: UacVolumeFeature? = null
+
+    /**
+     * Adjusts the connected USB DAC's hardware Feature Unit attenuator in 1/256 dB steps
+     * without scaling a single PCM sample in software.
+     */
+    fun setDacHardwareVolumeDb(targetDb: Float): Boolean {
+        val manager = usbManager ?: return false
+        val dev = activeUacDevice ?: findUsbAudioDevice() ?: return false
+        val feat = activeUacFeature ?: return false
+        if (!manager.hasPermission(dev)) return false
+        val st = _state.value
+        val clamped = targetDb.coerceIn(st.dacVolumeMinDb, st.dacVolumeMaxDb)
+        val raw = (clamped * 256f).toInt().coerceIn(-32768, 32767)
+        val payload = byteArrayOf((raw and 0xFF).toByte(), ((raw ushr 8) and 0xFF).toByte())
+
+        val conn = runCatching { manager.openDevice(dev) }.getOrNull() ?: return false
+        return try {
+            val req = 0x01 // UAC1 SET_CUR / UAC2 CUR
+            val reqType = 0x21 // Host-to-device | Class | Interface
+            val index = (feat.unitId shl 8) or (feat.controlInterface and 0xFF)
+            var ok = false
+            for (ch in feat.channels) {
+                val value = (0x02 shl 8) or (ch and 0xFF) // FU_VOLUME_CONTROL = 0x02
+                val sent = conn.controlTransfer(reqType, req, value, index, payload, payload.size, 300)
+                if (sent >= 0) ok = true
+            }
+            if (ok) {
+                _state.update { it.copy(dacVolumeCurrentDb = clamped) }
+            }
+            ok
+        } finally {
+            runCatching { conn.close() }
+        }
+    }
+
+    private fun readUacVolume(conn: UsbDeviceConnection, feat: UacVolumeFeature): Triple<Float, Float, Float>? = runCatching {
+        val reqTypeIn = 0xA1 // Device-to-host | Class | Interface
+        val index = (feat.unitId shl 8) or (feat.controlInterface and 0xFF)
+        val ch = feat.channels.firstOrNull() ?: 0
+        val value = (0x02 shl 8) or (ch and 0xFF)
+        if (feat.isUac2) {
+            val rangeBuf = ByteArray(14)
+            val rLen = conn.controlTransfer(reqTypeIn, 0x02, value, index, rangeBuf, rangeBuf.size, 300)
+            val curBuf = ByteArray(2)
+            val cLen = conn.controlTransfer(reqTypeIn, 0x01, value, index, curBuf, curBuf.size, 300)
+            if (rLen < 8 || cLen < 2) return@runCatching null
+            val minDb = readS16LE(rangeBuf, 2) / 256f
+            val maxDb = readS16LE(rangeBuf, 4) / 256f
+            val curDb = readS16LE(curBuf, 0) / 256f
+            if (maxDb <= minDb) null else Triple(minDb, maxDb, curDb.coerceIn(minDb, maxDb))
+        } else {
+            val minBuf = ByteArray(2)
+            val maxBuf = ByteArray(2)
+            val curBuf = ByteArray(2)
+            val rMin = conn.controlTransfer(reqTypeIn, 0x82, value, index, minBuf, 2, 300)
+            val rMax = conn.controlTransfer(reqTypeIn, 0x83, value, index, maxBuf, 2, 300)
+            val rCur = conn.controlTransfer(reqTypeIn, 0x81, value, index, curBuf, 2, 300)
+            if (rMin < 2 || rMax < 2 || rCur < 2) return@runCatching null
+            val minDb = readS16LE(minBuf, 0) / 256f
+            val maxDb = readS16LE(maxBuf, 0) / 256f
+            val curDb = readS16LE(curBuf, 0) / 256f
+            if (maxDb <= minDb) null else Triple(minDb, maxDb, curDb.coerceIn(minDb, maxDb))
+        }
+    }.getOrNull()
+
+    private fun readS16LE(buf: ByteArray, offset: Int): Int {
+        val lo = buf[offset].toInt() and 0xFF
+        val hi = buf[offset + 1].toInt()
+        return (hi shl 8) or lo
+    }
+
+    /**
+     * Parses raw USB Audio Control descriptors (UAC1 & UAC2) to find a playback Feature Unit
+     * exposing a hardware volume control, skipping microphone/capture units.
+     */
+    private fun parseUacVolumeFeature(raw: ByteArray): UacVolumeFeature? {
+        var offset = 0
+        var inAudioControl = false
+        var controlInterface = 0
+        var isUac2 = false
+        while (offset + 2 <= raw.size) {
+            val len = raw[offset].toInt() and 0xFF
+            if (len < 2 || offset + len > raw.size) break
+            val descType = raw[offset + 1].toInt() and 0xFF
+            if (descType == 0x04 && len >= 9) { // Interface Descriptor
+                val ifNum = raw[offset + 2].toInt() and 0xFF
+                val ifClass = raw[offset + 5].toInt() and 0xFF
+                val ifSub = raw[offset + 6].toInt() and 0xFF
+                val ifProto = raw[offset + 7].toInt() and 0xFF
+                inAudioControl = (ifClass == UsbConstants.USB_CLASS_AUDIO && ifSub == 0x01)
+                if (inAudioControl) {
+                    controlInterface = ifNum
+                    isUac2 = (ifProto == 0x20)
+                }
+            } else if (inAudioControl && descType == 0x24 && len >= 7) { // CS_INTERFACE
+                val subType = raw[offset + 2].toInt() and 0xFF
+                if (subType == 0x06) { // FEATURE_UNIT
+                    val unitId = raw[offset + 3].toInt() and 0xFF
+                    if (isUac2 && len >= 10) {
+                        val masterControls = readU32LE(raw, offset + 5)
+                        if (((masterControls ushr 2) and 0x03) == 0x03) {
+                            return UacVolumeFeature(unitId, controlInterface, true, listOf(0))
+                        }
+                        if (len >= 18) {
+                            val ch1 = readU32LE(raw, offset + 9)
+                            val ch2 = readU32LE(raw, offset + 13)
+                            if (((ch1 ushr 2) and 0x03) == 0x03 && ((ch2 ushr 2) and 0x03) == 0x03) {
+                                return UacVolumeFeature(unitId, controlInterface, true, listOf(1, 2))
+                            }
+                        }
+                    } else if (!isUac2 && len >= 8) {
+                        val controlSize = (raw[offset + 5].toInt() and 0xFF).coerceAtLeast(1)
+                        val master = raw[offset + 6].toInt() and 0xFF
+                        if ((master and 0x02) != 0) {
+                            return UacVolumeFeature(unitId, controlInterface, false, listOf(0))
+                        }
+                        if (offset + 6 + controlSize * 2 < offset + len) {
+                            val ch1 = raw[offset + 6 + controlSize].toInt() and 0xFF
+                            val ch2 = raw[offset + 6 + controlSize * 2].toInt() and 0xFF
+                            if ((ch1 and 0x02) != 0 && (ch2 and 0x02) != 0) {
+                                return UacVolumeFeature(unitId, controlInterface, false, listOf(1, 2))
+                            }
+                        }
+                    }
+                }
+            }
+            offset += len
+        }
+        return null
+    }
+
+    private fun readU32LE(buf: ByteArray, offset: Int): Int {
+        return (buf[offset].toInt() and 0xFF) or
+            ((buf[offset + 1].toInt() and 0xFF) shl 8) or
+            ((buf[offset + 2].toInt() and 0xFF) shl 16) or
+            ((buf[offset + 3].toInt() and 0xFF) shl 24)
     }
 
     private fun releaseUacHardware() {
@@ -200,6 +366,7 @@ class UsbAudioController(private val context: Context) {
         claimedInterface = null
         runCatching { uacConnection?.close() }
         uacConnection = null
+        activeUacFeature = null
     }
 
     private fun refresh(enabled: Boolean) {

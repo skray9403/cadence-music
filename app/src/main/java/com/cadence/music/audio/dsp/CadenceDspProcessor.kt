@@ -98,6 +98,175 @@ class CadenceDspProcessor : BaseAudioProcessor() {
 
     private var appliedVersion = -1L
     private var sampleRate = 48000.0
+    /**
+     * 64-bit Schroeder/Moorer Freeverb stereo tank (8 damped feedback combs + 4 allpasses per side,
+     * with right-channel delay offset for stereo decorrelation and a pre-delay line).
+     * Zero allocations on the audio thread after [configure]; glides wet/dry over ~25ms for click-free toggling.
+     */
+    private class SchroederReverbTank {
+        private val combBaseDelays = intArrayOf(1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617)
+        private val allpassBaseDelays = intArrayOf(556, 441, 341, 225)
+        private val stereoSpread = 23
+
+        private var sampleRate = 48000.0
+        private var configured = false
+
+        private var combBufL: Array<DoubleArray> = emptyArray()
+        private var combBufR: Array<DoubleArray> = emptyArray()
+        private var combIdxL = IntArray(8)
+        private var combIdxR = IntArray(8)
+        private var combLpL = DoubleArray(8)
+        private var combLpR = DoubleArray(8)
+        private var combFeedbackL = DoubleArray(8)
+        private var combFeedbackR = DoubleArray(8)
+
+        private var apBufL: Array<DoubleArray> = emptyArray()
+        private var apBufR: Array<DoubleArray> = emptyArray()
+        private var apIdxL = IntArray(4)
+        private var apIdxR = IntArray(4)
+
+        private var preDelayBufL = DoubleArray(1)
+        private var preDelayBufR = DoubleArray(1)
+        private var preDelayWriteIdx = 0
+        private var preDelaySamples = 0
+
+        private var dampCoeff = 0.25
+        private var targetWet = 0.0
+        private var currentWet = 0.0
+        private var targetWidth = 1.0
+        private var wetScale = 0.22
+        private var glideCoeff = 0.001
+
+        var outL = 0.0
+        var outR = 0.0
+
+        fun configure(sr: Double) {
+            if (configured && abs(sr - sampleRate) < 1.0) return
+            sampleRate = sr.coerceAtLeast(8000.0)
+            val scale = sampleRate / 44100.0
+            combBufL = Array(8) { i -> DoubleArray((combBaseDelays[i] * scale).toInt().coerceAtLeast(32)) }
+            combBufR = Array(8) { i -> DoubleArray(((combBaseDelays[i] + stereoSpread) * scale).toInt().coerceAtLeast(32)) }
+            apBufL = Array(4) { i -> DoubleArray((allpassBaseDelays[i] * scale).toInt().coerceAtLeast(16)) }
+            apBufR = Array(4) { i -> DoubleArray(((allpassBaseDelays[i] + stereoSpread) * scale).toInt().coerceAtLeast(16)) }
+            val maxPreDelay = ((sampleRate * 0.22).toInt()).coerceAtLeast(64)
+            preDelayBufL = DoubleArray(maxPreDelay)
+            preDelayBufR = DoubleArray(maxPreDelay)
+            glideCoeff = 1.0 - exp(-1.0 / (0.025 * sampleRate))
+            reset()
+            configured = true
+        }
+
+        fun updateParams(enabled: Boolean, decaySec: Float, preDelayMs: Float, dampingHz: Float, mix: Float, width: Float) {
+            if (!configured) return
+            targetWet = if (enabled) mix.toDouble().coerceIn(0.0, 1.0) else 0.0
+            targetWidth = width.toDouble().coerceIn(0.0, 1.0)
+            val rt60 = decaySec.toDouble().coerceIn(0.2, 6.0)
+            for (i in 0 until 8) {
+                val secL = combBufL[i].size / sampleRate
+                val secR = combBufR[i].size / sampleRate
+                combFeedbackL[i] = 10.0.pow(-3.0 * secL / rt60).coerceIn(0.0, 0.985)
+                combFeedbackR[i] = 10.0.pow(-3.0 * secR / rt60).coerceIn(0.0, 0.985)
+            }
+            val cut = dampingHz.toDouble().coerceIn(800.0, sampleRate * 0.45)
+            dampCoeff = exp(-2.0 * PI * cut / sampleRate).coerceIn(0.02, 0.96)
+            preDelaySamples = ((preDelayMs.toDouble().coerceIn(0.0, 200.0) / 1000.0) * sampleRate)
+                .toInt().coerceIn(0, preDelayBufL.size - 1)
+            // Keep perceived loudness consistent between small rooms and large cathedrals
+            wetScale = (0.28 / sqrt(rt60.coerceAtLeast(0.5))).coerceIn(0.10, 0.36)
+        }
+
+        fun isActive(): Boolean = configured && (targetWet > 1e-4 || currentWet > 1e-4)
+
+        fun process(inL: Double, inR: Double) {
+            currentWet += (targetWet - currentWet) * glideCoeff
+            if (currentWet < 1e-5 && targetWet == 0.0) {
+                currentWet = 0.0
+                outL = inL
+                outR = inR
+                return
+            }
+
+            // Pre-delay feed
+            val pdSize = preDelayBufL.size
+            val readIdx = (preDelayWriteIdx - preDelaySamples + pdSize) % pdSize
+            val feedL = preDelayBufL[readIdx]
+            val feedR = preDelayBufR[readIdx]
+            preDelayBufL[preDelayWriteIdx] = inL
+            preDelayBufR[preDelayWriteIdx] = inR
+            preDelayWriteIdx = (preDelayWriteIdx + 1) % pdSize
+
+            val monoFeed = 0.5 * (feedL + feedR) * 0.18
+            val tankInL = monoFeed + (feedL - feedR) * 0.04
+            val tankInR = monoFeed + (feedR - feedL) * 0.04
+
+            var sumL = 0.0
+            var sumR = 0.0
+            val oneMinusDamp = 1.0 - dampCoeff
+
+            for (i in 0 until 8) {
+                val bL = combBufL[i]
+                val idxL = combIdxL[i]
+                val outCL = bL[idxL]
+                val lpL = outCL * oneMinusDamp + combLpL[i] * dampCoeff
+                combLpL[i] = lpL
+                bL[idxL] = tankInL + lpL * combFeedbackL[i]
+                combIdxL[i] = if (idxL + 1 >= bL.size) 0 else idxL + 1
+                sumL += outCL
+
+                val bR = combBufR[i]
+                val idxR = combIdxR[i]
+                val outCR = bR[idxR]
+                val lpR = outCR * oneMinusDamp + combLpR[i] * dampCoeff
+                combLpR[i] = lpR
+                bR[idxR] = tankInR + lpR * combFeedbackR[i]
+                combIdxR[i] = if (idxR + 1 >= bR.size) 0 else idxR + 1
+                sumR += outCR
+            }
+
+            var apL = sumL
+            var apR = sumR
+            for (i in 0 until 4) {
+                val bL = apBufL[i]
+                val idxL = apIdxL[i]
+                val bufOutL = bL[idxL]
+                bL[idxL] = apL + bufOutL * 0.5
+                apL = bufOutL - apL * 0.5
+                apIdxL[i] = if (idxL + 1 >= bL.size) 0 else idxL + 1
+
+                val bR = apBufR[i]
+                val idxR = apIdxR[i]
+                val bufOutR = bR[idxR]
+                bR[idxR] = apR + bufOutR * 0.5
+                apR = bufOutR - apR * 0.5
+                apIdxR[i] = if (idxR + 1 >= bR.size) 0 else idxR + 1
+            }
+
+            val w1 = 0.5 * (1.0 + targetWidth)
+            val w2 = 0.5 * (1.0 - targetWidth)
+            val wetL = (apL * w1 + apR * w2) * wetScale
+            val wetR = (apR * w1 + apL * w2) * wetScale
+
+            val dry = 1.0 - currentWet
+            outL = inL * dry + wetL * currentWet
+            outR = inR * dry + wetR * currentWet
+        }
+
+        fun reset() {
+            for (b in combBufL) b.fill(0.0)
+            for (b in combBufR) b.fill(0.0)
+            for (b in apBufL) b.fill(0.0)
+            for (b in apBufR) b.fill(0.0)
+            combIdxL.fill(0); combIdxR.fill(0)
+            combLpL.fill(0.0); combLpR.fill(0.0)
+            apIdxL.fill(0); apIdxR.fill(0)
+            preDelayBufL.fill(0.0); preDelayBufR.fill(0.0)
+            preDelayWriteIdx = 0
+            currentWet = 0.0
+        }
+    }
+
+    private val reverbTank = SchroederReverbTank()
+
     private var biquads: List<StereoBiquad> = emptyList()
 
     // Smooth gain state (click-free 10ms ramp)
@@ -136,6 +305,7 @@ class CadenceDspProcessor : BaseAudioProcessor() {
         sampleRate = inputAudioFormat.sampleRate.toDouble().coerceAtLeast(8000.0)
         smoothCoeff = 1.0 - exp(-1.0 / (0.010 * sampleRate))
         crossfeedLpCoeff = 1.0 - exp(-2.0 * PI * 700.0 / sampleRate)
+        reverbTank.configure(sampleRate)
         appliedVersion = -1L
         rebuildIfNeeded()
         return inputAudioFormat
@@ -154,6 +324,7 @@ class CadenceDspProcessor : BaseAudioProcessor() {
             biquads = emptyList()
             crossfeedActive = false
             clarityDynamics = 0.0
+            reverbTank.updateParams(false, 2.2f, 20f, 4500f, 0f, 1f)
             return
         }
 
@@ -214,6 +385,14 @@ class CadenceDspProcessor : BaseAudioProcessor() {
         targetGainL = preampLin * balL
         targetGainR = preampLin * balR
 
+        reverbTank.updateParams(
+            enabled = cfg.reverbEnabled,
+            decaySec = cfg.reverbDecaySec,
+            preDelayMs = cfg.reverbPreDelayMs,
+            dampingHz = cfg.reverbDampingHz,
+            mix = cfg.reverbMix,
+            width = cfg.reverbWidth,
+        )
         limiterEnabled = cfg.limiterEnabled
     }
 
@@ -323,6 +502,13 @@ class CadenceDspProcessor : BaseAudioProcessor() {
             r = nr
         }
 
+        // 64-bit Schroeder/Moorer algorithmic reverb (zero-touch bypass when off)
+        if (reverbTank.isActive()) {
+            reverbTank.process(l, r)
+            l = reverbTank.outL
+            r = reverbTank.outR
+        }
+
         // Transparent soft-clip limiter (-0.5 dBFS ceiling ≈ 0.944)
         if (limiterEnabled) {
             l = softLimit(l)
@@ -349,6 +535,7 @@ class CadenceDspProcessor : BaseAudioProcessor() {
         envFast = 0.0
         envSlow = 0.0
         vocalSubLp = 0.0
+        reverbTank.reset()
     }
 
     override fun onReset() {

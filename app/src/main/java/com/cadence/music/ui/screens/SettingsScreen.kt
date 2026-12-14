@@ -488,6 +488,21 @@ fun SettingsScreen(
                             ),
                         )
                     }
+                    if (usb.dacVolumeAvailable && prefs.usbDirectAudio) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Hardware DAC Volume: ${String.format(java.util.Locale.US, "%.1f dB", usb.dacVolumeCurrentDb)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Slider(
+                            value = usb.dacVolumeCurrentDb.coerceIn(usb.dacVolumeMinDb, usb.dacVolumeMaxDb),
+                            onValueChange = { db ->
+                                com.cadence.music.playback.CadencePlaybackBridge.onSetDacHardwareVolumeDb?.invoke(db)
+                            },
+                            valueRange = usb.dacVolumeMinDb..usb.dacVolumeMaxDb,
+                        )
+                    }
                     if (usb.uacDeviceDetected && !usb.uacExclusiveClaimed && prefs.usbDirectAudio) {
                         Button(
                             onClick = onRequestUsbPermission,
@@ -507,6 +522,48 @@ fun SettingsScreen(
 
 
         // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
+        item(key = "jioSaavnUpgrade") {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "JioSaavn 320 kbps Audio",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Free stateless 320 kbps AAC upgrade when available (no login or cache)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = prefs.jioSaavnUpgrade,
+                        onCheckedChange = { enabled ->
+                            com.cadence.music.playback.CadencePlaybackBridge.onSetJioSaavnUpgrade?.invoke(enabled)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    )
+                }
+            }
+        }
+
         item(key = "playbackEngineCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

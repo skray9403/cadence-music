@@ -45,6 +45,7 @@ data class CadencePreferences(
     val autoplayInfinity: Boolean = true,
     val cleanStudioGuard: Boolean = true,
     val smartCacheCapGb: Int = 2,
+    val jioSaavnUpgrade: Boolean = true,
 )
 
 @Immutable

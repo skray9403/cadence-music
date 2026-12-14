@@ -1,6 +1,7 @@
 package com.cadence.music.playback
 
 import com.cadence.music.model.Track
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,13 @@ object CadencePlaybackBridge {
     @Volatile var librarySnapshot: List<Track> = emptyList()
     @Volatile var favoritesSnapshot: List<Track> = emptyList()
     @Volatile var downloadsSnapshot: List<Track> = emptyList()
+    @Volatile var jioSaavnEnabled: Boolean = true
+    @Volatile var isBitPerfectUsbActive: Boolean = false
+    @Volatile var onCrossfadeToNext: ((Track, Int) -> Boolean)? = null
+    @Volatile var onCrossfadeCompleted: ((Track) -> Unit)? = null
+    @Volatile var onSetJioSaavnUpgrade: ((Boolean) -> Unit)? = null
+    @Volatile var onSetDacHardwareVolumeDb: ((Float) -> Unit)? = null
+    val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
 
     fun publish(
         track: Track?,

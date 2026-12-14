@@ -2461,10 +2461,18 @@ private fun LyricsPanel(
 
                 Text(
                     text = line.text.ifBlank { "• • •" },
-                    style = LyricStyle,
-                    color = Color.White,
+                    style = if (line.isBackgroundVocal) {
+                        LyricStyle.copy(fontSize = 20.sp, lineHeight = 28.sp)
+                    } else {
+                        LyricStyle
+                    },
+                    color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
                     onTextLayout = { layoutResult = it },
-                    modifier = sweepModifier,
+                    modifier = if (line.isBackgroundVocal) {
+                        sweepModifier.padding(start = 16.dp)
+                    } else {
+                        sweepModifier
+                    },
                 )
 
                 if (showPronunciation && !line.romanization.isNullOrBlank()) {

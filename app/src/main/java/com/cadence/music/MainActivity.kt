@@ -1,6 +1,10 @@
 package com.cadence.music
 
 import android.Manifest
+import android.content.Intent
+import android.widget.Toast
+import com.cadence.music.recognition.RecognitionTileService
+import com.cadence.music.recognition.SongRecognitionManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -45,6 +49,40 @@ class MainActivity : ComponentActivity() {
         viewModel.onPermissionResult(granted)
     }
 
+    private val micPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) triggerSongRecognition()
+        else Toast.makeText(this, "Microphone permission required to recognize songs", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun handleRecognizeIntent(intent: Intent?) {
+        if (intent?.action != RecognitionTileService.ACTION_RECOGNIZE_SONG) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            triggerSongRecognition()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun triggerSongRecognition() {
+        Toast.makeText(this, "Listening for song…", Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val match = SongRecognitionManager.listenAndIdentify()
+            if (match != null) {
+                Toast.makeText(this@MainActivity, "Found: ${match.title} — ${match.artist}", Toast.LENGTH_SHORT).show()
+                viewModel.playRecognizedSong(match.title, match.artist)
+            } else {
+                Toast.makeText(this@MainActivity, "Could not identify song", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleRecognizeIntent(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -61,6 +99,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("cadence.benchmark.seed_500", false) == true) {
             viewModel.seedBenchmarkCatalog()
         }
+        handleRecognizeIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

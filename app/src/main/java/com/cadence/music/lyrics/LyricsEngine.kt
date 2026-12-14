@@ -11,6 +11,8 @@ import com.cadence.music.model.Track
 import com.enes.innertube.InnerTube
 import com.enes.innertube.LrcLib
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -40,6 +42,8 @@ data class SyncedLyricLine(
     val text: String,
     val words: List<WordTiming> = emptyList(),
     val romanization: String? = null,
+    val isBackgroundVocal: Boolean = false,
+    val isInterlude: Boolean = false,
 )
 
 @Serializable
@@ -274,22 +278,19 @@ object LyricsRepository {
             return@withContext localDoc
         }
 
-        // 4a. LyricsPlus v2 (Apple Music / Musixmatch true word & syllable-synced JSON, no API key)
-        fetchLyricsPlusWordLyrics(track)?.let { lpDoc ->
-            lruCache[key] = lpDoc
-            return@withContext lpDoc
+        // 4. Parallel word-synced provider cascade, awaited in strict priority order so misses don't stack timeouts
+        val parallelWordDoc = coroutineScope {
+            val lpJob = async { fetchLyricsPlusWordLyrics(track) }
+            val ttmlJob = async { fetchAppleTtmlLyrics(track) }
+            val neJob = async { fetchNetEaseLyrics(track) }
+            lpJob.await()?.also { ttmlJob.cancel(); neJob.cancel() }
+                ?: ttmlJob.await()?.also { neJob.cancel() }
+                ?: neJob.await()
         }
-
-        // 4b. Apple Music TTML fallback (boidu.dev cached hits)
-        fetchAppleTtmlLyrics(track)?.let { ttmlDoc ->
-            lruCache[key] = ttmlDoc
-            return@withContext ttmlDoc
-        }
-
-        // 5. NetEase YRC / LRC (supports true word-by-word timestamps on many tracks)
-        fetchNetEaseLyrics(track)?.let { neDoc ->
-            lruCache[key] = neDoc
-            return@withContext neDoc
+        if (parallelWordDoc != null) {
+            val enriched = parallelWordDoc.copy(lines = insertInterludeGaps(parallelWordDoc.lines))
+            lruCache[key] = enriched
+            return@withContext enriched
         }
 
         // 5. LRCLIB synced (clean title + direct search for synced LRC)
@@ -517,10 +518,9 @@ object LyricsRepository {
             val pStart = beginAttr.find(pAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: continue
             val pEnd = endAttr.find(pAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: (pStart + 4000L)
 
-            val cleanedBody = pBody.replace(
-                Regex("<span\\b[^>]*ttm:role=\"x-bg\"[^>]*>.*?</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)),
-                "",
-            )
+            val bgRegex = Regex("<span\\b[^>]*ttm:role=\"x-bg\"[^>]*>(.*?)</span>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
+            val bgSnippets = bgRegex.findAll(pBody).map { it.groupValues[1] }.toList()
+            val cleanedBody = pBody.replace(bgRegex, "")
 
             val words = mutableListOf<WordTiming>()
             val textBuilder = StringBuilder()
@@ -562,6 +562,37 @@ object LyricsRepository {
                 words = normalizedWords,
                 romanization = LyricsRomanizer.romanizeIfNonLatin(finalText),
             )
+            // Extract Apple Music TTML background vocal spans (ttm:role="x-bg") as distinct lines
+            for (bgRaw in bgSnippets) {
+                val bgWords = mutableListOf<WordTiming>()
+                val bgTextBuilder = StringBuilder()
+                for (bMatch in spanRegex.findAll(bgRaw)) {
+                    val bAttrs = bMatch.groupValues[1]
+                    val bStart = beginAttr.find(bAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: continue
+                    val bEnd = endAttr.find(bAttrs)?.groupValues?.get(1)?.let(::parseTtmlTimeMs) ?: (bStart + 250L)
+                    val bWord = unescapeXml(bMatch.groupValues[2].replace(Regex("<[^>]+>"), ""))
+                    val bWs = if (bMatch.groupValues[3].isNotEmpty()) " " else ""
+                    if (bWord.isEmpty()) continue
+                    val tok = bWord + bWs
+                    bgWords += WordTiming(text = tok, startMs = bStart, endMs = bEnd.coerceAtLeast(bStart + 60L))
+                    bgTextBuilder.append(tok)
+                }
+                val bgText = (if (bgWords.isNotEmpty()) bgTextBuilder.toString().trimEnd()
+                    else unescapeXml(bgRaw.replace(Regex("<[^>]+>"), "")).trim())
+                    .removePrefix("(").removeSuffix(")").trim()
+                if (bgText.isNotBlank()) {
+                    val bgStart = bgWords.firstOrNull()?.startMs ?: pStart
+                    val bgEnd = bgWords.lastOrNull()?.endMs ?: pEnd
+                    lines += SyncedLyricLine(
+                        startMs = bgStart,
+                        endMs = bgEnd.coerceAtLeast(bgStart + 250L),
+                        text = bgText,
+                        words = bgWords,
+                        romanization = LyricsRomanizer.romanizeIfNonLatin(bgText),
+                        isBackgroundVocal = true,
+                    )
+                }
+            }
         }
 
         if (lines.isEmpty()) return null
@@ -572,6 +603,28 @@ object LyricsRepository {
             isWordSynced = hasWordSync,
             isSynced = true,
         )
+    }
+
+    private fun insertInterludeGaps(lines: List<SyncedLyricLine>): List<SyncedLyricLine> {
+        if (lines.size < 2) return lines
+        val sorted = lines.sortedBy { it.startMs }
+        val out = ArrayList<SyncedLyricLine>(sorted.size + 4)
+        for (i in sorted.indices) {
+            val cur = sorted[i]
+            out += cur
+            val next = sorted.getOrNull(i + 1) ?: continue
+            val gapStart = cur.endMs
+            val gapEnd = next.startMs
+            if (!cur.isBackgroundVocal && !next.isBackgroundVocal && gapEnd - gapStart >= 5_500L && cur.text != "• • •") {
+                out += SyncedLyricLine(
+                    startMs = gapStart + 400L,
+                    endMs = (gapEnd - 400L).coerceAtLeast(gapStart + 1000L),
+                    text = "• • •",
+                    isInterlude = true,
+                )
+            }
+        }
+        return out
     }
 
     private fun parseTtmlTimeMs(raw: String): Long? {

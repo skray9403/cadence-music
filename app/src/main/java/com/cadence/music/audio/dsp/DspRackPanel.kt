@@ -302,6 +302,82 @@ fun DspRackCard(
                         )
                     }
 
+                    // 64-Bit Schroeder Algorithmic Reverb
+                    DspToggleRow(
+                        title = "Algorithmic Reverb",
+                        subtitle = "64-bit studio room tank (${config.reverbPreset.label} · ${(config.reverbMix * 100).roundToInt()}% wet)",
+                        checked = config.reverbEnabled,
+                        accent = accent,
+                        onCard = onCard,
+                        muted = muted,
+                        onChecked = { onUpdate(config.copy(reverbEnabled = it)) },
+                    )
+                    if (config.reverbEnabled) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ReverbPreset.entries.forEach { preset ->
+                                val selected = config.reverbPreset == preset
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) accent else cs.surfaceContainerHigh)
+                                        .clickable {
+                                            onUpdate(
+                                                config.copy(
+                                                    reverbPreset = preset,
+                                                    reverbDecaySec = preset.decaySec,
+                                                    reverbPreDelayMs = preset.preDelayMs,
+                                                    reverbDampingHz = preset.dampingHz,
+                                                ),
+                                            )
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = preset.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (selected) cs.onPrimary else onCard,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                        DspSliderRow(
+                            label = "Reverb Mix",
+                            valueText = "${(config.reverbMix * 100).roundToInt()}%",
+                            value = config.reverbMix,
+                            range = 0.05f..0.85f,
+                            accent = accent,
+                            onCard = onCard,
+                            muted = muted,
+                            onChange = { onUpdate(config.copy(reverbMix = it)) },
+                        )
+                        DspSliderRow(
+                            label = "Room Decay (RT60)",
+                            valueText = String.format(Locale.US, "%.1f s", config.reverbDecaySec),
+                            value = config.reverbDecaySec,
+                            range = 0.2f..6.0f,
+                            accent = accent,
+                            onCard = onCard,
+                            muted = muted,
+                            onChange = { onUpdate(config.copy(reverbDecaySec = it)) },
+                        )
+                        DspSliderRow(
+                            label = "Stereo Width",
+                            valueText = "${(config.reverbWidth * 100).roundToInt()}%",
+                            value = config.reverbWidth,
+                            range = 0f..1f,
+                            accent = accent,
+                            onCard = onCard,
+                            muted = muted,
+                            onChange = { onUpdate(config.copy(reverbWidth = it)) },
+                        )
+                    }
+
                     // Safety & Bit-Perfect Toggles
                     DspToggleRow(
                         title = "Bypass on Bit-Perfect USB",

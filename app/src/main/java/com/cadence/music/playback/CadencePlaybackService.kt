@@ -44,7 +44,13 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.cadence.music.audio.dsp.CadenceDspProcessor
 import kotlinx.coroutines.Dispatchers
+import com.cadence.music.catalog.JioSaavnResolver
 import com.cadence.music.model.Track
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.cadence.music.widget.CadenceWidgetProvider
 import com.enes.innertube.InnerTube
 import com.enes.innertube.models.StreamInfo
@@ -59,6 +65,10 @@ class CadencePlaybackService : MediaLibraryService() {
 
     private var mediaLibrarySession: MediaLibrarySession? = null
     private var exoPlayer: ExoPlayer? = null
+    private var standbyExoPlayer: ExoPlayer? = null
+    private var crossfadeJob: Job? = null
+    private var sharedMediaSourceFactory: DefaultMediaSourceFactory? = null
+    private var sharedAudioAttributes: AudioAttributes? = null
     private var appleSessionPlayer: AppleMusicSessionPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
@@ -96,12 +106,36 @@ class CadencePlaybackService : MediaLibraryService() {
             }
         }
 
+        sharedMediaSourceFactory = mediaSourceFactory
+        sharedAudioAttributes = audioAttributes
+
         val player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .build()
         exoPlayer = player
+
+        val standbyDsp = CadenceDspProcessor()
+        val standbyRenderers = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                return DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(standbyDsp))
+                    .build()
+            }
+        }
+        standbyExoPlayer = ExoPlayer.Builder(this, standbyRenderers)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .setAudioAttributes(audioAttributes, false)
+            .build()
+
+        CadencePlaybackBridge.onCrossfadeToNext = { nextTrack, cfSec ->
+            startDualPlayerCrossfade(nextTrack, cfSec)
+        }
         val applePlayer = AppleMusicSessionPlayer(Looper.getMainLooper())
         appleSessionPlayer = applePlayer
 
@@ -262,16 +296,104 @@ class CadencePlaybackService : MediaLibraryService() {
         if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
         val videoId = spec.uri.getQueryParameter("v") ?: return spec
         val now = System.currentTimeMillis()
-        val stream = streamCache[videoId]?.takeIf { it.expiresAtMs > now }
-            ?: runBlocking(Dispatchers.IO) { InnerTube.resolveStream(videoId) }?.also {
-                streamCache[videoId] = it
-                Log.i(TAG, "Resolved YT Music $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
+        val useJioSaavn = CadencePlaybackBridge.jioSaavnEnabled
+        val cacheKey = if (useJioSaavn) "js:$videoId" else "yt:$videoId"
+        val meta = CadencePlaybackBridge.trackMetadataByVideoId[videoId]
+            ?: CadencePlaybackBridge.snapshot.value.track?.takeIf { it.ytVideoId == videoId }
+
+        val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
+            ?: runBlocking(Dispatchers.IO) {
+                val saavn = if (useJioSaavn && meta != null) {
+                    JioSaavnResolver.resolve(
+                        cacheKey = videoId,
+                        title = meta.title,
+                        artist = meta.artist,
+                        durationMs = meta.durationMs,
+                    )
+                } else {
+                    null
+                }
+                saavn ?: InnerTube.resolveStream(videoId)
+            }?.also {
+                streamCache[cacheKey] = it
+                Log.i(TAG, "Resolved $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
             }
-            ?: throw IOException("Could not resolve YouTube Music stream for $videoId")
+            ?: throw IOException("Could not resolve stream for $videoId")
 
         return spec
             .withUri(stream.url.toUri())
             .withAdditionalHeaders(mapOf("User-Agent" to stream.userAgent))
+    }
+
+    /**
+     * True dual-ExoPlayer overlap crossfade: pre-rolls [standbyExoPlayer] on [nextTrack],
+     * applies an equal-power (cos/sin) volume ramp while both decoders play simultaneously,
+     * then swaps [mediaLibrarySession] to the incoming player without a silence gap.
+     */
+    @OptIn(UnstableApi::class)
+    private fun startDualPlayerCrossfade(nextTrack: Track, crossfadeSeconds: Int): Boolean {
+        if (crossfadeSeconds <= 0) return false
+        if (CadencePlaybackBridge.isBitPerfectUsbActive) return false
+        if (nextTrack.isAppleMusicTrack) return false
+        val outgoing = exoPlayer ?: return false
+        val incoming = standbyExoPlayer ?: return false
+        val session = mediaLibrarySession ?: return false
+        if (session.player !== outgoing) return false
+        if (crossfadeJob?.isActive == true) return false
+
+        nextTrack.ytVideoId?.let { CadencePlaybackBridge.trackMetadataByVideoId[it] = nextTrack }
+        val durationMs = (crossfadeSeconds * 1000L).coerceIn(1000L, 12_000L)
+
+        crossfadeJob = serviceScope.launch {
+            try {
+                incoming.stop()
+                incoming.clearMediaItems()
+                incoming.setMediaItem(trackToMediaItem(nextTrack))
+                incoming.volume = 0f
+                incoming.prepare()
+                incoming.playWhenReady = true
+
+                // Wait briefly for incoming decoder to start buffering/playing before ramping
+                val waitStart = SystemClock.elapsedRealtime()
+                while (incoming.playbackState == Player.STATE_BUFFERING &&
+                    SystemClock.elapsedRealtime() - waitStart < 2_500L
+                ) {
+                    delay(40L)
+                }
+
+                val steps = (durationMs / 50L).toInt().coerceAtLeast(10)
+                val stepMs = durationMs / steps
+                for (i in 1..steps) {
+                    val t = i.toDouble() / steps.toDouble()
+                    val outVol = cos(t * PI * 0.5).toFloat().coerceIn(0f, 1f)
+                    val inVol = sin(t * PI * 0.5).toFloat().coerceIn(0f, 1f)
+                    outgoing.volume = outVol
+                    incoming.volume = inVol
+                    delay(stepMs)
+                }
+
+                incoming.volume = 1f
+                outgoing.pause()
+                outgoing.stop()
+                outgoing.clearMediaItems()
+                outgoing.volume = 1f
+
+                // Swap active & standby roles cleanly
+                exoPlayer = incoming
+                standbyExoPlayer = outgoing
+                session.setPlayer(incoming)
+                CadencePlaybackBridge.onCrossfadeCompleted?.invoke(nextTrack)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Dual-player crossfade aborted: ${t.message}")
+                runCatching {
+                    outgoing.volume = 1f
+                    incoming.stop()
+                    incoming.clearMediaItems()
+                    incoming.volume = 1f
+                }
+            }
+        }
+        return true
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
@@ -307,8 +429,13 @@ class CadencePlaybackService : MediaLibraryService() {
         serviceScope.cancel()
         mediaLibrarySession?.release()
         mediaLibrarySession = null
+        crossfadeJob?.cancel()
+        crossfadeJob = null
+        CadencePlaybackBridge.onCrossfadeToNext = null
         exoPlayer?.release()
         exoPlayer = null
+        standbyExoPlayer?.release()
+        standbyExoPlayer = null
         appleSessionPlayer?.release()
         appleSessionPlayer = null
         super.onDestroy()
