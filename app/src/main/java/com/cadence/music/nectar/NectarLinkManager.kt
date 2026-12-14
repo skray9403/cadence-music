@@ -160,6 +160,27 @@ class NectarLinkManager(
             .also { prefs.edit().putString("device_id", it).apply() }
     }
 
+    val isNativeCoreLoaded: Boolean
+        get() = NectarCoreJni.isAvailable
+
+    val v2IdentityJson: String? by lazy {
+        prefs.getString("v2_identity_json", null) ?: run {
+            if (!NectarCoreJni.isAvailable) return@run null
+            runCatching { NectarCoreJni.nativeGenerateIdentity(deviceName) }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.also { prefs.edit().putString("v2_identity_json", it).apply() }
+        }
+    }
+
+    fun computeNativeClockSample(t1Us: Long, t2Us: Long, t3Us: Long, t4Us: Long): Pair<Long, Long>? {
+        if (!NectarCoreJni.isAvailable) return null
+        return runCatching {
+            val obj = JSONObject(NectarCoreJni.nativeClockComputeSample(t1Us, t2Us, t3Us, t4Us))
+            obj.getLong("rttUs") to obj.getLong("offsetUs")
+        }.getOrNull()
+    }
+
     val localPairingToken: String by lazy {
         prefs.getString(KEY_PAIRING_TOKEN, null) ?: randomHex(16)
             .also { prefs.edit().putString(KEY_PAIRING_TOKEN, it).apply() }

@@ -1,5 +1,6 @@
 mod player;
 mod protocol;
+mod v2_server;
 mod ytmusic;
 
 use adw::prelude::*;
@@ -152,6 +153,8 @@ fn main() {
 
     let (tx, rx) = mpsc::channel::<UiEvent>();
     let rx_shared = Arc::new(Mutex::new(rx));
+
+    v2_server::spawn_v2_listener(shared.lock().unwrap().device_name.clone(), Arc::clone(&shared), tx.clone());
 
     // Background NectarCast TCP listener
     let tcp_state = Arc::clone(&shared);
