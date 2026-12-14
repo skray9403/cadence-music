@@ -85,6 +85,18 @@ private fun com.cadence.music.audio.dsp.PresetChip(label: kotlin.String, accent:
     - onClick: STABLE (function type)
 
 @Composable
+private fun com.cadence.music.audio.dsp.TonePadSection(config: com.cadence.music.audio.dsp.CadenceDspConfig, accent: androidx.compose.ui.graphics.Color, surfaceBg: androidx.compose.ui.graphics.Color, onCard: androidx.compose.ui.graphics.Color, muted: androidx.compose.ui.graphics.Color, onUpdate: kotlin.Function1<com.cadence.music.audio.dsp.CadenceDspConfig, kotlin.Unit>): kotlin.Unit
+  skippable: false
+  restartable: true
+  params:
+    - config: RUNTIME (requires runtime check)
+    - accent: STABLE (marked @Stable or @Immutable)
+    - surfaceBg: STABLE (marked @Stable or @Immutable)
+    - onCard: STABLE (marked @Stable or @Immutable)
+    - muted: STABLE (marked @Stable or @Immutable)
+    - onUpdate: STABLE (function type)
+
+@Composable
 public fun com.cadence.music.auth.YouTubeLoginDialog(onCookieCaptured: kotlin.Function1<kotlin.String, kotlin.Unit>, onDismiss: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -448,6 +460,28 @@ private fun com.cadence.music.ui.screens.MiniEqualizerBars(isPlaying: kotlin.Boo
     - isPlaying: STABLE (primitive type)
 
 @Composable
+private fun com.cadence.music.ui.screens.MoreQuickTile(icon: androidx.compose.ui.graphics.vector.ImageVector, label: kotlin.String, tint: androidx.compose.ui.graphics.Color, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - icon: STABLE (marked @Stable or @Immutable)
+    - label: STABLE (String is immutable)
+    - tint: STABLE (marked @Stable or @Immutable)
+    - modifier: STABLE (marked @Stable or @Immutable)
+    - onClick: STABLE (function type)
+
+@Composable
+private fun com.cadence.music.ui.screens.MoreSheetRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: kotlin.String, subtitle: kotlin.String, shape: androidx.compose.foundation.shape.RoundedCornerShape, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - icon: STABLE (marked @Stable or @Immutable)
+    - title: STABLE (String is immutable)
+    - subtitle: STABLE (String is immutable)
+    - shape: STABLE (known stable type)
+    - onClick: STABLE (function type)
+
+@Composable
 private fun com.cadence.music.ui.screens.MorphTransportButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, iconSize: androidx.compose.ui.unit.Dp, isPrimary: kotlin.Boolean, isPlaying: kotlin.Boolean, pressed: kotlin.Boolean, modifier: androidx.compose.ui.Modifier, onPressChange: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
@@ -607,6 +641,24 @@ private fun com.cadence.music.ui.screens.SearchTrackRow(track: com.cadence.music
     - onDownload: STABLE (function type)
     - onClick: STABLE (function type)
     - showDivider: STABLE (primitive type)
+
+@Composable
+private fun com.cadence.music.ui.screens.SettingsHubCard(icon: androidx.compose.ui.graphics.vector.ImageVector, title: kotlin.String, subtitle: kotlin.String, shape: androidx.compose.foundation.shape.RoundedCornerShape, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - icon: STABLE (marked @Stable or @Immutable)
+    - title: STABLE (String is immutable)
+    - subtitle: STABLE (String is immutable)
+    - shape: STABLE (known stable type)
+    - onClick: STABLE (function type)
+
+@Composable
+private fun com.cadence.music.ui.screens.SettingsHubGroupLabel(text: kotlin.String): kotlin.Unit
+  skippable: true
+  restartable: true
+  params:
+    - text: STABLE (String is immutable)
 
 @Composable
 public fun com.cadence.music.ui.screens.SettingsScreen(uiState: com.cadence.music.model.PlayerUiState, bottomInsetPadding: androidx.compose.ui.unit.Dp, onBack: kotlin.Function0<kotlin.Unit>, onSelectBlurStrength: kotlin.Function1<kotlin.Float, kotlin.Unit>, onToggleAppleMusicCrossMatch: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onToggleUsbDirectAudio: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onYouTubeSignIn: kotlin.Function1<kotlin.String, kotlin.Unit>, onYouTubeSignOut: kotlin.Function0<kotlin.Unit>, onRequestUsbPermission: kotlin.Function0<kotlin.Unit>, dspConfig: com.cadence.music.audio.dsp.CadenceDspConfig, onUpdateDspConfig: kotlin.Function1<com.cadence.music.audio.dsp.CadenceDspConfig, kotlin.Unit>, onSelectThemeMode: kotlin.Function1<com.cadence.music.model.AppThemeMode, kotlin.Unit>, onToggleBreathingBackdrop: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onSelectCrossfadeSeconds: kotlin.Function1<kotlin.Int, kotlin.Unit>, onToggleGaplessPlayback: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onToggleCleanStudioGuard: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onSelectSmartCacheCapGb: kotlin.Function1<kotlin.Int, kotlin.Unit>, onImportPlaylistUrl: kotlin.Function1<kotlin.String, kotlin.Unit>, onSaveAppleMusicToken: kotlin.Function1<kotlin.String, kotlin.Unit>): kotlin.Unit
@@ -777,4 +829,3 @@ private fun com.cadence.music.xr.GlimmerNowPlayingHud(title: kotlin.String, arti
     - onTogglePlayPause: STABLE (function type)
     - onSkipNext: STABLE (function type)
     - onSkipPrevious: STABLE (function type)
-
