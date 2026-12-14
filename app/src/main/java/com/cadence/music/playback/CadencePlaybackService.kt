@@ -24,7 +24,19 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import android.os.Handler
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Timeline
+import androidx.media3.datasource.TransferListener
+import androidx.media3.exoplayer.dash.DashMediaSource
+import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
+import androidx.media3.exoplayer.source.CompositeMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.exoplayer.source.MediaPeriod
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.upstream.Allocator
+import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import kotlinx.coroutines.CancellationException
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
@@ -71,7 +83,7 @@ class CadencePlaybackService : MediaLibraryService() {
     private var exoPlayer: ExoPlayer? = null
     private var standbyExoPlayer: ExoPlayer? = null
     private var crossfadeJob: Job? = null
-    private var sharedMediaSourceFactory: DefaultMediaSourceFactory? = null
+    private var sharedMediaSourceFactory: MediaSource.Factory? = null
     private var sharedAudioAttributes: AudioAttributes? = null
     private var appleSessionPlayer: AppleMusicSessionPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -90,12 +102,14 @@ class CadencePlaybackService : MediaLibraryService() {
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
 
-        val resolvingHttpFactory = ResolvingDataSource.Factory(httpFactory) { spec ->
-            resolveStream(spec)
-        }
-
-        val baseDataSourceFactory = DefaultDataSource.Factory(this, resolvingHttpFactory)
-        val mediaSourceFactory = DefaultMediaSourceFactory(baseDataSourceFactory)
+        val baseDataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val fallbackMediaSourceFactory = DefaultMediaSourceFactory(baseDataSourceFactory)
+        val mediaSourceFactory: MediaSource.Factory = ResolvingMediaSourceFactory(
+            context = this,
+            scope = serviceScope,
+            fallbackFactory = fallbackMediaSourceFactory,
+            resolveForVideoId = { videoId -> resolveStreamForVideoId(videoId) },
+        )
 
         val dspProcessor = CadenceDspProcessor()
         val renderersFactory = object : DefaultRenderersFactory(this) {
@@ -342,9 +356,7 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun resolveStream(spec: DataSpec): DataSpec {
-        if (spec.uri.host != YT_PLACEHOLDER_HOST) return spec
-        val videoId = spec.uri.getQueryParameter("v") ?: return spec
+    private suspend fun resolveStreamForVideoId(videoId: String): StreamInfo {
         val now = System.currentTimeMillis()
         val isWifi = isWifiNetwork()
         val networkLabel = if (isWifi) "Wi-Fi" else "Mobile Data"
@@ -358,7 +370,7 @@ class CadencePlaybackService : MediaLibraryService() {
         var resolvedBitDepth = 0
         var resolvedSampleRate = 0
         val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
-            ?: runBlocking(Dispatchers.IO) {
+            ?: run {
                 val lossless = if (allowLossless && meta != null) {
                     LosslessAudioResolver.resolve(
                         cacheKey = videoId,
@@ -394,10 +406,15 @@ class CadencePlaybackService : MediaLibraryService() {
             }
             ?: throw IOException("Could not resolve stream for $videoId")
 
+        val initialCodec = when {
+            stream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) -> "FLAC (DASH)"
+            else -> stream.mimeType.substringAfter('/').substringBefore(';').uppercase()
+        }
+
         CadencePlaybackBridge.publishAudioStats(
             AudioStatsSnapshot(
                 sourceLabel = stream.clientName,
-                codec = stream.mimeType.substringAfter('/').substringBefore(';').uppercase(),
+                codec = initialCodec,
                 mimeType = stream.mimeType,
                 sampleRateHz = resolvedSampleRate,
                 bitDepth = resolvedBitDepth,
@@ -408,9 +425,130 @@ class CadencePlaybackService : MediaLibraryService() {
             ),
         )
 
-        return spec
-            .withUri(stream.url.toUri())
-            .withAdditionalHeaders(mapOf("User-Agent" to stream.userAgent))
+        return stream
+    }
+
+    @OptIn(UnstableApi::class)
+    private class ResolvingMediaSourceFactory(
+        private val context: Context,
+        private val scope: CoroutineScope,
+        private val fallbackFactory: MediaSource.Factory,
+        private val resolveForVideoId: suspend (String) -> StreamInfo,
+    ) : MediaSource.Factory {
+        override fun setDrmSessionManagerProvider(
+            drmSessionManagerProvider: DrmSessionManagerProvider,
+        ): MediaSource.Factory {
+            fallbackFactory.setDrmSessionManagerProvider(drmSessionManagerProvider)
+            return this
+        }
+
+        override fun setLoadErrorHandlingPolicy(
+            loadErrorHandlingPolicy: LoadErrorHandlingPolicy,
+        ): MediaSource.Factory {
+            fallbackFactory.setLoadErrorHandlingPolicy(loadErrorHandlingPolicy)
+            return this
+        }
+
+        override fun getSupportedTypes(): IntArray = fallbackFactory.supportedTypes
+
+        override fun createMediaSource(mediaItem: MediaItem): MediaSource {
+            val uri = mediaItem.localConfiguration?.uri
+            val videoId = if (uri?.host == YT_PLACEHOLDER_HOST) uri.getQueryParameter("v") else null
+            return if (videoId != null) {
+                ResolvingStreamMediaSource(context, scope, mediaItem, videoId, resolveForVideoId)
+            } else {
+                fallbackFactory.createMediaSource(mediaItem)
+            }
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private class ResolvingStreamMediaSource(
+        private val context: Context,
+        private val scope: CoroutineScope,
+        private val originalItem: MediaItem,
+        private val videoId: String,
+        private val resolveForVideoId: suspend (String) -> StreamInfo,
+    ) : CompositeMediaSource<Int>() {
+        @Volatile private var childSource: MediaSource? = null
+        @Volatile private var resolveError: IOException? = null
+        @Volatile private var released: Boolean = false
+        private var resolveJob: Job? = null
+
+        override fun getMediaItem(): MediaItem = originalItem
+
+        override fun prepareSourceInternal(mediaTransferListener: TransferListener?) {
+            super.prepareSourceInternal(mediaTransferListener)
+            released = false
+            resolveError = null
+            val playbackHandler = Handler(Looper.myLooper() ?: Looper.getMainLooper())
+            resolveJob?.cancel()
+            resolveJob = scope.launch(Dispatchers.IO) {
+                try {
+                    val stream = resolveForVideoId(videoId)
+                    val httpFactory = DefaultHttpDataSource.Factory()
+                        .setAllowCrossProtocolRedirects(true)
+                        .setConnectTimeoutMs(15_000)
+                        .setReadTimeoutMs(20_000)
+                        .setUserAgent(stream.userAgent)
+                    val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+                    val isDash = stream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) ||
+                        stream.url.endsWith(".mpd", ignoreCase = true)
+                    val resolvedItem = originalItem.buildUpon()
+                        .setUri(stream.url.toUri())
+                        .apply {
+                            if (isDash) setMimeType(MimeTypes.APPLICATION_MPD)
+                        }
+                        .build()
+                    val child: MediaSource = if (isDash) {
+                        DashMediaSource.Factory(dataSourceFactory).createMediaSource(resolvedItem)
+                    } else {
+                        DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(resolvedItem)
+                    }
+                    playbackHandler.post {
+                        if (!released) {
+                            childSource = child
+                            prepareChildSource(0, child)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    resolveError = (t as? IOException) ?: IOException(t.message ?: "Stream resolution failed", t)
+                }
+            }
+        }
+
+        override fun maybeThrowSourceInfoRefreshError() {
+            resolveError?.let { throw it }
+            super.maybeThrowSourceInfoRefreshError()
+        }
+
+        override fun onChildSourceInfoRefreshed(
+            childSourceId: Int,
+            mediaSource: MediaSource,
+            newTimeline: Timeline,
+        ) {
+            refreshSourceInfo(newTimeline)
+        }
+
+        override fun createPeriod(
+            id: MediaSource.MediaPeriodId,
+            allocator: Allocator,
+            startPositionUs: Long,
+        ): MediaPeriod = requireNotNull(childSource).createPeriod(id, allocator, startPositionUs)
+
+        override fun releasePeriod(mediaPeriod: MediaPeriod) {
+            childSource?.releasePeriod(mediaPeriod)
+        }
+
+        override fun releaseSourceInternal() {
+            released = true
+            resolveJob?.cancel()
+            resolveJob = null
+            childSource = null
+            super.releaseSourceInternal()
+        }
     }
 
     /**

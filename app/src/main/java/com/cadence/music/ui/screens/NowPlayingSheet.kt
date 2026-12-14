@@ -468,13 +468,34 @@ fun NowPlayingSheet(
                             }
                             val dspCfg = remember { CadenceDspStore.current() }
                             var showMoreMenu by remember { mutableStateOf(false) }
-                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing) {
-                                if (uiState.isAutoMixing) return@remember "Mixing… · AutoMix"
-                                val codec = when {
+                            val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
+                            val resolvedCodecBadge = remember(current.id, current.isLossless, current.codecLabel, current.ytVideoId, liveStats) {
+                                when {
                                     current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
-                                    current.ytVideoId != null -> "Opus 160k"
+                                    liveStats.bitDepth > 0 && liveStats.sampleRateHz > 0 -> {
+                                        val srKhz = liveStats.sampleRateHz / 1000.0
+                                        val sr = if (srKhz % 1.0 == 0.0) "${srKhz.toInt()}kHz" else "${"%.1f".format(srKhz)}kHz"
+                                        val tag = if (liveStats.codec.contains("FLAC", ignoreCase = true) ||
+                                            liveStats.mimeType.contains("flac", ignoreCase = true) ||
+                                            liveStats.mimeType.contains("dash", ignoreCase = true)
+                                        ) "FLAC" else liveStats.codec.ifBlank { "Lossless" }
+                                        "$tag ${liveStats.bitDepth}-bit/$sr"
+                                    }
+                                    liveStats.codec.isNotBlank() && liveStats.bitrateKbps > 0 -> {
+                                        val niceCodec = when (liveStats.codec.uppercase()) {
+                                            "OPUS", "WEBM" -> "Opus"
+                                            "MP4A-LATM", "MP4", "MP4A.40.2", "AAC" -> "AAC"
+                                            else -> liveStats.codec
+                                        }
+                                        "$niceCodec ${liveStats.bitrateKbps}k"
+                                    }
+                                    current.ytVideoId != null -> "Stream"
                                     else -> current.codecLabel.ifBlank { "AAC" }
                                 }
+                            }
+                            val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing, resolvedCodecBadge) {
+                                if (uiState.isAutoMixing) return@remember "Mixing… · AutoMix"
+                                val codec = resolvedCodecBadge
                                 val path = when {
                                     uiState.usbAudio.isBitPerfectActive -> "Bit-Perfect USB"
                                     uiState.usbAudio.uacExclusiveClaimed -> "Direct UAC"
@@ -932,13 +953,7 @@ fun NowPlayingSheet(
                                 onSeek(it)
                             },
                             badge = buildString {
-                                append(
-                                    when {
-                                        current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
-                                        current.ytVideoId != null -> "Opus 160k"
-                                        else -> current.codecLabel.ifBlank { "AAC" }
-                                    }
-                                )
+                                append(resolvedCodecBadge)
                                 val dspOn = CadenceDspStore.current().enabled
                                 val autoBypass = dspOn && CadenceDspStore.current().bypassOnBitPerfectUsb && uiState.usbAudio.isBitPerfectActive
                                 val modeTag = when {
@@ -1016,7 +1031,6 @@ fun NowPlayingSheet(
 
             if (showSignalPathSheet) {
                 val dspState = CadenceDspStore.current()
-                val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
                 val sourceCodec = when {
                     liveStats.sourceLabel != "Idle" -> liveStats.sourceLabel
                     current.isLossless -> current.codecLabel.ifBlank { "FLAC / Lossless" }
