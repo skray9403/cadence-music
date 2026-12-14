@@ -198,7 +198,7 @@ impl QuicNode {
             .map_err(|e| NectarError::Quic(format!("incoming handshake rejected: {e}")))?;
 
         let peer = extract_trusted_peer(&conn, &self.trust_store)?;
-        let (send, mut recv) = conn
+        let (mut send, mut recv) = conn
             .accept_bi()
             .await
             .map_err(|e| NectarError::Quic(format!("accept control stream failed: {e}")))?;
@@ -209,6 +209,13 @@ impl QuicNode {
         if &magic != b"NC2\0" {
             return Err(NectarError::Quic("invalid control stream preface".into()));
         }
+        // Echo preface so the client confirms server-side mTLS/TrustStore acceptance inside connect().
+        send.write_all(b"NC2\0")
+            .await
+            .map_err(|e| NectarError::Quic(format!("control stream preface ack failed: {e}")))?;
+        send.flush()
+            .await
+            .map_err(|e| NectarError::Quic(format!("control stream preface ack flush failed: {e}")))?;
 
         Ok(QuicSession {
             conn,
@@ -253,17 +260,24 @@ impl QuicNode {
             .await
             .map_err(|e| NectarError::Quic(format!("QUIC connect failed: {e}")))?;
 
-        let (mut send, recv) = conn
+        let (mut send, mut recv) = conn
             .open_bi()
             .await
             .map_err(|e| NectarError::Quic(format!("open control stream failed: {e}")))?;
-        // Write 4-byte preface immediately so QUIC materializes Stream 0 on the server.
+        // Write 4-byte preface and await server echo so TLS 1.3 client-cert rejection surfaces in connect().
         send.write_all(b"NC2\0")
             .await
             .map_err(|e| NectarError::Quic(format!("control stream preface write failed: {e}")))?;
         send.flush()
             .await
             .map_err(|e| NectarError::Quic(format!("control stream preface flush failed: {e}")))?;
+        let mut ack_magic = [0u8; 4];
+        recv.read_exact(&mut ack_magic)
+            .await
+            .map_err(|e| NectarError::UntrustedPeer(format!("server rejected session: {e}")))?;
+        if &ack_magic != b"NC2\0" {
+            return Err(NectarError::Quic("invalid server control stream preface".into()));
+        }
 
         Ok(QuicSession {
             conn,
