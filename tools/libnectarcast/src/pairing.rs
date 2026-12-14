@@ -1,5 +1,5 @@
 use crate::error::{NectarError, Result};
-use crate::identity::{DeviceIdentity, PublicIdentity};
+use crate::identity::{derive_device_id, IdentityBundle};
 use chacha20poly1305::{
     aead::{Aead, KeyInit, Payload},
     ChaCha20Poly1305, Nonce,
@@ -21,51 +21,51 @@ pub enum PairingRole {
 }
 
 /// Active SPAKE2 pairing state before the peer's PAKE message is received.
-pub struct PairingSession {
+pub struct Spake2Pairing {
     role: PairingRole,
     spake: Spake2<Ed25519Group>,
-    outbound_pake_msg: Vec<u8>,
 }
 
 /// Derived symmetric keys and 6-digit Short Authentication String (SAS) after SPAKE2 completes.
-pub struct PairingChannel {
+pub struct PairingOutcome {
     role: PairingRole,
     key_i2r: [u8; 32],
     key_r2i: [u8; 32],
-    sas_code: String,
+    /// 6-digit verification code formatted as "NNN-NNN".
+    pub sas_code: String,
 }
 
-impl PairingSession {
-    pub fn start(role: PairingRole, pin_or_secret: &str) -> Result<Self> {
-        let trimmed = pin_or_secret.trim();
-        if trimmed.len() < 6 {
-            return Err(NectarError::Pairing(
-                "pairing PIN/secret must be at least 6 characters".into(),
-            ));
-        }
-        let pw = Password::new(trimmed);
+impl Spake2Pairing {
+    pub fn start_initiator(pin_or_secret: &str) -> (Self, Vec<u8>) {
+        let pw = Password::new(pin_or_secret.trim());
         let id_a = Identity::new(ID_INITIATOR);
         let id_b = Identity::new(ID_RESPONDER);
-
-        let (spake, outbound_pake_msg) = match role {
-            PairingRole::Initiator => Spake2::<Ed25519Group>::start_a(&pw, &id_a, &id_b),
-            PairingRole::Responder => Spake2::<Ed25519Group>::start_b(&pw, &id_a, &id_b),
-        };
-
-        Ok(Self {
-            role,
-            spake,
-            outbound_pake_msg,
-        })
+        let (spake, msg) = Spake2::<Ed25519Group>::start_a(&pw, &id_a, &id_b);
+        (
+            Self {
+                role: PairingRole::Initiator,
+                spake,
+            },
+            msg,
+        )
     }
 
-    /// Bytes to send to the peer in step 1 of SPAKE2.
-    pub fn outbound_message(&self) -> &[u8] {
-        &self.outbound_pake_msg
+    pub fn start_responder(pin_or_secret: &str) -> (Self, Vec<u8>) {
+        let pw = Password::new(pin_or_secret.trim());
+        let id_a = Identity::new(ID_INITIATOR);
+        let id_b = Identity::new(ID_RESPONDER);
+        let (spake, msg) = Spake2::<Ed25519Group>::start_b(&pw, &id_a, &id_b);
+        (
+            Self {
+                role: PairingRole::Responder,
+                spake,
+            },
+            msg,
+        )
     }
 
     /// Consume the peer's SPAKE2 message and derive the encrypted identity-exchange channel.
-    pub fn finish(self, peer_pake_msg: &[u8]) -> Result<PairingChannel> {
+    pub fn finish(self, peer_pake_msg: &[u8]) -> Result<PairingOutcome> {
         let shared = self
             .spake
             .finish(peer_pake_msg)
@@ -84,9 +84,9 @@ impl PairingSession {
             .map_err(|_| NectarError::Crypto("hkdf expand sas failed".into()))?;
 
         let sas_num = u32::from_be_bytes(sas_raw) % 1_000_000;
-        let sas_code = format!("{sas_num:06}");
+        let sas_code = format!("{:03}-{:03}", sas_num / 1000, sas_num % 1000);
 
-        Ok(PairingChannel {
+        Ok(PairingOutcome {
             role: self.role,
             key_i2r,
             key_r2i,
@@ -95,21 +95,16 @@ impl PairingSession {
     }
 }
 
-impl PairingChannel {
-    /// 6-digit Short Authentication String both devices can optionally display to confirm MITM-free pairing.
-    pub fn sas_code(&self) -> &str {
-        &self.sas_code
-    }
-
-    /// Encrypt our `PublicIdentity` bundle to send to the peer.
-    pub fn seal_identity(&self, local: &DeviceIdentity) -> Result<Vec<u8>> {
+impl PairingOutcome {
+    /// Encrypt our `IdentityBundle` to send to the peer.
+    pub fn seal_identity(&self, bundle: &IdentityBundle) -> Result<Vec<u8>> {
         let (key, nonce, aad) = match self.role {
             PairingRole::Initiator => (&self.key_i2r, &NONCE_INITIATOR, ID_INITIATOR),
             PairingRole::Responder => (&self.key_r2i, &NONCE_RESPONDER, ID_RESPONDER),
         };
         let mut plain = Vec::with_capacity(160);
-        ciborium::into_writer(&local.public_identity(), &mut plain)
-            .map_err(|e| NectarError::Codec(e.to_string()))?;
+        ciborium::into_writer(bundle, &mut plain)
+            .map_err(|e| NectarError::Serialization(e.to_string()))?;
 
         let cipher = ChaCha20Poly1305::new_from_slice(key)
             .map_err(|e| NectarError::Crypto(e.to_string()))?;
@@ -124,9 +119,9 @@ impl PairingChannel {
             .map_err(|_| NectarError::Pairing("failed to seal identity bundle".into()))
     }
 
-    /// Decrypt and verify the peer's `PublicIdentity` bundle.
-    /// Fails cleanly if the peer entered a wrong PIN (AEAD tag mismatch).
-    pub fn open_peer_identity(&self, ciphertext: &[u8]) -> Result<PublicIdentity> {
+    /// Decrypt and verify the peer's `IdentityBundle`.
+    /// Fails cleanly if the peer entered a wrong PIN (AEAD tag mismatch) or reflected our own payload.
+    pub fn open_peer_identity(&self, ciphertext: &[u8]) -> Result<IdentityBundle> {
         let (key, nonce, aad) = match self.role {
             PairingRole::Initiator => (&self.key_r2i, &NONCE_RESPONDER, ID_RESPONDER),
             PairingRole::Responder => (&self.key_i2r, &NONCE_INITIATOR, ID_INITIATOR),
@@ -143,9 +138,15 @@ impl PairingChannel {
             )
             .map_err(|_| NectarError::Pairing("invalid PIN or tampered pairing payload".into()))?;
 
-        let peer: PublicIdentity =
-            ciborium::from_reader(plain.as_slice()).map_err(|e| NectarError::Codec(e.to_string()))?;
-        peer.verify_consistency()?;
+        let peer: IdentityBundle = ciborium::from_reader(plain.as_slice())
+            .map_err(|e| NectarError::Serialization(e.to_string()))?;
+
+        let expected_id = derive_device_id(&peer.ed25519_pub);
+        if peer.device_id != expected_id {
+            return Err(NectarError::Pairing(
+                "peer device_id does not match Ed25519 public key".into(),
+            ));
+        }
         Ok(peer)
     }
 }

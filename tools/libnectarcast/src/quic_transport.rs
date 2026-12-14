@@ -14,7 +14,7 @@ use rustls_pki_types::{CertificateDer, ServerName, UnixTime};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncWriteExt;
 use tokio::task::JoinSet;
 
 const ALPN_NECTARCAST_V2: &[u8] = b"nectarcast/2";
@@ -148,6 +148,7 @@ impl QuicNode {
         identity: DeviceIdentity,
         trust_store: TrustStore,
     ) -> Result<Self> {
+        #[allow(deprecated)]
         let provider = Arc::new(ring::default_provider());
         let (cert, key) = identity.to_tls_cert_and_key()?;
 
@@ -213,6 +214,7 @@ impl QuicNode {
 
     /// Dial a specific trusted peer over QUIC with pinned Ed25519 mutual TLS 1.3.
     pub async fn connect(&self, addr: SocketAddr, expected_peer: &TrustedPeer) -> Result<QuicSession> {
+        #[allow(deprecated)]
         let provider = Arc::new(ring::default_provider());
         let (cert, key) = self.identity.to_tls_cert_and_key()?;
 
