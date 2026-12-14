@@ -1,0 +1,66 @@
+name: Cadence Desktop (Fedora GNOME)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/cadence-desktop/**'
+      - '.github/workflows/cadence-desktop-fedora.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-fedora:
+    name: Build Fedora x86_64 (GTK4 + Libadwaita)
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    steps:
+      - name: Install Fedora build toolchain & GTK4/Libadwaita
+        run: |
+          dnf install -y --setopt=install_weak_deps=False \
+            git gcc pkgconf-pkg-config cargo rust gtk4-devel libadwaita-devel tar gzip gh
+
+      - uses: actions/checkout@v4
+
+      - name: Build release binary
+        working-directory: tools/cadence-desktop
+        run: |
+          cargo build --release
+          strip target/release/cadence-desktop
+          ls -lh target/release/cadence-desktop
+
+      - name: Package Fedora bundle
+        working-directory: tools/cadence-desktop
+        run: |
+          mkdir -p dist
+          cp target/release/cadence-desktop dist/
+          cp assets/cadence-desktop.desktop dist/
+          cp assets/cadence-desktop.svg dist/
+          cp install.sh dist/
+          chmod +x dist/cadence-desktop dist/install.sh
+          tar -czf cadence-desktop-fedora-x86_64.tar.gz -C dist .
+          ls -lh cadence-desktop-fedora-x86_64.tar.gz
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-desktop-fedora-x86_64
+          path: tools/cadence-desktop/cadence-desktop-fedora-x86_64.tar.gz
+
+      - name: Publish Fedora release bundle
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAR="tools/cadence-desktop/cadence-desktop-fedora-x86_64.tar.gz"
+          if gh release view cadence-desktop-fedora-latest >/dev/null 2>&1; then
+            gh release upload cadence-desktop-fedora-latest "$TAR#cadence-desktop-fedora-x86_64.tar.gz" --clobber
+          else
+            gh release create cadence-desktop-fedora-latest "$TAR#cadence-desktop-fedora-x86_64.tar.gz" \
+              --title "Cadence Desktop for Fedora GNOME (Latest)" \
+              --notes "Native GTK4 + Libadwaita Fedora x86_64 bundle (binary + .desktop + icon + install.sh)." \
+              --prerelease
+          fi

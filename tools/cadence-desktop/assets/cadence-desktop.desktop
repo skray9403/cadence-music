@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Cadence
+Comment=Native Fedora GNOME Music Client & NectarCast Receiver for Cadence M3E
+Exec=%h/.local/bin/cadence-desktop
+Icon=cadence-desktop
+Terminal=false
+Type=Application
+Categories=AudioVideo;Audio;Music;Player;GTK;
+StartupNotify=true
+StartupWMClass=com.cadence.music.desktop
