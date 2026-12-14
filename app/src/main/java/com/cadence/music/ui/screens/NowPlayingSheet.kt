@@ -289,6 +289,31 @@ fun NowPlayingSheet(
     onSetVocalReduction: (Float) -> Unit = {},
 ) {
     val current = uiState.currentTrack ?: return
+    val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
+    val resolvedCodecBadge = remember(current.id, current.isLossless, current.codecLabel, current.ytVideoId, liveStats) {
+        when {
+            current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
+            liveStats.bitDepth > 0 && liveStats.sampleRateHz > 0 -> {
+                val srKhz = liveStats.sampleRateHz / 1000.0
+                val sr = if (srKhz % 1.0 == 0.0) "${srKhz.toInt()}kHz" else "${"%.1f".format(srKhz)}kHz"
+                val tag = if (liveStats.codec.contains("FLAC", ignoreCase = true) ||
+                    liveStats.mimeType.contains("flac", ignoreCase = true) ||
+                    liveStats.mimeType.contains("dash", ignoreCase = true)
+                ) "FLAC" else liveStats.codec.ifBlank { "Lossless" }
+                "$tag ${liveStats.bitDepth}-bit/$sr"
+            }
+            liveStats.codec.isNotBlank() && liveStats.bitrateKbps > 0 -> {
+                val niceCodec = when (liveStats.codec.uppercase()) {
+                    "OPUS", "WEBM" -> "Opus"
+                    "MP4A-LATM", "MP4", "MP4A.40.2", "AAC" -> "AAC"
+                    else -> liveStats.codec
+                }
+                "$niceCodec ${liveStats.bitrateKbps}k"
+            }
+            current.ytVideoId != null -> "Stream"
+            else -> current.codecLabel.ifBlank { "AAC" }
+        }
+    }
     val isFavorite = current.id in uiState.favoriteIds
     val palette = rememberPearArtworkPalette(current.artUri, current.paletteKey)
     val albumAccent by animateColorAsState(
@@ -468,31 +493,6 @@ fun NowPlayingSheet(
                             }
                             val dspCfg = remember { CadenceDspStore.current() }
                             var showMoreMenu by remember { mutableStateOf(false) }
-                            val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
-                            val resolvedCodecBadge = remember(current.id, current.isLossless, current.codecLabel, current.ytVideoId, liveStats) {
-                                when {
-                                    current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
-                                    liveStats.bitDepth > 0 && liveStats.sampleRateHz > 0 -> {
-                                        val srKhz = liveStats.sampleRateHz / 1000.0
-                                        val sr = if (srKhz % 1.0 == 0.0) "${srKhz.toInt()}kHz" else "${"%.1f".format(srKhz)}kHz"
-                                        val tag = if (liveStats.codec.contains("FLAC", ignoreCase = true) ||
-                                            liveStats.mimeType.contains("flac", ignoreCase = true) ||
-                                            liveStats.mimeType.contains("dash", ignoreCase = true)
-                                        ) "FLAC" else liveStats.codec.ifBlank { "Lossless" }
-                                        "$tag ${liveStats.bitDepth}-bit/$sr"
-                                    }
-                                    liveStats.codec.isNotBlank() && liveStats.bitrateKbps > 0 -> {
-                                        val niceCodec = when (liveStats.codec.uppercase()) {
-                                            "OPUS", "WEBM" -> "Opus"
-                                            "MP4A-LATM", "MP4", "MP4A.40.2", "AAC" -> "AAC"
-                                            else -> liveStats.codec
-                                        }
-                                        "$niceCodec ${liveStats.bitrateKbps}k"
-                                    }
-                                    current.ytVideoId != null -> "Stream"
-                                    else -> current.codecLabel.ifBlank { "AAC" }
-                                }
-                            }
                             val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing, resolvedCodecBadge) {
                                 if (uiState.isAutoMixing) return@remember "Mixing… · AutoMix"
                                 val codec = resolvedCodecBadge
