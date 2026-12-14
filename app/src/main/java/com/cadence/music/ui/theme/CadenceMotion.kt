@@ -5,6 +5,16 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -61,31 +71,69 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Immutable
 data class CadenceMotionTokens(
     val reducedMotion: Boolean,
-) {
+) : MotionScheme {
     fun <T> fastSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 4000f)
     } else {
-        spring(dampingRatio = 0.62f, stiffness = 900f)
+        spring(dampingRatio = 0.85f, stiffness = 800f)
     }
 
     fun <T> defaultSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 3200f)
     } else {
-        spring(dampingRatio = 0.86f, stiffness = 480f)
+        spring(dampingRatio = 0.90f, stiffness = 420f)
     }
 
     fun <T> slowSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 2400f)
     } else {
-        spring(dampingRatio = 0.8f, stiffness = 220f)
+        spring(dampingRatio = 0.94f, stiffness = 220f)
     }
 
-    fun <T> fastEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3800f)
-    fun <T> defaultEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 1600f)
+    fun <T> fastEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3200f)
+    fun <T> defaultEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 1400f)
+    fun <T> slowEffects(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 600f)
+
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = defaultSpatial()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = fastSpatial()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = slowSpatial()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = defaultEffects()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = fastEffects()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = slowEffects()
 }
+
+/**
+ * Twine-inspired scroll-aware bottom edge fade so list content dissolves cleanly
+ * behind floating mini-players and navigation docks instead of hard-clipping.
+ */
+fun Modifier.edgeToEdgeBottomFade(
+    scrollableState: ScrollableState,
+    fadeHeight: Dp = 44.dp,
+): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scrollableState.canScrollForward && size.height > 0f) {
+            val fadePx = fadeHeight.toPx().coerceAtMost(size.height * 0.35f)
+            val startY = (size.height - fadePx).coerceAtLeast(0f)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0f to Color.Black,
+                    0.55f to Color.Black.copy(alpha = 0.72f),
+                    1f to Color.Transparent,
+                    startY = startY,
+                    endY = size.height,
+                ),
+                topLeft = Offset(0f, startY),
+                size = Size(size.width, fadePx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
 
 val LocalCadenceMotion = staticCompositionLocalOf {
     CadenceMotionTokens(reducedMotion = false)

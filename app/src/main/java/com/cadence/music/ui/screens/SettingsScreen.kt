@@ -1,4 +1,11 @@
 package com.cadence.music.ui.screens
+import com.cadence.music.ui.theme.edgeToEdgeBottomFade
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.border
 
 import androidx.compose.ui.platform.LocalContext
 import com.cadence.music.applemusic.AppleMusicConnectPanel
@@ -179,9 +186,12 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
+    val settingsListState = rememberLazyListState()
     LazyColumn(
+        state = settingsListState,
         modifier = Modifier
-            .fillMaxSize(),
+            .fillMaxSize()
+            .edgeToEdgeBottomFade(settingsListState),
         contentPadding = PaddingValues(
             top = 12.dp,
             bottom = bottomInsetPadding + 20.dp,
@@ -280,6 +290,7 @@ fun SettingsScreen(
                     )
 
                     SettingsHubGroupLabel("LISTENING")
+                    val hubStats = uiState.listeningStats
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SettingsHubCard(
                             icon = Icons.Rounded.Headphones,
@@ -292,8 +303,19 @@ fun SettingsScreen(
                             icon = Icons.Rounded.GraphicEq,
                             title = "Equalizer & DSP",
                             subtitle = "2D Tone Pad, 64-bit biquad EQ, reverb & AutoEQ PEQ",
-                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+                            shape = RoundedCornerShape(6.dp),
                             onClick = { activePageName = SettingsSubPage.DSP.name },
+                        )
+                        SettingsHubCard(
+                            icon = Icons.Rounded.BarChart,
+                            title = "Listening Insights",
+                            subtitle = if (hubStats.totalPlays > 0) {
+                                "${hubStats.totalMinutes} min · ${hubStats.totalPlays} plays · ${hubStats.streakDays}d streak"
+                            } else {
+                                "Minutes listened, streaks & top artists"
+                            },
+                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+                            onClick = { activePageName = SettingsSubPage.INSIGHTS.name },
                         )
                     }
 
@@ -309,6 +331,369 @@ fun SettingsScreen(
                         shape = RoundedCornerShape(24.dp),
                         onClick = { activePageName = SettingsSubPage.ACCOUNT.name },
                     )
+                }
+            }
+        }
+
+        // Twine-inspired Listening Insights (Bento Grid + Top Artists & Albums)
+        if (activePage == SettingsSubPage.INSIGHTS || matches("stats", "insights", "recap", "listening", "streak", "history")) {
+            item(key = "listeningInsights") {
+                val stats = uiState.listeningStats
+                var selectedPeriod by rememberSaveable { mutableStateOf("All Time") }
+                val periods = remember { listOf("All Time", "Month", "Week") }
+                val avgMinPerPlay = if (stats.totalPlays > 0) {
+                    String.format(java.util.Locale.US, "%.1f", stats.totalMinutes.toFloat() / stats.totalPlays)
+                } else "—"
+                val topArtist = stats.topArtists.firstOrNull()
+                val hasStreak = stats.streakDays > 0
+
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    // Period selector pills
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(periods, key = { it }) { period ->
+                            val isSelected = selectedPeriod == period
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .border(
+                                        width = 1.dp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
+                                        shape = CircleShape,
+                                    )
+                                    .clip(CircleShape)
+                                    .clickable { selectedPeriod = period },
+                            ) {
+                                Text(
+                                    text = period,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    if (stats.totalPlays == 0) {
+                        Surface(
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BarChart,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(32.dp),
+                                )
+                                Text(
+                                    text = "No listening stats yet",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Play a few tracks and your minutes, streaks, and top artists will appear here.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else {
+                        // 2x2 Overview Bento Grid (Twine StatisticsScreen style)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // Minutes Listened
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Minutes Listened",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "${stats.totalMinutes}",
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "${stats.totalPlays} plays",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                // Average per play
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Avg Session",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = "${avgMinPerPlay}m",
+                                            style = MaterialTheme.typography.headlineLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "per track",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                // Current Streak (highlighted like Twine)
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(
+                                            width = 1.dp,
+                                            color = if (hasStreak) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
+                                            shape = RoundedCornerShape(20.dp),
+                                        ),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Current Streak",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.LocalFireDepartment,
+                                                contentDescription = null,
+                                                tint = if (hasStreak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(22.dp),
+                                            )
+                                            Text(
+                                                text = "${stats.streakDays}d",
+                                                style = MaterialTheme.typography.headlineLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (hasStreak) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                        Text(
+                                            text = if (hasStreak) "Keep it going" else "Listen today",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                                // Top Artist
+                                Surface(
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Top Artist",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                        Text(
+                                            text = topArtist?.name ?: "—",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (topArtist != null) "${topArtist.playCount} plays" else "No plays yet",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Top Artists Card (Twine TopFeedsCard style)
+                        if (stats.topArtists.isNotEmpty()) {
+                            val maxPlays = stats.topArtists.maxOf { it.playCount }.coerceAtLeast(1)
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = "Your Top Artists",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    stats.topArtists.take(5).forEachIndexed { idx, artist ->
+                                        val frac = (artist.playCount.toFloat() / maxPlays.toFloat()).coerceIn(0.08f, 1f)
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "${idx + 1}. ${artist.name}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = "${artist.playCount} plays",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(frac)
+                                                        .height(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (idx == 0) MaterialTheme.colorScheme.primary
+                                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                                        ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Top Albums Card
+                        if (stats.topAlbums.isNotEmpty()) {
+                            val maxAlbumPlays = stats.topAlbums.maxOf { it.playCount }.coerceAtLeast(1)
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Text(
+                                        text = "Your Top Albums",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    stats.topAlbums.take(5).forEachIndexed { idx, album ->
+                                        val frac = (album.playCount.toFloat() / maxAlbumPlays.toFloat()).coerceIn(0.08f, 1f)
+                                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = "${idx + 1}. ${album.name}",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f),
+                                                )
+                                                Text(
+                                                    text = "${album.playCount} plays",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(6.dp)
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(frac)
+                                                        .height(6.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            if (idx == 0) MaterialTheme.colorScheme.secondary
+                                                            else MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                                                        ),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1305,6 +1690,7 @@ private enum class SettingsSubPage(val title: String, val subtitle: String) {
     APPEARANCE("Appearance", "Theme, player HUD & motion covers"),
     PLAYBACK("Playback & Audio", "Sources, USB DAC, crossfade & cache"),
     DSP("Equalizer & DSP", "2D Tone Pad, 64-bit EQ & reverb"),
+    INSIGHTS("Listening Insights", "Minutes, streaks & top artists"),
     ACCOUNT("Accounts & Playlists", "YouTube Music, Apple Music & import"),
 }
 

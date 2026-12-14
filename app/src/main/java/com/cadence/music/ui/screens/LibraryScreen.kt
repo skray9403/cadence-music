@@ -1,4 +1,25 @@
 package com.cadence.music.ui.screens
+import kotlin.math.roundToInt
+import com.cadence.music.ui.theme.edgeToEdgeBottomFade
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import coil3.compose.AsyncImage
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.border
+import android.os.Build
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalBottomSheet
@@ -158,17 +179,108 @@ fun LibraryScreen(
         }
     }
 
+    val ambientArtUri = uiState.currentTrack?.artUri
+        ?: uiState.ytHomeTracks.firstOrNull()?.artUri
+        ?: uiState.tracks.firstOrNull()?.artUri
+    val ambientScrollAlpha by remember(listState) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0) {
+                (1f - listState.firstVisibleItemScrollOffset / 420f).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+        }
+    }
+    val density = LocalDensity.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkSurface = surfaceColor.luminance() < 0.5f
+    val ambientBlurEffect = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { (70.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
+        } else {
+            null
+        }
+    }
+    val luminosityTint = if (isDarkSurface) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(surfaceColor),
+    ) {
+        // Twine-style 8x downscaled ambient frosted glow behind status bar & Home top bar
+        if (!ambientArtUri.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(250.dp)
+                    .graphicsLayer { alpha = ambientScrollAlpha * 0.78f }
+                    .layout { measurable, constraints ->
+                        val w = constraints.maxWidth
+                        val h = constraints.maxHeight
+                        if (w <= 0 || h <= 0) {
+                            val p = measurable.measure(Constraints.fixed(0, 0))
+                            layout(0, 0) { p.place(0, 0) }
+                        } else {
+                            val sw = (w / 8f).roundToInt().coerceAtLeast(1)
+                            val sh = (h / 8f).roundToInt().coerceAtLeast(1)
+                            val p = measurable.measure(Constraints.fixed(sw, sh))
+                            layout(w, h) {
+                                p.placeWithLayer(0, 0) {
+                                    transformOrigin = TransformOrigin(0f, 0f)
+                                    scaleX = w.toFloat() / sw.toFloat()
+                                    scaleY = h.toFloat() / sh.toFloat()
+                                    if (ambientBlurEffect != null) {
+                                        renderEffect = ambientBlurEffect
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .drawWithCache {
+                        val bottomScrim = Brush.verticalGradient(
+                            0.55f to Color.Transparent,
+                            1f to Color.White,
+                            startY = 0f,
+                            endY = size.height,
+                        )
+                        val scrimFilter = ColorFilter.tint(surfaceColor)
+                        onDrawWithContent {
+                            drawContent()
+                            drawRect(
+                                color = luminosityTint,
+                                alpha = 0.88f,
+                                blendMode = BlendMode.Luminosity,
+                            )
+                            drawRect(brush = bottomScrim, colorFilter = scrimFilter)
+                        }
+                    },
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(libContext)
+                        .data(ambientArtUri)
+                        .size(100)
+                        .crossfade(320)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
             .fillMaxSize()
             .testTag("playlist_tracks")
-            .background(MaterialTheme.colorScheme.surface)
             .nestedScroll(scrollConnection)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .edgeToEdgeBottomFade(listState),
         contentPadding = PaddingValues(top = 12.dp, bottom = bottomInsetPadding + 48.dp)
     ) {
-        // Bold Apple/Pear Library Header
+        // Clean Twine-inspired Home Header with single translucent Settings control
         item(key = "header") {
             Row(
                 modifier = Modifier
@@ -182,180 +294,25 @@ fun LibraryScreen(
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Box(
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                            shape = CircleShape,
+                        )
+                        .clickable(onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    if (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) {
-                        LoadingIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(32.dp),
-                        )
-                    } else {
-                        FilledTonalIconButton(
-                            onClick = onRefreshYouTube,
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh YouTube Music",
-                            )
-                        }
-                    }
-                    if (uiState.listeningStats.totalPlays > 0) {
-                        FilledTonalIconButton(
-                            onClick = { showStatsDialog = true },
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BarChart,
-                                contentDescription = "Listening Recap",
-                            )
-                        }
-                    }
-                    if (uiState.listeningStats.totalPlays > 0) {
-                        FilledTonalIconButton(
-                            onClick = { showStatsDialog = true },
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = "Listening History",
-                            )
-                        }
-                    }
-                    FilledTonalIconButton(
-                        onClick = { showCustomizeSheet = true },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ViewList,
-                            contentDescription = "Customize Home",
-                        )
-                    }
-                    FilledTonalIconButton(
-                        onClick = { showImportDialog = true },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlaylistAdd,
-                            contentDescription = "Import playlist",
-                        )
-                    }
-                    FilledTonalIconButton(
-                        onClick = onOpenSettings,
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.primary,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Settings",
-                        )
-                    }
-                }
-            }
-        }
-
-        if ("stats_pass" !in hiddenSections && uiState.listeningStats.totalPlays > 0) {
-            item(key = "listening_pass_cards") {
-                val stats = uiState.listeningStats
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    item(key = "pass_minutes") {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                            modifier = Modifier
-                                .width(220.dp)
-                                .clip(RoundedCornerShape(22.dp))
-                                .clickable { showStatsDialog = true },
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = "LISTENING PASS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.72f),
-                                )
-                                Text(
-                                    text = "${stats.totalMinutes}",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                )
-                                Text(
-                                    text = "MINUTES LISTENED · ${stats.totalPlays} PLAYS",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
-                                )
-                            }
-                        }
-                    }
-                    stats.topArtists.firstOrNull()?.let { top ->
-                        item(key = "pass_top_artist") {
-                            Surface(
-                                shape = RoundedCornerShape(22.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
-                                modifier = Modifier
-                                    .width(220.dp)
-                                    .clip(RoundedCornerShape(22.dp))
-                                    .clickable { showStatsDialog = true },
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        text = "TOP ARTIST",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
-                                    )
-                                    Text(
-                                        text = top.name,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${top.playCount} plays · ${stats.streakDays}d streak",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp),
+                    )
                 }
             }
         }
@@ -1060,6 +1017,7 @@ fun LibraryScreen(
             )
         }
     }
+    }
 
 
     peekTrack?.let { pt ->
@@ -1227,7 +1185,6 @@ fun LibraryScreen(
     if (showCustomizeSheet) {
         val baseSections = remember {
             listOf(
-                Triple("stats_pass", "Listening Pass cards", "Your stats"),
                 Triple("pinned", "Pinned collections", "Your library"),
                 Triple("quick_picks", "Quick picks", "YouTube Music"),
                 Triple("categories", "Library shortcuts", "Your library"),

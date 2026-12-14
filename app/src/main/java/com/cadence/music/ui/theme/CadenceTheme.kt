@@ -15,6 +15,10 @@ import android.os.Build
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -149,38 +153,92 @@ fun CadenceTheme(
         )
     } else dynamicBase
 
-    val targetPrimary = if (accentSeed != null) {
-        if (isDark) {
-            if (accentSeed.luminance() < 0.28f) lerp(accentSeed, Color.White, 0.46f) else accentSeed
+    // Twine-inspired full tonal dynamic color scheme derived from active artwork seed,
+    // preserving pure-black AMOLED surfaces while tinting containers & outlines smoothly.
+    val targetScheme = remember(baseScheme, accentSeed, isDark, themeMode) {
+        if (accentSeed == null) {
+            baseScheme
         } else {
-            if (accentSeed.luminance() > 0.42f) lerp(accentSeed, Color(0xFF1A1A22), 0.48f) else accentSeed
-        }
-    } else baseScheme.primary
-    val targetPrimaryContainer = if (accentSeed != null) {
-        if (isDark) lerp(accentSeed, Color(0xFF1A1A22), 0.56f) else lerp(accentSeed, Color.White, 0.78f)
-    } else baseScheme.primaryContainer
-    val targetSecondaryContainer = if (accentSeed != null) {
-        if (isDark) lerp(accentSeed, Color(0xFF22222A), 0.72f) else lerp(accentSeed, Color.White, 0.84f)
-    } else baseScheme.secondaryContainer
-
-    val finalScheme = remember(baseScheme, accentSeed, targetPrimary, targetPrimaryContainer, targetSecondaryContainer) {
-        if (accentSeed != null) {
+            val isAmoled = themeMode == AppThemeMode.AMOLED
+            val primary = if (isDark) {
+                if (accentSeed.luminance() < 0.28f) lerp(accentSeed, Color.White, 0.48f) else lerp(accentSeed, Color.White, 0.18f)
+            } else {
+                if (accentSeed.luminance() > 0.42f) lerp(accentSeed, Color(0xFF141218), 0.50f) else accentSeed
+            }
+            val primaryContainer = if (isDark) {
+                lerp(accentSeed, Color(0xFF16141C), 0.58f)
+            } else {
+                lerp(accentSeed, Color.White, 0.76f)
+            }
+            val secondary = if (isDark) {
+                lerp(primary, Color(0xFFD2CCD8), 0.38f)
+            } else {
+                lerp(primary, Color(0xFF534D5C), 0.42f)
+            }
+            val secondaryContainer = if (isDark) {
+                lerp(accentSeed, Color(0xFF1E1C24), 0.74f)
+            } else {
+                lerp(accentSeed, Color.White, 0.84f)
+            }
+            val surfaceTintBase = if (isDark) Color(0xFF121116) else Color(0xFFFAF8FF)
+            val surface = if (isAmoled) Color(0xFF000000) else lerp(surfaceTintBase, accentSeed, if (isDark) 0.045f else 0.025f)
+            val surfaceContainerLowest = if (isAmoled) Color(0xFF000000) else lerp(baseScheme.surfaceContainerLowest, accentSeed, if (isDark) 0.03f else 0.015f)
+            val surfaceContainerLow = lerp(if (isAmoled) Color(0xFF0D0D11) else baseScheme.surfaceContainerLow, accentSeed, if (isDark) 0.055f else 0.03f)
+            val surfaceContainer = lerp(if (isAmoled) Color(0xFF131318) else baseScheme.surfaceContainer, accentSeed, if (isDark) 0.075f else 0.04f)
+            val surfaceContainerHigh = lerp(if (isAmoled) Color(0xFF1B1B22) else baseScheme.surfaceContainerHigh, accentSeed, if (isDark) 0.095f else 0.055f)
+            val surfaceContainerHighest = lerp(if (isAmoled) Color(0xFF24242C) else baseScheme.surfaceContainerHighest, accentSeed, if (isDark) 0.12f else 0.07f)
+            val outlineVariant = lerp(baseScheme.outlineVariant, accentSeed, if (isDark) 0.14f else 0.10f)
             baseScheme.copy(
-                primary = targetPrimary,
-                onPrimary = if (targetPrimary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
-                primaryContainer = targetPrimaryContainer,
-                onPrimaryContainer = if (targetPrimaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
-                secondary = targetPrimary,
-                secondaryContainer = targetSecondaryContainer,
-                onSecondaryContainer = if (targetSecondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                primary = primary,
+                onPrimary = if (primary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
+                primaryContainer = primaryContainer,
+                onPrimaryContainer = if (primaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                secondary = secondary,
+                secondaryContainer = secondaryContainer,
+                onSecondaryContainer = if (secondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                background = surface,
+                surface = surface,
+                surfaceContainerLowest = surfaceContainerLowest,
+                surfaceContainerLow = surfaceContainerLow,
+                surfaceContainer = surfaceContainer,
+                surfaceContainerHigh = surfaceContainerHigh,
+                surfaceContainerHighest = surfaceContainerHighest,
+                outlineVariant = outlineVariant,
             )
-        } else baseScheme
+        }
     }
 
+    val colorAnimSpec = remember { tween<Color>(durationMillis = 420, easing = FastOutSlowInEasing) }
+    val animPrimary by animateColorAsState(targetScheme.primary, colorAnimSpec, label = "dynPrimary")
+    val animPrimaryContainer by animateColorAsState(targetScheme.primaryContainer, colorAnimSpec, label = "dynPrimaryContainer")
+    val animSecondary by animateColorAsState(targetScheme.secondary, colorAnimSpec, label = "dynSecondary")
+    val animSecondaryContainer by animateColorAsState(targetScheme.secondaryContainer, colorAnimSpec, label = "dynSecondaryContainer")
+    val animSurface by animateColorAsState(targetScheme.surface, colorAnimSpec, label = "dynSurface")
+    val animSurfaceContainerLow by animateColorAsState(targetScheme.surfaceContainerLow, colorAnimSpec, label = "dynSurfaceLow")
+    val animSurfaceContainer by animateColorAsState(targetScheme.surfaceContainer, colorAnimSpec, label = "dynSurfaceContainer")
+    val animSurfaceContainerHigh by animateColorAsState(targetScheme.surfaceContainerHigh, colorAnimSpec, label = "dynSurfaceHigh")
+    val animSurfaceContainerHighest by animateColorAsState(targetScheme.surfaceContainerHighest, colorAnimSpec, label = "dynSurfaceHighest")
+    val animOutlineVariant by animateColorAsState(targetScheme.outlineVariant, colorAnimSpec, label = "dynOutlineVariant")
+
+    val finalScheme = targetScheme.copy(
+        primary = animPrimary,
+        primaryContainer = animPrimaryContainer,
+        secondary = animSecondary,
+        secondaryContainer = animSecondaryContainer,
+        background = animSurface,
+        surface = animSurface,
+        surfaceContainerLow = animSurfaceContainerLow,
+        surfaceContainer = animSurfaceContainer,
+        surfaceContainerHigh = animSurfaceContainerHigh,
+        surfaceContainerHighest = animSurfaceContainerHighest,
+        outlineVariant = animOutlineVariant,
+    )
+
     ProvideCadenceMotion {
+        val motionTokens = LocalCadenceMotion.current
         MaterialExpressiveTheme(
             colorScheme = finalScheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = motionTokens,
             shapes = CadenceShapes,
             typography = CadenceTypography,
             content = content,
