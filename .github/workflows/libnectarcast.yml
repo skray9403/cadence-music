@@ -31,8 +31,10 @@ jobs:
       - name: Run cargo test (unit + integration)
         run: cargo test --all-targets -- --nocapture
 
-      - name: Run cargo clippy
-        run: cargo clippy --all-targets -- -D warnings
+      - name: Run cargo clippy (default + android-jni)
+        run: |
+          cargo clippy --all-targets -- -D warnings
+          cargo clippy --all-targets --features android-jni -- -D warnings
 
       - name: Build release library
-        run: cargo build --release
+        run: cargo build --release --features android-jni

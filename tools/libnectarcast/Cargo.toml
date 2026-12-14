@@ -2,7 +2,15 @@
 name = "libnectarcast"
 version = "0.2.0"
 edition = "2021"
-description = "Cross-platform NectarCast v2 core: QUIC + mutual Ed25519 TLS 1.3, Noise_IK for BT/USB, SPAKE2 pairing, push state sync, and mDNS discovery"
+description = "Cross-platform NectarCast v2 core: QUIC + mutual Ed25519 TLS 1.3, Noise_IK for BT/USB, SPAKE2 pairing, push state sync, clock sync, and mDNS discovery"
+
+[lib]
+name = "nectarcast"
+crate-type = ["rlib", "cdylib"]
+
+[features]
+default = []
+android-jni = ["dep:jni"]
 
 [dependencies]
 bytes = "1"
@@ -11,6 +19,7 @@ ciborium = "0.2"
 ed25519-dalek = { version = "2", features = ["rand_core"] }
 hex = "0.4"
 hkdf = "0.12"
+jni = { version = "0.21", optional = true }
 mdns-sd = "0.11"
 quinn = { version = "0.11", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rand = "0.8"

@@ -1,5 +1,6 @@
 mod player;
 mod protocol;
+mod v2_server;
 
 use player::PlayerEngine;
 use protocol::{
@@ -118,6 +119,8 @@ fn main() {
         controller_name: None,
         player: PlayerEngine::new(dry_run),
     }));
+
+    v2_server::spawn_v2_listener(device_name.clone(), Arc::clone(&state));
 
     let server_state = Arc::clone(&state);
     let active_clients = Arc::new(AtomicUsize::new(0));

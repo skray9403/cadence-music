@@ -1,8 +1,8 @@
-use libnectarcast::quic_transport::{race_quic_paths, CandidatePath, QuicNode};
-use libnectarcast::wire::{
+use nectarcast::quic_transport::{race_quic_paths, CandidatePath, QuicNode};
+use nectarcast::wire::{
     AudioCodec, FramePayload, NectarFrame, PlaybackCommand, QueueTrack, RemotePlaybackState,
 };
-use libnectarcast::{DeviceIdentity, NoiseSession, Spake2Pairing, TrustStore, TrustedPeer};
+use nectarcast::{DeviceIdentity, NoiseSession, Spake2Pairing, TrustStore, TrustedPeer};
 use std::net::SocketAddr;
 use std::time::{Duration, Instant};
 
@@ -313,4 +313,98 @@ async fn happy_eyeballs_races_dead_and_live_paths_without_blocking() {
         "Happy Eyeballs should not wait for dead path timeout (took {elapsed:?})"
     );
     accept_task.await.unwrap();
+}
+
+#[tokio::test]
+async fn quic_clock_sync_and_audio_jitter_buffer_e2e() {
+    use nectarcast::{now_monotonic_us, AudioFrame, ClockSample, ClockSyncFilter, JitterBuffer, PlayoutDecision};
+
+    let server_id = DeviceIdentity::generate("Receiver");
+    let client_id = DeviceIdentity::generate("Sender");
+    let (server_trust, client_trust) = pair_in_memory(&server_id, &client_id);
+
+    let server_node =
+        QuicNode::bind("127.0.0.1:0".parse().unwrap(), server_id.clone(), server_trust).unwrap();
+    let server_addr = server_node.local_addr().unwrap();
+    let client_node =
+        QuicNode::bind("127.0.0.1:0".parse().unwrap(), client_id.clone(), client_trust).unwrap();
+    let expected_server = TrustedPeer::from(server_id.public_bundle());
+
+    let server_task = tokio::spawn(async move {
+        let session = server_node.accept().await.unwrap();
+        let mut clock = ClockSyncFilter::new(8);
+        let mut jb = JitterBuffer::new(10_000, 2, 32);
+
+        for seq in 1..=2u64 {
+            let ping = session.recv_datagram().await.unwrap();
+            if let FramePayload::ClockPing { t1_us } = ping.payload {
+                let t2_us = now_monotonic_us();
+                let t3_us = now_monotonic_us();
+                session
+                    .send_datagram(&NectarFrame::new(
+                        1,
+                        seq,
+                        FramePayload::ClockPong { t1_us, t2_us, t3_us },
+                    ))
+                    .unwrap();
+            }
+        }
+
+        for _ in 0..2 {
+            let pkt = session.recv_datagram().await.unwrap();
+            if let FramePayload::AudioChunk {
+                stream_seq,
+                pts_us,
+                codec,
+                data,
+            } = pkt.payload
+            {
+                jb.push(AudioFrame {
+                    stream_seq,
+                    pts_us,
+                    codec,
+                    data,
+                });
+            }
+        }
+
+        clock.record(ClockSample::from_timestamps(1000, 1050, 1060, 1110));
+        let now = now_monotonic_us() + 50_000;
+        assert!(matches!(jb.pop_ready(now, &clock), PlayoutDecision::Play(_)));
+        assert!(matches!(jb.pop_ready(now, &clock), PlayoutDecision::Play(_)));
+    });
+
+    let client = client_node.connect(server_addr, &expected_server).await.unwrap();
+    let mut client_clock = ClockSyncFilter::new(8);
+
+    for seq in 1..=2u64 {
+        let t1 = now_monotonic_us();
+        client
+            .send_datagram(&NectarFrame::new(1, seq, FramePayload::ClockPing { t1_us: t1 }))
+            .unwrap();
+        let pong = client.recv_datagram().await.unwrap();
+        let t4 = now_monotonic_us();
+        if let FramePayload::ClockPong { t1_us, t2_us, t3_us } = pong.payload {
+            client_clock.record(ClockSample::from_timestamps(t1_us, t2_us, t3_us, t4));
+        }
+    }
+    assert_eq!(client_clock.sample_count(), 2);
+
+    let base_pts = now_monotonic_us();
+    for s in 1..=2u32 {
+        client
+            .send_datagram(&NectarFrame::new(
+                1,
+                10 + u64::from(s),
+                FramePayload::AudioChunk {
+                    stream_seq: s,
+                    pts_us: base_pts + u64::from(s) * 20_000,
+                    codec: AudioCodec::Opus48k,
+                    data: vec![0x55; 160],
+                },
+            ))
+            .unwrap();
+    }
+
+    server_task.await.unwrap();
 }

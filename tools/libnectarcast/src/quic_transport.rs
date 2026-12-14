@@ -331,6 +331,11 @@ impl QuicSession {
         self.conn.rtt()
     }
 
+    /// Clone the underlying QUIC connection handle for concurrent datagram I/O.
+    pub fn connection(&self) -> Connection {
+        self.conn.clone()
+    }
+
     /// Send a reliable, ordered NectarFrame over Stream 0 (control / state push).
     pub async fn send_frame(&mut self, frame: &NectarFrame) -> Result<()> {
         let body = frame.encode_cbor()?;
