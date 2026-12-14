@@ -462,13 +462,9 @@ fun CadenceRoot(
                         .fillMaxSize()
                         .then(if (bgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier)
                         .graphicsLayer {
-                            val p = sheetProgress.value.coerceIn(0f, 1f)
-                            val sScale = 1f - 0.055f * p
-                            scaleX = sScale
-                            scaleY = sScale
-                            val r = 24.dp.toPx() * p
-                            shape = RoundedCornerShape(r)
-                            clip = p > 0.005f
+                            // Keep underlying screen stationary like Laya so the eye tracks only the hero artwork + backdrop dissolve
+                            scaleX = 1f
+                            scaleY = 1f
                         },
                     userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && isPlayerSettledCollapsed,
                 ) { page ->
@@ -687,10 +683,8 @@ fun CadenceRoot(
                         onMiniBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniBounds = rect },
                         onMiniArtBoundsChanged = { rect -> if (rect.width > 0f && rect.height > 0f) miniArtBounds = rect },
                         hideMiniArt = uiState.currentTrack != null &&
-                            uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
                             isSheetInFlight &&
-                            miniArtBounds != Rect.Zero &&
-                            expandedArtBounds != Rect.Zero,
+                            miniArtBounds != Rect.Zero,
                         onDragExpandDelta = { dy ->
                             scope.launch {
                                 val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
@@ -711,7 +705,7 @@ fun CadenceRoot(
                         miniAlpha = 1f,
                         modifier = Modifier.graphicsLayer {
                             val p = sheetProgress.value.coerceIn(0f, 1f)
-                            alpha = (1f - p * 4.2f).coerceIn(0f, 1f)
+                            alpha = (1f - ((p - 0.12f) / 0.30f)).coerceIn(0f, 1f)
                         },
                     )
                 }
@@ -729,15 +723,12 @@ fun CadenceRoot(
                 }
 
 
+                val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
                 val showFlyingArt = uiState.currentTrack != null &&
-                    uiState.currentTrack.motionPosterUrl.isNullOrBlank() &&
                     isSheetInFlight &&
-                    miniArtBounds != Rect.Zero &&
-                    expandedArtBounds != Rect.Zero
+                    miniArtBounds != Rect.Zero
 
-                // Layer 3: True pill-to-fullscreen container transform (Laya/Apple Music style)
-                // Keeps NowPlayingSheet at full viewport layout (zero squishing/reflow) while
-                // smoothly morphing its GPU clip outline from miniBounds -> full screen and back.
+                // Layer 3: Laya-style full-viewport backdrop & controls dissolve (zero hard-edge cropping)
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
@@ -745,32 +736,10 @@ fun CadenceRoot(
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
                                 val settled = p >= 0.995f
-                                if (settled) {
-                                    translationX = 0f
-                                    translationY = 0f
-                                    clip = false
-                                    alpha = 1f
-                                } else {
-                                    val collapsed = if (miniBounds != Rect.Zero && rootBounds != Rect.Zero) {
-                                        miniBounds.translate(-rootBounds.left, -rootBounds.top)
-                                    } else {
-                                        Rect(
-                                            left = 20.dp.toPx(),
-                                            top = (size.height - 92.dp.toPx()).coerceAtLeast(0f),
-                                            right = (size.width - 20.dp.toPx()).coerceAtLeast(21.dp.toPx()),
-                                            bottom = (size.height - 28.dp.toPx()).coerceAtLeast(1f),
-                                        )
-                                    }
-                                    val startCorner = (collapsed.height * 0.5f).coerceAtMost(32.dp.toPx())
-                                    shape = PlayerSheetClipShape(
-                                        collapsedRect = collapsed,
-                                        collapsedCornerPx = startCorner,
-                                        expandedCornerPx = 0f,
-                                        progress = p,
-                                    )
-                                    clip = true
-                                    alpha = (p / 0.14f).coerceIn(0f, 1f)
-                                }
+                                translationX = 0f
+                                translationY = if (settled) 0f else (1f - p) * 28.dp.toPx()
+                                clip = false
+                                alpha = if (settled) 1f else ((p - 0.14f) / 0.56f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(
@@ -819,7 +788,8 @@ fun CadenceRoot(
                                     if (r.width > 0f && r.height > 0f) expandedArtBounds = r
                                 }
                                 .graphicsLayer {
-                                    alpha = if (showFlyingArt) 0f else 1f
+                                    val p = sheetProgress.value.coerceIn(0f, 1f)
+                                    alpha = if (showFlyingArt && p < 0.82f) 0f else 1f
                                 },
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
@@ -844,11 +814,22 @@ fun CadenceRoot(
                 }
 
 
-                // Layer 3.5: GPU-only shared-element artwork flight (miniArtBounds <-> expandedArtBounds)
+                // Layer 3.5: Laya-style GPU shared-element hero artwork flight (miniArtBounds <-> full cover)
                 if (showFlyingArt && rootBounds != Rect.Zero) {
                     val artUri = uiState.currentTrack?.artUri
                     val localStart = miniArtBounds.translate(-rootBounds.left, -rootBounds.top)
-                    val localEnd = expandedArtBounds.translate(-rootBounds.left, -rootBounds.top)
+                    val localEnd = if (expandedArtBounds != Rect.Zero) {
+                        expandedArtBounds.translate(-rootBounds.left, -rootBounds.top)
+                    } else if (hasMotionHero) {
+                        val w = rootBounds.width
+                        Rect(0f, 0f, w, (w / 0.76f).coerceAtMost(rootBounds.height * 0.62f))
+                    } else {
+                        val side = (rootBounds.width - 56f).coerceAtLeast(240f)
+                        val left = (rootBounds.width - side) / 2f
+                        val top = rootBounds.height * 0.14f
+                        Rect(left, top, left + side, top + side)
+                    }
+                    val endCornerDp = if (hasMotionHero) 0.dp else 18.dp
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -860,11 +841,11 @@ fun CadenceRoot(
                                 translationY = curRect.top
                                 scaleX = (curRect.width / size.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
                                 scaleY = (curRect.height / size.height.coerceAtLeast(1f)).coerceAtLeast(0.01f)
-                                val cornerPx = (12.dp.toPx() * (1f - p) + 22.dp.toPx() * p)
-                                // Compensate corner radius for scale so visual rounding stays crisp
+                                val cornerPx = (12.dp.toPx() * (1f - p) + endCornerDp.toPx() * p)
                                 val invScale = 1f / scaleX.coerceAtLeast(0.05f)
-                                shape = RoundedCornerShape(cornerPx * invScale)
-                                clip = true
+                                shape = RoundedCornerShape((cornerPx * invScale).coerceAtLeast(0f))
+                                clip = cornerPx > 0.5f
+                                alpha = if (p > 0.80f) (1f - (p - 0.80f) / 0.20f).coerceIn(0f, 1f) else 1f
                             },
                     ) {
                         AsyncImage(
