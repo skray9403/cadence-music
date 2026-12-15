@@ -48,6 +48,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -136,6 +137,7 @@ import com.cadence.music.ui.navigation.SettingsRoute
 import com.cadence.music.ui.navigation.rememberCadenceNavigationState
 import com.cadence.music.ui.screens.AlbumDetailScreen
 import com.cadence.music.ui.screens.AlbumsScreen
+import com.cadence.music.ui.screens.LocalAlbumsAppleState
 import com.cadence.music.ui.screens.LibraryScreen
 import com.cadence.music.ui.screens.NowPlayingSheet
 import com.cadence.music.ui.screens.SearchScreen
@@ -296,16 +298,16 @@ fun CadenceRoot(
         }
         entry<AlbumsRoute> {
             OpaqueRouteContainer(surfaceBg) {
-                AlbumsScreen(
-                    albums = uiState.albums,
-                    ytAlbums = uiState.ytAlbums,
-                    scrollConnection = scrollConnection,
-                    bottomInsetPadding = bottomDockClearance,
-                    onSelectAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },
-                    onOpenYtCollection = viewModel::openYtCollection,
-                    uiState = uiState,
-                    onPlayTrack = viewModel::playTrack,
-                )
+                CompositionLocalProvider(LocalAlbumsAppleState provides (uiState to viewModel::playTrack)) {
+                    AlbumsScreen(
+                        albums = uiState.albums,
+                        ytAlbums = uiState.ytAlbums,
+                        scrollConnection = scrollConnection,
+                        bottomInsetPadding = bottomDockClearance,
+                        onSelectAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },
+                        onOpenYtCollection = viewModel::openYtCollection,
+                    )
+                }
             }
         }
         entry<AlbumDetailRoute> { route ->
@@ -693,16 +695,16 @@ fun CadenceRoot(
                             )
                         }
                         else -> OpaqueRouteContainer(surfaceBg) {
-                            AlbumsScreen(
-                                albums = uiState.albums,
-                                ytAlbums = uiState.ytAlbums,
-                                scrollConnection = scrollConnection,
-                                bottomInsetPadding = bottomDockClearance,
-                                onSelectAlbum = { albumId -> activeAlbumDetailId = albumId },
-                                onOpenYtCollection = viewModel::openYtCollection,
-                                uiState = uiState,
-                                onPlayTrack = viewModel::playTrack,
-                            )
+                            CompositionLocalProvider(LocalAlbumsAppleState provides (uiState to viewModel::playTrack)) {
+                                AlbumsScreen(
+                                    albums = uiState.albums,
+                                    ytAlbums = uiState.ytAlbums,
+                                    scrollConnection = scrollConnection,
+                                    bottomInsetPadding = bottomDockClearance,
+                                    onSelectAlbum = { albumId -> activeAlbumDetailId = albumId },
+                                    onOpenYtCollection = viewModel::openYtCollection,
+                                )
+                            }
                         }
                     }
                 }

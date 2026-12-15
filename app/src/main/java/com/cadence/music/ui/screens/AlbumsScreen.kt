@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import com.cadence.music.model.YtCollectionDetail
 import com.cadence.music.catalog.AppleMusicMatcher
@@ -81,6 +82,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 
+internal val LocalAlbumsAppleState = compositionLocalOf<Pair<PlayerUiState, (Track) -> Unit>?> { null }
+
 @Composable
 fun AlbumsScreen(
     albums: List<Album>,
@@ -89,9 +92,10 @@ fun AlbumsScreen(
     bottomInsetPadding: Dp,
     onSelectAlbum: (Long) -> Unit,
     onOpenYtCollection: (String) -> Unit = {},
-    uiState: PlayerUiState? = null,
-    onPlayTrack: (Track) -> Unit = {},
 ) {
+    val appleStatePair = LocalAlbumsAppleState.current
+    val uiState = appleStatePair?.first
+    val onPlayTrack: (Track) -> Unit = appleStatePair?.second ?: {}
     val appleDirect = LocalAppleMusicDirect.current
     val gridState = rememberLazyGridState()
     val liveSnap by CadencePlaybackBridge.snapshot.collectAsState()
