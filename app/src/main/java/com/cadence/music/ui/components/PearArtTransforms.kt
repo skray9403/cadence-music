@@ -1,6 +1,7 @@
 package com.cadence.music.ui.components
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -322,6 +323,8 @@ private val DefaultPearPalette = PearArtworkPalette(
     tint = Color.White,
 )
 
+private val pearPaletteLruCache = object : LruCache<String, PearArtworkPalette>(128) {}
+
 @Composable
 fun rememberPearArtworkPalette(
     artUri: String?,
@@ -329,18 +332,19 @@ fun rememberPearArtworkPalette(
 ): PearArtworkPalette {
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
-    var target by remember { mutableStateOf(DefaultPearPalette) }
+    val cacheKey = data.toString()
+    var target by remember(cacheKey) { mutableStateOf(pearPaletteLruCache.get(cacheKey) ?: DefaultPearPalette) }
 
-    LaunchedEffect(data) {
-        if (data == null) {
-            target = DefaultPearPalette
+    LaunchedEffect(cacheKey) {
+        pearPaletteLruCache.get(cacheKey)?.let { cached ->
+            target = cached
             return@LaunchedEffect
         }
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val request = ImageRequest.Builder(context)
                     .data(data)
-                    .size(48)
+                    .size(64)
                     .allowHardware(false)
                     .build()
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
@@ -350,55 +354,116 @@ fun rememberPearArtworkPalette(
         val extracted = withContext(Dispatchers.Default) {
             extractPaletteFromBitmap(bitmap)
         }
+        pearPaletteLruCache.put(cacheKey, extracted)
         target = extracted
     }
 
-    val spec = tween<Color>(900)
+    val spec = tween<Color>(720)
     val top by animateColorAsState(target.top, spec, label = "pearTop")
     val bottom by animateColorAsState(target.bottom, spec, label = "pearBottom")
     val tint by animateColorAsState(target.tint, spec, label = "pearTint")
     return PearArtworkPalette(top = top, bottom = bottom, tint = tint)
 }
 
+/**
+ * Twine / Material Color Utilities-inspired hue-bucketed Quantizer + Score on a 64x64 sample:
+ * avoids muddy RGB averaging and single-pixel HSV outliers by clustering pixels into 36 hue bins
+ * (10 deg each) and scoring by 0.70 * population + 0.30 * perceptual chroma.
+ */
 private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
-    val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
-    val px = IntArray(24 * 24)
-    small.getPixels(px, 0, 24, 0, 0, 24, 24)
+    val dim = 48
+    val small = Bitmap.createScaledBitmap(bitmap, dim, dim, true)
+    val px = IntArray(dim * dim)
+    small.getPixels(px, 0, dim, 0, 0, dim, dim)
 
-    var sumR = 0L
-    var sumG = 0L
-    var sumB = 0L
-    var bestSatScore = -1f
-    var vibrantInt = 0xFF3A3A3C.toInt()
+    val bins = 36
+    val binWeight = FloatArray(bins)
+    val binR = FloatArray(bins)
+    val binG = FloatArray(bins)
+    val binB = FloatArray(bins)
+    val binChromaSum = FloatArray(bins)
+
+    var fallbackR = 0L
+    var fallbackG = 0L
+    var fallbackB = 0L
+    var chromaticPixels = 0f
     val hsv = FloatArray(3)
 
     for (c in px) {
         val r = (c shr 16) and 0xFF
         val g = (c shr 8) and 0xFF
         val b = c and 0xFF
-        sumR += r
-        sumG += g
-        sumB += b
+        fallbackR += r
+        fallbackG += g
+        fallbackB += b
+
         AndroidColor.RGBToHSV(r, g, b, hsv)
-        val score = hsv[1] * (1f - kotlin.math.abs(hsv[2] - 0.55f))
-        if (score > bestSatScore && hsv[2] > 0.15f) {
-            bestSatScore = score
-            vibrantInt = c
-        }
+        val h = hsv[0]
+        val s = hsv[1]
+        val v = hsv[2]
+        // Filter out near-black, near-white, and desaturated muddy grays
+        if (v < 0.14f || v > 0.95f || s < 0.16f) continue
+
+        val lightnessWeight = 1f - kotlin.math.abs(v - 0.54f).coerceIn(0f, 0.54f)
+        val w = (0.35f + s * 0.65f) * (0.45f + lightnessWeight)
+        val bin = ((h / 10f).toInt()).coerceIn(0, bins - 1)
+        binWeight[bin] += w
+        binR[bin] += r * w
+        binG[bin] += g * w
+        binB[bin] += b * w
+        binChromaSum[bin] += s * w
+        chromaticPixels += w
     }
 
     val count = px.size.coerceAtLeast(1)
-    val dominant = Color(
-        red = (sumR / count).toInt(),
-        green = (sumG / count).toInt(),
-        blue = (sumB / count).toInt(),
+    val fallbackColor = Color(
+        red = (fallbackR / count).toInt(),
+        green = (fallbackG / count).toInt(),
+        blue = (fallbackB / count).toInt(),
     )
-    val vibrant = Color(vibrantInt)
+
+    if (chromaticPixels < 4f) {
+        return PearArtworkPalette(
+            top = fallbackColor.darkenTo(0.32f),
+            bottom = fallbackColor.darkenTo(0.09f),
+            tint = lerp(fallbackColor, Color.White, 0.55f),
+        )
+    }
+
+    var bestBin = 0
+    var bestScore = -1f
+    for (i in 0 until bins) {
+        val w = binWeight[i]
+        if (w <= 0f) continue
+        // Smooth over immediate +/-1 neighbor hue bins for cluster stability
+        val prev = binWeight[(i + bins - 1) % bins]
+        val next = binWeight[(i + 1) % bins]
+        val proportion = (w + 0.35f * prev + 0.35f * next) / chromaticPixels
+        val avgChroma = (binChromaSum[i] / w).coerceIn(0f, 1f)
+        val score = proportion * 0.70f + avgChroma * 0.30f
+        if (score > bestScore) {
+            bestScore = score
+            bestBin = i
+        }
+    }
+
+    val bw = binWeight[bestBin].coerceAtLeast(0.001f)
+    val seedR = (binR[bestBin] / bw).toInt().coerceIn(0, 255)
+    val seedG = (binG[bestBin] / bw).toInt().coerceIn(0, 255)
+    val seedB = (binB[bestBin] / bw).toInt().coerceIn(0, 255)
+    val seed = Color(red = seedR, green = seedG, blue = seedB)
+
+    // Keep seed color vibrant and clean (avoid overly dark or washed-out tints)
+    AndroidColor.RGBToHSV(seedR, seedG, seedB, hsv)
+    val cleanTintInt = AndroidColor.HSVToColor(
+        floatArrayOf(hsv[0], hsv[1].coerceIn(0.38f, 0.85f), hsv[2].coerceIn(0.45f, 0.82f))
+    )
+    val cleanSeed = Color(cleanTintInt)
 
     return PearArtworkPalette(
-        top = dominant.darkenTo(0.36f),
-        bottom = dominant.darkenTo(0.10f),
-        tint = lerp(vibrant, Color.White, 0.6f),
+        top = seed.darkenTo(0.34f),
+        bottom = seed.darkenTo(0.09f),
+        tint = cleanSeed,
     )
 }
 

@@ -192,6 +192,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         CadencePlaybackBridge.onSetMinLocalDurationSec = { sec -> setMinLocalDurationSec(sec) }
         CadencePlaybackBridge.onSetSkipNomediaFolders = { enabled -> setSkipNomediaFolders(enabled) }
         CadencePlaybackBridge.onSetHideVideosFromHome = { enabled -> setHideVideosFromHome(enabled) }
+        CadencePlaybackBridge.onSetContinueToNextAlbum = { enabled -> setContinueToNextAlbum(enabled) }
+        CadencePlaybackBridge.onSetHideSongStatus = { enabled -> setHideSongStatus(enabled) }
+        CadencePlaybackBridge.onSetPreferMusicOnlyVersion = { enabled -> setPreferMusicOnlyVersion(enabled) }
+        CadencePlaybackBridge.onSetSquareVideoThumbnails = { enabled -> setSquareVideoThumbnails(enabled) }
         CadencePlaybackBridge.onCrossfadeCompleted = { nextTrack ->
             _uiState.update { it.copy(currentTrack = nextTrack, isPlaying = true) }
         }
@@ -845,6 +849,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CadencePlaybackBridge.stopOnTaskRemoved = prefs.stopOnTaskRemoved
                 CadencePlaybackBridge.lyricsStyle = prefs.lyricsStyle
                 CadencePlaybackBridge.showQueueHistory = prefs.showQueueHistory
+                CadencePlaybackBridge.continueToNextAlbum = prefs.continueToNextAlbum
+                CadencePlaybackBridge.hideSongStatus = prefs.hideSongStatus
+                CadencePlaybackBridge.preferMusicOnlyVersion = prefs.preferMusicOnlyVersion
+                CadencePlaybackBridge.squareVideoThumbnails = prefs.squareVideoThumbnails
                 CadencePlaybackBridge.onApplyNormalization?.invoke()
                 com.cadence.music.catalog.SpotifySyncManager.updateCookie(prefs.spotifySpdcCookie)
                 _uiState.update { it.copy(preferences = prefs) }
@@ -2281,6 +2289,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun setHideVideosFromHome(enabled: Boolean) {
         viewModelScope.launch { prefsRepo.setHideVideosFromHome(enabled) }
+    }
+
+    fun setContinueToNextAlbum(enabled: Boolean) {
+        CadencePlaybackBridge.continueToNextAlbum = enabled
+        viewModelScope.launch { prefsRepo.setContinueToNextAlbum(enabled) }
+    }
+
+    fun setHideSongStatus(enabled: Boolean) {
+        CadencePlaybackBridge.hideSongStatus = enabled
+        viewModelScope.launch { prefsRepo.setHideSongStatus(enabled) }
+    }
+
+    fun setPreferMusicOnlyVersion(enabled: Boolean) {
+        CadencePlaybackBridge.preferMusicOnlyVersion = enabled
+        viewModelScope.launch { prefsRepo.setPreferMusicOnlyVersion(enabled) }
+    }
+
+    fun setSquareVideoThumbnails(enabled: Boolean) {
+        CadencePlaybackBridge.squareVideoThumbnails = enabled
+        viewModelScope.launch { prefsRepo.setSquareVideoThumbnails(enabled) }
     }
 
     fun setSpotifyCookie(cookie: String) {

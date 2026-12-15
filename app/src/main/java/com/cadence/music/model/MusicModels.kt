@@ -72,6 +72,11 @@ data class CadencePreferences(
     val minLocalDurationSec: Int = 30,
     val skipNomediaFolders: Boolean = true,
     val hideVideosFromHome: Boolean = false,
+    // Tier 3 — Power User Audio & Content Preferences
+    val continueToNextAlbum: Boolean = true,
+    val hideSongStatus: Boolean = false,
+    val preferMusicOnlyVersion: Boolean = false,
+    val squareVideoThumbnails: Boolean = false,
 )
 
 @Immutable

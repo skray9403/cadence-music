@@ -48,6 +48,28 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
+import android.os.Build
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.cadence.music.playback.CadencePlaybackBridge
+import com.cadence.music.ui.theme.ambientLightSaturationFilter
+import com.cadence.music.ui.theme.cadenceAmbientBackdrop
+import com.cadence.music.ui.theme.edgeToEdgeBottomFade
+import com.cadence.music.ui.theme.edgeToEdgeTopFade
 
 @Composable
 fun AlbumsScreen(
@@ -58,14 +80,68 @@ fun AlbumsScreen(
     onSelectAlbum: (Long) -> Unit,
     onOpenYtCollection: (String) -> Unit = {},
 ) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    val gridState = rememberLazyGridState()
+    val liveSnap by CadencePlaybackBridge.snapshot.collectAsState()
+    val ambientArtUri = liveSnap.track?.artUri
+        ?: ytAlbums.firstOrNull()?.artUri
+        ?: albums.firstOrNull()?.artUri
+    val ambientScrollAlpha by remember(gridState) {
+        derivedStateOf {
+            if (gridState.firstVisibleItemIndex == 0) {
+                (1f - gridState.firstVisibleItemScrollOffset / 420f).coerceIn(0f, 1f)
+            } else 0f
+        }
+    }
+    val density = LocalDensity.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
+    val isDarkSurface = surfaceColor.luminance() < 0.5f
+    val ambientBlurEffect = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { (70.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
+        } else null
+    }
+    val luminosityTint = if (isDarkSurface) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
+    val ambientSatFilter = remember(isDarkSurface) { ambientLightSaturationFilter(isDarkSurface) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val albumsContext = LocalContext.current
+
+    Box(modifier = Modifier.fillMaxSize().background(surfaceColor)) {
+        if (!ambientArtUri.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(statusBarTop + 320.dp)
+                    .cadenceAmbientBackdrop(
+                        surfaceColor = surfaceColor,
+                        luminosityTint = luminosityTint,
+                        blurEffect = ambientBlurEffect,
+                        scrollAlpha = ambientScrollAlpha,
+                    ),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(albumsContext)
+                        .data(ambientArtUri)
+                        .size(100)
+                        .crossfade(320)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = ambientSatFilter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     LazyVerticalGrid(
+        state = gridState,
         columns = GridCells.Adaptive(minSize = 156.dp),
         modifier = Modifier
             .fillMaxSize()
-            .nestedScroll(scrollConnection),
+            .nestedScroll(scrollConnection)
+            .edgeToEdgeTopFade(gridState, fadeHeight = statusBarTop + 22.dp)
+            .edgeToEdgeBottomFade(gridState),
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = statusBarTop + 12.dp,
             bottom = bottomInsetPadding,
             start = 16.dp,
             end = 16.dp
@@ -74,7 +150,7 @@ fun AlbumsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "albumsHeader", contentType = "header") {
-            Column(modifier = Modifier.statusBarsPadding().padding(top = 18.dp, bottom = 6.dp)) {
+            Column(modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)) {
                 Text(
                     text = "Albums",
                     style = MaterialTheme.typography.displaySmall,
@@ -158,20 +234,7 @@ fun AlbumsScreen(
             }
         }
     }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .align(Alignment.TopCenter)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0.0f to MaterialTheme.colorScheme.surface,
-                    0.72f to MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    1.0f to androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            )
-            .statusBarsPadding()
-            .height(8.dp),
-    )
+
     }
 }
 

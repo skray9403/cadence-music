@@ -93,6 +93,20 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
+import com.cadence.music.playback.CadencePlaybackBridge
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.boundsInRoot
@@ -171,11 +185,41 @@ fun CadenceRoot(
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var isLandscapeExpanded by rememberSaveable { mutableStateOf(false) }
+    var isLandscapeSidePaneCollapsed by rememberSaveable { mutableStateOf(false) }
+    var wasExpandedInPortrait by rememberSaveable { mutableStateOf(false) }
     var activeAlbumDetailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
     // Syncotube-style continuous sheet progress: 0f = collapsed miniplayer, 1f = expanded Now Playing
     val sheetProgress = remember { Animatable(0f) }
+
+    // Track expanded state across portrait <-> landscape rotation:
+    // - Rotating while expanded opens the full-screen Laya-style landscape player directly.
+    // - Rotating from collapsed miniplayer opens the split-pane view.
+    LaunchedEffect(sheetProgress.value, isExpandedWidth) {
+        if (!isExpandedWidth) {
+            wasExpandedInPortrait = sheetProgress.value >= 0.5f
+        }
+    }
+    LaunchedEffect(isExpandedWidth) {
+        if (isExpandedWidth) {
+            if (wasExpandedInPortrait && uiState.currentTrack != null) {
+                isLandscapeExpanded = true
+            }
+        } else {
+            if (isLandscapeExpanded && uiState.currentTrack != null) {
+                sheetProgress.snapTo(1f)
+            }
+        }
+    }
+    DisposableEffect(Unit) {
+        CadencePlaybackBridge.onCollapseLandscapeSidePane = {
+            isLandscapeSidePaneCollapsed = true
+        }
+        onDispose {
+            CadencePlaybackBridge.onCollapseLandscapeSidePane = null
+        }
+    }
     val sheetSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 360f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
@@ -361,53 +405,125 @@ fun CadenceRoot(
                             },
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .width(1.dp)
-                            .fillMaxHeight()
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(336.dp)
-                            .fillMaxHeight()
-                            .clipToBounds()
-                            .background(Color.Black),
-                    ) {
-                        NowPlayingSheet(
-                            uiState = uiState,
-                            playbackPositionFlow = viewModel.playbackPosition,
-                            isTabletop = false,
-                            onDismiss = {},
-                            onTogglePlayPause = viewModel::togglePlayPause,
-                            onSkipNext = viewModel::skipNext,
-                            onSkipPrevious = viewModel::skipPrevious,
-                            onSeek = viewModel::seekTo,
-                            onToggleFavorite = viewModel::toggleFavorite,
-                            onToggleShuffle = viewModel::toggleShuffle,
-                            onCycleRepeat = viewModel::cycleRepeatMode,
-                            onPlayTrack = viewModel::playTrack,
-                            onTogglePronunciation = viewModel::togglePronunciation,
-                            onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
-                            onEditLyricLine = viewModel::editLyricLine,
-                            onResetLyricsEdits = viewModel::resetLyricsEdits,
-                            onExportLyrics = viewModel::exportCurrentLyrics,
-                            onDownloadTrack = viewModel::downloadTrack,
-                            onNectarSelectPeer = viewModel::nectarSelectPeer,
-                            onNectarReturnToPhone = viewModel::nectarReturnToPhone,
-                            onNectarRescan = viewModel::nectarRescan,
-                            onNectarManualConnect = viewModel::nectarManualConnect,
-                            onSetSleepTimer = viewModel::setSleepTimer,
-                            onSetSpeedPitch = viewModel::setPlaybackSpeedPitch,
-                            onToggleAutoplayInfinity = viewModel::setAutoplayInfinity,
-                            onMoveQueueItem = viewModel::moveQueueItem,
-                            onRemoveFromQueue = viewModel::removeFromQueue,
-                            onStartSongRadio = viewModel::startSongRadio,
-                            onSetVocalReduction = viewModel::setVocalReduction,
-                            onExpandFromSidePane = {
-                                if (uiState.currentTrack != null) isLandscapeExpanded = true
-                            },
+                    if (!isLandscapeSidePaneCollapsed) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
                         )
+                        Box(
+                            modifier = Modifier
+                                .width(336.dp)
+                                .fillMaxHeight()
+                                .clipToBounds()
+                                .background(Color.Black),
+                        ) {
+                            NowPlayingSheet(
+                                uiState = uiState,
+                                playbackPositionFlow = viewModel.playbackPosition,
+                                isTabletop = false,
+                                onDismiss = {},
+                                onTogglePlayPause = viewModel::togglePlayPause,
+                                onSkipNext = viewModel::skipNext,
+                                onSkipPrevious = viewModel::skipPrevious,
+                                onSeek = viewModel::seekTo,
+                                onToggleFavorite = viewModel::toggleFavorite,
+                                onToggleShuffle = viewModel::toggleShuffle,
+                                onCycleRepeat = viewModel::cycleRepeatMode,
+                                onPlayTrack = viewModel::playTrack,
+                                onTogglePronunciation = viewModel::togglePronunciation,
+                                onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
+                                onEditLyricLine = viewModel::editLyricLine,
+                                onResetLyricsEdits = viewModel::resetLyricsEdits,
+                                onExportLyrics = viewModel::exportCurrentLyrics,
+                                onDownloadTrack = viewModel::downloadTrack,
+                                onNectarSelectPeer = viewModel::nectarSelectPeer,
+                                onNectarReturnToPhone = viewModel::nectarReturnToPhone,
+                                onNectarRescan = viewModel::nectarRescan,
+                                onNectarManualConnect = viewModel::nectarManualConnect,
+                                onSetSleepTimer = viewModel::setSleepTimer,
+                                onSetSpeedPitch = viewModel::setPlaybackSpeedPitch,
+                                onToggleAutoplayInfinity = viewModel::setAutoplayInfinity,
+                                onMoveQueueItem = viewModel::moveQueueItem,
+                                onRemoveFromQueue = viewModel::removeFromQueue,
+                                onStartSongRadio = viewModel::startSongRadio,
+                                onSetVocalReduction = viewModel::setVocalReduction,
+                                onExpandFromSidePane = {
+                                    if (uiState.currentTrack != null) isLandscapeExpanded = true
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // Floating horizontal miniplayer pill when the landscape side-pane is collapsed
+                AnimatedVisibility(
+                    visible = isLandscapeSidePaneCollapsed && !isLandscapeExpanded && uiState.currentTrack != null,
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.92f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.92f, animationSpec = motion.fastSpatial()),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 20.dp, bottom = 14.dp),
+                ) {
+                    val miniTrack = uiState.currentTrack
+                    if (miniTrack != null) {
+                        Surface(
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            tonalElevation = 6.dp,
+                            modifier = Modifier
+                                .shadow(10.dp, RoundedCornerShape(28.dp))
+                                .widthIn(min = 260.dp, max = 340.dp)
+                                .clip(RoundedCornerShape(28.dp))
+                                .clickable { isLandscapeSidePaneCollapsed = false },
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                ArtworkThumb(
+                                    artUri = miniTrack.artUri,
+                                    paletteKey = miniTrack.paletteKey,
+                                    contentDescription = miniTrack.title,
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = miniTrack.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = miniTrack.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = viewModel::togglePlayPause, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                IconButton(onClick = viewModel::skipNext, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = "Next",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

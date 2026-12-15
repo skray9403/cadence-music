@@ -1,6 +1,11 @@
 package com.cadence.music.ui.screens
 import kotlin.math.roundToInt
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
+import com.cadence.music.ui.theme.edgeToEdgeTopFade
+import com.cadence.music.ui.theme.cadenceAmbientBackdrop
+import com.cadence.music.ui.theme.ambientLightSaturationFilter
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import com.cadence.music.ui.theme.tactilePress
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -224,53 +229,20 @@ fun LibraryScreen(
         } else {
             154.dp
         }
-        // Twine-style 8x downscaled ambient frosted glow behind status bar & Home top bar
+        val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+        val ambientSatFilter = remember(isDarkSurface) { ambientLightSaturationFilter(isDarkSurface) }
+        // Twine-style 8x downscaled ambient frosted glow with 12-stop smootherStep fade (zero hard line)
         if (!ambientArtUri.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(250.dp)
-                    .graphicsLayer { alpha = ambientScrollAlpha * 0.78f }
-                    .layout { measurable, constraints ->
-                        val w = constraints.maxWidth
-                        val h = constraints.maxHeight
-                        if (w <= 0 || h <= 0) {
-                            val p = measurable.measure(Constraints.fixed(0, 0))
-                            layout(0, 0) { p.place(0, 0) }
-                        } else {
-                            val sw = (w / 8f).roundToInt().coerceAtLeast(1)
-                            val sh = (h / 8f).roundToInt().coerceAtLeast(1)
-                            val p = measurable.measure(Constraints.fixed(sw, sh))
-                            layout(w, h) {
-                                p.placeWithLayer(0, 0) {
-                                    transformOrigin = TransformOrigin(0f, 0f)
-                                    scaleX = w.toFloat() / sw.toFloat()
-                                    scaleY = h.toFloat() / sh.toFloat()
-                                    if (ambientBlurEffect != null) {
-                                        renderEffect = ambientBlurEffect
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .drawWithCache {
-                        val bottomScrim = Brush.verticalGradient(
-                            0.55f to Color.Transparent,
-                            1f to Color.White,
-                            startY = 0f,
-                            endY = size.height,
-                        )
-                        val scrimFilter = ColorFilter.tint(surfaceColor)
-                        onDrawWithContent {
-                            drawContent()
-                            drawRect(
-                                color = luminosityTint,
-                                alpha = 0.88f,
-                                blendMode = BlendMode.Luminosity,
-                            )
-                            drawRect(brush = bottomScrim, colorFilter = scrimFilter)
-                        }
-                    },
+                    .height(statusBarTop + 320.dp)
+                    .cadenceAmbientBackdrop(
+                        surfaceColor = surfaceColor,
+                        luminosityTint = luminosityTint,
+                        blurEffect = ambientBlurEffect,
+                        scrollAlpha = ambientScrollAlpha,
+                    ),
             ) {
                 AsyncImage(
                     model = ImageRequest.Builder(libContext)
@@ -280,6 +252,7 @@ fun LibraryScreen(
                         .build(),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    colorFilter = ambientSatFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -291,9 +264,9 @@ fun LibraryScreen(
             .fillMaxSize()
             .testTag("playlist_tracks")
             .nestedScroll(scrollConnection)
-            .statusBarsPadding()
+            .edgeToEdgeTopFade(listState, fadeHeight = statusBarTop + 22.dp)
             .edgeToEdgeBottomFade(listState),
-        contentPadding = PaddingValues(top = 12.dp, bottom = bottomInsetPadding + 48.dp)
+        contentPadding = PaddingValues(top = statusBarTop + 12.dp, bottom = bottomInsetPadding + 48.dp)
     ) {
         // Clean Twine-inspired Home Header with single translucent Settings control
         item(key = "header") {

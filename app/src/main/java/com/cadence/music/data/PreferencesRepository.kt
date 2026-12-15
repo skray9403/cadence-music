@@ -61,6 +61,10 @@ class PreferencesRepository(private val context: Context) {
         val MIN_LOCAL_DURATION_SEC = intPreferencesKey("min_local_duration_sec")
         val SKIP_NOMEDIA_FOLDERS = booleanPreferencesKey("skip_nomedia_folders")
         val HIDE_VIDEOS_FROM_HOME = booleanPreferencesKey("hide_videos_from_home")
+        val CONTINUE_TO_NEXT_ALBUM = booleanPreferencesKey("continue_to_next_album")
+        val HIDE_SONG_STATUS = booleanPreferencesKey("hide_song_status")
+        val PREFER_MUSIC_ONLY_VERSION = booleanPreferencesKey("prefer_music_only_version")
+        val SQUARE_VIDEO_THUMBNAILS = booleanPreferencesKey("square_video_thumbnails")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -107,6 +111,10 @@ class PreferencesRepository(private val context: Context) {
             minLocalDurationSec = (prefs[Keys.MIN_LOCAL_DURATION_SEC] ?: 30).coerceIn(0, 120),
             skipNomediaFolders = prefs[Keys.SKIP_NOMEDIA_FOLDERS] ?: true,
             hideVideosFromHome = prefs[Keys.HIDE_VIDEOS_FROM_HOME] ?: false,
+            continueToNextAlbum = prefs[Keys.CONTINUE_TO_NEXT_ALBUM] ?: true,
+            hideSongStatus = prefs[Keys.HIDE_SONG_STATUS] ?: false,
+            preferMusicOnlyVersion = prefs[Keys.PREFER_MUSIC_ONLY_VERSION] ?: false,
+            squareVideoThumbnails = prefs[Keys.SQUARE_VIDEO_THUMBNAILS] ?: false,
         )
     }
 
@@ -269,5 +277,22 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setHideVideosFromHome(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.HIDE_VIDEOS_FROM_HOME] = enabled }
+    }
+
+
+    suspend fun setContinueToNextAlbum(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.CONTINUE_TO_NEXT_ALBUM] = enabled }
+    }
+
+    suspend fun setHideSongStatus(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.HIDE_SONG_STATUS] = enabled }
+    }
+
+    suspend fun setPreferMusicOnlyVersion(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.PREFER_MUSIC_ONLY_VERSION] = enabled }
+    }
+
+    suspend fun setSquareVideoThumbnails(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SQUARE_VIDEO_THUMBNAILS] = enabled }
     }
 }

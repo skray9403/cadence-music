@@ -11,6 +11,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.foundation.gestures.ScrollableState
@@ -56,7 +64,6 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -69,7 +76,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Immutable
@@ -380,3 +386,128 @@ fun m3eSegmentedItemShape(
         bottomEnd = bottom,
     )
 }
+
+
+private const val SMOOTH_FADE_STOPS = 12
+
+/**
+ * 12-stop Ken Perlin smootherStep vertical fade (zero slope at both ends so neither the opaque
+ * edge nor the transparent edge leaves a Mach-band crease).
+ */
+fun smoothVerticalFade(
+    color: Color,
+    startY: Float = 0f,
+    endY: Float,
+    solidFraction: Float = 0f,
+    reversed: Boolean = false,
+): Brush {
+    val clampedSolid = solidFraction.coerceIn(0f, 1f)
+    val fadeSpan = 1f - clampedSolid
+    val stops = ArrayList<Pair<Float, Color>>(SMOOTH_FADE_STOPS + 2)
+    if (clampedSolid > 0f) {
+        stops.add(0f to color)
+    }
+    for (step in 0..SMOOTH_FADE_STOPS) {
+        val t = step / SMOOTH_FADE_STOPS.toFloat()
+        val s = t * t * t * (t * (t * 6f - 15f) + 10f)
+        stops.add((clampedSolid + t * fadeSpan) to color.copy(alpha = 1f - s))
+    }
+    val ordered = if (reversed) {
+        stops.map { (pos, c) -> (1f - pos) to c }.asReversed()
+    } else {
+        stops
+    }
+    return Brush.verticalGradient(
+        colorStops = ordered.toTypedArray(),
+        startY = startY,
+        endY = endY,
+    )
+}
+
+/**
+ * Edge-to-edge top fade for scrolling lists: dissolves scrolled content cleanly before it reaches
+ * the status bar icons (zero overlap AND zero razor-cut clipping).
+ */
+fun Modifier.edgeToEdgeTopFade(
+    scrollableState: ScrollableState,
+    fadeHeight: Dp = 44.dp,
+): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (scrollableState.canScrollBackward && size.height > 0f) {
+            val fadePx = fadeHeight.toPx().coerceAtMost(size.height * 0.35f).coerceAtLeast(1f)
+            drawRect(
+                brush = smoothVerticalFade(
+                    color = Color.Black,
+                    startY = 0f,
+                    endY = fadePx,
+                    solidFraction = 0.28f,
+                    reversed = true,
+                ),
+                topLeft = Offset.Zero,
+                size = Size(size.width, fadePx),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+/**
+ * Twine-style 8x downscaled ambient frosted backdrop modifier with 12-stop smootherStep bottom
+ * scrim so there is zero hard line or crease where the blur meets the page surface.
+ */
+fun Modifier.cadenceAmbientBackdrop(
+    surfaceColor: Color,
+    luminosityTint: Color,
+    blurEffect: RenderEffect?,
+    scrollAlpha: Float,
+    maxAlpha: Float = 0.78f,
+): Modifier = this
+    .graphicsLayer { alpha = (scrollAlpha * maxAlpha).coerceIn(0f, 1f) }
+    .layout { measurable, constraints ->
+        val w = constraints.maxWidth
+        val h = constraints.maxHeight
+        if (w <= 0 || h <= 0) {
+            val p = measurable.measure(Constraints.fixed(0, 0))
+            layout(0, 0) { p.place(0, 0) }
+        } else {
+            val sw = (w / 8f).roundToInt().coerceAtLeast(1)
+            val sh = (h / 8f).roundToInt().coerceAtLeast(1)
+            val p = measurable.measure(Constraints.fixed(sw, sh))
+            layout(w, h) {
+                p.placeWithLayer(0, 0) {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = w.toFloat() / sw.toFloat()
+                    scaleY = h.toFloat() / sh.toFloat()
+                    if (blurEffect != null) {
+                        renderEffect = blurEffect
+                    }
+                }
+            }
+        }
+    }
+    .drawWithCache {
+        val bottomScrim = smoothVerticalFade(
+            color = Color.White,
+            startY = size.height * 0.42f,
+            endY = size.height.coerceAtLeast(1f),
+            reversed = true,
+        )
+        val scrimFilter = ColorFilter.tint(surfaceColor)
+        onDrawWithContent {
+            drawContent()
+            drawRect(
+                color = luminosityTint,
+                alpha = 0.86f,
+                blendMode = BlendMode.Luminosity,
+            )
+            drawRect(brush = bottomScrim, colorFilter = scrimFilter)
+        }
+    }
+
+fun ambientLightSaturationFilter(isDarkTheme: Boolean): ColorFilter =
+    ColorFilter.colorMatrix(
+        ColorMatrix().apply {
+            setToSaturation(if (isDarkTheme) 1.0f else 1.12f)
+        }
+    )

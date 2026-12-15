@@ -91,6 +91,17 @@ object CadencePlaybackBridge {
     @Volatile var onSetMinLocalDurationSec: ((Int) -> Unit)? = null
     @Volatile var onSetSkipNomediaFolders: ((Boolean) -> Unit)? = null
     @Volatile var onSetHideVideosFromHome: ((Boolean) -> Unit)? = null
+    // Tier 3 — Power User Audio & Content Preferences
+    @Volatile var continueToNextAlbum: Boolean = true
+    @Volatile var hideSongStatus: Boolean = false
+    @Volatile var preferMusicOnlyVersion: Boolean = false
+    @Volatile var squareVideoThumbnails: Boolean = false
+    @Volatile var onSetContinueToNextAlbum: ((Boolean) -> Unit)? = null
+    @Volatile var onSetHideSongStatus: ((Boolean) -> Unit)? = null
+    @Volatile var onSetPreferMusicOnlyVersion: ((Boolean) -> Unit)? = null
+    @Volatile var onSetSquareVideoThumbnails: ((Boolean) -> Unit)? = null
+    // Landscape side-pane collapse callback (preserves NowPlayingSheet composable signature)
+    @Volatile var onCollapseLandscapeSidePane: (() -> Unit)? = null
     val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
 
     fun publishAudioStats(stats: AudioStatsSnapshot) {

@@ -1,5 +1,21 @@
 package com.cadence.music.ui.screens
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
+import android.os.Build
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
+import com.cadence.music.ui.theme.ambientLightSaturationFilter
+import com.cadence.music.ui.theme.cadenceAmbientBackdrop
+import com.cadence.music.ui.theme.edgeToEdgeTopFade
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -12,7 +28,6 @@ import com.cadence.music.applemusic.AppleMusicConnectPanel
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -79,12 +94,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil3.compose.AsyncImage
 import com.cadence.music.audio.dsp.CadenceDspConfig
 import com.cadence.music.audio.dsp.DspRackCard
 import com.cadence.music.auth.YouTubeLoginDialog
@@ -213,13 +226,64 @@ fun SettingsScreen(
     @Suppress("NAME_SHADOWING")
     val activePage = currentPage
     val settingsListState = rememberLazyListState()
+    val settingsAmbientArt = uiState.currentTrack?.artUri
+        ?: uiState.ytHomeTracks.firstOrNull()?.artUri
+        ?: uiState.tracks.firstOrNull()?.artUri
+    val settingsAmbientAlpha by remember(settingsListState) {
+        derivedStateOf {
+            if (settingsListState.firstVisibleItemIndex == 0) {
+                (1f - settingsListState.firstVisibleItemScrollOffset / 420f).coerceIn(0f, 1f)
+            } else 0f
+        }
+    }
+    val settingsDensity = LocalDensity.current
+    val settingsSurface = MaterialTheme.colorScheme.surface
+    val settingsIsDark = settingsSurface.luminance() < 0.5f
+    val settingsBlurEffect = remember(settingsDensity) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(settingsDensity) { (70.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
+        } else null
+    }
+    val settingsLuminosity = if (settingsIsDark) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
+    val settingsSatFilter = remember(settingsIsDark) { ambientLightSaturationFilter(settingsIsDark) }
+    val settingsStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val settingsContext = LocalContext.current
+
+    Box(modifier = Modifier.fillMaxSize().background(settingsSurface)) {
+        if (!settingsAmbientArt.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(settingsStatusBarTop + 320.dp)
+                    .cadenceAmbientBackdrop(
+                        surfaceColor = settingsSurface,
+                        luminosityTint = settingsLuminosity,
+                        blurEffect = settingsBlurEffect,
+                        scrollAlpha = settingsAmbientAlpha,
+                    ),
+            ) {
+                AsyncImage(
+                    model = ImageRequest.Builder(settingsContext)
+                        .data(settingsAmbientArt)
+                        .size(100)
+                        .crossfade(320)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = settingsSatFilter,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     LazyColumn(
         state = settingsListState,
         modifier = Modifier
             .fillMaxSize()
+            .edgeToEdgeTopFade(settingsListState, fadeHeight = settingsStatusBarTop + 22.dp)
             .edgeToEdgeBottomFade(settingsListState),
         contentPadding = PaddingValues(
-            top = 12.dp,
+            top = settingsStatusBarTop + 12.dp,
             bottom = bottomInsetPadding + 20.dp,
             start = 18.dp,
             end = 18.dp,
@@ -229,8 +293,7 @@ fun SettingsScreen(
         item(key = "settingsHeader") {
             Row(
                 modifier = Modifier
-                    .statusBarsPadding()
-                    .padding(top = 14.dp, bottom = 6.dp),
+                    .padding(top = 8.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -1814,6 +1877,66 @@ fun SettingsScreen(
                             onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideVideosFromHome?.invoke(it) },
                         )
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Continue to next album", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Automatically queue the next album when the current album finishes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.continueToNextAlbum,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetContinueToNextAlbum?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Hide song status in player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Hide the \"Playing from\" / source label in the Now Playing window", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.hideSongStatus,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideSongStatus?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Prefer music-only version", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Prefer official audio tracks over music videos when matching streams", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.preferMusicOnlyVersion,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetPreferMusicOnlyVersion?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Square video thumbnails", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Display music video covers as clean 1:1 squares across the app", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.squareVideoThumbnails,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetSquareVideoThumbnails?.invoke(it) },
+                        )
+                    }
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val balPct = (dspConfig.channelBalance * 100f).toInt()
+                        val balLabel = when {
+                            balPct < -2 -> "L ${-balPct}%"
+                            balPct > 2 -> "R ${balPct}%"
+                            else -> "Center"
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("Stereo L/R balance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(balLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = dspConfig.channelBalance,
+                            onValueChange = { v ->
+                                val snapped = if (kotlin.math.abs(v) < 0.04f) 0f else v
+                                onUpdateDspConfig(dspConfig.copy(channelBalance = snapped))
+                            },
+                            valueRange = -1f..1f,
+                        )
+                    }
                 }
             }
         }
@@ -1933,21 +2056,7 @@ fun SettingsScreen(
         }
     }
     }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .align(Alignment.TopCenter)
-            .background(
-                androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0.0f to MaterialTheme.colorScheme.surface,
-                    0.72f to MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    1.0f to Color.Transparent,
-                ),
-            )
-            .statusBarsPadding()
-            .height(8.dp),
-    )
+    }
     }
 }
 
