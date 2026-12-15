@@ -332,7 +332,7 @@ fun rememberPearArtworkPalette(
 ): PearArtworkPalette {
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
-    val cacheKey = data.toString()
+    val cacheKey = "v2:" + data.toString()
     var target by remember(cacheKey) { mutableStateOf(pearPaletteLruCache.get(cacheKey) ?: DefaultPearPalette) }
 
     LaunchedEffect(cacheKey) {
@@ -387,9 +387,14 @@ private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
     var fallbackG = 0L
     var fallbackB = 0L
     var chromaticPixels = 0f
+    var darkPixels = 0
+    var bottomEdgeDarkPixels = 0
+    val bottomStartIdx = (dim * (dim * 0.82f).toInt()).coerceIn(0, px.size)
+    val bottomTotal = (px.size - bottomStartIdx).coerceAtLeast(1)
     val hsv = FloatArray(3)
 
-    for (c in px) {
+    for (idx in px.indices) {
+        val c = px[idx]
         val r = (c shr 16) and 0xFF
         val g = (c shr 8) and 0xFF
         val b = c and 0xFF
@@ -401,8 +406,13 @@ private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
         val h = hsv[0]
         val s = hsv[1]
         val v = hsv[2]
-        // Filter out near-black, near-white, and desaturated muddy grays
-        if (v < 0.14f || v > 0.95f || s < 0.16f) continue
+        if (v < 0.14f) {
+            darkPixels++
+            if (idx >= bottomStartIdx) bottomEdgeDarkPixels++
+            continue
+        }
+        // Filter out near-white and desaturated muddy grays
+        if (v > 0.95f || s < 0.16f) continue
 
         val lightnessWeight = 1f - kotlin.math.abs(v - 0.54f).coerceIn(0f, 0.54f)
         val w = (0.35f + s * 0.65f) * (0.45f + lightnessWeight)
@@ -459,6 +469,24 @@ private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
         floatArrayOf(hsv[0], hsv[1].coerceIn(0.38f, 0.85f), hsv[2].coerceIn(0.45f, 0.82f))
     )
     val cleanSeed = Color(cleanTintInt)
+
+    val darkFraction = darkPixels.toFloat() / count.toFloat()
+    val bottomDarkFraction = bottomEdgeDarkPixels.toFloat() / bottomTotal.toFloat()
+    if (darkFraction >= 0.56f || bottomDarkFraction >= 0.72f) {
+        // Black-background studio portraits & dark covers (e.g. Apple Music DJ Mixes):
+        // dissolve seamlessly into true black / ultra-dark charcoal instead of skin-tone brown.
+        val trueBlackBottom = if (bottomDarkFraction >= 0.78f) {
+            Color.Black
+        } else {
+            lerp(Color.Black, seed.darkenTo(0.08f), 0.18f)
+        }
+        val subtleDarkTop = lerp(Color(0xFF141111), seed.darkenTo(0.14f), 0.20f)
+        return PearArtworkPalette(
+            top = subtleDarkTop,
+            bottom = trueBlackBottom,
+            tint = cleanSeed,
+        )
+    }
 
     return PearArtworkPalette(
         top = seed.darkenTo(0.34f),

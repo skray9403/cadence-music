@@ -847,7 +847,7 @@ fun NowPlayingSheet(
                                         .padding(vertical = 12.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    val cardShape = RoundedCornerShape(18.dp)
+                                    val cardShape = RoundedCornerShape(12.dp)
                                     Box(
                                         modifier = artModifier
                                             .fillMaxWidth()

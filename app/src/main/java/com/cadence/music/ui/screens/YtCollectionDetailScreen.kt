@@ -124,9 +124,12 @@ fun YtCollectionDetailScreen(
         val raw = if (palette.tint != Color.White) lerp(baseTint, palette.tint, 0.16f) else baseTint
         val lum = raw.luminance()
         if (isDarkTheme) {
-            // Apple Music Dark Mode: clamp album bgColor into L in [7%, 22%] (Y <= 0.06)
-            if (lum > 0.065f) lerp(raw, Color(0xFF0A0C10), ((lum - 0.05f) / lum.coerceAtLeast(0.01f)).coerceIn(0.35f, 0.78f))
-            else lerp(raw, Color(0xFF0A0C10), 0.24f)
+            // Preserve true black (#000000) for black-background portraits/covers; clamp others into L in [7%, 22%]
+            when {
+                palette.bottom == Color.Black || lum < 0.015f -> Color.Black
+                lum > 0.065f -> lerp(raw, Color(0xFF0A0C10), ((lum - 0.05f) / lum.coerceAtLeast(0.01f)).coerceIn(0.35f, 0.78f))
+                else -> lerp(raw, Color(0xFF0A0C10), 0.24f)
+            }
         } else {
             // Apple Music Light Mode: avoid low-contrast middle band (Y in 0.27..0.62)
             when {
@@ -769,40 +772,35 @@ fun YtCollectionDetailScreen(
                 key = { idx, t -> "${t.id}_$idx" },
             ) { index, track ->
                 val isActive = track.id == activeTrackId
-                val totalTracks = displayTracks.size
-                val rowShape = when {
-                    totalTracks <= 1 -> RoundedCornerShape(20.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                    index == totalTracks - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                    else -> RoundedCornerShape(6.dp)
-                }
-                val rowBg = if (isActive) {
-                    actionCirclePressed
-                } else {
-                    actionCircleBg
-                }
+                val rowShape = RoundedCornerShape(10.dp)
+                val rowBg = if (isActive) actionCircleBg else Color.Transparent
 
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            start = if (isArtist) 16.dp else 12.dp,
-                            end = if (isArtist) 16.dp else 12.dp,
-                            top = if (index > 0) 2.dp else 0.dp,
-                        ),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
+                    if (index > 0) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(
+                                start = if (isArtist) 74.dp else 44.dp,
+                                end = 16.dp,
+                            ),
+                            thickness = 0.5.dp,
+                            color = primaryInk.copy(alpha = 0.10f),
+                        )
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = if (isActive) 8.dp else 0.dp)
                             .tactilePress(0.98f)
                             .clip(rowShape)
                             .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
                             .padding(
-                                start = if (isArtist) 14.dp else 12.dp,
-                                end = 4.dp,
-                                top = if (isArtist) 9.dp else 10.dp,
-                                bottom = if (isArtist) 9.dp else 10.dp,
+                                start = if (isActive) 8.dp else 16.dp,
+                                end = if (isActive) 4.dp else 8.dp,
+                                top = 9.dp,
+                                bottom = 9.dp,
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
