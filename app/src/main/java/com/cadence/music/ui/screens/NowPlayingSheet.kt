@@ -1131,7 +1131,7 @@ fun NowPlayingSheet(
                                     CircleButton(
                                         icon = Icons.Rounded.OpenInFull,
                                         description = "Expand full-screen player",
-                                        onClick = { onExpandFromSidePane() },
+                                        onClick = { onExpandFromSidePane?.invoke() },
                                     )
                                     Box {
                                         CircleButton(
