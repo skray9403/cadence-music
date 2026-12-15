@@ -1,6 +1,7 @@
 package com.cadence.music.ui.screens
 import kotlin.math.roundToInt
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
+import com.cadence.music.ui.theme.tactilePress
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import coil3.compose.AsyncImage
@@ -297,6 +298,7 @@ fun LibraryScreen(
                 Box(
                     modifier = Modifier
                         .size(42.dp)
+                        .tactilePress(0.90f)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
                         .border(

@@ -194,7 +194,12 @@ private class TactilePressNode(
 
     private fun animateScaleTo(target: Float) {
         if (!isAttached) return
-        val spec = currentValueOf(LocalCadenceMotion).fastSpatial<Float>()
+        val reduced = currentValueOf(LocalCadenceMotion).reducedMotion
+        val spec: SpringSpec<Float> = if (reduced) {
+            spring(dampingRatio = 1.0f, stiffness = 4000f)
+        } else {
+            spring(dampingRatio = 0.62f, stiffness = 900f)
+        }
         animJob?.cancel()
         animJob = coroutineScope.launch {
             scale.animateTo(target, spec)

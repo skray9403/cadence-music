@@ -25,6 +25,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.cadence.music.data.PreferencesRepository
 import com.cadence.music.ui.theme.tactilePress
+import com.cadence.music.ui.theme.LocalCadenceMotion
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedContent
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -186,6 +193,25 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface),
     ) {
+    val settingsMotion = LocalCadenceMotion.current
+    AnimatedContent(
+        targetState = activePage,
+        transitionSpec = {
+            val forward = targetState != SettingsSubPage.HUB
+            val enterSlide = slideInHorizontally(animationSpec = settingsMotion.defaultSpatial()) { w ->
+                if (forward) (w * 0.16f).toInt() else -(w * 0.16f).toInt()
+            }
+            val exitSlide = slideOutHorizontally(animationSpec = settingsMotion.defaultSpatial()) { w ->
+                if (forward) -(w * 0.10f).toInt() else (w * 0.10f).toInt()
+            }
+            (enterSlide + fadeIn(settingsMotion.fastEffects())) togetherWith
+                (exitSlide + fadeOut(settingsMotion.fastEffects()))
+        },
+        modifier = Modifier.fillMaxSize(),
+        label = "settingsSubPage",
+    ) { currentPage ->
+    @Suppress("NAME_SHADOWING")
+    val activePage = currentPage
     val settingsListState = rememberLazyListState()
     LazyColumn(
         state = settingsListState,
@@ -359,6 +385,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
+                                    .tactilePress(0.95f)
                                     .border(
                                         width = 1.dp,
                                         color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
@@ -1666,6 +1693,7 @@ fun SettingsScreen(
         }
         }
     }
+    }
 
     Box(
         modifier = Modifier
@@ -1718,6 +1746,7 @@ private fun SettingsHubCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         modifier = Modifier
             .fillMaxWidth()
+            .tactilePress(0.97f)
             .clip(shape)
             .clickable(onClick = onClick),
     ) {

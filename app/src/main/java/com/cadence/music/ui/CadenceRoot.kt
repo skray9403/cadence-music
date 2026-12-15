@@ -17,6 +17,9 @@ import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideInHorizontally
 import com.cadence.music.ui.theme.PredictiveBackContainer
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -166,6 +169,7 @@ fun CadenceRoot(
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    var isLandscapeExpanded by rememberSaveable { mutableStateOf(false) }
     var activeAlbumDetailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
 
@@ -273,7 +277,11 @@ fun CadenceRoot(
                     scrollConnection = scrollConnection,
                     bottomInsetPadding = bottomDockClearance,
                     onQueryChange = viewModel::setSearchQuery,
-                    onPlayTrack = viewModel::playTrack,
+                    onPlayTrack = { track ->
+                        viewModel.playTrack(track)
+                        navigator.goBack()
+                        isLandscapeExpanded = true
+                    },
                     onDownloadTrack = viewModel::downloadTrack,
                     onOpenYtCollection = viewModel::openYtCollection,
                     onSelectLocalAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },
@@ -318,54 +326,64 @@ fun CadenceRoot(
         color = MaterialTheme.colorScheme.surface,
     ) {
         if (isExpandedWidth) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                NavigationRail(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
-                        NavigationRailItem(
-                            selected = navState.topLevelRoute == dest.route,
-                            onClick = { navigator.navigate(dest.route) },
-                            icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label) },
+            BackHandler(enabled = isLandscapeExpanded) { isLandscapeExpanded = false }
+            Box(modifier = Modifier.fillMaxSize()) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
+                            NavigationRailItem(
+                                selected = navState.topLevelRoute == dest.route,
+                                onClick = { navigator.navigate(dest.route) },
+                                icon = { Icon(dest.icon, contentDescription = dest.label) },
+                                label = { Text(dest.label) },
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        NavDisplay(
+                            entries = navState.toDecoratedEntries(entryProvider),
+                            onBack = navigator::goBack,
+                            transitionSpec = {
+                                (fadeIn(motion.fastEffects()) + slideInHorizontally(motion.defaultSpatial()) { (it * 0.08f).toInt() }) togetherWith
+                                    (fadeOut(motion.fastEffects()) + slideOutHorizontally(motion.defaultSpatial()) { -(it * 0.05f).toInt() })
+                            },
+                            popTransitionSpec = {
+                                (fadeIn(motion.fastEffects()) + slideInHorizontally(motion.defaultSpatial()) { -(it * 0.06f).toInt() }) togetherWith
+                                    (fadeOut(motion.fastEffects()) + slideOutHorizontally(motion.defaultSpatial()) { (it * 0.08f).toInt() })
+                            },
                         )
                     }
-                }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    NavDisplay(
-                        entries = navState.toDecoratedEntries(entryProvider),
-                        onBack = navigator::goBack,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .width(360.dp)
-                        .fillMaxHeight()
-                        .background(Color.Black),
-                ) {
-                    NowPlayingSheet(
-                        uiState = uiState,
-                        playbackPositionFlow = viewModel.playbackPosition,
-                        isTabletop = false,
-                        onDismiss = {},
-                        onTogglePlayPause = viewModel::togglePlayPause,
-                        onSkipNext = viewModel::skipNext,
-                        onSkipPrevious = viewModel::skipPrevious,
-                        onSeek = viewModel::seekTo,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onToggleShuffle = viewModel::toggleShuffle,
-                        onCycleRepeat = viewModel::cycleRepeatMode,
-                        onPlayTrack = viewModel::playTrack,
-                        onTogglePronunciation = viewModel::togglePronunciation,
-                        onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
-                        onEditLyricLine = viewModel::editLyricLine,
-                        onResetLyricsEdits = viewModel::resetLyricsEdits,
-                        onExportLyrics = viewModel::exportCurrentLyrics,
-                        onDownloadTrack = viewModel::downloadTrack,
-                        onNectarSelectPeer = viewModel::nectarSelectPeer,
-                        onNectarReturnToPhone = viewModel::nectarReturnToPhone,
-                        onNectarRescan = viewModel::nectarRescan,
-                        onNectarManualConnect = viewModel::nectarManualConnect,
+                    Box(
+                        modifier = Modifier
+                            .width(360.dp)
+                            .fillMaxHeight()
+                            .background(Color.Black),
+                    ) {
+                        NowPlayingSheet(
+                            uiState = uiState,
+                            playbackPositionFlow = viewModel.playbackPosition,
+                            isTabletop = false,
+                            onDismiss = {},
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onSeek = viewModel::seekTo,
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onToggleShuffle = viewModel::toggleShuffle,
+                            onCycleRepeat = viewModel::cycleRepeatMode,
+                            onPlayTrack = viewModel::playTrack,
+                            onTogglePronunciation = viewModel::togglePronunciation,
+                            onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
+                            onEditLyricLine = viewModel::editLyricLine,
+                            onResetLyricsEdits = viewModel::resetLyricsEdits,
+                            onExportLyrics = viewModel::exportCurrentLyrics,
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onNectarSelectPeer = viewModel::nectarSelectPeer,
+                            onNectarReturnToPhone = viewModel::nectarReturnToPhone,
+                            onNectarRescan = viewModel::nectarRescan,
+                            onNectarManualConnect = viewModel::nectarManualConnect,
                             onSetSleepTimer = viewModel::setSleepTimer,
                             onSetSpeedPitch = viewModel::setPlaybackSpeedPitch,
                             onToggleAutoplayInfinity = viewModel::setAutoplayInfinity,
@@ -373,7 +391,55 @@ fun CadenceRoot(
                             onRemoveFromQueue = viewModel::removeFromQueue,
                             onStartSongRadio = viewModel::startSongRadio,
                             onSetVocalReduction = viewModel::setVocalReduction,
-                    )
+                            onExpandFromSidePane = {
+                                if (uiState.currentTrack != null) isLandscapeExpanded = true
+                            },
+                        )
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = isLandscapeExpanded && uiState.currentTrack != null,
+                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
+                ) {
+                    PredictiveBackContainer(
+                        enabled = isLandscapeExpanded,
+                        onBack = { isLandscapeExpanded = false },
+                    ) {
+                        NowPlayingSheet(
+                            uiState = uiState,
+                            playbackPositionFlow = viewModel.playbackPosition,
+                            isTabletop = false,
+                            onDismiss = { isLandscapeExpanded = false },
+                            onTogglePlayPause = viewModel::togglePlayPause,
+                            onSkipNext = viewModel::skipNext,
+                            onSkipPrevious = viewModel::skipPrevious,
+                            onSeek = viewModel::seekTo,
+                            onToggleFavorite = viewModel::toggleFavorite,
+                            onToggleShuffle = viewModel::toggleShuffle,
+                            onCycleRepeat = viewModel::cycleRepeatMode,
+                            onPlayTrack = viewModel::playTrack,
+                            onTogglePronunciation = viewModel::togglePronunciation,
+                            onNudgeLyricsOffset = viewModel::nudgeLyricsOffset,
+                            onEditLyricLine = viewModel::editLyricLine,
+                            onResetLyricsEdits = viewModel::resetLyricsEdits,
+                            onExportLyrics = viewModel::exportCurrentLyrics,
+                            onDownloadTrack = viewModel::downloadTrack,
+                            onNectarSelectPeer = viewModel::nectarSelectPeer,
+                            onNectarReturnToPhone = viewModel::nectarReturnToPhone,
+                            onNectarRescan = viewModel::nectarRescan,
+                            onNectarManualConnect = viewModel::nectarManualConnect,
+                            onSetSleepTimer = viewModel::setSleepTimer,
+                            onSetSpeedPitch = viewModel::setPlaybackSpeedPitch,
+                            onToggleAutoplayInfinity = viewModel::setAutoplayInfinity,
+                            onMoveQueueItem = viewModel::moveQueueItem,
+                            onRemoveFromQueue = viewModel::removeFromQueue,
+                            onStartSongRadio = viewModel::startSongRadio,
+                            onSetVocalReduction = viewModel::setVocalReduction,
+                            isLandscapeFullscreen = true,
+                        )
+                    }
                 }
             }
         } else {
@@ -580,6 +646,7 @@ fun CadenceRoot(
                                 onQueryChange = viewModel::setSearchQuery,
                                 onPlayTrack = { track ->
                                     viewModel.playTrack(track)
+                                    expandPlayer()
                                 },
                                 onDownloadTrack = viewModel::downloadTrack,
                                 onOpenYtCollection = { browseId ->

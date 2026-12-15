@@ -34,6 +34,7 @@ import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -287,6 +288,8 @@ fun NowPlayingSheet(
     onRemoveFromQueue: (Track) -> Unit = {},
     onStartSongRadio: (Track) -> Unit = {},
     onSetVocalReduction: (Float) -> Unit = {},
+    isLandscapeFullscreen: Boolean = false,
+    onExpandFromSidePane: (() -> Unit)? = null,
 ) {
     val current = uiState.currentTrack ?: return
     val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
@@ -391,16 +394,19 @@ fun NowPlayingSheet(
                 artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
             )
 
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+            val isCompactSidePane = !isLandscapeFullscreen && maxHeight < 520.dp
             Column(
                 Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 24.dp),
+                    .padding(horizontal = if (isLandscapeFullscreen) 28.dp else if (isCompactSidePane) 16.dp else 24.dp),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (isLandscapeFullscreen) Modifier.clickable { onDismiss() } else Modifier)
                         .padding(top = 6.dp, bottom = 2.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -433,7 +439,354 @@ fun NowPlayingSheet(
                 ) { panel ->
                     val headerArt = if (mode != PanelMode.Artwork) artModifier else Modifier
                     when (panel) {
-                        PanelMode.Artwork -> Column(Modifier.fillMaxSize()) {
+                        PanelMode.Artwork -> if (isLandscapeFullscreen) {
+                            val context = LocalContext.current
+                            val hasMotionHero = !current.motionPosterUrl.isNullOrBlank()
+                            val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
+                            val cardRequest = remember(artData) {
+                                ImageRequest.Builder(context)
+                                    .data(artData)
+                                    .size(1080)
+                                    .transformations(TrimBlackBarsTransformation())
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            var lastCardPainter by remember { mutableStateOf<Painter?>(null) }
+                            var showMoreMenu by remember { mutableStateOf(false) }
+                            val scrubberPosState = playbackPositionFlow.collectAsStateWithLifecycle()
+                            val scrubberDurationMs by remember(current.durationMs) {
+                                derivedStateOf { scrubberPosState.value.durationMs.coerceAtLeast(current.durationMs) }
+                            }
+                            val liveLyricPreview = remember(uiState.lyricsDoc, scrubberPosState.value.positionMs) {
+                                val doc = uiState.lyricsDoc
+                                if (doc == null || !doc.isSynced || doc.lines.isEmpty()) null
+                                else {
+                                    val pos = scrubberPosState.value.positionMs + doc.offsetMs
+                                    doc.lines.lastOrNull { !it.isInterlude && it.text.isNotBlank() && it.startMs <= pos }?.text
+                                }
+                            }
+                            val outputDeviceLabel = when {
+                                uiState.nectarLink.activePeer != null -> uiState.nectarLink.activePeer.displayName
+                                uiState.usbAudio.connectedDeviceName != null -> uiState.usbAudio.connectedDeviceName
+                                else -> "This phone"
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(vertical = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(28.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                // Left Column: Large square artwork + codec + utility row (Lyrics | Output | Queue)
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.45f)
+                                        .fillMaxHeight(),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    if (!hasMotionHero) {
+                                        val cardShape = RoundedCornerShape(18.dp)
+                                        Box(
+                                            modifier = artModifier
+                                                .weight(1f, fill = false)
+                                                .aspectRatio(1f)
+                                                .shadow(22.dp, shape = cardShape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
+                                                .clip(cardShape)
+                                                .background(palette.top),
+                                        ) {
+                                            AsyncImage(
+                                                model = cardRequest,
+                                                contentDescription = current.title,
+                                                placeholder = lastCardPainter,
+                                                error = lastCardPainter,
+                                                onSuccess = { lastCardPainter = it.painter },
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.BottomCenter)
+                                                    .padding(bottom = 8.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.42f))
+                                                    .clickable { showSignalPathSheet = true }
+                                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                                            ) {
+                                                Text(
+                                                    text = resolvedCodecBadge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = Color.White.copy(alpha = 0.92f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
+                                        ToggleIcon(
+                                            icon = Icons.Rounded.FormatQuote,
+                                            description = "Lyrics",
+                                            active = false,
+                                            accentColor = albumAccent,
+                                            dimmed = !uiState.isLoadingLyrics && !hasAnyLyrics,
+                                        ) {
+                                            mode = PanelMode.Lyrics
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = Color.White.copy(alpha = 0.14f),
+                                                modifier = Modifier
+                                                    .tactilePress(0.95f)
+                                                    .clip(CircleShape)
+                                                    .clickable { showNectarLinkSheet = true },
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.SpeakerGroup, contentDescription = "Output", tint = Color.White, modifier = Modifier.size(18.dp))
+                                                    Text(
+                                                        text = outputDeviceLabel,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = Color.White.copy(alpha = 0.9f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        ToggleIcon(
+                                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                            description = "Playing next",
+                                            active = showQueueSheet,
+                                            accentColor = albumAccent,
+                                        ) {
+                                            showQueueSheet = !showQueueSheet
+                                        }
+                                    }
+                                }
+
+                                // Right Column: Title + More, Live Lyric, Scrubber, Transport, Shuffle/Repeat
+                                Column(
+                                    modifier = Modifier
+                                        .weight(0.55f)
+                                        .fillMaxHeight(),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    TitleRow(
+                                        track = current,
+                                        isFavorite = isFavorite,
+                                        dlProgress = dlProgress,
+                                        isDownloaded = isDownloaded,
+                                        onFavorite = { onToggleFavorite(current.id) },
+                                        onDownload = { onDownloadTrack(current) },
+                                        onArtistClick = { onGoToArtist(current) },
+                                        onMore = { showMoreMenu = true },
+                                        moreMenuContent = {
+                                            if (showMoreMenu) {
+                                                ModalBottomSheet(
+                                                    onDismissRequest = { showMoreMenu = false },
+                                                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                                    containerColor = Color(0xFF1A1A22),
+                                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                                ) {
+                                                    Column(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .navigationBarsPadding()
+                                                            .padding(horizontal = 20.dp)
+                                                            .padding(bottom = 24.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                    ) {
+                                                        MoreSheetRow(
+                                                            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                            title = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                                                            subtitle = current.title,
+                                                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                            onClick = { showMoreMenu = false; onToggleFavorite(current.id) },
+                                                        )
+                                                        MoreSheetRow(
+                                                            icon = Icons.Rounded.Radio,
+                                                            title = "Start song radio",
+                                                            subtitle = "Build mix from ${current.artist}",
+                                                            shape = RoundedCornerShape(6.dp),
+                                                            onClick = { showMoreMenu = false; onStartSongRadio(current) },
+                                                        )
+                                                        MoreSheetRow(
+                                                            icon = Icons.Rounded.GraphicEq,
+                                                            title = "Signal path & audio",
+                                                            subtitle = resolvedCodecBadge,
+                                                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                                            onClick = { showMoreMenu = false; showSignalPathSheet = true },
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                    )
+                                    if (!liveLyricPreview.isNullOrBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(
+                                            text = liveLyricPreview,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { mode = PanelMode.Lyrics },
+                                        )
+                                    }
+                                    Spacer(Modifier.height(14.dp))
+                                    Scrubber(
+                                        positionProvider = { scrubberPosState.value.positionMs },
+                                        durationMs = scrubberDurationMs,
+                                        onSeek = { onSeek(it) },
+                                        badge = resolvedCodecBadge,
+                                        onBadgeClick = { showSignalPathSheet = true },
+                                    )
+                                    Spacer(Modifier.height(20.dp))
+                                    Transport(
+                                        isPlaying = uiState.isPlaying,
+                                        onPrevious = onSkipPrevious,
+                                        onToggle = onTogglePlayPause,
+                                        onNext = onSkipNext,
+                                    )
+                                    Spacer(Modifier.height(14.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.End,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        ToggleIcon(
+                                            icon = Icons.Rounded.Shuffle,
+                                            description = "Shuffle",
+                                            active = uiState.isShuffleEnabled,
+                                            accentColor = albumAccent,
+                                            onClick = onToggleShuffle,
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        ToggleIcon(
+                                            icon = if (uiState.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                            description = "Repeat",
+                                            active = uiState.repeatMode != RepeatMode.OFF,
+                                            accentColor = albumAccent,
+                                            onClick = onCycleRepeat,
+                                        )
+                                    }
+                                }
+                            }
+                        } else if (isCompactSidePane) {
+                            val context = LocalContext.current
+                            val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
+                            val cardRequest = remember(artData) {
+                                ImageRequest.Builder(context)
+                                    .data(artData)
+                                    .size(320)
+                                    .transformations(TrimBlackBarsTransformation())
+                                    .crossfade(true)
+                                    .build()
+                            }
+                            var showMoreMenu by remember { mutableStateOf(false) }
+                            Column(
+                                modifier = Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable { onExpandFromSidePane?.invoke() }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    AsyncImage(
+                                        model = cardRequest,
+                                        contentDescription = current.title,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = artModifier
+                                            .size(64.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(palette.top),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = current.title,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = current.artist,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Color.White.copy(alpha = 0.72f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (onExpandFromSidePane != null) {
+                                        CircleButton(
+                                            icon = Icons.Rounded.OpenInFull,
+                                            description = "Expand player",
+                                            onClick = onExpandFromSidePane,
+                                        )
+                                    }
+                                    CircleButton(
+                                        icon = Icons.Rounded.MoreHoriz,
+                                        description = "More options",
+                                        onClick = { showMoreMenu = true },
+                                    )
+                                }
+                                if (showMoreMenu) {
+                                    ModalBottomSheet(
+                                        onDismissRequest = { showMoreMenu = false },
+                                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                                        containerColor = Color(0xFF1A1A22),
+                                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .navigationBarsPadding()
+                                                .padding(horizontal = 20.dp)
+                                                .padding(bottom = 24.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        ) {
+                                            MoreSheetRow(
+                                                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                title = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
+                                                subtitle = current.title,
+                                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                onClick = { showMoreMenu = false; onToggleFavorite(current.id) },
+                                            )
+                                            MoreSheetRow(
+                                                icon = Icons.Rounded.GraphicEq,
+                                                title = "Signal path & audio",
+                                                subtitle = resolvedCodecBadge,
+                                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                                onClick = { showMoreMenu = false; showSignalPathSheet = true },
+                                            )
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.weight(1f))
+                            }
+                        } else Column(Modifier.fillMaxSize()) {
                             val context = LocalContext.current
                             val hasMotionHero = !current.motionPosterUrl.isNullOrBlank()
                             if (hasMotionHero) {
@@ -887,7 +1240,7 @@ fun NowPlayingSheet(
                     }
                 }
 
-                val showBottomDeck = !(mode == PanelMode.Lyrics && lyricsFull)
+                val showBottomDeck = !(mode == PanelMode.Lyrics && lyricsFull) && !(isLandscapeFullscreen && mode == PanelMode.Artwork)
                 AnimatedVisibility(
                     visible = showBottomDeck,
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
@@ -969,7 +1322,7 @@ fun NowPlayingSheet(
                             },
                             onBadgeClick = { showSignalPathSheet = true },
                         )
-                        Spacer(Modifier.height(56.dp))
+                        Spacer(Modifier.height(if (isCompactSidePane) 14.dp else 56.dp))
                         Transport(
                             isPlaying = uiState.isPlaying,
                             onPrevious = {
@@ -985,7 +1338,7 @@ fun NowPlayingSheet(
                                 onSkipNext()
                             },
                         )
-                        Spacer(Modifier.height(58.dp))
+                        Spacer(Modifier.height(if (isCompactSidePane) 14.dp else 58.dp))
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceAround,
@@ -1024,9 +1377,10 @@ fun NowPlayingSheet(
                                 showQueueSheet = !showQueueSheet
                             }
                         }
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(if (isCompactSidePane) 8.dp else 26.dp))
                     }
                 }
+            }
             }
 
             if (showSignalPathSheet) {
