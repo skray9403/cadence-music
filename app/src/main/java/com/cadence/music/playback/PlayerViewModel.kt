@@ -186,7 +186,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CadencePlaybackBridge.favoritesSnapshot = st.tracks.filter { it.id in st.favoriteIds }
                 CadencePlaybackBridge.downloadsSnapshot = st.downloadedTracks
                 cur?.ytVideoId?.let { vid -> CadencePlaybackBridge.trackMetadataByVideoId[vid] = cur }
-                st.queue.forEach { qt -> qt.ytVideoId?.let { vid -> CadencePlaybackBridge.trackMetadataByVideoId[vid] = qt } }
+                st.ytQueue.forEach { qt -> qt.ytVideoId?.let { vid -> CadencePlaybackBridge.trackMetadataByVideoId[vid] = qt } }
                 CadencePlaybackBridge.publish(
                     track = cur,
                     isPlaying = st.isPlaying,
