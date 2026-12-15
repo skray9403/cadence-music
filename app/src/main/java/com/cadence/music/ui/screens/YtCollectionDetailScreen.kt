@@ -62,12 +62,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -801,13 +803,12 @@ fun YtCollectionDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(detail.albums, key = { it.browseId }) { album ->
-                            SubCollectionCard(
-                                item = album,
-                                primaryInk = primaryInk,
-                                secondaryInk = secondaryInk,
-                                placeholderBg = actionCircleBg,
-                                onClick = { onOpenSubCollection(album.browseId) },
-                            )
+                            CompositionLocalProvider(LocalContentColor provides primaryInk) {
+                                SubCollectionCard(
+                                    item = album,
+                                    onClick = { onOpenSubCollection(album.browseId) },
+                                )
+                            }
                         }
                     }
                 }
@@ -1092,11 +1093,11 @@ fun YtCollectionDetailScreen(
 @Composable
 private fun SubCollectionCard(
     item: YtCollection,
-    primaryInk: Color = Color.White,
-    secondaryInk: Color = Color.White.copy(alpha = 0.62f),
-    placeholderBg: Color = Color.White.copy(alpha = 0.08f),
     onClick: () -> Unit,
 ) {
+    val primaryInk = LocalContentColor.current
+    val secondaryInk = if (primaryInk == Color.Black) Color.Black.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.90f)
+    val placeholderBg = primaryInk.copy(alpha = 0.09f)
     Column(
         modifier = Modifier
             .width(168.dp)
