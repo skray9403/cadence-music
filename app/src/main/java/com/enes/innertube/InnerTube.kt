@@ -723,7 +723,9 @@ object InnerTube {
     suspend fun findMusicVideoUrl(title: String, artist: String, preferredVideoId: String? = null): Pair<String, String>? {
         val query = listOf(title, artist, "official music video").filter { it.isNotBlank() }.joinToString(" ")
         val searchHitId = runCatching {
-            searchSongs(query).firstOrNull()?.videoId
+            searchFiltered(query, SearchFilter.Videos).items
+                .filterIsInstance<SongItem>()
+                .firstOrNull()?.id
         }.getOrNull()
         val ids = listOfNotNull(searchHitId, preferredVideoId).distinct()
         for (id in ids) {
