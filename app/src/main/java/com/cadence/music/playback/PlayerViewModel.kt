@@ -318,6 +318,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     manager.getRecommendedSongs(20).map { it.toAppleCadenceTrack() }
                 }.getOrDefault(emptyList())
             }
+            val shelvesDeferred = async {
+                runCatching {
+                    manager.getHomeShelves { it.toAppleCadenceTrack() }
+                }.getOrDefault(emptyList())
+            }
             runCatching {
                 manager.getLibraryPlaylists().map { playlist ->
                     AppleMusicLibraryPlaylist(
@@ -325,14 +330,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         name = playlist.name,
                         trackCount = playlist.trackCount,
                         isLibrary = playlist.isLibrary,
+                        artworkUrl = playlist.artworkUrl(600),
                     )
                 }
             }.onSuccess { playlists ->
                 val recs = recsDeferred.await()
+                val appleShelves = shelvesDeferred.await()
                 _uiState.update {
                     it.copy(
                         appleMusicPlaylists = playlists,
                         appleMusicRecommendedTracks = recs,
+                        appleHomeShelves = appleShelves,
                         isLoadingAppleMusicLibrary = false,
                         appleMusicLibraryError = null,
                     )
@@ -446,6 +454,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update {
                 it.copy(
                     appleSearchResults = emptyList(),
+                    appleSearchArtists = emptyList(),
+                    appleSearchAlbums = emptyList(),
+                    appleDirectSearchPlaylists = emptyList(),
                     appleLibrarySearchResults = emptyList(),
                     isSearchingAppleMusic = false,
                 )
@@ -455,9 +466,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         appleMusicSearchJob = viewModelScope.launch {
             delay(250L)
             _uiState.update { it.copy(isSearchingAppleMusic = true) }
-            val results = runCatching {
-                manager.searchCatalogSongs(query, 12).map { it.toAppleCadenceTrack() }
-            }.getOrDefault(emptyList())
+            val catalog = runCatching {
+                manager.searchCatalogAll(query, 12)
+            }.getOrNull()
+            val results = catalog?.songs?.map { it.toAppleCadenceTrack() }.orEmpty()
             val libraryResults = if (_uiState.value.isAppleMusicConnected) {
                 runCatching {
                     manager.searchLibrarySongs(query, 12).map { it.toAppleCadenceTrack() }
@@ -469,6 +481,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update {
                     it.copy(
                         appleSearchResults = results,
+                        appleSearchArtists = catalog?.artists.orEmpty(),
+                        appleSearchAlbums = catalog?.albums.orEmpty(),
+                        appleDirectSearchPlaylists = catalog?.playlists.orEmpty(),
                         appleLibrarySearchResults = libraryResults,
                         isSearchingAppleMusic = false,
                     )
@@ -606,6 +621,47 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun openYtCollection(browseId: String) {
+        if (browseId.startsWith("APPLE_CAT_PL:") || browseId.startsWith("APPLE_CAT_ALB:") || browseId.startsWith("APPLE_CAT_ART:")) {
+            val manager = appleMusicDirectManager
+            val stateNow = _uiState.value
+            val cachedCard = (stateNow.appleHomeShelves.flatMap { it.collections } +
+                stateNow.appleSearchArtists +
+                stateNow.appleSearchAlbums +
+                stateNow.appleDirectSearchPlaylists)
+                .firstOrNull { it.browseId == browseId }
+            val kindType = when {
+                browseId.startsWith("APPLE_CAT_ART:") -> "ARTIST"
+                browseId.startsWith("APPLE_CAT_ALB:") -> "ALBUM"
+                else -> "PLAYLIST"
+            }
+            viewModelScope.launch {
+                _uiState.update {
+                    it.copy(
+                        isLoadingYtBrowse = true,
+                        activeYtCollection = YtCollectionDetail(
+                            browseId = browseId,
+                            title = cachedCard?.title ?: "Loading…",
+                            subtitle = cachedCard?.subtitle ?: "Apple Music",
+                            meta = "Apple Music",
+                            artUri = cachedCard?.artUri,
+                            type = kindType,
+                        ),
+                    )
+                }
+                val detail = if (manager != null && manager.isReadyForCatalog) {
+                    runCatching {
+                        manager.getCatalogCollectionDetail(browseId, cachedCard) { it.toAppleCadenceTrack() }
+                    }.getOrNull()
+                } else null
+                _uiState.update {
+                    it.copy(
+                        activeYtCollection = detail ?: it.activeYtCollection,
+                        isLoadingYtBrowse = false,
+                    )
+                }
+            }
+            return
+        }
         if (browseId.startsWith("APPLE_LIB_PL:") || browseId.startsWith("APPLE_LIB_ALB:")) {
             val isAlbum = browseId.startsWith("APPLE_LIB_ALB:")
             val plId = browseId.removePrefix("APPLE_LIB_PL:").removePrefix("APPLE_LIB_ALB:")

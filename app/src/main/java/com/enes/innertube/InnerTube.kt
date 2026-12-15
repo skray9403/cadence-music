@@ -678,6 +678,61 @@ object InnerTube {
         return null
     }
 
+
+    /** Resolve a direct MP4 video stream URL (url to userAgent) for muted synced Music Video playback. */
+    suspend fun resolveVideoStream(videoId: String): Pair<String, String>? {
+        for (yt in PLAYER_CLIENTS) {
+            val res = try {
+                post("$YT_API/player", yt, buildJsonObject {
+                    put("videoId", videoId)
+                    put("contentCheckOk", true)
+                    put("racyCheckOk", true)
+                })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                continue
+            }
+            if (res.obj("playabilityStatus")?.str("status") != "OK") continue
+            val streaming = res.obj("streamingData") ?: continue
+            val adaptive = (streaming["adaptiveFormats"] as? JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }
+                .filter {
+                    val mime = it.str("mimeType").orEmpty()
+                    mime.startsWith("video/mp4") && it.str("url") != null
+                }
+            val muxed = (streaming["formats"] as? JsonArray).orEmpty()
+                .mapNotNull { it as? JsonObject }
+                .filter {
+                    val mime = it.str("mimeType").orEmpty()
+                    mime.startsWith("video/mp4") && it.str("url") != null
+                }
+            val candidates = (adaptive + muxed)
+            val best = candidates
+                .filter { (it.str("height")?.toIntOrNull() ?: 0) <= 1080 }
+                .maxByOrNull { it.str("height")?.toIntOrNull() ?: it.str("bitrate")?.toIntOrNull() ?: 0 }
+                ?: candidates.firstOrNull()
+                ?: continue
+            val url = best.str("url") ?: continue
+            return url to yt.userAgent
+        }
+        return null
+    }
+
+    /** Find and resolve an official music video MP4 stream for any track (Apple Music, YT Music, or Local). */
+    suspend fun findMusicVideoUrl(title: String, artist: String, preferredVideoId: String? = null): Pair<String, String>? {
+        val query = listOf(title, artist, "official music video").filter { it.isNotBlank() }.joinToString(" ")
+        val searchHitId = runCatching {
+            searchSongs(query).firstOrNull()?.videoId
+        }.getOrNull()
+        val ids = listOfNotNull(searchHitId, preferredVideoId).distinct()
+        for (id in ids) {
+            val resolved = runCatching { resolveVideoStream(id) }.getOrNull()
+            if (resolved != null) return resolved
+        }
+        return null
+    }
+
     /** Track loudness (dB) from the format, or the player's audio config. */
     fun loudnessOf(res: JsonObject, format: JsonObject): Float? =
         format.str("loudnessDb")?.toFloatOrNull()

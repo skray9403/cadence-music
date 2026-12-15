@@ -1,6 +1,11 @@
 package com.cadence.music.applemusic
 
+import com.cadence.music.model.Track
+import com.cadence.music.model.YtCollection
+import com.cadence.music.model.YtCollectionDetail
+import com.cadence.music.model.YtShelf
 import com.druware.musickit.MusicPlaylist
+import com.druware.musickit.artworkUrl
 import com.druware.musickit.MusicSong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -23,6 +28,13 @@ import java.net.URLEncoder
 data class AppleMusicCookieAccount(
     val storefront: String,
     val subscriptionActive: Boolean?,
+)
+
+data class AppleCatalogSearchResult(
+    val artists: List<YtCollection> = emptyList(),
+    val albums: List<YtCollection> = emptyList(),
+    val playlists: List<YtCollection> = emptyList(),
+    val songs: List<MusicSong> = emptyList(),
 )
 
 /**
@@ -62,6 +74,210 @@ class AppleMusicMusicDlApiClient(
             ?.get("songs")?.jsonObject?.get("data")?.jsonArray
         return data?.mapNotNull { parseSong(it, isLibrary = false) }.orEmpty()
     }
+
+    suspend fun searchCatalogAll(
+        userToken: String,
+        storefront: String,
+        query: String,
+        limit: Int = 12,
+    ): AppleCatalogSearchResult {
+        require(query.isNotBlank())
+        val body = getJson(
+            "/v1/catalog/$storefront/search",
+            userToken,
+            mapOf(
+                "term" to query,
+                "types" to "artists,albums,playlists,songs",
+                "limit" to limit.coerceIn(1, 25).toString(),
+            ),
+        )
+        val results = body["results"]?.jsonObject ?: return AppleCatalogSearchResult()
+        val artists = results["artists"]?.jsonObject?.get("data")?.jsonArray
+            ?.mapNotNull { parseCatalogCollection(it, "ARTIST") }.orEmpty()
+        val albums = results["albums"]?.jsonObject?.get("data")?.jsonArray
+            ?.mapNotNull { parseCatalogCollection(it, "ALBUM") }.orEmpty()
+        val playlists = results["playlists"]?.jsonObject?.get("data")?.jsonArray
+            ?.mapNotNull { parseCatalogCollection(it, "PLAYLIST") }.orEmpty()
+        val songs = results["songs"]?.jsonObject?.get("data")?.jsonArray
+            ?.mapNotNull { parseSong(it, isLibrary = false) }.orEmpty()
+        return AppleCatalogSearchResult(
+            artists = artists,
+            albums = albums,
+            playlists = playlists,
+            songs = songs,
+        )
+    }
+
+    suspend fun getHomeShelves(
+        userToken: String,
+        storefront: String,
+        toTrack: (MusicSong) -> Track,
+    ): List<YtShelf> {
+        val shelves = mutableListOf<YtShelf>()
+        // 1. Personal Apple Music recommendation shelves (Top Picks, Made for You, Stations, Recently Played, etc.)
+        runCatching {
+            val recs = getJson("/v1/me/recommendations", userToken, mapOf("limit" to "12"))
+            recs["data"]?.jsonArray?.forEach { groupElem ->
+                val group = groupElem as? JsonObject ?: return@forEach
+                val attrs = group["attributes"] as? JsonObject
+                val title = (attrs?.get("title") as? JsonObject)
+                    ?.get("stringForDisplay")?.jsonPrimitive?.contentOrNull
+                    ?.takeIf { it.isNotBlank() }
+                    ?: attrs?.get("reason")?.let { (it as? JsonObject)?.get("stringForDisplay")?.jsonPrimitive?.contentOrNull }
+                    ?: return@forEach
+                val contents = group["relationships"]?.jsonObject
+                    ?.get("contents")?.jsonObject
+                    ?.get("data")?.jsonArray ?: return@forEach
+                val cols = contents.mapNotNull { itemElem ->
+                    val obj = itemElem as? JsonObject ?: return@mapNotNull null
+                    val type = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    when (type) {
+                        "albums", "library-albums" -> parseCatalogCollection(obj, "ALBUM")
+                        "playlists", "library-playlists" -> parseCatalogCollection(obj, "PLAYLIST")
+                        "artists" -> parseCatalogCollection(obj, "ARTIST")
+                        else -> null
+                    }
+                }
+                if (cols.isNotEmpty()) {
+                    shelves += YtShelf(title = title, collections = cols)
+                }
+            }
+        }
+        // 2. Apple Music Storefront Charts (Top Playlists, Top Albums, Top Songs)
+        runCatching {
+            val charts = getJson(
+                "/v1/catalog/$storefront/charts",
+                userToken,
+                mapOf("types" to "playlists,albums,songs", "limit" to "12"),
+            )
+            val results = charts["results"]?.jsonObject
+            val topPlaylists = results?.get("playlists")?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("data")?.jsonArray?.mapNotNull { parseCatalogCollection(it, "PLAYLIST") }.orEmpty()
+            if (topPlaylists.isNotEmpty()) {
+                shelves += YtShelf(title = "Top Playlists", collections = topPlaylists)
+            }
+            val topAlbums = results?.get("albums")?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("data")?.jsonArray?.mapNotNull { parseCatalogCollection(it, "ALBUM") }.orEmpty()
+            if (topAlbums.isNotEmpty()) {
+                shelves += YtShelf(title = "Top Albums", collections = topAlbums)
+            }
+            val topSongs = results?.get("songs")?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("data")?.jsonArray?.mapNotNull { parseSong(it, isLibrary = false) }
+                ?.map(toTrack).orEmpty()
+            if (topSongs.isNotEmpty()) {
+                shelves += YtShelf(title = "Top Songs", tracks = topSongs)
+            }
+        }
+        return shelves
+    }
+
+    suspend fun getCatalogCollectionDetail(
+        userToken: String,
+        storefront: String,
+        browseId: String,
+        fallbackCard: YtCollection?,
+        toTrack: (MusicSong) -> Track,
+    ): YtCollectionDetail {
+        val (kind, id) = when {
+            browseId.startsWith("APPLE_CAT_ALB:") -> "ALBUM" to browseId.removePrefix("APPLE_CAT_ALB:")
+            browseId.startsWith("APPLE_CAT_ART:") -> "ARTIST" to browseId.removePrefix("APPLE_CAT_ART:")
+            else -> "PLAYLIST" to browseId.removePrefix("APPLE_CAT_PL:")
+        }
+        return when (kind) {
+            "ALBUM" -> {
+                val json = getJson("/v1/catalog/$storefront/albums/${encodePath(id)}", userToken, mapOf("include" to "tracks"))
+                val item = json["data"]?.jsonArray?.firstOrNull() as? JsonObject
+                val attrs = item?.get("attributes") as? JsonObject
+                val title = attrs?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.title ?: "Album"
+                val subtitle = attrs?.get("artistName")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.subtitle ?: "Apple Music"
+                val art = (attrs?.get("artwork") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+                    ?.replace("{w}", "900")?.replace("{h}", "900") ?: fallbackCard?.artUri
+                val tracks = item?.get("relationships")?.jsonObject?.get("tracks")?.jsonObject
+                    ?.get("data")?.jsonArray?.mapNotNull { parseSong(it, isLibrary = false) }
+                    ?.map(toTrack).orEmpty()
+                YtCollectionDetail(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = subtitle,
+                    meta = "${tracks.size} songs · Apple Music",
+                    artUri = art,
+                    type = "ALBUM",
+                    tracks = tracks,
+                )
+            }
+            "ARTIST" -> {
+                val json = getJson("/v1/catalog/$storefront/artists/${encodePath(id)}", userToken, mapOf("include" to "albums", "views" to "top-songs"))
+                val item = json["data"]?.jsonArray?.firstOrNull() as? JsonObject
+                val attrs = item?.get("attributes") as? JsonObject
+                val title = attrs?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.title ?: "Artist"
+                val art = (attrs?.get("artwork") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+                    ?.replace("{w}", "900")?.replace("{h}", "900") ?: fallbackCard?.artUri
+                val topSongs = item?.get("views")?.jsonObject?.get("top-songs")?.jsonObject
+                    ?.get("data")?.jsonArray?.mapNotNull { parseSong(it, isLibrary = false) }
+                    ?.map(toTrack).orEmpty()
+                val albums = item?.get("relationships")?.jsonObject?.get("albums")?.jsonObject
+                    ?.get("data")?.jsonArray?.mapNotNull { parseCatalogCollection(it, "ALBUM") }.orEmpty()
+                YtCollectionDetail(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = "Artist · Apple Music",
+                    meta = "${topSongs.size} top songs",
+                    artUri = art,
+                    type = "ARTIST",
+                    tracks = topSongs,
+                    albums = albums,
+                )
+            }
+            else -> {
+                val json = getJson("/v1/catalog/$storefront/playlists/${encodePath(id)}", userToken, mapOf("include" to "tracks"))
+                val item = json["data"]?.jsonArray?.firstOrNull() as? JsonObject
+                val attrs = item?.get("attributes") as? JsonObject
+                val title = attrs?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.title ?: "Playlist"
+                val subtitle = attrs?.get("curatorName")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.subtitle ?: "Apple Music"
+                val art = (attrs?.get("artwork") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+                    ?.replace("{w}", "900")?.replace("{h}", "900") ?: fallbackCard?.artUri
+                val tracks = item?.get("relationships")?.jsonObject?.get("tracks")?.jsonObject
+                    ?.get("data")?.jsonArray?.mapNotNull { parseSong(it, isLibrary = false) }
+                    ?.map(toTrack).orEmpty()
+                YtCollectionDetail(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = subtitle,
+                    meta = "${tracks.size} songs · Apple Music",
+                    artUri = art,
+                    type = "PLAYLIST",
+                    tracks = tracks,
+                )
+            }
+        }
+    }
+
+    private fun parseCatalogCollection(element: JsonElement, kind: String): YtCollection? {
+        val item = element as? JsonObject ?: return null
+        val id = item["id"]?.jsonPrimitive?.contentOrNull ?: return null
+        val attrs = item["attributes"] as? JsonObject ?: JsonObject(emptyMap())
+        val title = attrs["name"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+        val subtitle = when (kind) {
+            "ARTIST" -> "Artist"
+            "ALBUM" -> attrs["artistName"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Album" }
+            else -> attrs["curatorName"]?.jsonPrimitive?.contentOrNull.orEmpty().ifBlank { "Apple Music" }
+        }
+        val art = (attrs["artwork"] as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
+            ?.replace("{w}", "600")?.replace("{h}", "600")
+        val prefix = when (kind) {
+            "ARTIST" -> "APPLE_CAT_ART:"
+            "ALBUM" -> "APPLE_CAT_ALB:"
+            else -> "APPLE_CAT_PL:"
+        }
+        return YtCollection(
+            browseId = "$prefix$id",
+            title = title,
+            subtitle = subtitle,
+            artUri = art,
+            type = kind,
+        )
+    }
+
 
     suspend fun searchLibrarySongs(
         userToken: String,
@@ -249,11 +465,13 @@ class AppleMusicMusicDlApiClient(
         val attrs = item["attributes"] as? JsonObject ?: JsonObject(emptyMap())
         val id = item["id"]?.jsonPrimitive?.contentOrNull ?: return null
         val trackCount = attrs["trackCount"]?.jsonPrimitive?.intOrNull
+        val artwork = (attrs["artwork"] as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
         return MusicPlaylist(
             id = id,
             name = attrs["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
             trackCount = trackCount,
             isLibrary = true,
+            artworkUrlTemplate = artwork,
         )
     }
 

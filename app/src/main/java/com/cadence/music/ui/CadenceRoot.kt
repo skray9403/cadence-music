@@ -18,6 +18,8 @@ import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInHorizontally
@@ -410,7 +412,12 @@ fun CadenceRoot(
                             },
                         )
                     }
-                    if (!isLandscapeSidePaneCollapsed) {
+                    AnimatedVisibility(
+                        visible = !isLandscapeSidePaneCollapsed,
+                        enter = expandHorizontally(motion.defaultSpatial(), expandFrom = Alignment.End) + fadeIn(motion.fastEffects()),
+                        exit = shrinkHorizontally(motion.defaultSpatial(), shrinkTowards = Alignment.End) + fadeOut(motion.fastEffects()),
+                    ) {
+                        Row(modifier = Modifier.fillMaxHeight()) {
                         Box(
                             modifier = Modifier
                                 .width(1.dp)
@@ -458,6 +465,7 @@ fun CadenceRoot(
                                     if (uiState.currentTrack != null) isLandscapeExpanded = true
                                 },
                             )
+                        }
                         }
                     }
                 }
@@ -918,8 +926,7 @@ fun CadenceRoot(
                 var dragProgress by remember { mutableFloatStateOf(1f) }
                 val effectiveP = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                 val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
-                val showFlyingArt = !hasMotionHero &&
-                    uiState.currentTrack != null &&
+                val showFlyingArt = uiState.currentTrack != null &&
                     (isSheetInFlight || (isDraggingSheet && effectiveP < 0.995f)) &&
                     miniArtBounds != Rect.Zero &&
                     expandedArtBounds != Rect.Zero
@@ -947,28 +954,15 @@ fun CadenceRoot(
                             .graphicsLayer {
                                 val p = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                                 val settled = !isDraggingSheet && p >= 0.995f
-                                if (hasMotionHero) {
-                                    transformOrigin = TransformOrigin(0.08f, 0.92f)
-                                    val s = (0.16f + 0.84f * p).coerceIn(0.16f, 1f)
-                                    scaleX = if (settled) 1f else s
-                                    scaleY = if (settled) 1f else s
-                                    translationX = 0f
-                                    translationY = if (settled) 0f else (1f - p) * 24.dp.toPx()
-                                    val corner = if (settled) 0f else (1f - p) * 32.dp.toPx()
-                                    shape = RoundedCornerShape(corner)
-                                    clip = corner > 0.5f
-                                    alpha = if (settled) 1f else (p / 0.14f).coerceIn(0f, 1f)
-                                } else {
-                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
-                                    translationX = 0f
-                                    translationY = if (settled) 0f else (1f - p) * 140.dp.toPx()
-                                    scaleX = 1f
-                                    scaleY = 1f
-                                    val corner = if (settled) 0f else ((1f - p) * 48.dp.toPx()).coerceAtMost(32.dp.toPx())
-                                    shape = RoundedCornerShape(corner)
-                                    clip = corner > 0.5f
-                                    alpha = if (settled) 1f else ((p - 0.48f) / 0.44f).coerceIn(0f, 1f)
-                                }
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                translationX = 0f
+                                translationY = if (settled) 0f else (1f - p) * 120.dp.toPx()
+                                scaleX = 1f
+                                scaleY = 1f
+                                val corner = if (settled) 0f else ((1f - p) * 48.dp.toPx()).coerceAtMost(32.dp.toPx())
+                                shape = RoundedCornerShape(corner)
+                                clip = corner > 0.5f
+                                alpha = if (settled) 1f else ((p - 0.44f) / 0.48f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(

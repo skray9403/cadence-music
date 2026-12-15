@@ -517,7 +517,7 @@ fun LibraryScreen(
             AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
         }.toSet()
         val hideVideos = uiState.preferences.hideVideosFromHome
-        val uniqueShelves = uiState.ytHomeShelves
+        val uniqueShelves = (uiState.appleHomeShelves + uiState.ytHomeShelves)
             .distinctBy { it.title.trim().lowercase() }
             .filterNot { shelf ->
                 hideVideos && (

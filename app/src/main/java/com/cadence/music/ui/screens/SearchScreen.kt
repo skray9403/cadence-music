@@ -494,8 +494,14 @@ fun SearchScreen(
             val showCatalogSongs = searchScope == 0 && (searchCategory == 0 || searchCategory == 4)
             val showLibrarySongs = searchScope == 1 || (searchScope == 0 && searchCategory == 0)
 
-            // 0. Apple Music direct catalog & library results (when connected)
-            if (uiState.isSearchingAppleMusic && uiState.appleSearchResults.isEmpty()) {
+            val mergedArtists = (uiState.appleSearchArtists + uiState.ytSearchArtists)
+                .distinctBy { it.title.lowercase().trim() }
+            val mergedPlaylists = (uiState.appleDirectSearchPlaylists + uiState.appleSearchPlaylists)
+                .distinctBy { it.title.lowercase().trim() }
+            val mergedCatalogAlbums = (uiState.appleSearchAlbums + uiState.ytSearchAlbums)
+                .distinctBy { it.title.lowercase().trim() }
+
+            if (uiState.isSearchingAppleMusic && mergedArtists.isEmpty() && uiState.appleSearchResults.isEmpty()) {
                 item(key = "apple-search-loading") {
                     Box(
                         Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -509,13 +515,118 @@ fun SearchScreen(
                     }
                 }
             }
-            if (uiState.appleSearchResults.isNotEmpty()) {
-                item(key = "apple-results-header") {
+
+            // 1. Artists shelf first (Apple Music + YouTube Music merged, matching Apple Music Search hierarchy)
+            if (showArtists && mergedArtists.isNotEmpty()) {
+                item(key = "artists-header") {
                     Text(
-                        "Apple Music",
+                        "Artists",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
+                    )
+                }
+                item(key = "artists-row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(mergedArtists, key = { "artist-${it.browseId}" }) { artist ->
+                            SearchArtistCard(
+                                artist = artist,
+                                onClick = { onOpenYtCollection(artist.browseId) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 2. Playlists shelf (Apple Music curated & Essentials)
+            if (showPlaylists && mergedPlaylists.isNotEmpty()) {
+                item(key = "playlists-header") {
+                    Text(
+                        "Playlists",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
+                    )
+                }
+                item(key = "playlists-row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        items(mergedPlaylists, key = { "pl-${it.browseId}" }) { pl ->
+                            SearchAlbumCard(
+                                title = pl.title,
+                                subtitle = pl.subtitle,
+                                artUri = pl.artUri,
+                                paletteKey = "cobalt",
+                                onClick = { onOpenYtCollection(pl.browseId) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 3. Albums shelf (Apple Music + YouTube Music + matching local albums)
+            if (showAlbums && ((searchScope == 0 && mergedCatalogAlbums.isNotEmpty()) || localAlbums.isNotEmpty())) {
+                item(key = "albums-header") {
+                    Text(
+                        "Albums",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+                    )
+                }
+                item(key = "albums-row") {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (searchScope == 0) items(mergedCatalogAlbums, key = { "cat-alb-${it.browseId}" }) { album ->
+                            SearchAlbumCard(
+                                title = album.title,
+                                subtitle = album.subtitle,
+                                artUri = album.artUri,
+                                paletteKey = "cobalt",
+                                onClick = { onOpenYtCollection(album.browseId) },
+                            )
+                        }
+                        items(localAlbums, key = { "loc-alb-${it.id}" }) { album ->
+                            SearchAlbumCard(
+                                title = album.title,
+                                subtitle = album.artist,
+                                artUri = album.artUri,
+                                paletteKey = album.paletteKey,
+                                onClick = { onSelectLocalAlbum(album.id) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 4. Songs list (Apple Music + YouTube Music)
+            if (showCatalogSongs && (uiState.appleSearchResults.isNotEmpty() || uiState.ytSearchResults.isNotEmpty())) {
+                item(key = "yt-results-header") {
+                    Text(
+                        "Songs",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
@@ -529,8 +640,19 @@ fun SearchScreen(
                         onClick = { onPlayTrack(track) },
                     )
                 }
+                items(uiState.ytSearchResults, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
+                    SearchTrackRow(
+                        track = track,
+                        isActive = uiState.currentTrack?.id == track.id,
+                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
+                        onDownload = { onDownloadTrack(track) },
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
             }
-            if (uiState.appleLibrarySearchResults.isNotEmpty()) {
+
+            if (showLibrarySongs && uiState.appleLibrarySearchResults.isNotEmpty()) {
                 item(key = "apple-library-results-header") {
                     Text(
                         "In Your Apple Library",
@@ -555,134 +677,6 @@ fun SearchScreen(
                                     (current.appleMusicCatalogId != null &&
                                         current.appleMusicCatalogId == track.appleMusicCatalogId))
                         } == true,
-                        onClick = { onPlayTrack(track) },
-                    )
-                }
-            }
-
-            // 1. Artists shelf
-            if (showArtists && uiState.ytSearchArtists.isNotEmpty()) {
-                item(key = "artists-header") {
-                    Text(
-                        "Artists",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
-                    )
-                }
-                item(key = "artists-row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        items(uiState.ytSearchArtists, key = { "artist-${it.browseId}" }) { artist ->
-                            SearchArtistCard(
-                                artist = artist,
-                                onClick = { onOpenYtCollection(artist.browseId) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Unified Playlists shelf (no separate provider split)
-            if (showPlaylists && uiState.appleSearchPlaylists.isNotEmpty()) {
-                item(key = "playlists-header") {
-                    Text(
-                        "Playlists",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
-                    )
-                }
-                item(key = "playlists-row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(uiState.appleSearchPlaylists, key = { "pl-${it.browseId}" }) { pl ->
-                            SearchAlbumCard(
-                                title = pl.title,
-                                subtitle = pl.subtitle,
-                                artUri = pl.artUri,
-                                paletteKey = "cobalt",
-                                onClick = { onOpenYtCollection(pl.browseId) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 2. Albums shelf (YouTube Music + matching local albums)
-            if (showAlbums && ((searchScope == 0 && uiState.ytSearchAlbums.isNotEmpty()) || localAlbums.isNotEmpty())) {
-                item(key = "albums-header") {
-                    Text(
-                        "Albums",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
-                    )
-                }
-                item(key = "albums-row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        if (searchScope == 0) items(uiState.ytSearchAlbums, key = { "yt-alb-${it.browseId}" }) { album ->
-                            SearchAlbumCard(
-                                title = album.title,
-                                subtitle = album.subtitle,
-                                artUri = album.artUri,
-                                paletteKey = "cobalt",
-                                onClick = { onOpenYtCollection(album.browseId) },
-                            )
-                        }
-                        items(localAlbums, key = { "loc-alb-${it.id}" }) { album ->
-                            SearchAlbumCard(
-                                title = album.title,
-                                subtitle = album.artist,
-                                artUri = album.artUri,
-                                paletteKey = album.paletteKey,
-                                onClick = { onSelectLocalAlbum(album.id) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Songs list
-            if (showCatalogSongs && uiState.ytSearchResults.isNotEmpty()) {
-                item(key = "yt-results-header") {
-                    Text(
-                        "Songs",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
-                    )
-                }
-                items(uiState.ytSearchResults, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
-                    SearchTrackRow(
-                        track = track,
-                        isActive = uiState.currentTrack?.id == track.id,
-                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
-                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
-                        onDownload = { onDownloadTrack(track) },
                         onClick = { onPlayTrack(track) },
                     )
                 }

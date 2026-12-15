@@ -206,39 +206,35 @@ fun AlbumsScreen(
                 item(span = { GridItemSpan(maxLineSpan) }, key = "apple_music_playlists_row", contentType = "apple_playlists") {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(items = uiState.appleMusicPlaylists, key = { "apple-pl-${it.id}" }) { playlist ->
-                            val isSelected = uiState.activeAppleMusicPlaylistId == playlist.id
-                            Surface(
-                                onClick = { appleDirect?.onOpenPlaylist?.invoke(playlist.id) },
-                                modifier = Modifier.width(172.dp),
-                                shape = RoundedCornerShape(18.dp),
-                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            Column(
+                                modifier = Modifier
+                                    .width(156.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { appleDirect?.onOpenPlaylist?.invoke(playlist.id) },
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = playlist.name.ifBlank { "Untitled playlist" },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = playlist.trackCount?.let { "$it songs" } ?: "Playlist",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
+                                ArtworkThumb(
+                                    artUri = playlist.artworkUrl,
+                                    paletteKey = "cobalt",
+                                    contentDescription = playlist.name,
+                                    modifier = Modifier
+                                        .size(156.dp),
+                                    shape = RoundedCornerShape(6.dp),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = playlist.name.ifBlank { "Untitled playlist" },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = playlist.trackCount?.let { "$it songs" } ?: "Playlist",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }

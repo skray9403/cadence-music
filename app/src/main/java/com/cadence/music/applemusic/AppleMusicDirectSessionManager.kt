@@ -5,6 +5,9 @@ import android.webkit.CookieManager
 import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.audio.dsp.WebViewDspBridge
 import com.cadence.music.model.Track
+import com.cadence.music.model.YtCollection
+import com.cadence.music.model.YtCollectionDetail
+import com.cadence.music.model.YtShelf
 import com.druware.musickit.DeveloperTokenProvider
 import com.druware.musickit.MusicAuthorizationStatus
 import com.druware.musickit.MusicKitHost
@@ -219,6 +222,22 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
 
     suspend fun getRecommendedSongs(limit: Int = 20): List<MusicSong> =
         api.getRecommendedSongs(requireMediaUserToken(), limit)
+
+    suspend fun searchCatalogAll(query: String, limit: Int = 12): AppleCatalogSearchResult {
+        require(query.isNotBlank()) { "Enter a search term." }
+        val token = requireMediaUserToken()
+        return api.searchCatalogAll(token, storefrontId ?: "us", query.trim(), limit)
+    }
+
+    suspend fun getHomeShelves(toTrack: (MusicSong) -> Track): List<YtShelf> =
+        api.getHomeShelves(requireMediaUserToken(), storefrontId ?: "us", toTrack)
+
+    suspend fun getCatalogCollectionDetail(
+        browseId: String,
+        fallbackCard: YtCollection?,
+        toTrack: (MusicSong) -> Track,
+    ): YtCollectionDetail =
+        api.getCatalogCollectionDetail(requireMediaUserToken(), storefrontId ?: "us", browseId, fallbackCard, toTrack)
 
     suspend fun play(song: MusicSong) {
         val activeHost = requirePlaybackAuthorization()

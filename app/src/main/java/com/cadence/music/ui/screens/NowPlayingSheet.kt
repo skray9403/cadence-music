@@ -67,6 +67,7 @@ import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -192,6 +193,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.cadence.music.audio.dsp.CadenceDspStore
 import androidx.media3.exoplayer.ExoPlayer
 import com.cadence.music.nectar.NectarLinkInlinePanel
@@ -221,6 +224,7 @@ import com.cadence.music.ui.theme.tactilePress
 import com.cadence.music.ui.theme.LocalCadenceMotion
 import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.R
+import com.enes.innertube.InnerTube
 import android.view.LayoutInflater
 import kotlin.math.abs
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -249,7 +253,7 @@ private val LocalLyricsStyle = compositionLocalOf { "RISE_GLOW" }
 private val Dim: Color
     @Composable get() = LocalTint.current.copy(alpha = 0.62f)
 
-private enum class PanelMode { Artwork, Lyrics }
+private enum class PanelMode { Artwork, Lyrics, Video }
 
 private const val CoverAspect = 0.76f
 
@@ -368,7 +372,7 @@ fun NowPlayingSheet(
     val dlProgress = videoId?.let { uiState.downloadProgress[it] }
     val isDownloaded = videoId != null && videoId in uiState.downloadedVideoIds
 
-    CompositionLocalProvider(LocalTint provides palette.tint, LocalLyricsStyle provides uiState.preferences.lyricsStyle) {
+    CompositionLocalProvider(LocalTint provides Color.White.copy(alpha = 0.72f), LocalLyricsStyle provides uiState.preferences.lyricsStyle) {
         Box(
             containerModifier
                 .fillMaxSize()
@@ -815,7 +819,11 @@ fun NowPlayingSheet(
                             val context = LocalContext.current
                             val hasMotionHero = !current.motionPosterUrl.isNullOrBlank()
                             if (hasMotionHero) {
-                                Spacer(Modifier.weight(1f))
+                                Box(
+                                    modifier = artModifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                )
                             } else {
                                 val staticArtScale by animateFloatAsState(
                                     targetValue = if (uiState.isPlaying) 1f else 0.85f,
@@ -1514,6 +1522,18 @@ fun NowPlayingSheet(
                             )
                         }
 
+                        PanelMode.Video -> {
+                            SyncedMusicVideoPanel(
+                                track = current,
+                                isPlaying = uiState.isPlaying,
+                                playbackPositionFlow = playbackPositionFlow,
+                                onClose = { mode = PanelMode.Artwork },
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(vertical = 8.dp),
+                            )
+                        }
+
                     }
                 }
 
@@ -1673,6 +1693,16 @@ fun NowPlayingSheet(
                             val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
                             val queueActive = showQueueSheet
 
+                            if (isCompactSidePane) {
+                                ToggleIcon(
+                                    icon = Icons.Rounded.FormatQuote,
+                                    description = "Lyrics",
+                                    active = lyricsActive,
+                                    accentColor = albumAccent,
+                                ) {
+                                    mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
+                                }
+                            }
                             ToggleIcon(
                                 icon = Icons.Rounded.MoreHoriz,
                                 description = "More options",
@@ -1680,6 +1710,14 @@ fun NowPlayingSheet(
                                 accentColor = albumAccent,
                             ) {
                                 showMoreMenu = true
+                            }
+                            ToggleIcon(
+                                icon = Icons.Rounded.SmartDisplay,
+                                description = "Music Video",
+                                active = mode == PanelMode.Video,
+                                accentColor = albumAccent,
+                            ) {
+                                mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
                             }
                             ToggleIcon(
                                 icon = Icons.Rounded.SpeakerGroup,
@@ -2868,13 +2906,13 @@ private fun PillSlider(
                         translationX = elasticShiftX
                     }
                     .clip(CircleShape)
-                    .background(tint.copy(alpha = 0.24f)),
+                    .background(Color.White.copy(alpha = 0.24f)),
             ) {
                 Box(
                     Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(shown.coerceIn(0f, 1f))
-                        .background(if (dragging) Color.White else tint.copy(alpha = 0.92f)),
+                        .background(if (dragging) Color.White else Color.White.copy(alpha = 0.76f)),
                 )
             }
         }
@@ -4072,6 +4110,136 @@ private fun MoreSheetRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun SyncedMusicVideoPanel(
+    track: Track,
+    isPlaying: Boolean,
+    playbackPositionFlow: StateFlow<PlaybackPosition>,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val posState by playbackPositionFlow.collectAsStateWithLifecycle()
+    val positionMs = posState.positionMs
+    var streamPair by remember(track.id) { mutableStateOf<Pair<String, String>?>(null) }
+    var isResolving by remember(track.id) { mutableStateOf(true) }
+
+    LaunchedEffect(track.id, track.title, track.artist, track.ytVideoId) {
+        isResolving = true
+        streamPair = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            InnerTube.findMusicVideoUrl(track.title, track.artist, track.ytVideoId)
+        }
+        isResolving = false
+    }
+
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        val pair = streamPair
+        when {
+            isResolving -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        strokeWidth = 2.5.dp,
+                        modifier = Modifier.size(30.dp),
+                    )
+                    Text(
+                        text = "Loading music video…",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp,
+                    )
+                }
+            }
+            pair == null -> {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SmartDisplay,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.45f),
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Text(
+                        text = "No music video found for this track",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 14.sp,
+                    )
+                    Text(
+                        text = "Tap to return to artwork",
+                        color = Color.White.copy(alpha = 0.48f),
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable(onClick = onClose)
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                }
+            }
+            else -> {
+                val (videoUrl, ua) = pair
+                val videoPlayer = remember(videoUrl) {
+                    val factory = DefaultHttpDataSource.Factory()
+                        .setUserAgent(ua)
+                        .setAllowCrossProtocolRedirects(true)
+                    ExoPlayer.Builder(context)
+                        .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+                        .build()
+                        .apply {
+                            volume = 0f
+                            repeatMode = Player.REPEAT_MODE_ONE
+                            setMediaItem(MediaItem.fromUri(videoUrl))
+                            prepare()
+                            if (positionMs > 1500L) seekTo(positionMs)
+                            playWhenReady = isPlaying
+                        }
+                }
+                LaunchedEffect(videoPlayer, isPlaying) {
+                    videoPlayer.playWhenReady = isPlaying
+                }
+                LaunchedEffect(videoPlayer, positionMs / 3000L) {
+                    val drift = kotlin.math.abs(videoPlayer.currentPosition - positionMs)
+                    if (drift > 2500L && videoPlayer.duration > 0L && positionMs < videoPlayer.duration) {
+                        videoPlayer.seekTo(positionMs)
+                    }
+                }
+                DisposableEffect(videoPlayer) {
+                    onDispose { videoPlayer.release() }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(16f / 9f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color.Black)
+                        .clickable(onClick = onClose),
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                useController = false
+                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                player = videoPlayer
+                            }
+                        },
+                        update = { view ->
+                            if (view.player !== videoPlayer) view.player = videoPlayer
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
     }

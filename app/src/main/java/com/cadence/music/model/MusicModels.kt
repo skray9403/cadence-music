@@ -176,6 +176,7 @@ data class AppleMusicLibraryPlaylist(
     val name: String,
     val trackCount: Int?,
     val isLibrary: Boolean = true,
+    val artworkUrl: String? = null,
 )
 
 @Immutable
@@ -210,11 +211,15 @@ data class PlayerUiState(
     val queueHistory: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
     val appleSearchResults: List<Track> = emptyList(),
+    val appleSearchArtists: List<YtCollection> = emptyList(),
+    val appleSearchAlbums: List<YtCollection> = emptyList(),
+    val appleDirectSearchPlaylists: List<YtCollection> = emptyList(),
     val appleLibrarySearchResults: List<Track> = emptyList(),
     val isSearchingAppleMusic: Boolean = false,
     val isAppleMusicConnected: Boolean = false,
     val appleMusicPlaylists: List<AppleMusicLibraryPlaylist> = emptyList(),
     val appleMusicRecommendedTracks: List<Track> = emptyList(),
+    val appleHomeShelves: List<YtShelf> = emptyList(),
     val appleMusicPlaylistTracks: List<Track> = emptyList(),
     val activeAppleMusicPlaylistId: String? = null,
     val isLoadingAppleMusicLibrary: Boolean = false,

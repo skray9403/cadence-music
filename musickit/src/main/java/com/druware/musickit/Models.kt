@@ -15,7 +15,13 @@ data class MusicPlaylist(
     val name: String,
     val trackCount: Int?,
     val isLibrary: Boolean,
+    val artworkUrlTemplate: String? = null,
 )
+
+fun MusicPlaylist.artworkUrl(width: Int, height: Int = width): String? =
+    artworkUrlTemplate
+        ?.replace("{w}", width.toString())
+        ?.replace("{h}", height.toString())
 
 /**
  * One song, from the catalog or from the user's library.
