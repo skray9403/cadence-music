@@ -477,9 +477,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
-                                    .tactilePress(0.95f) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
-                                        shape = CircleShape,
-                                    )
+                                    .tactilePress(0.95f)
                                     .clip(CircleShape)
                                     .clickable { selectedPeriod = period },
                             ) {
@@ -498,7 +496,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
-                                .fillMaxWidth()),
+                                .fillMaxWidth(),
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -535,7 +533,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)),
+                                        .weight(1f),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -564,7 +562,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)),
+                                        .weight(1f),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -598,9 +596,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
-                                            shape = RoundedCornerShape(20.dp),
-                                        ),
+                                        .weight(1f),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -640,7 +636,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)),
+                                        .weight(1f),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -676,7 +672,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
-                                    .fillMaxWidth()),
+                                    .fillMaxWidth(),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(20.dp),
@@ -742,7 +738,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
-                                    .fillMaxWidth()),
+                                    .fillMaxWidth(),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(20.dp),

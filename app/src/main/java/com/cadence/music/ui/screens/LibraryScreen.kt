@@ -260,6 +260,23 @@ fun LibraryScreen(
             }
         }
 
+    val mergedRecommended = remember(uiState.ytRecommendedTracks, uiState.appleMusicRecommendedTracks) {
+        val yt = uiState.ytRecommendedTracks
+        val am = uiState.appleMusicRecommendedTracks
+        val interleaved = buildList {
+            val maxLen = maxOf(yt.size, am.size)
+            for (i in 0 until maxLen) {
+                if (i < yt.size) add(yt[i])
+                if (i < am.size) add(am[i])
+            }
+        }
+        interleaved.distinctBy { t ->
+            val normTitle = AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+            val normArtist = t.artist.substringBefore(",").substringBefore("·").trim().lowercase()
+            "$normTitle|$normArtist"
+        }
+    }
+
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -403,22 +420,6 @@ fun LibraryScreen(
             }
         }
 
-        val mergedRecommended = remember(uiState.ytRecommendedTracks, uiState.appleMusicRecommendedTracks) {
-            val yt = uiState.ytRecommendedTracks
-            val am = uiState.appleMusicRecommendedTracks
-            val interleaved = buildList {
-                val maxLen = maxOf(yt.size, am.size)
-                for (i in 0 until maxLen) {
-                    if (i < yt.size) add(yt[i])
-                    if (i < am.size) add(am[i])
-                }
-            }
-            interleaved.distinctBy { t ->
-                val normTitle = AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
-                val normArtist = t.artist.substringBefore(",").substringBefore("·").trim().lowercase()
-                "$normTitle|$normArtist"
-            }
-        }
         if (mergedRecommended.isNotEmpty()) {
             item(key = "yt_recommended_shelf") {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
