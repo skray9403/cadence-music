@@ -1523,15 +1523,128 @@ fun NowPlayingSheet(
                         }
 
                         PanelMode.Video -> {
-                            SyncedMusicVideoPanel(
-                                track = current,
-                                isPlaying = uiState.isPlaying,
-                                playbackPositionFlow = playbackPositionFlow,
-                                onClose = { mode = PanelMode.Artwork },
+                            val videoContext = LocalContext.current
+                            val videoPosState by playbackPositionFlow.collectAsStateWithLifecycle()
+                            val videoPositionMs = videoPosState.positionMs
+                            val videoIsPlaying = uiState.isPlaying
+                            var streamPair by remember(current.id) { mutableStateOf<Pair<String, String>?>(null) }
+                            var isResolvingVideo by remember(current.id) { mutableStateOf(true) }
+
+                            LaunchedEffect(current.id, current.title, current.artist, current.ytVideoId) {
+                                isResolvingVideo = true
+                                streamPair = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    InnerTube.findMusicVideoUrl(current.title, current.artist, current.ytVideoId)
+                                }
+                                isResolvingVideo = false
+                            }
+
+                            Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .padding(vertical = 8.dp),
-                            )
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                val pair = streamPair
+                                when {
+                                    isResolvingVideo -> {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            CircularProgressIndicator(
+                                                color = Color.White,
+                                                strokeWidth = 2.5.dp,
+                                                modifier = Modifier.size(30.dp),
+                                            )
+                                            Text(
+                                                text = "Loading music video…",
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                fontSize = 13.sp,
+                                            )
+                                        }
+                                    }
+                                    pair == null -> {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SmartDisplay,
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(40.dp),
+                                            )
+                                            Text(
+                                                text = "No music video found for this track",
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                fontSize = 14.sp,
+                                            )
+                                            Text(
+                                                text = "Tap to return to artwork",
+                                                color = Color.White.copy(alpha = 0.48f),
+                                                fontSize = 12.sp,
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .clickable { mode = PanelMode.Artwork }
+                                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
+                                    else -> {
+                                        val (videoUrl, ua) = pair
+                                        val videoPlayer = remember(videoUrl) {
+                                            val factory = DefaultHttpDataSource.Factory()
+                                                .setUserAgent(ua)
+                                                .setAllowCrossProtocolRedirects(true)
+                                            ExoPlayer.Builder(videoContext)
+                                                .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+                                                .build()
+                                                .apply {
+                                                    volume = 0f
+                                                    repeatMode = Player.REPEAT_MODE_ONE
+                                                    setMediaItem(MediaItem.fromUri(videoUrl))
+                                                    prepare()
+                                                    if (videoPositionMs > 1500L) seekTo(videoPositionMs)
+                                                    playWhenReady = videoIsPlaying
+                                                }
+                                        }
+                                        LaunchedEffect(videoPlayer, videoIsPlaying) {
+                                            videoPlayer.playWhenReady = videoIsPlaying
+                                        }
+                                        LaunchedEffect(videoPlayer, videoPositionMs / 3000L) {
+                                            val drift = kotlin.math.abs(videoPlayer.currentPosition - videoPositionMs)
+                                            if (drift > 2500L && videoPlayer.duration > 0L && videoPositionMs < videoPlayer.duration) {
+                                                videoPlayer.seekTo(videoPositionMs)
+                                            }
+                                        }
+                                        DisposableEffect(videoPlayer) {
+                                            onDispose { videoPlayer.release() }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(16f / 9f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(Color.Black)
+                                                .clickable { mode = PanelMode.Artwork },
+                                        ) {
+                                            AndroidView(
+                                                factory = { ctx ->
+                                                    (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                                        useController = false
+                                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                                        player = videoPlayer
+                                                    }
+                                                },
+                                                update = { view ->
+                                                    if (view.player !== videoPlayer) view.player = videoPlayer
+                                                },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                     }
@@ -4115,132 +4228,3 @@ private fun MoreSheetRow(
     }
 }
 
-
-@Composable
-private fun SyncedMusicVideoPanel(
-    track: Track,
-    isPlaying: Boolean,
-    playbackPositionFlow: StateFlow<PlaybackPosition>,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val context = LocalContext.current
-    val posState by playbackPositionFlow.collectAsStateWithLifecycle()
-    val positionMs = posState.positionMs
-    var streamPair by remember(track.id) { mutableStateOf<Pair<String, String>?>(null) }
-    var isResolving by remember(track.id) { mutableStateOf(true) }
-
-    LaunchedEffect(track.id, track.title, track.artist, track.ytVideoId) {
-        isResolving = true
-        streamPair = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            InnerTube.findMusicVideoUrl(track.title, track.artist, track.ytVideoId)
-        }
-        isResolving = false
-    }
-
-    Box(
-        modifier = modifier,
-        contentAlignment = Alignment.Center,
-    ) {
-        val pair = streamPair
-        when {
-            isResolving -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.5.dp,
-                        modifier = Modifier.size(30.dp),
-                    )
-                    Text(
-                        text = "Loading music video…",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp,
-                    )
-                }
-            }
-            pair == null -> {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.SmartDisplay,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.45f),
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Text(
-                        text = "No music video found for this track",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 14.sp,
-                    )
-                    Text(
-                        text = "Tap to return to artwork",
-                        color = Color.White.copy(alpha = 0.48f),
-                        fontSize = 12.sp,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable(onClick = onClose)
-                            .padding(horizontal = 14.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            else -> {
-                val (videoUrl, ua) = pair
-                val videoPlayer = remember(videoUrl) {
-                    val factory = DefaultHttpDataSource.Factory()
-                        .setUserAgent(ua)
-                        .setAllowCrossProtocolRedirects(true)
-                    ExoPlayer.Builder(context)
-                        .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
-                        .build()
-                        .apply {
-                            volume = 0f
-                            repeatMode = Player.REPEAT_MODE_ONE
-                            setMediaItem(MediaItem.fromUri(videoUrl))
-                            prepare()
-                            if (positionMs > 1500L) seekTo(positionMs)
-                            playWhenReady = isPlaying
-                        }
-                }
-                LaunchedEffect(videoPlayer, isPlaying) {
-                    videoPlayer.playWhenReady = isPlaying
-                }
-                LaunchedEffect(videoPlayer, positionMs / 3000L) {
-                    val drift = kotlin.math.abs(videoPlayer.currentPosition - positionMs)
-                    if (drift > 2500L && videoPlayer.duration > 0L && positionMs < videoPlayer.duration) {
-                        videoPlayer.seekTo(positionMs)
-                    }
-                }
-                DisposableEffect(videoPlayer) {
-                    onDispose { videoPlayer.release() }
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black)
-                        .clickable(onClick = onClose),
-                ) {
-                    AndroidView(
-                        factory = { ctx ->
-                            (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
-                                useController = false
-                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                player = videoPlayer
-                            }
-                        },
-                        update = { view ->
-                            if (view.player !== videoPlayer) view.player = videoPlayer
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-            }
-        }
-    }
-}
