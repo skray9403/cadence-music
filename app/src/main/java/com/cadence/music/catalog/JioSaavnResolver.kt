@@ -97,7 +97,7 @@ object JioSaavnResolver {
 
     private fun search(query: String): List<Candidate> = runCatching {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val endpoint = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&cc=in&ctx=web6dot0&n=10&p=1&q=$encoded"
+        val endpoint = "https://www.jiosaavn.com/api.php?__call=search.getResults&_format=json&_marker=0&api_version=4&cc=in&ctx=web6dot0&n=10&p=1&q=$encoded"
         val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 7_000
@@ -115,23 +115,28 @@ object JioSaavnResolver {
         val results = root["results"] as? JsonArray ?: return emptyList()
         results.mapNotNull { elem ->
             val obj = elem as? JsonObject ?: return@mapNotNull null
-            val more = obj["more_info"] as? JsonObject ?: return@mapNotNull null
-            val enc = more["encrypted_media_url"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val more = obj["more_info"] as? JsonObject
+            val enc = (more?.get("encrypted_media_url") ?: obj["encrypted_media_url"])
+                ?.jsonPrimitive?.contentOrNull.orEmpty()
             if (enc.isBlank()) return@mapNotNull null
-            val title = decodeHtmlEntities(obj["title"]?.jsonPrimitive?.contentOrNull.orEmpty())
-            val artistMap = more["artistMap"] as? JsonObject
+            val rawTitle = (obj["title"] ?: obj["song"])?.jsonPrimitive?.contentOrNull.orEmpty()
+            val title = decodeHtmlEntities(rawTitle)
+            val artistMap = more?.get("artistMap") as? JsonObject
             val primaryArtists = (artistMap?.get("primary_artists") as? JsonArray)
                 ?.mapNotNull { (it as? JsonObject)?.get("name")?.jsonPrimitive?.contentOrNull }
                 ?.joinToString(", ")
                 .orEmpty()
-                .ifBlank { decodeHtmlEntities(obj["subtitle"]?.jsonPrimitive?.contentOrNull.orEmpty()) }
+                .ifBlank { obj["primary_artists"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+                .ifBlank { obj["subtitle"]?.jsonPrimitive?.contentOrNull.orEmpty() }
+            val durationStr = (more?.get("duration") ?: obj["duration"])?.jsonPrimitive?.contentOrNull
+            val supports320Str = (more?.get("320kbps") ?: obj["320kbps"])?.jsonPrimitive?.contentOrNull
             Candidate(
                 id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
                 title = title,
                 artists = decodeHtmlEntities(primaryArtists),
-                durationSec = more["duration"]?.jsonPrimitive?.contentOrNull?.toIntOrNull(),
+                durationSec = durationStr?.toIntOrNull(),
                 encryptedMediaUrl = enc,
-                supports320 = more["320kbps"]?.jsonPrimitive?.contentOrNull.equals("true", ignoreCase = true),
+                supports320 = supports320Str.equals("true", ignoreCase = true),
                 explicit = obj["explicit_content"]?.jsonPrimitive?.contentOrNull == "1",
             )
         }
