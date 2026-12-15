@@ -45,6 +45,12 @@ class PreferencesRepository(private val context: Context) {
         val WIFI_AUDIO_QUALITY = stringPreferencesKey("wifi_audio_quality")
         val CELLULAR_AUDIO_QUALITY = stringPreferencesKey("cellular_audio_quality")
         val SPOTIFY_SPDC_COOKIE = stringPreferencesKey("spotify_spdc_cookie")
+        val SEAMLESS_QUALITY_UPGRADE = booleanPreferencesKey("seamless_quality_upgrade")
+        val REPLAY_GAIN_MODE = stringPreferencesKey("replay_gain_mode")
+        val DISABLE_NORM_ON_SPEAKER = booleanPreferencesKey("disable_norm_on_speaker")
+        val FADE_ON_PLAY_PAUSE = booleanPreferencesKey("fade_on_play_pause")
+        val SLEEP_TIMER_FADE_OUT = booleanPreferencesKey("sleep_timer_fade_out")
+        val STOP_ON_TASK_REMOVED = booleanPreferencesKey("stop_on_task_removed")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -75,6 +81,12 @@ class PreferencesRepository(private val context: Context) {
             wifiAudioQuality = prefs[Keys.WIFI_AUDIO_QUALITY] ?: "LOSSLESS",
             cellularAudioQuality = prefs[Keys.CELLULAR_AUDIO_QUALITY] ?: "HIGH",
             spotifySpdcCookie = prefs[Keys.SPOTIFY_SPDC_COOKIE].orEmpty(),
+            seamlessQualityUpgrade = prefs[Keys.SEAMLESS_QUALITY_UPGRADE] ?: true,
+            replayGainMode = prefs[Keys.REPLAY_GAIN_MODE] ?: "OFF",
+            disableNormalizationOnSpeaker = prefs[Keys.DISABLE_NORM_ON_SPEAKER] ?: true,
+            fadeOnPlayPause = prefs[Keys.FADE_ON_PLAY_PAUSE] ?: true,
+            sleepTimerFadeOut = prefs[Keys.SLEEP_TIMER_FADE_OUT] ?: true,
+            stopOnTaskRemoved = prefs[Keys.STOP_ON_TASK_REMOVED] ?: false,
         )
     }
 
@@ -173,5 +185,29 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSpotifySpdcCookie(cookie: String) {
         context.cadenceDataStore.edit { it[Keys.SPOTIFY_SPDC_COOKIE] = cookie.trim() }
+    }
+
+    suspend fun setSeamlessQualityUpgrade(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SEAMLESS_QUALITY_UPGRADE] = enabled }
+    }
+
+    suspend fun setReplayGainMode(mode: String) {
+        context.cadenceDataStore.edit { it[Keys.REPLAY_GAIN_MODE] = mode }
+    }
+
+    suspend fun setDisableNormalizationOnSpeaker(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.DISABLE_NORM_ON_SPEAKER] = enabled }
+    }
+
+    suspend fun setFadeOnPlayPause(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.FADE_ON_PLAY_PAUSE] = enabled }
+    }
+
+    suspend fun setSleepTimerFadeOut(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SLEEP_TIMER_FADE_OUT] = enabled }
+    }
+
+    suspend fun setStopOnTaskRemoved(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.STOP_ON_TASK_REMOVED] = enabled }
     }
 }

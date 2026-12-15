@@ -1,11 +1,16 @@
 package com.cadence.music.playback
 
-import android.app.KeyguardManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -13,21 +18,28 @@ import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Metadata
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.Timeline
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSpec
+import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
-import androidx.media3.datasource.ResolvingDataSource
+import androidx.media3.datasource.TransferListener
+import androidx.media3.datasource.cache.CacheDataSink
+import androidx.media3.datasource.cache.CacheDataSource
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
+import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
-import android.os.Handler
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.Timeline
-import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.dash.DashMediaSource
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.CompositeMediaSource
@@ -36,46 +48,42 @@ import androidx.media3.exoplayer.source.MediaPeriod
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.Allocator
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
-import kotlinx.coroutines.CancellationException
+import androidx.media3.extractor.metadata.id3.TextInformationFrame
+import androidx.media3.extractor.metadata.vorbis.VorbisComment
 import androidx.media3.session.CommandButton
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
-import android.net.Uri
-import android.os.Looper
-import android.os.SystemClock
-import androidx.media3.common.SimpleBasePlayer
 import com.cadence.music.applemusic.AppleMusicBridgeSnapshot
 import com.cadence.music.applemusic.AppleMusicMediaBridge
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.launch
 import com.cadence.music.audio.dsp.CadenceDspProcessor
-import kotlinx.coroutines.Dispatchers
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
-import androidx.media3.common.Tracks
 import com.cadence.music.catalog.JioSaavnResolver
 import com.cadence.music.catalog.LosslessAudioResolver
 import com.cadence.music.model.Track
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
 import com.cadence.music.widget.CadenceWidgetProvider
 import com.enes.innertube.InnerTube
 import com.enes.innertube.models.StreamInfo
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.pow
+import kotlin.math.sin
 
 class CadencePlaybackService : MediaLibraryService() {
 
@@ -83,11 +91,26 @@ class CadencePlaybackService : MediaLibraryService() {
     private var exoPlayer: ExoPlayer? = null
     private var standbyExoPlayer: ExoPlayer? = null
     private var crossfadeJob: Job? = null
+    private var seamlessUpgradeJob: Job? = null
+    private var playPauseFadeJob: Job? = null
     private var sharedMediaSourceFactory: MediaSource.Factory? = null
     private var sharedAudioAttributes: AudioAttributes? = null
     private var appleSessionPlayer: AppleMusicSessionPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
+
+    // Automatic error fallback ladder state (Qobuz -> Tidal -> JioSaavn -> InnerTube)
+    private val failedProvidersByVideoId = ConcurrentHashMap<String, MutableSet<String>>()
+    private val fallbackAttemptsByVideoId = ConcurrentHashMap<String, Int>()
+    private val activeProviderByVideoId = ConcurrentHashMap<String, String>()
+    private val streamLoudnessDbByVideoId = ConcurrentHashMap<String, Float>()
+    private val upgradedVideoIds = ConcurrentHashMap.newKeySet<String>()
+
+    // Loudness normalization & micro-fade state
+    @Volatile private var currentTrackGainDb: Float? = null
+    @Volatile private var currentAlbumGainDb: Float? = null
+    @Volatile private var currentStreamLoudnessDb: Float? = null
+    @Volatile private var sleepFadeMultiplier: Float = 1.0f
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
@@ -97,17 +120,16 @@ class CadencePlaybackService : MediaLibraryService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        val httpFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(15_000)
-            .setReadTimeoutMs(20_000)
+        // Initialize LRU disk cache (wired to smartCacheCapGb preference)
+        getOrCreateAudioCache(this, CadencePlaybackBridge.smartCacheCapGb)
 
-        val baseDataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
+        val baseDataSourceFactory = buildDataSourceFactory(this, userAgent = null)
         val fallbackMediaSourceFactory = DefaultMediaSourceFactory(baseDataSourceFactory)
         val mediaSourceFactory: MediaSource.Factory = ResolvingMediaSourceFactory(
             context = this,
             scope = serviceScope,
             fallbackFactory = fallbackMediaSourceFactory,
+            dataSourceFactoryProvider = { ua -> buildDataSourceFactory(this, ua) },
             resolveForVideoId = { videoId -> resolveStreamForVideoId(videoId) },
         )
 
@@ -146,85 +168,40 @@ class CadencePlaybackService : MediaLibraryService() {
                     .build()
             }
         }
-        standbyExoPlayer = ExoPlayer.Builder(this, standbyRenderers)
+        val standby = ExoPlayer.Builder(this, standbyRenderers)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, false)
             .build()
+        standbyExoPlayer = standby
+
+        attachPlayerListeners(player)
+        attachPlayerListeners(standby)
 
         player.skipSilenceEnabled = CadencePlaybackBridge.skipSilenceEnabled
-        standbyExoPlayer?.skipSilenceEnabled = CadencePlaybackBridge.skipSilenceEnabled
+        standby.skipSilenceEnabled = CadencePlaybackBridge.skipSilenceEnabled
         CadencePlaybackBridge.onApplySkipSilence = { enabled ->
             serviceScope.launch {
                 exoPlayer?.skipSilenceEnabled = enabled
                 standbyExoPlayer?.skipSilenceEnabled = enabled
             }
         }
+        CadencePlaybackBridge.onApplyNormalization = {
+            serviceScope.launch { applyEffectiveVolume() }
+        }
+        CadencePlaybackBridge.onSetSleepFadeMultiplier = { mult ->
+            serviceScope.launch {
+                sleepFadeMultiplier = mult.coerceIn(0f, 1f)
+                applyEffectiveVolume()
+            }
+        }
+        CadencePlaybackBridge.onSmoothPlayPause = { shouldPlay ->
+            smoothTogglePlayPause(shouldPlay)
+        }
         CadencePlaybackBridge.onCrossfadeToNext = { nextTrack, cfSec ->
             startDualPlayerCrossfade(nextTrack, cfSec)
         }
         val applePlayer = AppleMusicSessionPlayer(Looper.getMainLooper())
         appleSessionPlayer = applePlayer
-
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                PlaybackPerfTracer.onIsPlayingChanged(isPlaying)
-                if (isPlaying) PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
-                val snap = CadencePlaybackBridge.snapshot.value
-                CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.track?.title, snap.track?.artist, isPlaying)
-            }
-
-
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                PlaybackPerfTracer.onBufferingChanged(playbackState == Player.STATE_BUFFERING)
-            }
-
-            override fun onTracksChanged(tracks: Tracks) {
-                val audioFmt = tracks.groups
-                    .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
-                    ?.let { grp -> (0 until grp.length).firstOrNull { grp.isTrackSelected(it) }?.let { grp.getTrackFormat(it) } }
-                if (audioFmt != null) {
-                    val prev = CadencePlaybackBridge.audioStats.value
-                    val bitDepth = when (audioFmt.pcmEncoding) {
-                        C.ENCODING_PCM_8BIT -> 8
-                        C.ENCODING_PCM_16BIT -> 16
-                        C.ENCODING_PCM_24BIT -> 24
-                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
-                        else -> prev.bitDepth
-                    }
-                    val mime = audioFmt.sampleMimeType ?: prev.mimeType
-                    val codec = audioFmt.codecs?.takeIf { it.isNotBlank() }
-                        ?: mime.substringAfter('/').uppercase().ifBlank { prev.codec }
-                    CadencePlaybackBridge.publishAudioStats(
-                        prev.copy(
-                            codec = codec,
-                            mimeType = mime,
-                            sampleRateHz = if (audioFmt.sampleRate > 0) audioFmt.sampleRate else prev.sampleRateHz,
-                            bitDepth = if (bitDepth > 0) bitDepth else prev.bitDepth,
-                            bitrateKbps = if (audioFmt.bitrate > 0) audioFmt.bitrate / 1000 else prev.bitrateKbps,
-                            channels = if (audioFmt.channelCount > 0) audioFmt.channelCount else prev.channels,
-                        ),
-                    )
-                }
-            }
-        })
-        player.addAnalyticsListener(object : AnalyticsListener {
-            override fun onAudioUnderrun(
-                eventTime: AnalyticsListener.EventTime,
-                bufferSize: Int,
-                bufferSizeMs: Long,
-                elapsedSinceLastFeedMs: Long,
-            ) {
-                PlaybackPerfTracer.onAudioUnderrun()
-            }
-
-            override fun onAudioPositionAdvancing(
-                eventTime: AnalyticsListener.EventTime,
-                playoutStartSystemTimeMs: Long,
-            ) {
-                PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
-            }
-        })
 
         val favButton = CommandButton.Builder(CommandButton.ICON_HEART_UNFILLED)
             .setDisplayName("Favorite")
@@ -308,16 +285,282 @@ class CadencePlaybackService : MediaLibraryService() {
         serviceScope.launch {
             AppleMusicMediaBridge.snapshot.collectLatest { snap ->
                 val session = mediaLibrarySession ?: return@collectLatest
+                val activeExo = exoPlayer
                 if (snap.active) {
-                    if (player.isPlaying) player.pause()
+                    if (activeExo?.isPlaying == true) activeExo.pause()
                     if (session.player !== applePlayer) session.setPlayer(applePlayer)
                     applePlayer.updateFromBridge(snap)
                     CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.title, snap.artist, snap.isPlaying)
                 } else {
-                    if (session.player !== player) session.setPlayer(player)
+                    if (activeExo != null && session.player !== activeExo) session.setPlayer(activeExo)
                 }
             }
         }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun attachPlayerListeners(target: ExoPlayer) {
+        target.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (target !== exoPlayer) return
+                PlaybackPerfTracer.onIsPlayingChanged(isPlaying)
+                if (isPlaying) {
+                    PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
+                    extractVideoId(target.currentMediaItem)?.let { vid ->
+                        fallbackAttemptsByVideoId.remove(vid)
+                    }
+                }
+                val snap = CadencePlaybackBridge.snapshot.value
+                CadenceWidgetProvider.updateAll(this@CadencePlaybackService, snap.track?.title, snap.track?.artist, isPlaying)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (target !== exoPlayer) return
+                PlaybackPerfTracer.onBufferingChanged(playbackState == Player.STATE_BUFFERING)
+            }
+
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                if (target !== exoPlayer) return
+                seamlessUpgradeJob?.cancel()
+                seamlessUpgradeJob = null
+                currentTrackGainDb = null
+                currentAlbumGainDb = null
+                val vid = extractVideoId(mediaItem)
+                currentStreamLoudnessDb = vid?.let { streamLoudnessDbByVideoId[it] }
+                applyEffectiveVolume()
+            }
+
+            override fun onMetadata(metadata: Metadata) {
+                if (target !== exoPlayer) return
+                var updated = false
+                for (i in 0 until metadata.length()) {
+                    when (val entry = metadata.get(i)) {
+                        is VorbisComment -> {
+                            val k = entry.key.uppercase()
+                            val v = entry.value
+                            when (k) {
+                                "REPLAYGAIN_TRACK_GAIN" -> parseGainDb(v)?.let { currentTrackGainDb = it; updated = true }
+                                "REPLAYGAIN_ALBUM_GAIN" -> parseGainDb(v)?.let { currentAlbumGainDb = it; updated = true }
+                                "R128_TRACK_GAIN" -> v.trim().toIntOrNull()?.let { currentTrackGainDb = it / 256f; updated = true }
+                                "R128_ALBUM_GAIN" -> v.trim().toIntOrNull()?.let { currentAlbumGainDb = it / 256f; updated = true }
+                            }
+                        }
+                        is TextInformationFrame -> {
+                            if (entry.id.equals("TXXX", ignoreCase = true)) {
+                                val desc = entry.description?.uppercase().orEmpty()
+                                val raw = entry.values.firstOrNull().orEmpty()
+                                when (desc) {
+                                    "REPLAYGAIN_TRACK_GAIN" -> parseGainDb(raw)?.let { currentTrackGainDb = it; updated = true }
+                                    "REPLAYGAIN_ALBUM_GAIN" -> parseGainDb(raw)?.let { currentAlbumGainDb = it; updated = true }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (updated) applyEffectiveVolume()
+            }
+
+            override fun onPlayerError(error: PlaybackException) {
+                if (target !== exoPlayer) return
+                val item = target.currentMediaItem ?: return
+                val videoId = extractVideoId(item) ?: return
+                val attempts = fallbackAttemptsByVideoId.merge(videoId, 1, Int::plus) ?: 1
+                if (attempts > MAX_FALLBACK_ATTEMPTS) {
+                    Log.e(TAG, "Playback error on $videoId after $MAX_FALLBACK_ATTEMPTS fallbacks: ${error.errorCodeName}")
+                    return
+                }
+                val failedProvider = activeProviderByVideoId[videoId]
+                if (failedProvider != null) {
+                    failedProvidersByVideoId
+                        .computeIfAbsent(videoId) { ConcurrentHashMap.newKeySet() }
+                        .add(failedProvider)
+                    if (failedProvider == PROVIDER_QOBUZ || failedProvider == PROVIDER_TIDAL) {
+                        LosslessAudioResolver.evict(videoId, failedProvider)
+                    }
+                }
+                // Evict stale streamCache entries for this track
+                val suffix = ":$videoId"
+                streamCache.keys.removeIf { it.endsWith(suffix) }
+                seamlessUpgradeJob?.cancel()
+                seamlessUpgradeJob = null
+
+                val resumePos = target.currentPosition.coerceAtLeast(0L)
+                val wasPlaying = target.playWhenReady
+                Log.w(
+                    TAG,
+                    "Playback error on $videoId (provider=$failedProvider, ${error.errorCodeName}) -> automatic fallback $attempts/$MAX_FALLBACK_ATTEMPTS at ${resumePos}ms",
+                )
+                serviceScope.launch {
+                    runCatching {
+                        target.setMediaItem(item, resumePos)
+                        target.prepare()
+                        target.playWhenReady = wasPlaying
+                    }
+                }
+            }
+
+            override fun onTracksChanged(tracks: Tracks) {
+                if (target !== exoPlayer) return
+                val audioFmt = tracks.groups
+                    .firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
+                    ?.let { grp -> (0 until grp.length).firstOrNull { grp.isTrackSelected(it) }?.let { grp.getTrackFormat(it) } }
+                if (audioFmt != null) {
+                    val prev = CadencePlaybackBridge.audioStats.value
+                    val bitDepth = when (audioFmt.pcmEncoding) {
+                        C.ENCODING_PCM_8BIT -> 8
+                        C.ENCODING_PCM_16BIT -> 16
+                        C.ENCODING_PCM_24BIT -> 24
+                        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 32
+                        else -> prev.bitDepth
+                    }
+                    val mime = audioFmt.sampleMimeType ?: prev.mimeType
+                    val codec = audioFmt.codecs?.takeIf { it.isNotBlank() }
+                        ?: mime.substringAfter('/').uppercase().ifBlank { prev.codec }
+                    val (_, normLabel) = computeNormalization()
+                    CadencePlaybackBridge.publishAudioStats(
+                        prev.copy(
+                            codec = codec,
+                            mimeType = mime,
+                            sampleRateHz = if (audioFmt.sampleRate > 0) audioFmt.sampleRate else prev.sampleRateHz,
+                            bitDepth = if (bitDepth > 0) bitDepth else prev.bitDepth,
+                            bitrateKbps = if (audioFmt.bitrate > 0) audioFmt.bitrate / 1000 else prev.bitrateKbps,
+                            channels = if (audioFmt.channelCount > 0) audioFmt.channelCount else prev.channels,
+                            normalizationLabel = normLabel,
+                        ),
+                    )
+                }
+            }
+        })
+        target.addAnalyticsListener(object : AnalyticsListener {
+            override fun onAudioUnderrun(
+                eventTime: AnalyticsListener.EventTime,
+                bufferSize: Int,
+                bufferSizeMs: Long,
+                elapsedSinceLastFeedMs: Long,
+            ) {
+                if (target === exoPlayer) PlaybackPerfTracer.onAudioUnderrun()
+            }
+
+            override fun onAudioPositionAdvancing(
+                eventTime: AnalyticsListener.EventTime,
+                playoutStartSystemTimeMs: Long,
+            ) {
+                if (target === exoPlayer) PlaybackPerfTracer.onAudioFirstFrameOrAdvance()
+            }
+        })
+    }
+
+    private fun extractVideoId(item: MediaItem?): String? {
+        if (item == null) return null
+        val uri = item.localConfiguration?.uri
+        if (uri?.host == YT_PLACEHOLDER_HOST) {
+            return uri.getQueryParameter("v")?.takeIf { it.isNotBlank() }
+        }
+        return item.mediaId.takeIf { it.isNotBlank() && it.length == 11 && !it.contains(':') }
+    }
+
+    private fun parseGainDb(raw: String): Float? {
+        val cleaned = raw.trim().removeSuffix("dB").removeSuffix("db").removeSuffix("DB").trim()
+        return cleaned.toFloatOrNull()
+    }
+
+    private fun isOutputPhoneSpeaker(): Boolean {
+        val am = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+        val outputs = am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        val hasExternal = outputs.any { dev ->
+            when (dev.type) {
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLE_HEADSET,
+                AudioDeviceInfo.TYPE_BLE_SPEAKER,
+                AudioDeviceInfo.TYPE_USB_DEVICE,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                AudioDeviceInfo.TYPE_HDMI,
+                AudioDeviceInfo.TYPE_LINE_ANALOG,
+                AudioDeviceInfo.TYPE_LINE_DIGITAL,
+                -> true
+                else -> false
+            }
+        }
+        return !hasExternal
+    }
+
+    private fun computeNormalization(): Pair<Float, String> {
+        val mode = CadencePlaybackBridge.replayGainMode.uppercase()
+        if (mode == "OFF") return 0f to "Off"
+        if (CadencePlaybackBridge.isBitPerfectUsbActive) return 0f to "Bypassed (Bit-Perfect)"
+        if (CadencePlaybackBridge.disableNormalizationOnSpeaker && isOutputPhoneSpeaker()) {
+            return 0f to "Bypassed (Speaker)"
+        }
+        val trackDb = currentTrackGainDb ?: currentStreamLoudnessDb?.let { -it }
+        val albumDb = currentAlbumGainDb
+        val rawDb = when (mode) {
+            "TRACK" -> trackDb ?: albumDb
+            "ALBUM" -> albumDb ?: trackDb
+            "SMART" -> if (!CadencePlaybackBridge.isShuffleEnabled && albumDb != null) albumDb else (trackDb ?: albumDb)
+            else -> null
+        } ?: return 0f to "Standby ($mode)"
+        // Attenuation-only headroom protection (like Apple Sound Check / YouTube Music) to prevent clipping
+        val clampedDb = rawDb.coerceIn(-12.0f, 0.0f)
+        return clampedDb to "${"%+.1f".format(clampedDb)} dB ($mode)"
+    }
+
+    private fun baseTargetVolume(): Float {
+        val (gainDb, _) = computeNormalization()
+        val normLin = if (gainDb < -0.05f) {
+            10.0.pow(gainDb / 20.0).toFloat().coerceIn(0.15f, 1.0f)
+        } else {
+            1.0f
+        }
+        return (normLin * sleepFadeMultiplier).coerceIn(0f, 1.0f)
+    }
+
+    private fun applyEffectiveVolume() {
+        val (_, normLabel) = computeNormalization()
+        val prev = CadencePlaybackBridge.audioStats.value
+        if (prev.normalizationLabel != normLabel) {
+            CadencePlaybackBridge.publishAudioStats(prev.copy(normalizationLabel = normLabel))
+        }
+        if (crossfadeJob?.isActive == true || playPauseFadeJob?.isActive == true) return
+        exoPlayer?.volume = baseTargetVolume()
+    }
+
+    private fun smoothTogglePlayPause(shouldPlay: Boolean): Boolean {
+        if (!CadencePlaybackBridge.fadeOnPlayPause || CadencePlaybackBridge.isBitPerfectUsbActive) {
+            return false
+        }
+        val player = exoPlayer ?: return false
+        playPauseFadeJob?.cancel()
+        val targetVol = baseTargetVolume()
+        playPauseFadeJob = serviceScope.launch {
+            try {
+                if (shouldPlay) {
+                    player.volume = 0f
+                    player.play()
+                    val steps = 9
+                    for (i in 1..steps) {
+                        player.volume = targetVol * (i.toFloat() / steps)
+                        delay(20L)
+                    }
+                    player.volume = targetVol
+                } else {
+                    val startVol = player.volume.coerceIn(0f, targetVol.coerceAtLeast(0.01f))
+                    val steps = 9
+                    for (i in 1..steps) {
+                        player.volume = startVol * (1f - i.toFloat() / steps)
+                        delay(20L)
+                    }
+                    player.pause()
+                    player.volume = targetVol
+                }
+            } finally {
+                if (playPauseFadeJob?.isActive != true) {
+                    player.volume = baseTargetVolume()
+                }
+            }
+        }
+        return true
     }
 
     private fun folderItem(id: String, title: String): MediaItem = MediaItem.Builder()
@@ -356,29 +599,71 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     @OptIn(UnstableApi::class)
+    private fun buildDataSourceFactory(context: Context, userAgent: String?): DataSource.Factory {
+        val httpFactory = DefaultHttpDataSource.Factory()
+            .setAllowCrossProtocolRedirects(true)
+            .setConnectTimeoutMs(15_000)
+            .setReadTimeoutMs(20_000)
+            .apply {
+                if (!userAgent.isNullOrBlank()) setUserAgent(userAgent)
+            }
+        val capGb = CadencePlaybackBridge.smartCacheCapGb
+        val cache = if (capGb > 0) getOrCreateAudioCache(context, capGb) else null
+        return if (cache != null) {
+            val cacheFactory = CacheDataSource.Factory()
+                .setCache(cache)
+                .setUpstreamDataSourceFactory(httpFactory)
+                .setCacheWriteDataSinkFactory(
+                    CacheDataSink.Factory()
+                        .setCache(cache)
+                        .setFragmentSize(2L * 1024L * 1024L),
+                )
+                .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+            DefaultDataSource.Factory(context, cacheFactory)
+        } else {
+            DefaultDataSource.Factory(context, httpFactory)
+        }
+    }
+
+    @OptIn(UnstableApi::class)
     private suspend fun resolveStreamForVideoId(videoId: String): StreamInfo {
         val now = System.currentTimeMillis()
         val isWifi = isWifiNetwork()
         val networkLabel = if (isWifi) "Wi-Fi" else "Mobile Data"
         val qualityCeiling = if (isWifi) CadencePlaybackBridge.wifiAudioQuality else CadencePlaybackBridge.cellularAudioQuality
-        val allowLossless = qualityCeiling == "LOSSLESS" && (CadencePlaybackBridge.qobuzLosslessEnabled || CadencePlaybackBridge.tidalLosslessEnabled)
-        val useJioSaavn = CadencePlaybackBridge.jioSaavnEnabled && qualityCeiling != "NORMAL"
-        val cacheKey = "${qualityCeiling}:${if (CadencePlaybackBridge.qobuzLosslessEnabled) 'q' else '-'}${if (CadencePlaybackBridge.tidalLosslessEnabled) 't' else '-'}${if (useJioSaavn) 'j' else '-'}:$videoId"
+        val failed = failedProvidersByVideoId[videoId].orEmpty()
+
+        val qobuzAllowed = CadencePlaybackBridge.qobuzLosslessEnabled && PROVIDER_QOBUZ !in failed
+        val tidalAllowed = CadencePlaybackBridge.tidalLosslessEnabled && PROVIDER_TIDAL !in failed
+        val allowLossless = qualityCeiling == "LOSSLESS" && (qobuzAllowed || tidalAllowed)
+        val useJioSaavn = CadencePlaybackBridge.jioSaavnEnabled && qualityCeiling != "NORMAL" && PROVIDER_JIOSAAVN !in failed
+
         val meta = CadencePlaybackBridge.trackMetadataByVideoId[videoId]
             ?: CadencePlaybackBridge.snapshot.value.track?.takeIf { it.ytVideoId == videoId }
 
+        val seamlessFastStart = allowLossless &&
+            CadencePlaybackBridge.seamlessQualityUpgrade &&
+            !CadencePlaybackBridge.isBitPerfectUsbActive &&
+            videoId !in upgradedVideoIds &&
+            meta != null &&
+            !LosslessAudioResolver.hasCached(videoId, qobuzAllowed, tidalAllowed)
+
+        val cacheKey = "${qualityCeiling}:${if (qobuzAllowed && !seamlessFastStart) 'q' else '-'}${if (tidalAllowed && !seamlessFastStart) 't' else '-'}${if (useJioSaavn) 'j' else '-'}:$videoId"
+
         var resolvedBitDepth = 0
         var resolvedSampleRate = 0
+        var resolvedProvider = PROVIDER_INNERTUBE
+
         val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: run {
-                val lossless = if (allowLossless && meta != null) {
+                val lossless = if (allowLossless && !seamlessFastStart && meta != null) {
                     LosslessAudioResolver.resolve(
                         cacheKey = videoId,
                         title = meta.title,
                         artist = meta.artist,
                         durationMs = meta.durationMs,
-                        enableQobuz = CadencePlaybackBridge.qobuzLosslessEnabled,
-                        enableTidal = CadencePlaybackBridge.tidalLosslessEnabled,
+                        enableQobuz = qobuzAllowed,
+                        enableTidal = tidalAllowed,
                     )
                 } else {
                     null
@@ -386,6 +671,11 @@ class CadencePlaybackService : MediaLibraryService() {
                 if (lossless != null) {
                     resolvedBitDepth = lossless.second.bitDepth ?: 16
                     resolvedSampleRate = lossless.second.sampleRateHz ?: 44_100
+                    resolvedProvider = if (lossless.first.clientName.startsWith("Qobuz", ignoreCase = true)) {
+                        PROVIDER_QOBUZ
+                    } else {
+                        PROVIDER_TIDAL
+                    }
                     lossless.first
                 } else {
                     val saavn = if (useJioSaavn && meta != null) {
@@ -398,10 +688,26 @@ class CadencePlaybackService : MediaLibraryService() {
                     } else {
                         null
                     }
-                    saavn ?: InnerTube.resolveStream(videoId)
+                    if (saavn != null) {
+                        resolvedProvider = PROVIDER_JIOSAAVN
+                        saavn
+                    } else {
+                        resolvedProvider = PROVIDER_INNERTUBE
+                        InnerTube.resolveStream(videoId)
+                    }
                 }
             }?.also {
                 streamCache[cacheKey] = it
+                activeProviderByVideoId[videoId] = when {
+                    it.clientName.startsWith("Qobuz", ignoreCase = true) -> PROVIDER_QOBUZ
+                    it.clientName.startsWith("Tidal", ignoreCase = true) -> PROVIDER_TIDAL
+                    it.clientName.startsWith("JioSaavn", ignoreCase = true) -> PROVIDER_JIOSAAVN
+                    else -> resolvedProvider
+                }
+                it.loudnessDb?.let { ldb ->
+                    streamLoudnessDbByVideoId[videoId] = ldb
+                    currentStreamLoudnessDb = ldb
+                }
                 Log.i(TAG, "Resolved $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
             }
             ?: throw IOException("Could not resolve stream for $videoId")
@@ -410,6 +716,7 @@ class CadencePlaybackService : MediaLibraryService() {
             stream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) -> "FLAC (DASH)"
             else -> stream.mimeType.substringAfter('/').substringBefore(';').uppercase()
         }
+        val (_, normLabel) = computeNormalization()
 
         CadencePlaybackBridge.publishAudioStats(
             AudioStatsSnapshot(
@@ -422,10 +729,166 @@ class CadencePlaybackService : MediaLibraryService() {
                 channels = 2,
                 networkLabel = networkLabel,
                 qualityCeiling = qualityCeiling,
+                normalizationLabel = normLabel,
             ),
         )
+        serviceScope.launch { applyEffectiveVolume() }
+
+        if (seamlessFastStart && meta != null) {
+            scheduleSeamlessLosslessUpgrade(
+                videoId = videoId,
+                meta = meta,
+                qobuzAllowed = qobuzAllowed,
+                tidalAllowed = tidalAllowed,
+                networkLabel = networkLabel,
+                qualityCeiling = qualityCeiling,
+            )
+        }
 
         return stream
+    }
+
+    /**
+     * Resolves Qobuz/Tidal lossless in the background while the fast stream (JioSaavn/InnerTube)
+     * plays immediately, then hands off seamlessly at the exact matching position via standbyExoPlayer.
+     */
+    @OptIn(UnstableApi::class)
+    private fun scheduleSeamlessLosslessUpgrade(
+        videoId: String,
+        meta: Track,
+        qobuzAllowed: Boolean,
+        tidalAllowed: Boolean,
+        networkLabel: String,
+        qualityCeiling: String,
+    ) {
+        seamlessUpgradeJob?.cancel()
+        seamlessUpgradeJob = serviceScope.launch(Dispatchers.IO) {
+            val lossless = runCatching {
+                LosslessAudioResolver.resolve(
+                    cacheKey = videoId,
+                    title = meta.title,
+                    artist = meta.artist,
+                    durationMs = meta.durationMs,
+                    enableQobuz = qobuzAllowed,
+                    enableTidal = tidalAllowed,
+                )
+            }.getOrNull() ?: return@launch
+
+            val (losslessStream, losslessMeta) = lossless
+            serviceScope.launch {
+                val outgoing = exoPlayer ?: return@launch
+                val incoming = standbyExoPlayer ?: return@launch
+                val session = mediaLibrarySession ?: return@launch
+                if (session.player !== outgoing) return@launch
+                if (crossfadeJob?.isActive == true) return@launch
+                if (CadencePlaybackBridge.isBitPerfectUsbActive) return@launch
+                if (extractVideoId(outgoing.currentMediaItem) != videoId) return@launch
+
+                try {
+                    val dataSourceFactory = buildDataSourceFactory(this@CadencePlaybackService, losslessStream.userAgent)
+                    val isDash = losslessStream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) ||
+                        losslessStream.url.endsWith(".mpd", ignoreCase = true)
+                    val baseItem = outgoing.currentMediaItem ?: trackToMediaItem(meta)
+                    val directItem = baseItem.buildUpon()
+                        .setUri(losslessStream.url.toUri())
+                        .apply {
+                            if (isDash) {
+                                setMimeType(MimeTypes.APPLICATION_MPD)
+                            } else {
+                                setCustomCacheKey("lossless:$videoId")
+                            }
+                        }
+                        .build()
+                    val directSource: MediaSource = if (isDash) {
+                        DashMediaSource.Factory(dataSourceFactory).createMediaSource(directItem)
+                    } else {
+                        DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(directItem)
+                    }
+
+                    val targetVol = baseTargetVolume()
+                    val wasPlaying = outgoing.playWhenReady
+                    val preSeekPos = (outgoing.currentPosition + 300L).coerceAtLeast(0L)
+
+                    incoming.stop()
+                    incoming.clearMediaItems()
+                    incoming.setMediaSource(directSource, preSeekPos)
+                    incoming.volume = 0f
+                    incoming.prepare()
+
+                    val waitStart = SystemClock.elapsedRealtime()
+                    while (incoming.playbackState == Player.STATE_BUFFERING &&
+                        SystemClock.elapsedRealtime() - waitStart < 4_500L
+                    ) {
+                        if (extractVideoId(outgoing.currentMediaItem) != videoId) {
+                            incoming.stop()
+                            incoming.clearMediaItems()
+                            return@launch
+                        }
+                        delay(40L)
+                    }
+                    if (incoming.playbackState != Player.STATE_READY ||
+                        extractVideoId(outgoing.currentMediaItem) != videoId
+                    ) {
+                        incoming.stop()
+                        incoming.clearMediaItems()
+                        return@launch
+                    }
+
+                    // Align playback moment and perform crisp 350ms equal-power handoff
+                    incoming.seekTo(outgoing.currentPosition.coerceAtLeast(0L))
+                    incoming.playWhenReady = wasPlaying
+                    val steps = 10
+                    val stepMs = 35L
+                    for (i in 1..steps) {
+                        val t = i.toDouble() / steps.toDouble()
+                        outgoing.volume = (targetVol * cos(t * PI * 0.5).toFloat()).coerceIn(0f, 1f)
+                        incoming.volume = (targetVol * sin(t * PI * 0.5).toFloat()).coerceIn(0f, 1f)
+                        delay(stepMs)
+                    }
+
+                    incoming.volume = targetVol
+                    outgoing.pause()
+                    outgoing.stop()
+                    outgoing.clearMediaItems()
+                    outgoing.volume = targetVol
+
+                    exoPlayer = incoming
+                    standbyExoPlayer = outgoing
+                    session.setPlayer(incoming)
+                    upgradedVideoIds.add(videoId)
+                    activeProviderByVideoId[videoId] = if (losslessStream.clientName.startsWith("Qobuz", ignoreCase = true)) {
+                        PROVIDER_QOBUZ
+                    } else {
+                        PROVIDER_TIDAL
+                    }
+
+                    val (_, normLabel) = computeNormalization()
+                    CadencePlaybackBridge.publishAudioStats(
+                        AudioStatsSnapshot(
+                            sourceLabel = losslessStream.clientName,
+                            codec = if (isDash) "FLAC (DASH)" else losslessStream.mimeType.substringAfter('/').uppercase(),
+                            mimeType = losslessStream.mimeType,
+                            sampleRateHz = losslessMeta.sampleRateHz ?: 44_100,
+                            bitDepth = losslessMeta.bitDepth ?: 16,
+                            bitrateKbps = losslessStream.bitrate / 1000,
+                            channels = 2,
+                            networkLabel = networkLabel,
+                            qualityCeiling = qualityCeiling,
+                            normalizationLabel = normLabel,
+                        ),
+                    )
+                    Log.i(TAG, "Seamless quality upgrade completed for $videoId -> ${losslessStream.clientName}")
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Seamless quality upgrade aborted for $videoId: ${t.message}")
+                    runCatching {
+                        outgoing.volume = baseTargetVolume()
+                        incoming.stop()
+                        incoming.clearMediaItems()
+                        incoming.volume = baseTargetVolume()
+                    }
+                }
+            }
+        }
     }
 
     @OptIn(UnstableApi::class)
@@ -433,6 +896,7 @@ class CadencePlaybackService : MediaLibraryService() {
         private val context: Context,
         private val scope: CoroutineScope,
         private val fallbackFactory: MediaSource.Factory,
+        private val dataSourceFactoryProvider: (String?) -> DataSource.Factory,
         private val resolveForVideoId: suspend (String) -> StreamInfo,
     ) : MediaSource.Factory {
         override fun setDrmSessionManagerProvider(
@@ -455,7 +919,13 @@ class CadencePlaybackService : MediaLibraryService() {
             val uri = mediaItem.localConfiguration?.uri
             val videoId = if (uri?.host == YT_PLACEHOLDER_HOST) uri.getQueryParameter("v") else null
             return if (videoId != null) {
-                ResolvingStreamMediaSource(context, scope, mediaItem, videoId, resolveForVideoId)
+                ResolvingStreamMediaSource(
+                    scope = scope,
+                    originalItem = mediaItem,
+                    videoId = videoId,
+                    dataSourceFactoryProvider = dataSourceFactoryProvider,
+                    resolveForVideoId = resolveForVideoId,
+                )
             } else {
                 fallbackFactory.createMediaSource(mediaItem)
             }
@@ -464,10 +934,10 @@ class CadencePlaybackService : MediaLibraryService() {
 
     @OptIn(UnstableApi::class)
     private class ResolvingStreamMediaSource(
-        private val context: Context,
         private val scope: CoroutineScope,
         private val originalItem: MediaItem,
         private val videoId: String,
+        private val dataSourceFactoryProvider: (String?) -> DataSource.Factory,
         private val resolveForVideoId: suspend (String) -> StreamInfo,
     ) : CompositeMediaSource<Int>() {
         @Volatile private var childSource: MediaSource? = null
@@ -486,18 +956,18 @@ class CadencePlaybackService : MediaLibraryService() {
             resolveJob = scope.launch(Dispatchers.IO) {
                 try {
                     val stream = resolveForVideoId(videoId)
-                    val httpFactory = DefaultHttpDataSource.Factory()
-                        .setAllowCrossProtocolRedirects(true)
-                        .setConnectTimeoutMs(15_000)
-                        .setReadTimeoutMs(20_000)
-                        .setUserAgent(stream.userAgent)
-                    val dataSourceFactory = DefaultDataSource.Factory(context, httpFactory)
+                    val dataSourceFactory = dataSourceFactoryProvider(stream.userAgent)
                     val isDash = stream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) ||
                         stream.url.endsWith(".mpd", ignoreCase = true)
+                    val providerTag = stream.clientName.substringBefore(' ').lowercase().ifBlank { "stream" }
                     val resolvedItem = originalItem.buildUpon()
                         .setUri(stream.url.toUri())
                         .apply {
-                            if (isDash) setMimeType(MimeTypes.APPLICATION_MPD)
+                            if (isDash) {
+                                setMimeType(MimeTypes.APPLICATION_MPD)
+                            } else {
+                                setCustomCacheKey("$providerTag:$videoId")
+                            }
                         }
                         .build()
                     val child: MediaSource = if (isDash) {
@@ -567,8 +1037,11 @@ class CadencePlaybackService : MediaLibraryService() {
         if (session.player !== outgoing) return false
         if (crossfadeJob?.isActive == true) return false
 
+        seamlessUpgradeJob?.cancel()
+        seamlessUpgradeJob = null
         nextTrack.ytVideoId?.let { CadencePlaybackBridge.trackMetadataByVideoId[it] = nextTrack }
         val durationMs = (crossfadeSeconds * 1000L).coerceIn(1000L, 12_000L)
+        val outMaxVol = baseTargetVolume()
 
         crossfadeJob = serviceScope.launch {
             try {
@@ -579,7 +1052,6 @@ class CadencePlaybackService : MediaLibraryService() {
                 incoming.prepare()
                 incoming.playWhenReady = true
 
-                // Wait briefly for incoming decoder to start buffering/playing before ramping
                 val waitStart = SystemClock.elapsedRealtime()
                 while (incoming.playbackState == Player.STATE_BUFFERING &&
                     SystemClock.elapsedRealtime() - waitStart < 2_500L
@@ -591,31 +1063,31 @@ class CadencePlaybackService : MediaLibraryService() {
                 val stepMs = durationMs / steps
                 for (i in 1..steps) {
                     val t = i.toDouble() / steps.toDouble()
-                    val outVol = cos(t * PI * 0.5).toFloat().coerceIn(0f, 1f)
-                    val inVol = sin(t * PI * 0.5).toFloat().coerceIn(0f, 1f)
+                    val outVol = (outMaxVol * cos(t * PI * 0.5).toFloat()).coerceIn(0f, 1f)
+                    val inVol = (outMaxVol * sin(t * PI * 0.5).toFloat()).coerceIn(0f, 1f)
                     outgoing.volume = outVol
                     incoming.volume = inVol
                     delay(stepMs)
                 }
 
-                incoming.volume = 1f
+                incoming.volume = outMaxVol
                 outgoing.pause()
                 outgoing.stop()
                 outgoing.clearMediaItems()
-                outgoing.volume = 1f
+                outgoing.volume = outMaxVol
 
-                // Swap active & standby roles cleanly
                 exoPlayer = incoming
                 standbyExoPlayer = outgoing
                 session.setPlayer(incoming)
                 CadencePlaybackBridge.onCrossfadeCompleted?.invoke(nextTrack)
+                applyEffectiveVolume()
             } catch (t: Throwable) {
                 Log.w(TAG, "Dual-player crossfade aborted: ${t.message}")
                 runCatching {
-                    outgoing.volume = 1f
+                    outgoing.volume = baseTargetVolume()
                     incoming.stop()
                     incoming.clearMediaItems()
-                    incoming.volume = 1f
+                    incoming.volume = baseTargetVolume()
                 }
             }
         }
@@ -643,6 +1115,16 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        if (CadencePlaybackBridge.stopOnTaskRemoved) {
+            crossfadeJob?.cancel()
+            seamlessUpgradeJob?.cancel()
+            playPauseFadeJob?.cancel()
+            exoPlayer?.pause()
+            exoPlayer?.stop()
+            standbyExoPlayer?.stop()
+            stopSelf()
+            return
+        }
         val appleActive = AppleMusicMediaBridge.snapshot.value.let { it.active && it.isPlaying }
         if (appleActive) return
         val player = mediaLibrarySession?.player
@@ -657,7 +1139,14 @@ class CadencePlaybackService : MediaLibraryService() {
         mediaLibrarySession = null
         crossfadeJob?.cancel()
         crossfadeJob = null
+        seamlessUpgradeJob?.cancel()
+        seamlessUpgradeJob = null
+        playPauseFadeJob?.cancel()
+        playPauseFadeJob = null
         CadencePlaybackBridge.onCrossfadeToNext = null
+        CadencePlaybackBridge.onApplyNormalization = null
+        CadencePlaybackBridge.onSetSleepFadeMultiplier = null
+        CadencePlaybackBridge.onSmoothPlayPause = null
         exoPlayer?.release()
         exoPlayer = null
         standbyExoPlayer?.release()
@@ -771,6 +1260,12 @@ class CadencePlaybackService : MediaLibraryService() {
 
     companion object {
         private const val TAG = "CadenceYT"
+        private const val MAX_FALLBACK_ATTEMPTS = 3
+        private const val PROVIDER_QOBUZ = "QOBUZ"
+        private const val PROVIDER_TIDAL = "TIDAL"
+        private const val PROVIDER_JIOSAAVN = "JIOSAAVN"
+        private const val PROVIDER_INNERTUBE = "INNERTUBE"
+
         const val ACTION_ACTIVATE_APPLE_MUSIC = "com.cadence.music.action.ACTIVATE_APPLE_MUSIC"
         const val YT_PLACEHOLDER_HOST = "music.youtube.com"
         const val CMD_TOGGLE_FAVORITE = "com.cadence.music.CMD_TOGGLE_FAVORITE"
@@ -778,6 +1273,26 @@ class CadencePlaybackService : MediaLibraryService() {
         private const val AUTO_LIBRARY = "cadence_library"
         private const val AUTO_FAVORITES = "cadence_favorites"
         private const val AUTO_DOWNLOADS = "cadence_downloads"
+
+        @Volatile
+        private var sharedAudioCache: SimpleCache? = null
+
+        @OptIn(UnstableApi::class)
+        @Synchronized
+        private fun getOrCreateAudioCache(context: Context, capGb: Int): SimpleCache? {
+            if (capGb <= 0) return null
+            sharedAudioCache?.let { return it }
+            return runCatching {
+                val dir = File(context.applicationContext.cacheDir, "cadence_audio_cache").apply { mkdirs() }
+                val maxBytes = capGb.coerceIn(1, 10).toLong() * 1024L * 1024L * 1024L
+                val evictor = LeastRecentlyUsedCacheEvictor(maxBytes)
+                val dbProvider = StandaloneDatabaseProvider(context.applicationContext)
+                SimpleCache(dir, evictor, dbProvider).also { sharedAudioCache = it }
+            }.onFailure {
+                Log.w(TAG, "Failed to initialize ExoPlayer LRU audio cache: ${it.message}")
+            }.getOrNull()
+        }
+
         fun ytPlaceholderUri(videoId: String): String = "https://$YT_PLACEHOLDER_HOST/watch?v=$videoId"
     }
 }

@@ -56,6 +56,12 @@ data class CadencePreferences(
     val wifiAudioQuality: String = "LOSSLESS",
     val cellularAudioQuality: String = "HIGH",
     val spotifySpdcCookie: String = "",
+    val seamlessQualityUpgrade: Boolean = true,
+    val replayGainMode: String = "OFF",
+    val disableNormalizationOnSpeaker: Boolean = true,
+    val fadeOnPlayPause: Boolean = true,
+    val sleepTimerFadeOut: Boolean = true,
+    val stopOnTaskRemoved: Boolean = false,
 )
 
 @Immutable

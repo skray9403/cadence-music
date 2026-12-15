@@ -16,6 +16,7 @@ data class AudioStatsSnapshot(
     val channels: Int = 0,
     val networkLabel: String = "Wi-Fi",
     val qualityCeiling: String = "LOSSLESS",
+    val normalizationLabel: String = "Off",
 )
 
 data class LivePlaybackSnapshot(
@@ -60,6 +61,23 @@ object CadencePlaybackBridge {
     @Volatile var onSetSpotifyCookie: ((String) -> Unit)? = null
     @Volatile var onOpenSpotifyPlaylist: ((com.cadence.music.catalog.SpotifySyncedPlaylist) -> Unit)? = null
     @Volatile var onSetDacHardwareVolumeDb: ((Float) -> Unit)? = null
+    @Volatile var smartCacheCapGb: Int = 2
+    @Volatile var seamlessQualityUpgrade: Boolean = true
+    @Volatile var replayGainMode: String = "OFF"
+    @Volatile var disableNormalizationOnSpeaker: Boolean = true
+    @Volatile var fadeOnPlayPause: Boolean = true
+    @Volatile var sleepTimerFadeOut: Boolean = true
+    @Volatile var stopOnTaskRemoved: Boolean = false
+    @Volatile var isShuffleEnabled: Boolean = false
+    @Volatile var onSetSeamlessQualityUpgrade: ((Boolean) -> Unit)? = null
+    @Volatile var onSetReplayGainMode: ((String) -> Unit)? = null
+    @Volatile var onSetDisableNormalizationOnSpeaker: ((Boolean) -> Unit)? = null
+    @Volatile var onSetFadeOnPlayPause: ((Boolean) -> Unit)? = null
+    @Volatile var onSetSleepTimerFadeOut: ((Boolean) -> Unit)? = null
+    @Volatile var onSetStopOnTaskRemoved: ((Boolean) -> Unit)? = null
+    @Volatile var onApplyNormalization: (() -> Unit)? = null
+    @Volatile var onSetSleepFadeMultiplier: ((Float) -> Unit)? = null
+    @Volatile var onSmoothPlayPause: ((Boolean) -> Boolean)? = null
     val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
 
     fun publishAudioStats(stats: AudioStatsSnapshot) {

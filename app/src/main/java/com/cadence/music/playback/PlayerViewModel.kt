@@ -155,6 +155,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             usbAudioController.state.collect { usbState ->
                 CadenceDspStore.setUsbBitPerfectActive(usbState.isBitPerfectActive)
                 CadencePlaybackBridge.isBitPerfectUsbActive = usbState.isBitPerfectActive
+                CadencePlaybackBridge.onApplyNormalization?.invoke()
                 _uiState.update { it.copy(usbAudio = usbState) }
             }
         }
@@ -174,6 +175,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         CadencePlaybackBridge.onSetSpotifyCookie = { cookie -> setSpotifyCookie(cookie) }
         CadencePlaybackBridge.onOpenSpotifyPlaylist = { pl -> openSpotifyPlaylist(pl) }
         CadencePlaybackBridge.onSetDacHardwareVolumeDb = { db -> setDacHardwareVolumeDb(db) }
+        CadencePlaybackBridge.onSetSeamlessQualityUpgrade = { enabled -> setSeamlessQualityUpgrade(enabled) }
+        CadencePlaybackBridge.onSetReplayGainMode = { mode -> setReplayGainMode(mode) }
+        CadencePlaybackBridge.onSetDisableNormalizationOnSpeaker = { enabled -> setDisableNormalizationOnSpeaker(enabled) }
+        CadencePlaybackBridge.onSetFadeOnPlayPause = { enabled -> setFadeOnPlayPause(enabled) }
+        CadencePlaybackBridge.onSetSleepTimerFadeOut = { enabled -> setSleepTimerFadeOut(enabled) }
+        CadencePlaybackBridge.onSetStopOnTaskRemoved = { enabled -> setStopOnTaskRemoved(enabled) }
         CadencePlaybackBridge.onCrossfadeCompleted = { nextTrack ->
             _uiState.update { it.copy(currentTrack = nextTrack, isPlaying = true) }
         }
@@ -182,6 +189,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.collect { st ->
                 val cur = st.currentTrack
                 val pos = _playbackPosition.value
+                CadencePlaybackBridge.isShuffleEnabled = st.isShuffleEnabled
                 CadencePlaybackBridge.librarySnapshot = st.tracks
                 CadencePlaybackBridge.favoritesSnapshot = st.tracks.filter { it.id in st.favoriteIds }
                 CadencePlaybackBridge.downloadsSnapshot = st.downloadedTracks
@@ -811,6 +819,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CadencePlaybackBridge.onApplySkipSilence?.invoke(prefs.skipSilence)
                 CadencePlaybackBridge.wifiAudioQuality = prefs.wifiAudioQuality
                 CadencePlaybackBridge.cellularAudioQuality = prefs.cellularAudioQuality
+                CadencePlaybackBridge.smartCacheCapGb = prefs.smartCacheCapGb
+                CadencePlaybackBridge.seamlessQualityUpgrade = prefs.seamlessQualityUpgrade
+                CadencePlaybackBridge.replayGainMode = prefs.replayGainMode
+                CadencePlaybackBridge.disableNormalizationOnSpeaker = prefs.disableNormalizationOnSpeaker
+                CadencePlaybackBridge.fadeOnPlayPause = prefs.fadeOnPlayPause
+                CadencePlaybackBridge.sleepTimerFadeOut = prefs.sleepTimerFadeOut
+                CadencePlaybackBridge.stopOnTaskRemoved = prefs.stopOnTaskRemoved
+                CadencePlaybackBridge.onApplyNormalization?.invoke()
                 com.cadence.music.catalog.SpotifySyncManager.updateCookie(prefs.spotifySpdcCookie)
                 _uiState.update { it.copy(preferences = prefs) }
                 usbAudioController.setDirectEnabled(prefs.usbDirectAudio)
@@ -1458,7 +1474,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (current.contentUri != null || activeAppleQueueEntries.isNotEmpty()) {
-            if (nextPlaying) controller?.play() else controller?.pause()
+            val handledSmooth = CadencePlaybackBridge.onSmoothPlayPause?.invoke(nextPlaying) == true
+            if (!handledSmooth) {
+                if (nextPlaying) controller?.play() else controller?.pause()
+            }
         }
     }
 
@@ -1804,11 +1823,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setSmartCacheCapGb(gb: Int) {
+        CadencePlaybackBridge.smartCacheCapGb = gb
         viewModelScope.launch { prefsRepo.setSmartCacheCapGb(gb) }
     }
 
     fun setSleepTimer(mode: String) {
         sleepTimerJob?.cancel()
+        CadencePlaybackBridge.onSetSleepFadeMultiplier?.invoke(1.0f)
         when (mode) {
             "Off" -> _uiState.update { it.copy(sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
             "End of track", "End of album" -> _uiState.update { it.copy(sleepTimerMode = mode, sleepTimerRemainingMs = 0L) }
@@ -1818,13 +1839,25 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(sleepTimerMode = mode, sleepTimerRemainingMs = totalMs) }
                 sleepTimerJob = viewModelScope.launch {
                     var left = totalMs
-                    while (left > 0L) {
-                        delay(1_000L)
-                        left = (left - 1_000L).coerceAtLeast(0L)
-                        _uiState.update { it.copy(sleepTimerRemainingMs = left) }
+                    val fadeWindowMs = 30_000L
+                    try {
+                        while (left > 0L) {
+                            delay(1_000L)
+                            left = (left - 1_000L).coerceAtLeast(0L)
+                            _uiState.update { it.copy(sleepTimerRemainingMs = left) }
+                            if (CadencePlaybackBridge.sleepTimerFadeOut &&
+                                !CadencePlaybackBridge.isBitPerfectUsbActive &&
+                                left <= fadeWindowMs
+                            ) {
+                                val frac = (left.toFloat() / fadeWindowMs.toFloat()).coerceIn(0f, 1f)
+                                CadencePlaybackBridge.onSetSleepFadeMultiplier?.invoke(frac)
+                            }
+                        }
+                        controller?.pause()
+                        _uiState.update { it.copy(isPlaying = false, sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
+                    } finally {
+                        CadencePlaybackBridge.onSetSleepFadeMultiplier?.invoke(1.0f)
                     }
-                    controller?.pause()
-                    _uiState.update { it.copy(isPlaying = false, sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
                 }
             }
         }
@@ -2114,6 +2147,38 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setCellularAudioQuality(quality: String) {
         CadencePlaybackBridge.cellularAudioQuality = quality
         viewModelScope.launch { prefsRepo.setCellularAudioQuality(quality) }
+    }
+
+    fun setSeamlessQualityUpgrade(enabled: Boolean) {
+        CadencePlaybackBridge.seamlessQualityUpgrade = enabled
+        viewModelScope.launch { prefsRepo.setSeamlessQualityUpgrade(enabled) }
+    }
+
+    fun setReplayGainMode(mode: String) {
+        CadencePlaybackBridge.replayGainMode = mode
+        CadencePlaybackBridge.onApplyNormalization?.invoke()
+        viewModelScope.launch { prefsRepo.setReplayGainMode(mode) }
+    }
+
+    fun setDisableNormalizationOnSpeaker(enabled: Boolean) {
+        CadencePlaybackBridge.disableNormalizationOnSpeaker = enabled
+        CadencePlaybackBridge.onApplyNormalization?.invoke()
+        viewModelScope.launch { prefsRepo.setDisableNormalizationOnSpeaker(enabled) }
+    }
+
+    fun setFadeOnPlayPause(enabled: Boolean) {
+        CadencePlaybackBridge.fadeOnPlayPause = enabled
+        viewModelScope.launch { prefsRepo.setFadeOnPlayPause(enabled) }
+    }
+
+    fun setSleepTimerFadeOut(enabled: Boolean) {
+        CadencePlaybackBridge.sleepTimerFadeOut = enabled
+        viewModelScope.launch { prefsRepo.setSleepTimerFadeOut(enabled) }
+    }
+
+    fun setStopOnTaskRemoved(enabled: Boolean) {
+        CadencePlaybackBridge.stopOnTaskRemoved = enabled
+        viewModelScope.launch { prefsRepo.setStopOnTaskRemoved(enabled) }
     }
 
     fun setSpotifyCookie(cookie: String) {

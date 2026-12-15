@@ -1584,6 +1584,11 @@ fun NowPlayingSheet(
                                 color = Color.White.copy(alpha = 0.82f),
                             )
                             Text(
+                                "Loudness · ${liveStats.normalizationLabel}",
+                                fontSize = 13.sp,
+                                color = Color.White.copy(alpha = 0.82f),
+                            )
+                            Text(
                                 "DSP · ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)} dB · Treble ${"%.1f".format(dspState.trebleDb)} dB)" else "Off"}",
                                 fontSize = 13.sp,
                                 color = Color.White.copy(alpha = 0.82f),

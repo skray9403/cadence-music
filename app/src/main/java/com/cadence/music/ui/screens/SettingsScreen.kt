@@ -1488,7 +1488,7 @@ fun SettingsScreen(
             }
         }
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network")) {
+        if (activePage == SettingsSubPage.PLAYBACK || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network", "seamless", "upgrade")) {
         item(key = "networkQualityAndSilenceCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1561,11 +1561,23 @@ fun SettingsScreen(
                             },
                         )
                     }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Seamless quality upgrade", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Start fast while lossless prepares in background. USB DAC stays Bit-Perfect.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.seamlessQualityUpgrade,
+                            onCheckedChange = { enabled ->
+                                com.cadence.music.playback.CadencePlaybackBridge.onSetSeamlessQualityUpgrade?.invoke(enabled)
+                            },
+                        )
+                    }
                 }
             }
         }
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("crossfade", "gapless", "playback", "cache", "studio", "guard")) {
+        if (activePage == SettingsSubPage.PLAYBACK || matches("crossfade", "gapless", "playback", "cache", "studio", "guard", "replaygain", "loudness", "normalize", "speaker", "fade", "sleep", "recents")) {
         item(key = "playbackEngineCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1630,6 +1642,69 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Loudness normalization (ReplayGain)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Match track volume using ReplayGain & loudness metadata. Auto-bypassed on Bit-Perfect USB.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("OFF" to "Off", "TRACK" to "Track", "ALBUM" to "Album", "SMART" to "Smart").forEach { (key, label) ->
+                                val active = prefs.replayGainMode.equals(key, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .tactilePress(pressedScale = 0.97f)
+                                        .clickable { com.cadence.music.playback.CadencePlaybackBridge.onSetReplayGainMode?.invoke(key) }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                                }
+                            }
+                        }
+                    }
+                    if (!prefs.replayGainMode.equals("OFF", ignoreCase = true)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Disable on phone speaker", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Keep full speaker loudness when headphones or Bluetooth aren't connected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = prefs.disableNormalizationOnSpeaker,
+                                onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetDisableNormalizationOnSpeaker?.invoke(it) },
+                            )
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Fade on play & pause", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Smooth volume ramp when starting or pausing playback", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.fadeOnPlayPause,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetFadeOnPlayPause?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Sleep timer 30s fade-out", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Gradually lower volume over the final 30 seconds before pausing", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.sleepTimerFadeOut,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetSleepTimerFadeOut?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Stop music on close from recents", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Stop playback immediately when swiped away from recent apps", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.stopOnTaskRemoved,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetStopOnTaskRemoved?.invoke(it) },
+                        )
                     }
                 }
             }

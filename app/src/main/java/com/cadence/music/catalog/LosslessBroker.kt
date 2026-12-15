@@ -605,6 +605,22 @@ object LosslessAudioResolver {
         LosslessStore.init(context)
     }
 
+    fun hasCached(cacheKey: String, enableQobuz: Boolean, enableTidal: Boolean): Boolean {
+        val now = System.currentTimeMillis()
+        if (enableQobuz && cache["${LosslessProvider.Qobuz.id}:$cacheKey"]?.let { it.expiresAtMs > now } == true) return true
+        if (enableTidal && cache["${LosslessProvider.Tidal.id}:$cacheKey"]?.let { it.expiresAtMs > now } == true) return true
+        return false
+    }
+
+    fun evict(cacheKey: String, providerId: String? = null) {
+        if (providerId != null) {
+            cache.remove("${providerId.lowercase()}:$cacheKey")
+        } else {
+            cache.remove("${LosslessProvider.Qobuz.id}:$cacheKey")
+            cache.remove("${LosslessProvider.Tidal.id}:$cacheKey")
+        }
+    }
+
     suspend fun resolve(
         cacheKey: String,
         title: String,
