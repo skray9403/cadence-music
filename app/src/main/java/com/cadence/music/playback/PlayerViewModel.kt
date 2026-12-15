@@ -96,6 +96,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private var sleepTimerJob: Job? = null
     private var crossfadeTriggeredTrackKey: String? = null
     private var localTracks: List<Track> = emptyList()
+    private val sessionPlayedKeys = linkedSetOf<String>()
     private var lastAppliedCookie: String? = null
     private var dspRestored = false
 
@@ -181,6 +182,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         CadencePlaybackBridge.onSetFadeOnPlayPause = { enabled -> setFadeOnPlayPause(enabled) }
         CadencePlaybackBridge.onSetSleepTimerFadeOut = { enabled -> setSleepTimerFadeOut(enabled) }
         CadencePlaybackBridge.onSetStopOnTaskRemoved = { enabled -> setStopOnTaskRemoved(enabled) }
+        CadencePlaybackBridge.onSetDontRepeatSessionSongs = { enabled -> setDontRepeatSessionSongs(enabled) }
+        CadencePlaybackBridge.onSetPlayResetsShuffle = { enabled -> setPlayResetsShuffle(enabled) }
+        CadencePlaybackBridge.onSetShowQueueHistory = { enabled -> setShowQueueHistory(enabled) }
+        CadencePlaybackBridge.onSetPlayNextOnSwipe = { enabled -> setPlayNextOnSwipe(enabled) }
+        CadencePlaybackBridge.onSetHideStatusBarInPlayer = { enabled -> setHideStatusBarInPlayer(enabled) }
+        CadencePlaybackBridge.onSetLyricsStyle = { style -> setLyricsStyle(style) }
+        CadencePlaybackBridge.onSetFilterNonMusicAudio = { enabled -> setFilterNonMusicAudio(enabled) }
+        CadencePlaybackBridge.onSetMinLocalDurationSec = { sec -> setMinLocalDurationSec(sec) }
+        CadencePlaybackBridge.onSetSkipNomediaFolders = { enabled -> setSkipNomediaFolders(enabled) }
+        CadencePlaybackBridge.onSetHideVideosFromHome = { enabled -> setHideVideosFromHome(enabled) }
         CadencePlaybackBridge.onCrossfadeCompleted = { nextTrack ->
             _uiState.update { it.copy(currentTrack = nextTrack, isPlaying = true) }
         }
@@ -191,6 +202,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 val pos = _playbackPosition.value
                 CadencePlaybackBridge.isShuffleEnabled = st.isShuffleEnabled
                 CadencePlaybackBridge.librarySnapshot = st.tracks
+                CadencePlaybackBridge.queueHistorySnapshot = st.queueHistory
                 CadencePlaybackBridge.favoritesSnapshot = st.tracks.filter { it.id in st.favoriteIds }
                 CadencePlaybackBridge.downloadsSnapshot = st.downloadedTracks
                 cur?.ytVideoId?.let { vid -> CadencePlaybackBridge.trackMetadataByVideoId[vid] = cur }
@@ -805,7 +817,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun playFromYtCollection(tracks: List<Track>, startTrack: Track) {
         if (tracks.isEmpty()) return
-        _uiState.update { it.copy(ytQueue = tracks) }
+        _uiState.update {
+            it.copy(
+                ytQueue = tracks,
+                isShuffleEnabled = if (it.preferences.playResetsShuffle) false else it.isShuffleEnabled,
+            )
+        }
         playTrack(startTrack)
     }
 
@@ -826,6 +843,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CadencePlaybackBridge.fadeOnPlayPause = prefs.fadeOnPlayPause
                 CadencePlaybackBridge.sleepTimerFadeOut = prefs.sleepTimerFadeOut
                 CadencePlaybackBridge.stopOnTaskRemoved = prefs.stopOnTaskRemoved
+                CadencePlaybackBridge.lyricsStyle = prefs.lyricsStyle
+                CadencePlaybackBridge.showQueueHistory = prefs.showQueueHistory
                 CadencePlaybackBridge.onApplyNormalization?.invoke()
                 com.cadence.music.catalog.SpotifySyncManager.updateCookie(prefs.spotifySpdcCookie)
                 _uiState.update { it.copy(preferences = prefs) }
@@ -1000,7 +1019,13 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshLocalLibrary() {
         viewModelScope.launch {
             _uiState.update { it.copy(isScanning = true) }
-            val scanned = MediaStoreScanner.scanLocalAudio(getApplication())
+            val prefs = _uiState.value.preferences
+            val scanned = MediaStoreScanner.scanLocalAudio(
+                context = getApplication(),
+                minDurationSec = prefs.minLocalDurationSec,
+                filterNonMusic = prefs.filterNonMusicAudio,
+                skipNomedia = prefs.skipNomediaFolders,
+            )
             localTracks = scanned
             if (scanned.isNotEmpty()) {
                 _uiState.update {
@@ -1057,6 +1082,16 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             else -> resolvedTrack
         }
 
+        val prevTrack = _uiState.value.currentTrack
+        val newKey = resolvedTrack.ytVideoId ?: "local:${resolvedTrack.id}"
+        sessionPlayedKeys.add(newKey)
+        if (prevTrack != null && (prevTrack.ytVideoId ?: "local:${prevTrack.id}") != newKey) {
+            _uiState.update { st ->
+                val prevKey = prevTrack.ytVideoId ?: "local:${prevTrack.id}"
+                val updatedHistory = (listOf(prevTrack) + st.queueHistory.filterNot { (it.ytVideoId ?: "local:${it.id}") == prevKey }).take(25)
+                st.copy(queueHistory = updatedHistory)
+            }
+        }
         PlaybackPerfTracer.onPlayTapped()
         _playbackPosition.value = PlaybackPosition(0L, resolvedTrack.durationMs)
         _uiState.update {
@@ -1442,7 +1477,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }.getOrDefault(emptyList())
             }
             if (radioTracks.isNotEmpty()) {
-                val filtered = radioTracks.filter { it.ytVideoId != videoId }
+                val dedupSession = _uiState.value.preferences.dontRepeatSessionSongs
+                val baseFiltered = radioTracks.filter { it.ytVideoId != videoId }
+                val noRepeats = if (dedupSession) {
+                    baseFiltered.filterNot { (it.ytVideoId ?: "local:${it.id}") in sessionPlayedKeys }
+                } else {
+                    baseFiltered
+                }
+                val filtered = noRepeats.ifEmpty { baseFiltered }
                 val merged = listOf(track) + filtered
                 _uiState.update {
                     it.copy(
@@ -1896,18 +1938,27 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun playNextInQueue(track: Track) {
-        showToast("Playing Next · ${track.title}")
+        val playNext = _uiState.value.preferences.playNextOnSwipe
+        showToast(if (playNext) "Playing Next · ${track.title}" else "Added to Queue · ${track.title}")
         _uiState.update { st ->
             val list = st.ytQueue.filterNot { it.id == track.id && it.ytVideoId == track.ytVideoId }.toMutableList()
-            val cur = st.currentTrack
-            val insertAt = if (cur != null) {
-                val idx = list.indexOfFirst { it.id == cur.id && it.ytVideoId == cur.ytVideoId }
-                if (idx >= 0) idx + 1 else 0
-            } else 0
-            list.add(insertAt.coerceIn(0, list.size), track)
+            if (playNext) {
+                val cur = st.currentTrack
+                val insertAt = if (cur != null) {
+                    val idx = list.indexOfFirst { it.id == cur.id && it.ytVideoId == cur.ytVideoId }
+                    if (idx >= 0) idx + 1 else 0
+                } else 0
+                list.add(insertAt.coerceIn(0, list.size), track)
+            } else {
+                list.add(track)
+            }
             st.copy(ytQueue = list)
         }
-        Toast.makeText(getApplication(), "Playing next: ${track.title}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(
+            getApplication(),
+            if (playNext) "Playing next: ${track.title}" else "Added to end of queue: ${track.title}",
+            Toast.LENGTH_SHORT,
+        ).show()
     }
 
     fun togglePinCollection(collection: YtCollection) {
@@ -2179,6 +2230,57 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setStopOnTaskRemoved(enabled: Boolean) {
         CadencePlaybackBridge.stopOnTaskRemoved = enabled
         viewModelScope.launch { prefsRepo.setStopOnTaskRemoved(enabled) }
+    }
+
+    fun setDontRepeatSessionSongs(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setDontRepeatSessionSongs(enabled) }
+    }
+
+    fun setPlayResetsShuffle(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPlayResetsShuffle(enabled) }
+    }
+
+    fun setShowQueueHistory(enabled: Boolean) {
+        CadencePlaybackBridge.showQueueHistory = enabled
+        viewModelScope.launch { prefsRepo.setShowQueueHistory(enabled) }
+    }
+
+    fun setPlayNextOnSwipe(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setPlayNextOnSwipe(enabled) }
+    }
+
+    fun setHideStatusBarInPlayer(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setHideStatusBarInPlayer(enabled) }
+    }
+
+    fun setLyricsStyle(style: String) {
+        CadencePlaybackBridge.lyricsStyle = style
+        viewModelScope.launch { prefsRepo.setLyricsStyle(style) }
+    }
+
+    fun setFilterNonMusicAudio(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setFilterNonMusicAudio(enabled)
+            if (_uiState.value.hasAudioPermission) refreshLocalLibrary()
+        }
+    }
+
+    fun setMinLocalDurationSec(sec: Int) {
+        viewModelScope.launch {
+            prefsRepo.setMinLocalDurationSec(sec)
+            if (_uiState.value.hasAudioPermission) refreshLocalLibrary()
+        }
+    }
+
+    fun setSkipNomediaFolders(enabled: Boolean) {
+        viewModelScope.launch {
+            prefsRepo.setSkipNomediaFolders(enabled)
+            if (_uiState.value.hasAudioPermission) refreshLocalLibrary()
+        }
+    }
+
+    fun setHideVideosFromHome(enabled: Boolean) {
+        viewModelScope.launch { prefsRepo.setHideVideosFromHome(enabled) }
     }
 
     fun setSpotifyCookie(cookie: String) {

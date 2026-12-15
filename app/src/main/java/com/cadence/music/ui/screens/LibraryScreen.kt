@@ -688,14 +688,31 @@ fun LibraryScreen(
         val recNormKeys = uiState.ytRecommendedTracks.map { t ->
             AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
         }.toSet()
+        val hideVideos = uiState.preferences.hideVideosFromHome
         val uniqueShelves = uiState.ytHomeShelves
             .distinctBy { it.title.trim().lowercase() }
+            .filterNot { shelf ->
+                hideVideos && (
+                    shelf.title.contains("video", ignoreCase = true) ||
+                        shelf.title.contains("live performance", ignoreCase = true)
+                    )
+            }
             .map { shelf ->
-                val filtered = shelf.tracks.filterNot { track ->
+                val videoFiltered = if (hideVideos) {
+                    shelf.tracks.filterNot { t ->
+                        t.title.contains("official video", ignoreCase = true) ||
+                            t.title.contains("music video", ignoreCase = true) ||
+                            t.title.contains("lyric video", ignoreCase = true)
+                    }
+                } else {
+                    shelf.tracks
+                }
+                val filtered = videoFiltered.filterNot { track ->
                     AppleMusicMatcher.cleanTitle(track.title).lowercase().trim() in recNormKeys
                 }
-                shelf.copy(tracks = if (filtered.size >= 2) filtered else shelf.tracks)
+                shelf.copy(tracks = if (filtered.size >= 2) filtered else videoFiltered)
             }
+            .filter { it.tracks.isNotEmpty() || it.collections.isNotEmpty() }
             .filterNot { shelf ->
                 shelf.title.contains("listen again", ignoreCase = true) &&
                     shelf.tracks.isNotEmpty() &&

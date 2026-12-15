@@ -1711,6 +1711,170 @@ fun SettingsScreen(
         }
 
         }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("queue", "history", "swipe", "shuffle", "repeat", "session", "lyrics", "style", "status bar", "video", "home")) {
+        item(key = "ergonomicsAndLyricsCard") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        text = "Queue, Lyrics & Immersion",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Lyrics animation style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Applies to expanded synced lyrics", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(
+                                "RISE_GLOW" to "Rise & glow",
+                                "SHIMMER_SWEEP" to "Shimmer",
+                                "WORD_LIFT" to "Word lift",
+                                "PLAIN_SWEEP" to "Plain",
+                            ).forEach { (key, label) ->
+                                val active = prefs.lyricsStyle.equals(key, ignoreCase = true)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .tactilePress(pressedScale = 0.97f)
+                                        .clickable { com.cadence.music.playback.CadencePlaybackBridge.onSetLyricsStyle?.invoke(key) }
+                                        .padding(vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Don't repeat songs in session", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("AutoPlay avoids suggesting songs already played this session", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.dontRepeatSessionSongs,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetDontRepeatSessionSongs?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Play resets shuffle", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Starting an album or playlist turns shuffle off so it plays in order", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.playResetsShuffle,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetPlayResetsShuffle?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Show queue history", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Show up to 25 previously played tracks above Playing Next", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.showQueueHistory,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetShowQueueHistory?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Play next on swipe", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("When off, swiping adds songs to the end of the queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.playNextOnSwipe,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetPlayNextOnSwipe?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Hide status bar in player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Hide clock, battery, and notification icons while Now Playing is open", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.hideStatusBarInPlayer,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideStatusBarInPlayer?.invoke(it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Hide videos from Home", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Filter music video shelves from Home while keeping them in Search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.hideVideosFromHome,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideVideosFromHome?.invoke(it) },
+                        )
+                    }
+                }
+            }
+        }
+        }
+        if (activePage == SettingsSubPage.PLAYBACK || matches("local", "scan", "nomedia", "short", "voice", "recording", "filter")) {
+        item(key = "localScannerHygieneCard") {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text(
+                        text = "Local Music Scanner",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Filter non-music audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Hide voice notes, WhatsApp audio, recordings, and system sounds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.filterNonMusicAudio,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetFilterNonMusicAudio?.invoke(it) },
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Ignore short audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text(
+                                if (prefs.minLocalDurationSec == 0) "Off" else "${prefs.minLocalDurationSec}s",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        Slider(
+                            value = prefs.minLocalDurationSec.toFloat(),
+                            onValueChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetMinLocalDurationSec?.invoke((it.roundToInt() / 5) * 5) },
+                            valueRange = 0f..120f,
+                            steps = 23,
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Skip .nomedia folders", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Ignore directories containing a .nomedia file during local scans", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = prefs.skipNomediaFolders,
+                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetSkipNomediaFolders?.invoke(it) },
+                        )
+                    }
+                }
+            }
+        }
+        }
         // Playlist URL Importer (Spotify / Apple Music / YouTube Music)
         if (activePage == SettingsSubPage.ACCOUNT || matches("import", "playlist", "spotify", "apple", "url")) {
         item(key = "playlistImportCard") {

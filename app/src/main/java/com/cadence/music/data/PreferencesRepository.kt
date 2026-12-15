@@ -51,6 +51,16 @@ class PreferencesRepository(private val context: Context) {
         val FADE_ON_PLAY_PAUSE = booleanPreferencesKey("fade_on_play_pause")
         val SLEEP_TIMER_FADE_OUT = booleanPreferencesKey("sleep_timer_fade_out")
         val STOP_ON_TASK_REMOVED = booleanPreferencesKey("stop_on_task_removed")
+        val DONT_REPEAT_SESSION_SONGS = booleanPreferencesKey("dont_repeat_session_songs")
+        val PLAY_RESETS_SHUFFLE = booleanPreferencesKey("play_resets_shuffle")
+        val SHOW_QUEUE_HISTORY = booleanPreferencesKey("show_queue_history")
+        val PLAY_NEXT_ON_SWIPE = booleanPreferencesKey("play_next_on_swipe")
+        val HIDE_STATUS_BAR_IN_PLAYER = booleanPreferencesKey("hide_status_bar_in_player")
+        val LYRICS_STYLE = stringPreferencesKey("lyrics_style")
+        val FILTER_NON_MUSIC_AUDIO = booleanPreferencesKey("filter_non_music_audio")
+        val MIN_LOCAL_DURATION_SEC = intPreferencesKey("min_local_duration_sec")
+        val SKIP_NOMEDIA_FOLDERS = booleanPreferencesKey("skip_nomedia_folders")
+        val HIDE_VIDEOS_FROM_HOME = booleanPreferencesKey("hide_videos_from_home")
     }
 
     val preferencesFlow: Flow<CadencePreferences> = context.cadenceDataStore.data.map { prefs ->
@@ -87,6 +97,16 @@ class PreferencesRepository(private val context: Context) {
             fadeOnPlayPause = prefs[Keys.FADE_ON_PLAY_PAUSE] ?: true,
             sleepTimerFadeOut = prefs[Keys.SLEEP_TIMER_FADE_OUT] ?: true,
             stopOnTaskRemoved = prefs[Keys.STOP_ON_TASK_REMOVED] ?: false,
+            dontRepeatSessionSongs = prefs[Keys.DONT_REPEAT_SESSION_SONGS] ?: true,
+            playResetsShuffle = prefs[Keys.PLAY_RESETS_SHUFFLE] ?: false,
+            showQueueHistory = prefs[Keys.SHOW_QUEUE_HISTORY] ?: true,
+            playNextOnSwipe = prefs[Keys.PLAY_NEXT_ON_SWIPE] ?: true,
+            hideStatusBarInPlayer = prefs[Keys.HIDE_STATUS_BAR_IN_PLAYER] ?: false,
+            lyricsStyle = prefs[Keys.LYRICS_STYLE] ?: "RISE_GLOW",
+            filterNonMusicAudio = prefs[Keys.FILTER_NON_MUSIC_AUDIO] ?: true,
+            minLocalDurationSec = (prefs[Keys.MIN_LOCAL_DURATION_SEC] ?: 30).coerceIn(0, 120),
+            skipNomediaFolders = prefs[Keys.SKIP_NOMEDIA_FOLDERS] ?: true,
+            hideVideosFromHome = prefs[Keys.HIDE_VIDEOS_FROM_HOME] ?: false,
         )
     }
 
@@ -209,5 +229,45 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setStopOnTaskRemoved(enabled: Boolean) {
         context.cadenceDataStore.edit { it[Keys.STOP_ON_TASK_REMOVED] = enabled }
+    }
+
+    suspend fun setDontRepeatSessionSongs(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.DONT_REPEAT_SESSION_SONGS] = enabled }
+    }
+
+    suspend fun setPlayResetsShuffle(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.PLAY_RESETS_SHUFFLE] = enabled }
+    }
+
+    suspend fun setShowQueueHistory(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SHOW_QUEUE_HISTORY] = enabled }
+    }
+
+    suspend fun setPlayNextOnSwipe(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.PLAY_NEXT_ON_SWIPE] = enabled }
+    }
+
+    suspend fun setHideStatusBarInPlayer(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.HIDE_STATUS_BAR_IN_PLAYER] = enabled }
+    }
+
+    suspend fun setLyricsStyle(style: String) {
+        context.cadenceDataStore.edit { it[Keys.LYRICS_STYLE] = style }
+    }
+
+    suspend fun setFilterNonMusicAudio(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.FILTER_NON_MUSIC_AUDIO] = enabled }
+    }
+
+    suspend fun setMinLocalDurationSec(sec: Int) {
+        context.cadenceDataStore.edit { it[Keys.MIN_LOCAL_DURATION_SEC] = sec.coerceIn(0, 120) }
+    }
+
+    suspend fun setSkipNomediaFolders(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.SKIP_NOMEDIA_FOLDERS] = enabled }
+    }
+
+    suspend fun setHideVideosFromHome(enabled: Boolean) {
+        context.cadenceDataStore.edit { it[Keys.HIDE_VIDEOS_FROM_HOME] = enabled }
     }
 }

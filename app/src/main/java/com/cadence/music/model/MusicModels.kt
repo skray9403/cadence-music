@@ -62,6 +62,16 @@ data class CadencePreferences(
     val fadeOnPlayPause: Boolean = true,
     val sleepTimerFadeOut: Boolean = true,
     val stopOnTaskRemoved: Boolean = false,
+    val dontRepeatSessionSongs: Boolean = true,
+    val playResetsShuffle: Boolean = false,
+    val showQueueHistory: Boolean = true,
+    val playNextOnSwipe: Boolean = true,
+    val hideStatusBarInPlayer: Boolean = false,
+    val lyricsStyle: String = "RISE_GLOW",
+    val filterNonMusicAudio: Boolean = true,
+    val minLocalDurationSec: Int = 30,
+    val skipNomediaFolders: Boolean = true,
+    val hideVideosFromHome: Boolean = false,
 )
 
 @Immutable
@@ -192,6 +202,7 @@ data class PlayerUiState(
     val ytSearchAlbums: List<YtCollection> = emptyList(),
     val appleSearchPlaylists: List<YtCollection> = emptyList(),
     val ytQueue: List<Track> = emptyList(),
+    val queueHistory: List<Track> = emptyList(),
     val isSearchingYt: Boolean = false,
     val appleSearchResults: List<Track> = emptyList(),
     val appleLibrarySearchResults: List<Track> = emptyList(),

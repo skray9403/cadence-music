@@ -171,6 +171,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -338,7 +340,7 @@ fun NowPlayingSheet(
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
-    ForceLightSystemBars()
+    ForceLightSystemBars(hideStatusBar = uiState.preferences.hideStatusBarInPlayer && shown)
     BackHandler(enabled = mode != PanelMode.Artwork) {
         mode = PanelMode.Artwork
     }
@@ -2987,20 +2989,33 @@ private fun LyricsPanel(
                 spring(dampingRatio = 0.88f, stiffness = 260f),
                 label = "la",
             )
+            val lyricStyleMode = com.cadence.music.playback.CadencePlaybackBridge.lyricsStyle
             val waveStiffness = (240f - distance.coerceAtMost(4) * 24f).coerceAtLeast(130f)
+            val targetScale = when (lyricStyleMode) {
+                "PLAIN_SWEEP" -> 1.0f
+                "SHIMMER_SWEEP" -> if (isActive) 1.015f else 0.98f
+                "WORD_LIFT" -> if (isActive) 1.05f else 0.96f
+                else -> if (isActive) 1.025f else 0.96f
+            }
+            val targetLiftY = when (lyricStyleMode) {
+                "PLAIN_SWEEP" -> 0f
+                "SHIMMER_SWEEP" -> if (isActive) -2f else 0f
+                "WORD_LIFT" -> if (isActive) -8f else 0f
+                else -> if (isActive) -5f else 0f
+            }
             val scaleState = animateFloatAsState(
-                if (isActive) 1.025f else 0.96f,
+                targetScale,
                 spring(dampingRatio = 0.74f, stiffness = waveStiffness),
                 label = "ls",
             )
             val liftYState = animateFloatAsState(
-                if (isActive) -5f else 0f,
+                targetLiftY,
                 spring(dampingRatio = 0.72f, stiffness = waveStiffness),
                 label = "ly",
             )
             val blurDpState = animateDpAsState(
                 targetValue = when {
-                    isActive || isManualScrolling -> 0.dp
+                    lyricStyleMode != "RISE_GLOW" || isActive || isManualScrolling -> 0.dp
                     distance == 1 -> 1.6.dp
                     distance == 2 -> 3.0.dp
                     else -> 4.4.dp
@@ -3080,7 +3095,12 @@ private fun LyricsPanel(
                             val layout = layoutResult
                             if (layout != null && layout.lineCount > 0) {
                                 val dimWhite = Color.White.copy(alpha = 0.38f)
-                                val featherPx = 22.dp.toPx()
+                                val featherPx = when (lyricStyleMode) {
+                                    "SHIMMER_SWEEP" -> 36.dp.toPx()
+                                    "WORD_LIFT" -> 12.dp.toPx()
+                                    "PLAIN_SWEEP" -> 10.dp.toPx()
+                                    else -> 22.dp.toPx()
+                                }
                                 if (line.words.isNotEmpty()) {
                                     // Exact pixel-accurate per-word/syllable TTML sweep (zero guessing!)
                                     val textLen = line.text.length
@@ -3283,6 +3303,83 @@ private fun QueuePanel(
         }
         var selectMode by remember { mutableStateOf(false) }
         var selectedKeys by remember { mutableStateOf(setOf<Long>()) }
+        val historyTracks = if (com.cadence.music.playback.CadencePlaybackBridge.showQueueHistory) {
+            com.cadence.music.playback.CadencePlaybackBridge.queueHistorySnapshot
+        } else {
+            emptyList()
+        }
+        var showHistoryExpanded by remember { mutableStateOf(false) }
+        if (historyTracks.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = Color.White.copy(alpha = 0.08f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { showHistoryExpanded = !showHistoryExpanded },
+            ) {
+                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Previously Played (${historyTracks.size})",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White.copy(alpha = 0.88f),
+                        )
+                        Text(
+                            text = if (showHistoryExpanded) "Hide" else "Show",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = accent,
+                        )
+                    }
+                    if (showHistoryExpanded) {
+                        Spacer(Modifier.height(6.dp))
+                        historyTracks.take(8).forEach { hist ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onPlayTrack(hist) }
+                                    .padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AsyncImage(
+                                    model = hist.artUri,
+                                    contentDescription = hist.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(Color.White.copy(alpha = 0.1f)),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        text = hist.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = hist.artist,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Dim,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -3518,16 +3615,23 @@ private fun formatMs(ms: Long): String {
 }
 
 @Composable
-private fun ForceLightSystemBars() {
+private fun ForceLightSystemBars(hideStatusBar: Boolean = false) {
     val view = LocalView.current
-    DisposableEffect(Unit) {
+    DisposableEffect(hideStatusBar) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = false
         controller?.isAppearanceLightNavigationBars = false
+        if (hideStatusBar) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
         onDispose {
             controller?.isAppearanceLightStatusBars = false
             controller?.isAppearanceLightNavigationBars = false
+            controller?.show(WindowInsetsCompat.Type.statusBars())
         }
     }
 }

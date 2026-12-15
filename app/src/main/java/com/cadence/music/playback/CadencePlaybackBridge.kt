@@ -78,6 +78,19 @@ object CadencePlaybackBridge {
     @Volatile var onApplyNormalization: (() -> Unit)? = null
     @Volatile var onSetSleepFadeMultiplier: ((Float) -> Unit)? = null
     @Volatile var onSmoothPlayPause: ((Boolean) -> Boolean)? = null
+    @Volatile var lyricsStyle: String = "RISE_GLOW"
+    @Volatile var showQueueHistory: Boolean = true
+    @Volatile var queueHistorySnapshot: List<Track> = emptyList()
+    @Volatile var onSetDontRepeatSessionSongs: ((Boolean) -> Unit)? = null
+    @Volatile var onSetPlayResetsShuffle: ((Boolean) -> Unit)? = null
+    @Volatile var onSetShowQueueHistory: ((Boolean) -> Unit)? = null
+    @Volatile var onSetPlayNextOnSwipe: ((Boolean) -> Unit)? = null
+    @Volatile var onSetHideStatusBarInPlayer: ((Boolean) -> Unit)? = null
+    @Volatile var onSetLyricsStyle: ((String) -> Unit)? = null
+    @Volatile var onSetFilterNonMusicAudio: ((Boolean) -> Unit)? = null
+    @Volatile var onSetMinLocalDurationSec: ((Int) -> Unit)? = null
+    @Volatile var onSetSkipNomediaFolders: ((Boolean) -> Unit)? = null
+    @Volatile var onSetHideVideosFromHome: ((Boolean) -> Unit)? = null
     val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
 
     fun publishAudioStats(stats: AudioStatsSnapshot) {
