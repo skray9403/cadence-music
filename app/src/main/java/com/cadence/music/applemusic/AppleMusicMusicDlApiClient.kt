@@ -93,6 +93,49 @@ class AppleMusicMusicDlApiClient(
         }.flatten()
     }
 
+    suspend fun getRecommendedSongs(userToken: String, limit: Int = 20): List<MusicSong> {
+        val out = mutableListOf<MusicSong>()
+        val seen = HashSet<String>()
+        fun addSong(song: MusicSong?) {
+            if (song == null || song.title.isBlank()) return
+            val key = "${song.title.lowercase().trim()}|${song.artistName.lowercase().trim()}"
+            if (seen.add(key)) out += song
+        }
+        runCatching {
+            val recent = getJson("/v1/me/recent/played/tracks", userToken, mapOf("limit" to limit.coerceIn(1, 30).toString()))
+            recent["data"]?.jsonArray?.forEach { elem -> addSong(parseSong(elem, isLibrary = false)) }
+        }
+        if (out.size < limit) {
+            runCatching {
+                val recs = getJson("/v1/me/recommendations", userToken, mapOf("limit" to "10"))
+                recs["data"]?.jsonArray?.forEach { group ->
+                    val contents = group.jsonObject["relationships"]?.jsonObject
+                        ?.get("contents")?.jsonObject
+                        ?.get("data")?.jsonArray ?: return@forEach
+                    contents.forEach { item ->
+                        if (out.size >= limit) return@forEach
+                        val obj = item as? JsonObject ?: return@forEach
+                        val type = obj["type"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        if (type == "songs" || type == "library-songs") {
+                            addSong(parseSong(obj, isLibrary = type.startsWith("library-")))
+                        } else if (type == "albums" || type == "playlists") {
+                            val href = obj["href"]?.jsonPrimitive?.contentOrNull
+                            if (!href.isNullOrBlank() && out.size < limit) {
+                                runCatching {
+                                    val detail = getJson("$href/tracks", userToken, mapOf("limit" to "4"))
+                                    detail["data"]?.jsonArray?.forEach { t ->
+                                        if (out.size < limit) addSong(parseSong(t, isLibrary = false))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return out.take(limit)
+    }
+
     private suspend fun <T> getPaged(
         userToken: String,
         initialPath: String,

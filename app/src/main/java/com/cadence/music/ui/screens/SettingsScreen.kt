@@ -40,6 +40,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.cadence.music.data.PreferencesRepository
 import com.cadence.music.ui.theme.tactilePress
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import com.cadence.music.ui.theme.M3eMorphButton
+import com.cadence.music.ui.theme.m3eSegmentedItemShape
+import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.HighQuality
 import com.cadence.music.ui.theme.LocalCadenceMotion
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.slideOutHorizontally
@@ -330,38 +336,47 @@ fun SettingsScreen(
             }
         }
 
-        // Search Settings pill bar on Hub
+        // Material 3 Expressive filled tonal pill SearchBar (zero 1dp border)
         if (activePage == SettingsSubPage.HUB) {
             item(key = "settingsSearch") {
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder = { Text("Search settings…") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    },
-                    trailingIcon = {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (searchQuery.isEmpty()) {
+                                Text("Search settings…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            BasicTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
                         if (searchQuery.isNotEmpty()) {
-                            FilledTonalIconButton(
+                            M3eMorphButton(
                                 onClick = { searchQuery = "" },
+                                restCorner = 15.dp,
+                                pressedCorner = 8.dp,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                pressedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
                                 modifier = Modifier.size(30.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(16.dp))
                             }
                         }
-                    },
-                    singleLine = true,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                    }
+                }
             }
         }
 
@@ -382,17 +397,31 @@ fun SettingsScreen(
                     val hubStats = uiState.listeningStats
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SettingsHubCard(
+                            icon = Icons.Rounded.HighQuality,
+                            title = "Sources & Quality",
+                            subtitle = "Auto source routing, Tidal/Qobuz FLAC, USB DAC & ceilings",
+                            shape = m3eSegmentedItemShape(0, 5, outer = 24.dp, inner = 6.dp),
+                            onClick = { activePageName = SettingsSubPage.SOURCES.name },
+                        )
+                        SettingsHubCard(
                             icon = Icons.Rounded.Headphones,
-                            title = "Playback & Audio",
-                            subtitle = "Tidal/Qobuz FLAC, Wi-Fi/Mobile quality, skip silence & crossfade",
-                            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                            title = "Playback & Loudness",
+                            subtitle = "Gapless, crossfade, ReplayGain, cache & fade-out",
+                            shape = m3eSegmentedItemShape(1, 5, outer = 24.dp, inner = 6.dp),
                             onClick = { activePageName = SettingsSubPage.PLAYBACK.name },
+                        )
+                        SettingsHubCard(
+                            icon = Icons.Rounded.QueueMusic,
+                            title = "Queue, Lyrics & Library",
+                            subtitle = "Lyrics style, queue behavior, videos & local scanner",
+                            shape = m3eSegmentedItemShape(2, 5, outer = 24.dp, inner = 6.dp),
+                            onClick = { activePageName = SettingsSubPage.QUEUE_LYRICS.name },
                         )
                         SettingsHubCard(
                             icon = Icons.Rounded.GraphicEq,
                             title = "Equalizer & DSP",
                             subtitle = "2D Tone Pad, 64-bit biquad EQ, reverb & AutoEQ PEQ",
-                            shape = RoundedCornerShape(6.dp),
+                            shape = m3eSegmentedItemShape(3, 5, outer = 24.dp, inner = 6.dp),
                             onClick = { activePageName = SettingsSubPage.DSP.name },
                         )
                         SettingsHubCard(
@@ -403,7 +432,7 @@ fun SettingsScreen(
                             } else {
                                 "Minutes listened, streaks & top artists"
                             },
-                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
+                            shape = m3eSegmentedItemShape(4, 5, outer = 24.dp, inner = 6.dp),
                             onClick = { activePageName = SettingsSubPage.INSIGHTS.name },
                         )
                     }
@@ -448,10 +477,7 @@ fun SettingsScreen(
                                 shape = CircleShape,
                                 color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
-                                    .tactilePress(0.95f)
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
+                                    .tactilePress(0.95f) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
                                         shape = CircleShape,
                                     )
                                     .clip(CircleShape)
@@ -472,8 +498,7 @@ fun SettingsScreen(
                             shape = RoundedCornerShape(24.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                                .fillMaxWidth()),
                         ) {
                             Column(
                                 modifier = Modifier.padding(24.dp),
@@ -510,8 +535,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+                                        .weight(1f)),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -540,8 +564,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+                                        .weight(1f)),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -575,10 +598,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .border(
-                                            width = 1.dp,
-                                            color = if (hasStreak) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
+                                        .weight(1f) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outlineVariant,
                                             shape = RoundedCornerShape(20.dp),
                                         ),
                                 ) {
@@ -620,8 +640,7 @@ fun SettingsScreen(
                                     shape = RoundedCornerShape(20.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(20.dp)),
+                                        .weight(1f)),
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(16.dp),
@@ -657,8 +676,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                                    .fillMaxWidth()),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(20.dp),
@@ -724,8 +742,7 @@ fun SettingsScreen(
                                 shape = RoundedCornerShape(24.dp),
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(24.dp)),
+                                    .fillMaxWidth()),
                             ) {
                                 Column(
                                     modifier = Modifier.padding(20.dp),
@@ -941,7 +958,7 @@ fun SettingsScreen(
                             ) {
                                 Text(if (spotifyState.isLoading) "Syncing…" else "Sync Playlists")
                             }
-                            OutlinedButton(
+                            FilledTonalButton(
                                 onClick = {
                                     clearSpotifyWebSession()
                                     com.cadence.music.playback.CadencePlaybackBridge.onSetSpotifyCookie?.invoke("")
@@ -1266,7 +1283,7 @@ fun SettingsScreen(
 
         // Direct USB Audio (UAC & Bit-Perfect DAC)
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("usb", "dac", "bit-perfect", "audio", "output", "wifi", "mobile", "pipeline")) {
+        if (activePage == SettingsSubPage.SOURCES || matches("usb", "dac", "bit-perfect", "audio", "output", "wifi", "mobile", "pipeline")) {
         item(key = "liveOutputPipelineCard") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -1429,7 +1446,38 @@ fun SettingsScreen(
 
         // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("jiosaavn", "320", "aac", "source", "quality")) {
+        if (activePage == SettingsSubPage.SOURCES || matches("auto", "source", "apple", "tidal", "qobuz", "saavn", "youtube", "dsp")) {
+            item(key = "autoSourceRoutingCard") {
+                val dspOrUsb = dspConfig.enabled || prefs.usbDirectAudio || uiState.usbAudio.isBitPerfectActive
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Automatic Source Priority", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            text = if (dspOrUsb) "Tidal → Qobuz → JioSaavn → YouTube" else "Tidal → Qobuz → Apple Music → JioSaavn → YouTube",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = if (dspOrUsb) {
+                                "Apple Music is automatically excluded while DSP or USB Direct Output is active so audio stays in the 64-bit / Bit-Perfect pipeline."
+                            } else {
+                                "Normal playback automatically picks the highest-priority available source. Enable DSP or USB Direct to bypass Apple Music."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        if (activePage == SettingsSubPage.SOURCES || matches("jiosaavn", "320", "aac", "source", "quality")) {
         item(key = "jioSaavnUpgrade") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
@@ -1473,7 +1521,7 @@ fun SettingsScreen(
         }
 
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("tidal", "qobuz", "lossless", "flac", "hires", "source")) {
+        if (activePage == SettingsSubPage.SOURCES || matches("tidal", "qobuz", "lossless", "flac", "hires", "source")) {
         item(key = "losslessSourcesCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1504,7 +1552,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 if (qobuzVerified) LosslessProvider.Qobuz.session.forget()
                                 else verifyLosslessProvider = LosslessProvider.Qobuz
@@ -1530,7 +1578,7 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        OutlinedButton(
+                        FilledTonalButton(
                             onClick = {
                                 if (tidalVerified) LosslessProvider.Tidal.session.forget()
                                 else verifyLosslessProvider = LosslessProvider.Tidal
@@ -1551,7 +1599,7 @@ fun SettingsScreen(
             }
         }
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network", "seamless", "upgrade")) {
+        if (activePage == SettingsSubPage.SOURCES || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network", "seamless", "upgrade")) {
         item(key = "networkQualityAndSilenceCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1774,7 +1822,7 @@ fun SettingsScreen(
         }
 
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("queue", "history", "swipe", "shuffle", "repeat", "session", "lyrics", "style", "status bar", "video", "home")) {
+        if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("queue", "history", "swipe", "shuffle", "repeat", "session", "lyrics", "style", "status bar", "video", "home")) {
         item(key = "ergonomicsAndLyricsCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -1941,7 +1989,7 @@ fun SettingsScreen(
             }
         }
         }
-        if (activePage == SettingsSubPage.PLAYBACK || matches("local", "scan", "nomedia", "short", "voice", "recording", "filter")) {
+        if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("local", "scan", "nomedia", "short", "voice", "recording", "filter")) {
         item(key = "localScannerHygieneCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -2064,7 +2112,9 @@ fun SettingsScreen(
 private enum class SettingsSubPage(val title: String, val subtitle: String) {
     HUB("Settings", ""),
     APPEARANCE("Appearance", "Theme, player HUD & motion covers"),
-    PLAYBACK("Playback & Audio", "Sources, USB DAC, crossfade & cache"),
+    SOURCES("Sources & Quality", "Auto routing, FLAC, USB DAC & ceilings"),
+    PLAYBACK("Playback & Loudness", "Gapless, crossfade, ReplayGain & cache"),
+    QUEUE_LYRICS("Queue, Lyrics & Library", "Lyrics style, queue behavior & scanner"),
     DSP("Equalizer & DSP", "2D Tone Pad, 64-bit EQ & reverb"),
     INSIGHTS("Listening Insights", "Minutes, streaks & top artists"),
     ACCOUNT("Accounts & Playlists", "YouTube Music, Apple Music & import"),

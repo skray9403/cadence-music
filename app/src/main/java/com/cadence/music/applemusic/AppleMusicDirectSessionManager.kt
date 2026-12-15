@@ -217,6 +217,9 @@ class AppleMusicDirectSessionManager(private val activity: Activity) {
     suspend fun getLibraryPlaylistTracks(playlistId: String): List<MusicSong> =
         api.getLibraryPlaylistTracks(requireMediaUserToken(), playlistId)
 
+    suspend fun getRecommendedSongs(limit: Int = 20): List<MusicSong> =
+        api.getRecommendedSongs(requireMediaUserToken(), limit)
+
     suspend fun play(song: MusicSong) {
         val activeHost = requirePlaybackAuthorization()
         activeHost.player.setQueue(listOf(song))

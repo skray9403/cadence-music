@@ -53,11 +53,7 @@ fun ArtworkThumb(
     showHairlineBorder: Boolean = false
 ) {
     val neutralSurface = Color(0xFF1D1D22)
-    val borderMod = if (showHairlineBorder) {
-        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
-    } else {
-        Modifier
-    }
+    val borderMod = Modifier
 
     Box(
         modifier = modifier

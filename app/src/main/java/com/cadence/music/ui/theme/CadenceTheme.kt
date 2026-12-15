@@ -157,45 +157,56 @@ fun CadenceTheme(
     // preserving pure-black AMOLED surfaces while tinting containers & outlines smoothly.
     val targetScheme = remember(baseScheme, accentSeed, isDark, themeMode) {
         if (accentSeed == null) {
-            baseScheme
+            if (isDark) {
+                baseScheme.copy(
+                    onSurface = Color(0xFFF3F0F7),
+                    onSurfaceVariant = Color(0xFFC7C2D0),
+                )
+            } else baseScheme
         } else {
             val isAmoled = themeMode == AppThemeMode.AMOLED
+            val mutedSeed = lerp(accentSeed, Color(0xFF888692), 0.42f)
             val primary = if (isDark) {
-                if (accentSeed.luminance() < 0.28f) lerp(accentSeed, Color.White, 0.48f) else lerp(accentSeed, Color.White, 0.18f)
+                val lifted = lerp(mutedSeed, Color(0xFFF4F3F8), if (mutedSeed.luminance() < 0.28f) 0.56f else 0.40f)
+                if (lifted.luminance() < 0.44f) lerp(lifted, Color.White, 0.25f) else lifted
             } else {
-                if (accentSeed.luminance() > 0.42f) lerp(accentSeed, Color(0xFF141218), 0.50f) else accentSeed
+                val deepened = lerp(mutedSeed, Color(0xFF1A1822), if (mutedSeed.luminance() > 0.35f) 0.52f else 0.26f)
+                if (deepened.luminance() > 0.28f) lerp(deepened, Color(0xFF121018), 0.30f) else deepened
             }
             val primaryContainer = if (isDark) {
-                lerp(accentSeed, Color(0xFF16141C), 0.58f)
+                lerp(mutedSeed, Color(0xFF2E2D38), 0.50f)
             } else {
-                lerp(accentSeed, Color.White, 0.76f)
+                lerp(mutedSeed, Color.White, 0.78f)
             }
             val secondary = if (isDark) {
-                lerp(primary, Color(0xFFD2CCD8), 0.38f)
+                lerp(mutedSeed, Color(0xFFE0DCE8), 0.52f)
             } else {
-                lerp(primary, Color(0xFF534D5C), 0.42f)
+                lerp(mutedSeed, Color(0xFF45404E), 0.48f)
             }
             val secondaryContainer = if (isDark) {
-                lerp(accentSeed, Color(0xFF1E1C24), 0.74f)
+                lerp(mutedSeed, Color(0xFF25242E), 0.64f)
             } else {
-                lerp(accentSeed, Color.White, 0.84f)
+                lerp(mutedSeed, Color.White, 0.85f)
             }
-            val surfaceTintBase = if (isDark) Color(0xFF121116) else Color(0xFFFAF8FF)
-            val surface = if (isAmoled) Color(0xFF000000) else lerp(surfaceTintBase, accentSeed, if (isDark) 0.045f else 0.025f)
-            val surfaceContainerLowest = if (isAmoled) Color(0xFF000000) else lerp(baseScheme.surfaceContainerLowest, accentSeed, if (isDark) 0.03f else 0.015f)
-            val surfaceContainerLow = lerp(if (isAmoled) Color(0xFF0D0D11) else baseScheme.surfaceContainerLow, accentSeed, if (isDark) 0.055f else 0.03f)
-            val surfaceContainer = lerp(if (isAmoled) Color(0xFF131318) else baseScheme.surfaceContainer, accentSeed, if (isDark) 0.075f else 0.04f)
-            val surfaceContainerHigh = lerp(if (isAmoled) Color(0xFF1B1B22) else baseScheme.surfaceContainerHigh, accentSeed, if (isDark) 0.095f else 0.055f)
-            val surfaceContainerHighest = lerp(if (isAmoled) Color(0xFF24242C) else baseScheme.surfaceContainerHighest, accentSeed, if (isDark) 0.12f else 0.07f)
-            val outlineVariant = lerp(baseScheme.outlineVariant, accentSeed, if (isDark) 0.14f else 0.10f)
+            val surfaceTintBase = if (isDark) Color(0xFF111116) else Color(0xFFFAF8FF)
+            val surface = if (isAmoled) Color(0xFF000000) else lerp(surfaceTintBase, mutedSeed, if (isDark) 0.035f else 0.02f)
+            val surfaceContainerLowest = if (isAmoled) Color(0xFF000000) else lerp(Color(0xFF0B0B10), mutedSeed, if (isDark) 0.025f else 0.015f)
+            val surfaceContainerLow = lerp(if (isAmoled) Color(0xFF101016) else Color(0xFF18181F), mutedSeed, if (isDark) 0.05f else 0.03f)
+            val surfaceContainer = lerp(if (isAmoled) Color(0xFF17171F) else Color(0xFF1F1F27), mutedSeed, if (isDark) 0.065f else 0.04f)
+            val surfaceContainerHigh = lerp(if (isAmoled) Color(0xFF20202A) else Color(0xFF282832), mutedSeed, if (isDark) 0.08f else 0.05f)
+            val surfaceContainerHighest = lerp(if (isAmoled) Color(0xFF2A2A36) else Color(0xFF32323E), mutedSeed, if (isDark) 0.10f else 0.065f)
+            val outlineVariant = lerp(if (isDark) Color(0xFF4C4956) else Color(0xFFCAC4D0), mutedSeed, 0.12f)
             baseScheme.copy(
                 primary = primary,
-                onPrimary = if (primary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
+                onPrimary = if (primary.luminance() > 0.34f) Color(0xFF14131A) else Color.White,
                 primaryContainer = primaryContainer,
-                onPrimaryContainer = if (primaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                onPrimaryContainer = if (primaryContainer.luminance() > 0.42f) Color(0xFF14131A) else Color(0xFFF6F4FC),
                 secondary = secondary,
+                onSecondary = if (secondary.luminance() > 0.34f) Color(0xFF14131A) else Color.White,
                 secondaryContainer = secondaryContainer,
-                onSecondaryContainer = if (secondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                onSecondaryContainer = if (secondaryContainer.luminance() > 0.42f) Color(0xFF14131A) else Color(0xFFF0EDF7),
+                onSurface = if (isDark) Color(0xFFF3F0F7) else Color(0xFF1A1820),
+                onSurfaceVariant = if (isDark) Color(0xFFC7C2D0) else Color(0xFF45414D),
                 background = surface,
                 surface = surface,
                 surfaceContainerLowest = surfaceContainerLowest,

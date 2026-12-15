@@ -7,6 +7,7 @@ import com.cadence.music.ui.theme.cadenceAmbientBackdrop
 import com.cadence.music.ui.theme.ambientLightSaturationFilter
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.theme.tactilePress
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -287,52 +288,46 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .height(42.dp)
-                            .tactilePress(0.94f)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                                shape = CircleShape,
-                            )
-                            .clickable(onClick = onOpenAlbums)
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    M3eMorphButton(
+                        onClick = onOpenAlbums,
+                        restCorner = 22.dp,
+                        pressedCorner = 12.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        pressedScale = 0.94f,
+                        modifier = Modifier.height(44.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.LibraryMusic,
-                            contentDescription = "Library",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "Library",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .tactilePress(0.90f)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
-                            .border(
-                                width = 1.dp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                                shape = CircleShape,
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.LibraryMusic,
+                                contentDescription = "Albums & Library",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp),
                             )
-                            .clickable(onClick = onOpenSettings),
-                        contentAlignment = Alignment.Center,
+                            Text(
+                                text = "Albums",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                    M3eMorphButton(
+                        onClick = onOpenSettings,
+                        restCorner = 22.dp,
+                        pressedCorner = 11.dp,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                        pressedScale = 0.90f,
+                        modifier = Modifier.size(44.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onSurface,
+                            tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -408,167 +403,23 @@ fun LibraryScreen(
             }
         }
 
-        if (uiState.isAppleMusicConnected) {
-            item(key = "apple_music_library_header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Apple Music",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "Your library",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (uiState.isLoadingAppleMusicLibrary) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    } else {
-                        IconButton(onClick = { appleDirect?.onRefreshLibrary?.invoke() }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "Refresh Apple Music library",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+        val mergedRecommended = remember(uiState.ytRecommendedTracks, uiState.appleMusicRecommendedTracks) {
+            val yt = uiState.ytRecommendedTracks
+            val am = uiState.appleMusicRecommendedTracks
+            val interleaved = buildList {
+                val maxLen = maxOf(yt.size, am.size)
+                for (i in 0 until maxLen) {
+                    if (i < yt.size) add(yt[i])
+                    if (i < am.size) add(am[i])
                 }
             }
-            if (uiState.appleMusicPlaylists.isNotEmpty()) {
-                item(key = "apple_music_playlists") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        items(
-                            items = uiState.appleMusicPlaylists,
-                            key = { "apple-playlist-" + it.id },
-                        ) { playlist ->
-                            Surface(
-                                onClick = { appleDirect?.onOpenPlaylist?.invoke(playlist.id) },
-                                modifier = Modifier.width(172.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MusicNote,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = playlist.name.ifBlank { "Untitled playlist" },
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = playlist.trackCount?.let { "$it songs" } ?: "Playlist",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (!uiState.isLoadingAppleMusicLibrary && uiState.appleMusicLibraryError == null) {
-                item(key = "apple_music_library_empty") {
-                    Text(
-                        text = "No playlists found in this Apple Music library.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    )
-                }
-            }
-            uiState.appleMusicLibraryError?.let { error ->
-                item(key = "apple_music_library_error") {
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
-                    )
-                }
-            }
-            uiState.activeAppleMusicPlaylistId?.let { activeId ->
-                val activePlaylist = uiState.appleMusicPlaylists.firstOrNull { it.id == activeId }
-                item(key = "apple_music_active_playlist_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = activePlaylist?.name ?: "Apple Music playlist",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = "${uiState.appleMusicPlaylistTracks.size} tracks",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(onClick = { appleDirect?.onClosePlaylist?.invoke() }) {
-                            Text("Close")
-                        }
-                    }
-                }
-                if (uiState.isLoadingAppleMusicLibrary && uiState.appleMusicPlaylistTracks.isEmpty()) {
-                    item(key = "apple_music_playlist_loading") {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp).size(22.dp),
-                            strokeWidth = 2.dp,
-                        )
-                    }
-                }
-                items(
-                    items = uiState.appleMusicPlaylistTracks,
-                    key = { "apple-playlist-track-" + (it.appleMusicLibraryId ?: it.id.toString()) },
-                ) { track ->
-                    val current = track.id == uiState.currentTrack?.id
-                    TrackListRow(
-                        track = track,
-                        isCurrent = current,
-                        isPlaying = current && uiState.isPlaying,
-                        onClick = { appleDirect?.onPlayPlaylistTrack?.invoke(track) ?: onPlayTrack(track) },
-                    )
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 82.dp, end = 20.dp),
-                        thickness = 0.5.dp,
-                        color = dividerColor,
-                    )
-                }
+            interleaved.distinctBy { t ->
+                val normTitle = AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+                val normArtist = t.artist.substringBefore(",").substringBefore("·").trim().lowercase()
+                "$normTitle|$normArtist"
             }
         }
-
-        if (uiState.ytRecommendedTracks.isNotEmpty()) {
+        if (mergedRecommended.isNotEmpty()) {
             item(key = "yt_recommended_shelf") {
                 Column(modifier = Modifier.padding(top = 8.dp, bottom = 10.dp)) {
                     Row(
@@ -578,27 +429,29 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            text = "Quick picks",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-
-                    }
-                    val recColumns = remember(uiState.ytRecommendedTracks) {
-                        uiState.ytRecommendedTracks
-                            .distinctBy { t ->
-                                val normTitle = AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
-                                val normArtist = t.artist.substringBefore(",").substringBefore("·").trim().lowercase()
-                                "$normTitle|$normArtist"
+                        Column {
+                            Text(
+                                text = "Quick picks",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (uiState.appleMusicRecommendedTracks.isNotEmpty() && uiState.ytRecommendedTracks.isNotEmpty()) {
+                                Text(
+                                    text = "YouTube Music & Apple Music",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
                             }
-                            .chunked(2)
+                        }
+                    }
+                    val recColumns = remember(mergedRecommended) {
+                        mergedRecommended.chunked(2)
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = sectionHorizontalPad),
                         horizontalArrangement = Arrangement.spacedBy(if (isSplitLandscapePane) 12.dp else 14.dp)
                     ) {
-                        items(recColumns, key = { col -> "yt-rec-col-${col.first().ytVideoId ?: col.first().id}" }) { pair ->
+                        items(recColumns, key = { col -> "rec-col-${col.first().ytVideoId ?: col.first().appleMusicCatalogId ?: col.first().id}" }) { pair ->
                             Column(
                                 modifier = Modifier.width(quickPickColWidth),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),

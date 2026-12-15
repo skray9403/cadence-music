@@ -70,6 +70,16 @@ import com.cadence.music.ui.theme.ambientLightSaturationFilter
 import com.cadence.music.ui.theme.cadenceAmbientBackdrop
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
 import com.cadence.music.ui.theme.edgeToEdgeTopFade
+import com.cadence.music.applemusic.LocalAppleMusicDirect
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 
 @Composable
 fun AlbumsScreen(
@@ -79,7 +89,10 @@ fun AlbumsScreen(
     bottomInsetPadding: Dp,
     onSelectAlbum: (Long) -> Unit,
     onOpenYtCollection: (String) -> Unit = {},
+    uiState: PlayerUiState? = null,
+    onPlayTrack: (Track) -> Unit = {},
 ) {
+    val appleDirect = LocalAppleMusicDirect.current
     val gridState = rememberLazyGridState()
     val liveSnap by CadencePlaybackBridge.snapshot.collectAsState()
     val ambientArtUri = liveSnap.track?.artUri
@@ -156,11 +169,105 @@ fun AlbumsScreen(
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                val appleCount = uiState?.appleMusicPlaylists?.size ?: 0
                 Text(
-                    text = "${ytAlbums.size + albums.size} collections · YouTube Music & Library",
+                    text = "${ytAlbums.size + albums.size + appleCount} collections · YouTube, Apple & Library",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (uiState != null && uiState.isAppleMusicConnected) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "apple_music_albums_header", contentType = "apple_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Apple Music", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+                        Text("Your library playlists", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (uiState.isLoadingAppleMusicLibrary) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                    } else {
+                        IconButton(onClick = { appleDirect?.onRefreshLibrary?.invoke() }) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Apple Music library", tint = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+            if (uiState.appleMusicPlaylists.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "apple_music_playlists_row", contentType = "apple_playlists") {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(items = uiState.appleMusicPlaylists, key = { "apple-pl-${it.id}" }) { playlist ->
+                            val isSelected = uiState.activeAppleMusicPlaylistId == playlist.id
+                            Surface(
+                                onClick = { appleDirect?.onOpenPlaylist?.invoke(playlist.id) },
+                                modifier = Modifier.width(172.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.MusicNote,
+                                        contentDescription = null,
+                                        tint = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = playlist.name.ifBlank { "Untitled playlist" },
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = playlist.trackCount?.let { "$it songs" } ?: "Playlist",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            uiState.activeAppleMusicPlaylistId?.let { activeId ->
+                val activePlaylist = uiState.appleMusicPlaylists.firstOrNull { it.id == activeId }
+                item(span = { GridItemSpan(maxLineSpan) }, key = "apple_active_pl_header", contentType = "apple_pl_hdr") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(activePlaylist?.name ?: "Apple Music playlist", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${uiState.appleMusicPlaylistTracks.size} tracks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { appleDirect?.onClosePlaylist?.invoke() }) { Text("Close") }
+                    }
+                }
+                items(
+                    items = uiState.appleMusicPlaylistTracks,
+                    span = { GridItemSpan(maxLineSpan) },
+                    key = { "apple-pl-track-${it.appleMusicLibraryId ?: it.id}" },
+                ) { track ->
+                    val isCurrent = track.id == uiState.currentTrack?.id
+                    TrackListRow(
+                        track = track,
+                        isCurrent = isCurrent,
+                        isPlaying = isCurrent && uiState.isPlaying,
+                        onClick = { appleDirect?.onPlayPlaylistTrack?.invoke(track) ?: onPlayTrack(track) },
+                    )
+                }
             }
         }
 

@@ -214,6 +214,7 @@ data class PlayerUiState(
     val isSearchingAppleMusic: Boolean = false,
     val isAppleMusicConnected: Boolean = false,
     val appleMusicPlaylists: List<AppleMusicLibraryPlaylist> = emptyList(),
+    val appleMusicRecommendedTracks: List<Track> = emptyList(),
     val appleMusicPlaylistTracks: List<Track> = emptyList(),
     val activeAppleMusicPlaylistId: String? = null,
     val isLoadingAppleMusicLibrary: Boolean = false,

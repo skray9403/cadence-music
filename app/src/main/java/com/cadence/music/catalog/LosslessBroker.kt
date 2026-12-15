@@ -630,8 +630,8 @@ object LosslessAudioResolver {
         enableTidal: Boolean,
     ): Pair<StreamInfo, LosslessResolvedStream>? = withContext(Dispatchers.IO) {
         val providers = buildList {
-            if (enableQobuz && LosslessProvider.Qobuz.session.verified.value) add(LosslessProvider.Qobuz)
             if (enableTidal && LosslessProvider.Tidal.session.verified.value) add(LosslessProvider.Tidal)
+            if (enableQobuz && LosslessProvider.Qobuz.session.verified.value) add(LosslessProvider.Qobuz)
         }
         if (providers.isEmpty()) return@withContext null
 

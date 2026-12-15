@@ -54,6 +54,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -302,6 +303,8 @@ fun CadenceRoot(
                     bottomInsetPadding = bottomDockClearance,
                     onSelectAlbum = { albumId -> navigator.navigate(AlbumDetailRoute(albumId)) },
                     onOpenYtCollection = viewModel::openYtCollection,
+                    uiState = uiState,
+                    onPlayTrack = viewModel::playTrack,
                 )
             }
         }
@@ -697,6 +700,8 @@ fun CadenceRoot(
                                 bottomInsetPadding = bottomDockClearance,
                                 onSelectAlbum = { albumId -> activeAlbumDetailId = albumId },
                                 onOpenYtCollection = viewModel::openYtCollection,
+                                uiState = uiState,
+                                onPlayTrack = viewModel::playTrack,
                             )
                         }
                     }
@@ -921,24 +926,40 @@ fun CadenceRoot(
                 }
 
 
+                var isDraggingSheet by remember { mutableStateOf(false) }
+                var dragProgress by remember { mutableFloatStateOf(1f) }
                 val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
                 val showFlyingArt = !hasMotionHero &&
+                    !isDraggingSheet &&
                     uiState.currentTrack != null &&
                     isSheetInFlight &&
                     miniArtBounds != Rect.Zero
 
-                // Layer 3: Laya-style full-viewport backdrop & controls dissolve (zero hard-edge cropping)
+                // Layer 3: Full-viewport backdrop & controls with synchronous drag follow (zero frame-1 jump)
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val p = sheetProgress.value.coerceIn(0f, 1f)
-                                val settled = p >= 0.995f
+                                val p = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
+                                val settled = !isDraggingSheet && p >= 0.995f
                                 translationX = 0f
-                                translationY = if (settled) 0f else (1f - p) * 28.dp.toPx()
-                                clip = false
-                                alpha = if (settled) 1f else ((p - 0.42f) / 0.48f).coerceIn(0f, 1f)
+                                translationY = when {
+                                    settled -> 0f
+                                    isDraggingSheet -> (1f - p) * 220.dp.toPx()
+                                    else -> (1f - p) * 28.dp.toPx()
+                                }
+                                val dragScale = if (isDraggingSheet) 0.93f + 0.07f * p else 1f
+                                scaleX = dragScale
+                                scaleY = dragScale
+                                val dragCorner = if (isDraggingSheet) (1f - p) * 32.dp.toPx() else 0f
+                                shape = RoundedCornerShape(dragCorner)
+                                clip = dragCorner > 0.5f
+                                alpha = when {
+                                    settled -> 1f
+                                    isDraggingSheet -> (0.35f + 0.65f * p).coerceIn(0f, 1f)
+                                    else -> ((p - 0.42f) / 0.48f).coerceIn(0f, 1f)
+                                }
                             },
                     ) {
                         NowPlayingSheet(
@@ -993,17 +1014,22 @@ fun CadenceRoot(
                                 },
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
-                                scope.launch {
-                                    val next = (sheetProgress.value - dy / dragSpanPx).coerceIn(0f, 1f)
-                                    sheetProgress.snapTo(next)
+                                if (!isDraggingSheet) {
+                                    dragProgress = sheetProgress.value
+                                    isDraggingSheet = true
                                 }
+                                dragProgress = (dragProgress - dy / dragSpanPx).coerceIn(0f, 1f)
+                                scope.launch { sheetProgress.snapTo(dragProgress) }
                             },
                             onDragCollapseEnd = { velocityUp ->
+                                val cur = if (isDraggingSheet) dragProgress else sheetProgress.value
+                                isDraggingSheet = false
                                 scope.launch {
+                                    sheetProgress.snapTo(cur)
                                     val target = when {
                                         velocityUp < -260f -> 0f
                                         velocityUp > 260f -> 1f
-                                        sheetProgress.value < 0.72f -> 0f
+                                        cur < 0.72f -> 0f
                                         else -> 1f
                                     }
                                     sheetProgress.animateTo(target, sheetSpring)
