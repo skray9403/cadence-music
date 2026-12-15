@@ -339,6 +339,7 @@ fun NowPlayingSheet(
     var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showDownloadQualitySheet by rememberSaveable { mutableStateOf(false) }
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 

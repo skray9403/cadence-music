@@ -4,7 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.cadence.music.model.Track
 import com.cadence.music.catalog.JioSaavnResolver
-import com.cadence.music.catalog.LosslessBroker
+import com.cadence.music.catalog.LosslessAudioResolver
 import com.enes.innertube.InnerTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -114,7 +114,7 @@ object CadenceDownloadManager {
         val stream = when (quality) {
             DownloadQuality.LOSSLESS -> {
                 val lossless = runCatching {
-                    LosslessBroker.resolve(
+                    LosslessAudioResolver.resolve(
                         cacheKey = videoId,
                         title = track.title,
                         artist = track.artist,
