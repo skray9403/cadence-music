@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.Favorite
@@ -114,11 +115,32 @@ fun YtCollectionDetailScreen(
     val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
     val palette = rememberPearArtworkPalette(effectiveArtUri, "slate")
-    val ambientBg = remember(palette.bottom, palette.top, palette.tint) {
-        val baseTint = lerp(palette.bottom, palette.top, 0.42f)
-        val tinted = if (palette.tint != Color.White) lerp(baseTint, palette.tint, 0.18f) else baseTint
-        lerp(tinted, Color(0xFF0A0D12), 0.32f)
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val ambientBg = remember(palette.bottom, palette.top, palette.tint, isDarkTheme) {
+        val baseTint = lerp(palette.bottom, palette.top, 0.38f)
+        val raw = if (palette.tint != Color.White) lerp(baseTint, palette.tint, 0.16f) else baseTint
+        val lum = raw.luminance()
+        if (isDarkTheme) {
+            // Apple Music Dark Mode: clamp album bgColor into L in [7%, 22%] (Y <= 0.06)
+            if (lum > 0.065f) lerp(raw, Color(0xFF0A0C10), ((lum - 0.05f) / lum.coerceAtLeast(0.01f)).coerceIn(0.35f, 0.78f))
+            else lerp(raw, Color(0xFF0A0C10), 0.24f)
+        } else {
+            // Apple Music Light Mode: avoid low-contrast middle band (Y in 0.27..0.62)
+            when {
+                lum > 0.44f -> lerp(raw, Color(0xFFF4F1F5), 0.42f) // push light pastels into clean black-ink zone (Y >= 0.68)
+                lum > 0.26f -> lerp(raw, Color(0xFF1A1820), 0.32f) // deepen mid-tones into crisp white-ink zone
+                else -> raw
+            }
+        }
     }
+    val useBlackInk = !isDarkTheme && ambientBg.luminance() > 0.45f
+    val primaryInk = if (useBlackInk) Color.Black else Color.White
+    val secondaryInk = if (useBlackInk) Color.Black.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.90f)
+    val tertiaryInk = if (useBlackInk) Color.Black.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.84f)
+    val actionCircleBg = if (useBlackInk) Color.Black.copy(alpha = 0.09f) else Color.White.copy(alpha = 0.09f)
+    val actionCirclePressed = if (useBlackInk) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.20f)
+    val playPillBg = if (useBlackInk) Color.Black else Color.White
+    val playPillFg = if (useBlackInk) Color.White else ambientBg
     var savedToLibrary by remember(detail.browseId, isPinned) { mutableStateOf(isPinned) }
     var showListSearch by rememberSaveable(detail.browseId) { mutableStateOf(false) }
     var listFilter by rememberSaveable(detail.browseId) { mutableStateOf("") }
@@ -154,7 +176,7 @@ fun YtCollectionDetailScreen(
             else ((listState.firstVisibleItemScrollOffset - 220f) / 420f).coerceIn(0f, 1f)
         }
     }
-    val scrollBlurDp = (scrollFraction * 22f).dp
+    val scrollBlurDp = (scrollFraction * 44f).dp
 
     Box(
         modifier = Modifier
@@ -177,7 +199,7 @@ fun YtCollectionDetailScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = (1f - scrollFraction * 0.78f).coerceIn(0.22f, 1f)
+                                alpha = (1f - scrollFraction).coerceIn(0f, 1f)
                             }
                             .then(
                                 if (scrollBlurDp > 0.5.dp) {
@@ -255,7 +277,7 @@ fun YtCollectionDetailScreen(
                                 lineHeight = if (isArtist) 34.sp else 28.sp,
                                 letterSpacing = (-0.5).sp,
                             ),
-                            color = Color.White,
+                            color = primaryInk,
                             textAlign = TextAlign.Center,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -268,7 +290,7 @@ fun YtCollectionDetailScreen(
                                     fontWeight = FontWeight.Normal,
                                     fontSize = 16.sp,
                                 ),
-                                color = Color.White.copy(alpha = 0.88f),
+                                color = secondaryInk,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -284,7 +306,7 @@ fun YtCollectionDetailScreen(
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                 ),
-                                color = Color.White.copy(alpha = 0.64f),
+                                color = tertiaryInk,
                                 textAlign = TextAlign.Center,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -442,15 +464,15 @@ fun YtCollectionDetailScreen(
                             enabled = detail.tracks.isNotEmpty(),
                             restCorner = 24.dp,
                             pressedCorner = 12.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                            containerColor = actionCircleBg,
+                            pressedContainerColor = actionCirclePressed,
                             modifier = Modifier.size(48.dp),
                         ) {
-                            Icon(Icons.Rounded.Shuffle, "Shuffle", tint = Color.White, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Rounded.Shuffle, "Shuffle", tint = primaryInk, modifier = Modifier.size(22.dp))
                         }
 
-                        val playPrimary = Color.White
-                        val playOnPrimary = ambientBg
+                        val playPrimary = playPillBg
+                        val playOnPrimary = playPillFg
                         Box(
                             modifier = Modifier
                                 .height(48.dp)
@@ -492,15 +514,15 @@ fun YtCollectionDetailScreen(
                             restCorner = 24.dp,
                             pressedCorner = 12.dp,
                             activeCorner = 14.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
-                            pressedContainerColor = Color.White.copy(alpha = 0.28f),
-                            activeContainerColor = Color.White.copy(alpha = 0.26f),
+                            containerColor = actionCircleBg,
+                            pressedContainerColor = actionCirclePressed,
+                            activeContainerColor = actionCirclePressed,
                             modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 if (savedToLibrary || detail.subtitle.contains("Private", ignoreCase = true)) Icons.Rounded.Check else Icons.Rounded.Add,
                                 contentDescription = if (savedToLibrary || detail.subtitle.contains("Private", ignoreCase = true)) "In your library" else "Add to library",
-                                tint = Color.White,
+                                tint = primaryInk,
                                 modifier = Modifier.size(23.dp),
                             )
                         }
@@ -518,7 +540,7 @@ fun YtCollectionDetailScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         CircularProgressIndicator(
-                            color = Color.White,
+                            color = primaryInk,
                             strokeWidth = 2.5.dp,
                             modifier = Modifier.size(28.dp),
                         )
@@ -538,13 +560,13 @@ fun YtCollectionDetailScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
                             ),
-                            color = Color.White,
+                            color = primaryInk,
                         )
                         Spacer(Modifier.width(2.dp))
                         Icon(
                             Icons.Rounded.ChevronRight,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.55f),
+                            tint = secondaryInk,
                             modifier = Modifier.size(22.dp),
                         )
                     }
@@ -568,11 +590,11 @@ fun YtCollectionDetailScreen(
                             Text(
                                 text = "${displayTracks.size} tracks",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color.White.copy(alpha = 0.65f),
+                                color = secondaryInk,
                             )
                             Surface(
                                 shape = CircleShape,
-                                color = Color.White.copy(alpha = 0.12f),
+                                color = actionCircleBg,
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
@@ -589,13 +611,13 @@ fun YtCollectionDetailScreen(
                                         Icon(
                                             imageVector = if (showListSearch) Icons.Rounded.Close else Icons.Rounded.Search,
                                             contentDescription = "Search this list",
-                                            tint = Color.White,
+                                            tint = primaryInk,
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Text(
                                             text = "Search",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = primaryInk,
                                         )
                                     }
                                     Row(
@@ -609,7 +631,7 @@ fun YtCollectionDetailScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.SwapVert,
                                             contentDescription = "Sort songs",
-                                            tint = Color.White,
+                                            tint = primaryInk,
                                             modifier = Modifier.size(16.dp),
                                         )
                                         Text(
@@ -619,7 +641,7 @@ fun YtCollectionDetailScreen(
                                                 else -> "Default"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White,
+                                            color = primaryInk,
                                         )
                                     }
                                 }
@@ -629,9 +651,16 @@ fun YtCollectionDetailScreen(
                             OutlinedTextField(
                                 value = listFilter,
                                 onValueChange = { listFilter = it },
-                                placeholder = { Text("Filter songs in this list…", color = Color.White.copy(alpha = 0.55f)) },
+                                placeholder = { Text("Filter songs in this list…", color = tertiaryInk) },
                                 singleLine = true,
                                 shape = CircleShape,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = primaryInk,
+                                    unfocusedTextColor = primaryInk,
+                                    focusedBorderColor = secondaryInk,
+                                    unfocusedBorderColor = actionCirclePressed,
+                                    cursorColor = primaryInk,
+                                ),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -652,9 +681,9 @@ fun YtCollectionDetailScreen(
                     else -> RoundedCornerShape(6.dp)
                 }
                 val rowBg = if (isActive) {
-                    Color.White.copy(alpha = 0.18f)
+                    actionCirclePressed
                 } else {
-                    Color.White.copy(alpha = 0.075f)
+                    actionCircleBg
                 }
 
                 Column(
@@ -689,7 +718,7 @@ fun YtCollectionDetailScreen(
                                 modifier = Modifier
                                     .size(46.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White.copy(alpha = 0.08f)),
+                                    .background(actionCircleBg),
                             )
                             Spacer(Modifier.width(14.dp))
                         } else {
@@ -699,7 +728,7 @@ fun YtCollectionDetailScreen(
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = 14.sp,
                                 ),
-                                color = if (isActive) Color.White else Color.White.copy(alpha = 0.56f),
+                                color = if (isActive) primaryInk else tertiaryInk,
                                 modifier = Modifier.width(28.dp),
                                 textAlign = TextAlign.Start,
                             )
@@ -711,7 +740,7 @@ fun YtCollectionDetailScreen(
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
                                     fontSize = 15.5.sp,
                                 ),
-                                color = Color.White,
+                                color = primaryInk,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -721,7 +750,7 @@ fun YtCollectionDetailScreen(
                                 Text(
                                     text = track.artist,
                                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                    color = Color.White.copy(alpha = 0.62f),
+                                    color = secondaryInk,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -732,7 +761,7 @@ fun YtCollectionDetailScreen(
                             Text(
                                 text = formatDetailDuration(track.durationMs),
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = Color.White.copy(alpha = 0.48f),
+                                color = tertiaryInk,
                             )
                         }
                         M3eMorphButton(
@@ -740,13 +769,13 @@ fun YtCollectionDetailScreen(
                             restCorner = 22.dp,
                             pressedCorner = 10.dp,
                             containerColor = Color.Transparent,
-                            pressedContainerColor = Color.White.copy(alpha = 0.16f),
+                            pressedContainerColor = actionCirclePressed,
                             modifier = Modifier.size(38.dp),
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
                                 contentDescription = "Track options",
-                                tint = Color.White.copy(alpha = 0.72f),
+                                tint = secondaryInk,
                                 modifier = Modifier.size(19.dp),
                             )
                         }
@@ -762,18 +791,21 @@ fun YtCollectionDetailScreen(
                             fontWeight = FontWeight.Bold,
                             fontSize = 18.sp,
                         ),
-                        color = Color.White,
+                        color = primaryInk,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 12.dp),
                     )
                 }
                 item(key = "albumsShelf") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         items(detail.albums, key = { it.browseId }) { album ->
                             SubCollectionCard(
                                 item = album,
+                                primaryInk = primaryInk,
+                                secondaryInk = secondaryInk,
+                                placeholderBg = actionCircleBg,
                                 onClick = { onOpenSubCollection(album.browseId) },
                             )
                         }
@@ -782,29 +814,32 @@ fun YtCollectionDetailScreen(
             }
         }
 
-        // Top scrim for crisp status bar legibility over bright/pastel covers
+        // Apple Music 96dp top-edge progressive vertical fade scrim behind Back/Share/Download controls
+        val topScrimAlpha = (0.24f + scrollFraction * 0.76f).coerceIn(0.24f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(108.dp)
+                .height(96.dp)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.56f),
-                            Color.Black.copy(alpha = 0.22f),
-                            Color.Transparent,
-                        ),
+                        0.00f to ambientBg.copy(alpha = topScrimAlpha),
+                        0.58f to ambientBg.copy(alpha = topScrimAlpha * 0.70f),
+                        1.00f to Color.Transparent,
                     ),
                 ),
         )
 
-        // High-contrast album-tinted M3E top bar: circular [Back] on left, connected [Download all | Share] pill cluster on right
-        val topPillBg = remember(palette.tint, ambientBg) {
-            val tinted = lerp(ambientBg, palette.tint, 0.24f)
-            val safeDark = if (tinted.luminance() > 0.14f) lerp(tinted, Color(0xFF0E1015), 0.52f) else tinted
-            safeDark.copy(alpha = 0.92f)
+        // Adaptive Apple Music / M3E top bar: light frosted pill with black icons on Light Mode pastels, dark album-tinted pill with white icons otherwise
+        val topPillBg = remember(palette.tint, ambientBg, useBlackInk) {
+            if (useBlackInk) {
+                lerp(ambientBg, Color.White, 0.58f).copy(alpha = 0.86f)
+            } else {
+                val tinted = lerp(ambientBg, palette.tint, 0.24f)
+                val safeDark = if (tinted.luminance() > 0.14f) lerp(tinted, Color(0xFF0E1015), 0.52f) else tinted
+                safeDark.copy(alpha = 0.90f)
+            }
         }
-        val topPillFg = Color.White
+        val topPillFg = primaryInk
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1057,11 +1092,14 @@ fun YtCollectionDetailScreen(
 @Composable
 private fun SubCollectionCard(
     item: YtCollection,
+    primaryInk: Color = Color.White,
+    secondaryInk: Color = Color.White.copy(alpha = 0.62f),
+    placeholderBg: Color = Color.White.copy(alpha = 0.08f),
     onClick: () -> Unit,
 ) {
     Column(
         modifier = Modifier
-            .width(142.dp)
+            .width(168.dp)
             .tactilePress(0.95f)
             .clickable(onClick = onClick),
     ) {
@@ -1070,9 +1108,9 @@ private fun SubCollectionCard(
             contentDescription = item.title,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(142.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color.White.copy(alpha = 0.08f)),
+                .size(168.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(placeholderBg),
         )
         Spacer(Modifier.height(7.dp))
         Text(
@@ -1081,14 +1119,14 @@ private fun SubCollectionCard(
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 13.5.sp,
             ),
-            color = Color.White,
+            color = primaryInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = item.subtitle,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = Color.White.copy(alpha = 0.62f),
+            color = secondaryInk,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

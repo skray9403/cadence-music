@@ -229,7 +229,7 @@ fun LibraryScreen(
         val splitShelfCardSize = if (isSplitLandscapePane) {
             ((maxWidth - sectionHorizontalPad * 2 - 24.dp) / 3f).coerceIn(124.dp, 148.dp)
         } else {
-            154.dp
+            168.dp
         }
         val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val ambientSatFilter = remember(isDarkSurface) { ambientLightSaturationFilter(isDarkSurface) }
@@ -548,8 +548,8 @@ fun LibraryScreen(
             }
             .take(3)
         uniqueShelves.forEachIndexed { shelfIdx, shelf ->
-            val cardSize = if (shelfIdx == 0) splitShelfCardSize else if (isSplitLandscapePane) splitShelfCardSize else 132.dp
-            val cardRadius = if (shelfIdx == 0) 16.dp else 12.dp
+            val cardSize = splitShelfCardSize
+            val cardRadius = 6.dp
             item(key = "yt_shelf_${shelfIdx}_${shelf.title}") {
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)) {
                     Text(
@@ -562,7 +562,7 @@ fun LibraryScreen(
                     )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = sectionHorizontalPad),
-                        horizontalArrangement = Arrangement.spacedBy(if (isSplitLandscapePane) 12.dp else 14.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isSplitLandscapePane) 10.dp else 10.dp)
                     ) {
                         items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }, contentType = { "shelf_track" }) { ytTrack ->
                             Column(
@@ -596,7 +596,7 @@ fun LibraryScreen(
                         }
                         items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }, contentType = { "shelf_collection" }) { col ->
                             val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
-                            val colCardSize = if (isSplitLandscapePane) splitShelfCardSize else 146.dp
+                            val colCardSize = splitShelfCardSize
                             Column(
                                 horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
                                 modifier = Modifier
@@ -607,7 +607,7 @@ fun LibraryScreen(
                                     artUri = col.artUri,
                                     paletteKey = "cobalt",
                                     contentDescription = null,
-                                    shape = if (isArtistCard) CircleShape else RoundedCornerShape(12.dp),
+                                    shape = if (isArtistCard) CircleShape else RoundedCornerShape(6.dp),
                                     modifier = Modifier.size(colCardSize)
                                 )
                                 Spacer(Modifier.height(6.dp))
@@ -666,20 +666,20 @@ fun LibraryScreen(
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(uiState.downloadedTracks, key = { "dl-${it.ytVideoId ?: it.id}" }, contentType = { "dl_card" }) { dlTrack ->
                             Column(
                                 modifier = Modifier
-                                    .width(136.dp)
+                                    .width(168.dp)
                                     .clickable { onPlayTrack(dlTrack) }
                             ) {
                                 ArtworkThumb(
                                     artUri = dlTrack.artUri,
                                     paletteKey = dlTrack.paletteKey,
                                     contentDescription = null,
-                                    shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.size(136.dp)
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.size(168.dp)
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
@@ -761,55 +761,6 @@ fun LibraryScreen(
                     )
                 }
             }
-        } else {
-            // M3 Expressive gap-grouped segmented category rows
-            if ("categories" !in hiddenSections) item(key = "category_rows") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    LibraryCategoryRow(
-                        icon = Icons.Rounded.Album,
-                        label = "Albums",
-                        trailingCount = (uiState.ytAlbums.size + uiState.albums.size).toString(),
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-                        onClick = onOpenAlbums
-                    )
-                    LibraryCategoryRow(
-                        icon = Icons.Rounded.MusicNote,
-                        label = "Songs",
-                        trailingCount = uiState.tracks.size.toString(),
-                        isSelected = uiState.activeFilter == LibraryFilter.ALL && uiState.tracks.isNotEmpty(),
-                        shape = RoundedCornerShape(6.dp),
-                        onClick = { onSelectFilter(LibraryFilter.ALL) }
-                    )
-                    LibraryCategoryRow(
-                        icon = Icons.Rounded.GraphicEq,
-                        label = "Lossless",
-                        trailingCount = losslessCount.toString(),
-                        isSelected = uiState.activeFilter == LibraryFilter.LOSSLESS,
-                        shape = RoundedCornerShape(6.dp),
-                        onClick = { onSelectFilter(LibraryFilter.LOSSLESS) }
-                    )
-                    LibraryCategoryRow(
-                        icon = Icons.Rounded.Favorite,
-                        label = "Favorites",
-                        trailingCount = uiState.favoriteIds.size.toString(),
-                        isSelected = uiState.activeFilter == LibraryFilter.FAVORITES,
-                        shape = RoundedCornerShape(6.dp),
-                        onClick = { onSelectFilter(LibraryFilter.FAVORITES) }
-                    )
-                    LibraryCategoryRow(
-                        icon = Icons.Rounded.Shuffle,
-                        label = "Shuffle All",
-                        trailingCount = null,
-                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-                        onClick = onShuffleAll
-                    )
-                }
-            }
         }
 
         // Recently Added / Smart Mixes (matching Pear/Apple screenshot rhythm)
@@ -826,7 +777,7 @@ fun LibraryScreen(
             item(key = "recently_added_row") {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(uiState.tracks.take(4), key = { "card_${it.id}" }) { track ->
                         Column(
@@ -838,7 +789,7 @@ fun LibraryScreen(
                                 artUri = track.artUri,
                                 paletteKey = track.paletteKey,
                                 contentDescription = null,
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(6.dp),
                                 modifier = Modifier.size(168.dp)
                             )
                             Spacer(modifier = Modifier.height(8.dp))

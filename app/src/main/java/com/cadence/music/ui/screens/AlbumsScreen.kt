@@ -160,11 +160,11 @@ fun AlbumsScreen(
         contentPadding = PaddingValues(
             top = statusBarTop + 12.dp,
             bottom = bottomInsetPadding,
-            start = 16.dp,
-            end = 16.dp
+            start = 20.dp,
+            end = 20.dp
         ),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "albumsHeader", contentType = "header") {
             Column(modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)) {
@@ -279,21 +279,18 @@ fun AlbumsScreen(
             items(ytAlbums, key = { "yt-${it.browseId}" }, contentType = { "yt_album" }) { col ->
                 Column(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .clickable { onOpenYtCollection(col.browseId) }
-                        .padding(10.dp)
                 ) {
                     ArtworkThumb(
                         artUri = col.artUri,
                         paletteKey = "cobalt",
                         contentDescription = col.title,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .aspectRatio(1f)
                     )
-                    Spacer(modifier = Modifier.height(10.dp))
+                    Spacer(modifier = Modifier.height(7.dp))
                     Text(
                         text = col.title,
                         style = MaterialTheme.typography.titleMedium,
@@ -315,23 +312,21 @@ fun AlbumsScreen(
         items(albums, key = { it.id }, contentType = { "album" }) { album ->
             Column(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .clickable { onSelectAlbum(album.id) }
-                    .padding(10.dp)
             ) {
                 ArtworkThumb(
                     artUri = album.artUri,
                     paletteKey = album.paletteKey,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(7.dp))
                 Text(
                     text = album.title,
                     style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

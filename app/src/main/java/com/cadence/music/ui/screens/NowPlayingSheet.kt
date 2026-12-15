@@ -507,7 +507,7 @@ fun NowPlayingSheet(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    val cardShape = RoundedCornerShape(18.dp)
+                                    val cardShape = RoundedCornerShape(12.dp)
                                     Box(
                                         modifier = artModifier
                                             .weight(1f, fill = false)
@@ -818,8 +818,8 @@ fun NowPlayingSheet(
                                 Spacer(Modifier.weight(1f))
                             } else {
                                 val staticArtScale by animateFloatAsState(
-                                    targetValue = if (!uiState.preferences.breathingBackdropEnabled || uiState.isPlaying) 1f else 0.88f,
-                                    animationSpec = spring(dampingRatio = 0.72f, stiffness = 320f),
+                                    targetValue = if (uiState.isPlaying) 1f else 0.85f,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 300f),
                                     label = "staticArtScale",
                                 )
                                 val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
@@ -2298,15 +2298,16 @@ private fun FullBleedArtwork(
             filterQuality = FilterQuality.High,
             modifier = Modifier.fillMaxSize(),
         )
+        val isMotionHero = !motionPosterUrl.isNullOrBlank()
         AgslFluidNowPlayingBackdrop(
-            topColor = palette.top,
+            topColor = if (isMotionHero) palette.bottom else palette.top,
             bottomColor = palette.bottom,
-            accentColor = palette.tint,
+            accentColor = if (isMotionHero) palette.bottom else palette.tint,
             isPlaying = isPlaying,
-            animateMotion = breathingBackdropEnabled,
+            animateMotion = breathingBackdropEnabled && !isMotionHero,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (breathingBackdropEnabled) 0.64f else 0.42f },
+                .graphicsLayer { alpha = if (isMotionHero) 0.56f else if (breathingBackdropEnabled) 0.76f else 0.48f },
         )
 
         if (!motionPosterUrl.isNullOrBlank()) {
@@ -2438,17 +2439,15 @@ private fun FullBleedArtwork(
                 PearBlurredImage(artUri, paletteKey, Modifier.fillMaxSize()) {
                     scaleX = 2.70f
                     scaleY = 2.70f
-                    if (isPlaying) rotationZ = rot1State.value
+                    rotationZ = rot1State.value
                 }
                 PearBlurredImage(artUri, paletteKey, Modifier.fillMaxSize()) {
                     scaleX = 2.95f
                     scaleY = 2.95f
                     alpha = 0.65f
-                    if (isPlaying) {
-                        rotationZ = rot2State.value
-                        translationX = driftXState.value
-                        translationY = driftYState.value
-                    }
+                    rotationZ = rot2State.value
+                    translationX = driftXState.value
+                    translationY = driftYState.value
                 }
                 Box(
                     Modifier

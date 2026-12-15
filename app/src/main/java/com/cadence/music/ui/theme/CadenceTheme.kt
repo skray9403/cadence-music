@@ -190,11 +190,31 @@ fun CadenceTheme(
             }
             val surfaceTintBase = if (isDark) Color(0xFF111116) else Color(0xFFFAF8FF)
             val surface = if (isAmoled) Color(0xFF000000) else lerp(surfaceTintBase, mutedSeed, if (isDark) 0.035f else 0.02f)
-            val surfaceContainerLowest = if (isAmoled) Color(0xFF000000) else lerp(Color(0xFF0B0B10), mutedSeed, if (isDark) 0.025f else 0.015f)
-            val surfaceContainerLow = lerp(if (isAmoled) Color(0xFF101016) else Color(0xFF18181F), mutedSeed, if (isDark) 0.05f else 0.03f)
-            val surfaceContainer = lerp(if (isAmoled) Color(0xFF17171F) else Color(0xFF1F1F27), mutedSeed, if (isDark) 0.065f else 0.04f)
-            val surfaceContainerHigh = lerp(if (isAmoled) Color(0xFF20202A) else Color(0xFF282832), mutedSeed, if (isDark) 0.08f else 0.05f)
-            val surfaceContainerHighest = lerp(if (isAmoled) Color(0xFF2A2A36) else Color(0xFF32323E), mutedSeed, if (isDark) 0.10f else 0.065f)
+            val surfaceContainerLowest = when {
+                isAmoled -> Color(0xFF000000)
+                isDark -> lerp(Color(0xFF0B0B10), mutedSeed, 0.025f)
+                else -> Color(0xFFFFFFFF)
+            }
+            val surfaceContainerLow = when {
+                isAmoled -> lerp(Color(0xFF101016), mutedSeed, 0.05f)
+                isDark -> lerp(Color(0xFF18181F), mutedSeed, 0.05f)
+                else -> lerp(Color(0xFFF5F4F8), mutedSeed, 0.03f)
+            }
+            val surfaceContainer = when {
+                isAmoled -> lerp(Color(0xFF17171F), mutedSeed, 0.065f)
+                isDark -> lerp(Color(0xFF1F1F27), mutedSeed, 0.065f)
+                else -> lerp(Color(0xFFEFEEF4), mutedSeed, 0.045f)
+            }
+            val surfaceContainerHigh = when {
+                isAmoled -> lerp(Color(0xFF20202A), mutedSeed, 0.08f)
+                isDark -> lerp(Color(0xFF282832), mutedSeed, 0.08f)
+                else -> lerp(Color(0xFFE8E6EE), mutedSeed, 0.06f)
+            }
+            val surfaceContainerHighest = when {
+                isAmoled -> lerp(Color(0xFF2A2A36), mutedSeed, 0.10f)
+                isDark -> lerp(Color(0xFF32323E), mutedSeed, 0.10f)
+                else -> lerp(Color(0xFFE1DFE8), mutedSeed, 0.075f)
+            }
             val outlineVariant = lerp(if (isDark) Color(0xFF4C4956) else Color(0xFFCAC4D0), mutedSeed, 0.12f)
             baseScheme.copy(
                 primary = primary,

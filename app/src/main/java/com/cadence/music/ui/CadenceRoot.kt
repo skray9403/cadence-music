@@ -207,13 +207,12 @@ fun CadenceRoot(
     }
     LaunchedEffect(isExpandedWidth) {
         if (isExpandedWidth) {
-            if (wasExpandedInPortrait && uiState.currentTrack != null) {
-                isLandscapeExpanded = true
-            }
+            isLandscapeExpanded = wasExpandedInPortrait && uiState.currentTrack != null
         } else {
             if (isLandscapeExpanded && uiState.currentTrack != null) {
                 sheetProgress.snapTo(1f)
             }
+            isLandscapeExpanded = false
         }
     }
     DisposableEffect(Unit) {
@@ -331,7 +330,7 @@ fun CadenceRoot(
                     onPlayTrack = { track ->
                         viewModel.playTrack(track)
                         navigator.goBack()
-                        isLandscapeExpanded = true
+                        if (isExpandedWidth) isLandscapeExpanded = true
                     },
                     onDownloadTrack = viewModel::downloadTrack,
                     onOpenYtCollection = viewModel::openYtCollection,
@@ -910,34 +909,37 @@ fun CadenceRoot(
                         miniAlpha = 1f,
                         modifier = Modifier.graphicsLayer {
                             val p = sheetProgress.value.coerceIn(0f, 1f)
-                            alpha = (1f - ((p - 0.12f) / 0.30f)).coerceIn(0f, 1f)
+                            alpha = (1f - (p / 0.22f)).coerceIn(0f, 1f)
                         },
                     )
                 }
 
-                // Layer 2.5: Soft backdrop scrim so underlying Library/Albums recedes smoothly as Now Playing rises
+                var isDraggingSheet by remember { mutableStateOf(false) }
+                var dragProgress by remember { mutableFloatStateOf(1f) }
+                val effectiveP = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
+                val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
+                val showFlyingArt = !hasMotionHero &&
+                    uiState.currentTrack != null &&
+                    (isSheetInFlight || (isDraggingSheet && effectiveP < 0.995f)) &&
+                    miniArtBounds != Rect.Zero &&
+                    expandedArtBounds != Rect.Zero
+
+                // Layer 2.5: Apple Music ease-out black scrim (0% -> 60%, drops fastest in first third of collapse)
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                alpha = (sheetProgress.value.coerceIn(0f, 1f) * 0.42f)
+                                val p = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
+                                alpha = 0.60f * p * p
                             }
                             .background(Color.Black),
                     )
                 }
 
-
-                var isDraggingSheet by remember { mutableStateOf(false) }
-                var dragProgress by remember { mutableFloatStateOf(1f) }
-                val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
-                val showFlyingArt = !hasMotionHero &&
-                    !isDraggingSheet &&
-                    uiState.currentTrack != null &&
-                    isSheetInFlight &&
-                    miniArtBounds != Rect.Zero
-
-                // Layer 3: Full-viewport backdrop & controls with synchronous drag follow (zero frame-1 jump)
+                // Layer 3: Apple Music shared-element container transform:
+                // - Static artwork: sheet backdrop + controls round corners and fade out by p=0.52 while the 1:1 cover flies solo
+                // - Motion poster: single live portrait container shrinks smoothly toward the bottom-left mini-player thumbnail
                 if (isPlayerVisible) {
                     Box(
                         modifier = Modifier
@@ -945,22 +947,27 @@ fun CadenceRoot(
                             .graphicsLayer {
                                 val p = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                                 val settled = !isDraggingSheet && p >= 0.995f
-                                translationX = 0f
-                                translationY = when {
-                                    settled -> 0f
-                                    isDraggingSheet -> (1f - p) * 220.dp.toPx()
-                                    else -> (1f - p) * 28.dp.toPx()
-                                }
-                                val dragScale = if (isDraggingSheet) 0.93f + 0.07f * p else 1f
-                                scaleX = dragScale
-                                scaleY = dragScale
-                                val dragCorner = if (isDraggingSheet) (1f - p) * 32.dp.toPx() else 0f
-                                shape = RoundedCornerShape(dragCorner)
-                                clip = dragCorner > 0.5f
-                                alpha = when {
-                                    settled -> 1f
-                                    isDraggingSheet -> (0.35f + 0.65f * p).coerceIn(0f, 1f)
-                                    else -> ((p - 0.42f) / 0.48f).coerceIn(0f, 1f)
+                                if (hasMotionHero) {
+                                    transformOrigin = TransformOrigin(0.08f, 0.92f)
+                                    val s = (0.16f + 0.84f * p).coerceIn(0.16f, 1f)
+                                    scaleX = if (settled) 1f else s
+                                    scaleY = if (settled) 1f else s
+                                    translationX = 0f
+                                    translationY = if (settled) 0f else (1f - p) * 24.dp.toPx()
+                                    val corner = if (settled) 0f else (1f - p) * 32.dp.toPx()
+                                    shape = RoundedCornerShape(corner)
+                                    clip = corner > 0.5f
+                                    alpha = if (settled) 1f else (p / 0.14f).coerceIn(0f, 1f)
+                                } else {
+                                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                    translationX = 0f
+                                    translationY = if (settled) 0f else (1f - p) * 140.dp.toPx()
+                                    scaleX = 1f
+                                    scaleY = 1f
+                                    val corner = if (settled) 0f else ((1f - p) * 48.dp.toPx()).coerceAtMost(32.dp.toPx())
+                                    shape = RoundedCornerShape(corner)
+                                    clip = corner > 0.5f
+                                    alpha = if (settled) 1f else ((p - 0.48f) / 0.44f).coerceIn(0f, 1f)
                                 }
                             },
                     ) {
