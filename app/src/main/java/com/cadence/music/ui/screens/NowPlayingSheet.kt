@@ -340,7 +340,22 @@ fun NowPlayingSheet(
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
 
-    ForceLightSystemBars(hideStatusBar = uiState.preferences.hideStatusBarInPlayer && shown)
+    ForceLightSystemBars()
+    val hideStatusBarNow = uiState.preferences.hideStatusBarInPlayer && shown
+    val hostView = LocalView.current
+    DisposableEffect(hideStatusBarNow) {
+        val window = (hostView.context as? Activity)?.window
+        val controller = window?.let { WindowCompat.getInsetsController(it, hostView) }
+        if (hideStatusBarNow) {
+            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(WindowInsetsCompat.Type.statusBars())
+        } else {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+        onDispose {
+            controller?.show(WindowInsetsCompat.Type.statusBars())
+        }
+    }
     BackHandler(enabled = mode != PanelMode.Artwork) {
         mode = PanelMode.Artwork
     }
@@ -3615,23 +3630,16 @@ private fun formatMs(ms: Long): String {
 }
 
 @Composable
-private fun ForceLightSystemBars(hideStatusBar: Boolean = false) {
+private fun ForceLightSystemBars() {
     val view = LocalView.current
-    DisposableEffect(hideStatusBar) {
+    DisposableEffect(Unit) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.isAppearanceLightStatusBars = false
         controller?.isAppearanceLightNavigationBars = false
-        if (hideStatusBar) {
-            controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(WindowInsetsCompat.Type.statusBars())
-        } else {
-            controller?.show(WindowInsetsCompat.Type.statusBars())
-        }
         onDispose {
             controller?.isAppearanceLightStatusBars = false
             controller?.isAppearanceLightNavigationBars = false
-            controller?.show(WindowInsetsCompat.Type.statusBars())
         }
     }
 }
