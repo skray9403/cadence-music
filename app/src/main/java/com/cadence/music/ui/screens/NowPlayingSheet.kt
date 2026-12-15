@@ -139,6 +139,7 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
@@ -383,19 +384,21 @@ fun NowPlayingSheet(
                     }
                 },
         ) {
-            FullBleedArtwork(
-                artUri = current.artUri,
-                motionPosterUrl = current.motionPosterUrl,
-                paletteKey = current.paletteKey,
-                palette = palette,
-                sharp = mode == PanelMode.Artwork,
-                isPlaying = uiState.isPlaying,
-                breathingBackdropEnabled = uiState.preferences.breathingBackdropEnabled,
-                artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
-            )
-
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
             val isCompactSidePane = !isLandscapeFullscreen && maxHeight < 520.dp
+            val hasMotionHeroBg = !current.motionPosterUrl.isNullOrBlank()
+            Box(Modifier.fillMaxSize().clipToBounds()) {
+                FullBleedArtwork(
+                    artUri = current.artUri,
+                    motionPosterUrl = current.motionPosterUrl,
+                    paletteKey = current.paletteKey,
+                    palette = palette,
+                    sharp = mode == PanelMode.Artwork && !isCompactSidePane && (!isLandscapeFullscreen || hasMotionHeroBg),
+                    isPlaying = uiState.isPlaying,
+                    breathingBackdropEnabled = uiState.preferences.breathingBackdropEnabled,
+                    artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
+                )
+            }
             Column(
                 Modifier
                     .fillMaxSize()
@@ -1091,7 +1094,97 @@ fun NowPlayingSheet(
                             var showSingSlider by remember { mutableStateOf(false) }
                             val dspLive by CadenceDspStore.config.collectAsState()
                             val singAmount = dspLive.vocalReductionAmount
-                            CompactHeader(
+                            if (isCompactSidePane) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    ArtworkThumb(
+                                        artUri = current.artUri,
+                                        paletteKey = current.paletteKey,
+                                        contentDescription = current.title,
+                                        shape = RoundedCornerShape(8.dp),
+                                        modifier = headerArt.size(40.dp),
+                                    )
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            text = current.title,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 14.sp,
+                                            ),
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = current.artist,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                            color = Dim,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    CircleButton(
+                                        icon = Icons.Rounded.OpenInFull,
+                                        description = "Expand full-screen player",
+                                        onClick = { onExpandFromSidePane() },
+                                    )
+                                    Box {
+                                        CircleButton(
+                                            icon = Icons.Rounded.MoreHoriz,
+                                            description = "Lyrics options",
+                                            onClick = {
+                                                lyricsTouchTick++
+                                                showLyricsMenu = true
+                                            },
+                                        )
+                                        val menuBg = Color(0xFF202028)
+                                        DropdownMenu(
+                                            expanded = showLyricsMenu,
+                                            onDismissRequest = { showLyricsMenu = false },
+                                            containerColor = menuBg,
+                                            shape = RoundedCornerShape(22.dp),
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(if (uiState.showPronunciation) "Hide pronunciation" else "Show pronunciation", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.Translate, null, tint = Color.White.copy(alpha = 0.85f)) },
+                                                onClick = {
+                                                    onTogglePronunciation()
+                                                    showLyricsMenu = false
+                                                },
+                                            )
+                                            if (doc != null) {
+                                                DropdownMenuItem(
+                                                    text = { Text("Sync earlier (−0.25s)", color = Color.White) },
+                                                    onClick = { onNudgeLyricsOffset(-250L) },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Sync later (+0.25s)", color = Color.White) },
+                                                    onClick = { onNudgeLyricsOffset(250L) },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Export lyrics (.lrc)", color = Color.White) },
+                                                    onClick = {
+                                                        onExportLyrics()
+                                                        showLyricsMenu = false
+                                                    },
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("Reset timing", color = Color.White) },
+                                                    onClick = {
+                                                        onResetLyricsEdits()
+                                                        showLyricsMenu = false
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            } else CompactHeader(
                                 track = current,
                                 isFavorite = isFavorite,
                                 onFavorite = { onToggleFavorite(current.id) },
@@ -1240,7 +1333,54 @@ fun NowPlayingSheet(
                     }
                 }
 
-                val showBottomDeck = !(mode == PanelMode.Lyrics && lyricsFull) && !(isLandscapeFullscreen && mode == PanelMode.Artwork)
+                val showBottomDeck = !(mode == PanelMode.Lyrics && (lyricsFull || isCompactSidePane)) && !(isLandscapeFullscreen && mode == PanelMode.Artwork)
+                if (isCompactSidePane && mode == PanelMode.Lyrics) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ToggleIcon(
+                            icon = Icons.Rounded.FormatQuote,
+                            description = "Back to player controls",
+                            active = true,
+                            accentColor = albumAccent,
+                            modifier = Modifier.testTag("lyrics_tab_button"),
+                        ) {
+                            mode = PanelMode.Artwork
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircleButton(
+                                icon = Icons.Rounded.SkipPrevious,
+                                description = "Previous",
+                                onClick = { onSkipPrevious() },
+                            )
+                            CircleButton(
+                                icon = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                description = if (uiState.isPlaying) "Pause" else "Play",
+                                onClick = { onTogglePlayPause() },
+                            )
+                            CircleButton(
+                                icon = Icons.Rounded.SkipNext,
+                                description = "Next",
+                                onClick = { onSkipNext() },
+                            )
+                        }
+                        ToggleIcon(
+                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                            description = "Playing next",
+                            active = showQueueSheet,
+                            accentColor = albumAccent,
+                        ) {
+                            showQueueSheet = !showQueueSheet
+                        }
+                    }
+                }
                 AnimatedVisibility(
                     visible = showBottomDeck,
                     enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),

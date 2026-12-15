@@ -93,6 +93,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.graphics.TransformOrigin
@@ -341,7 +342,12 @@ fun CadenceRoot(
                             )
                         }
                     }
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clipToBounds(),
+                    ) {
                         NavDisplay(
                             entries = navState.toDecoratedEntries(entryProvider),
                             onBack = navigator::goBack,
@@ -357,8 +363,15 @@ fun CadenceRoot(
                     }
                     Box(
                         modifier = Modifier
-                            .width(360.dp)
+                            .width(1.dp)
                             .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(336.dp)
+                            .fillMaxHeight()
+                            .clipToBounds()
                             .background(Color.Black),
                     ) {
                         NowPlayingSheet(

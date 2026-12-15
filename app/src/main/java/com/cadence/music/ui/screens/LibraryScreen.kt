@@ -40,6 +40,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -206,11 +207,23 @@ fun LibraryScreen(
     }
     val luminosityTint = if (isDarkSurface) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(surfaceColor),
     ) {
+        val isSplitLandscapePane = maxWidth in 420.dp..660.dp
+        val sectionHorizontalPad = if (isSplitLandscapePane) 16.dp else 20.dp
+        val quickPickColWidth = if (isSplitLandscapePane) {
+            ((maxWidth - sectionHorizontalPad * 2 - 12.dp) / 2f).coerceIn(190.dp, 240.dp)
+        } else {
+            244.dp
+        }
+        val splitShelfCardSize = if (isSplitLandscapePane) {
+            ((maxWidth - sectionHorizontalPad * 2 - 24.dp) / 3f).coerceIn(124.dp, 148.dp)
+        } else {
+            154.dp
+        }
         // Twine-style 8x downscaled ambient frosted glow behind status bar & Home top bar
         if (!ambientArtUri.isNullOrBlank()) {
             Box(
@@ -608,12 +621,12 @@ fun LibraryScreen(
                             .chunked(2)
                     }
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        contentPadding = PaddingValues(horizontal = sectionHorizontalPad),
+                        horizontalArrangement = Arrangement.spacedBy(if (isSplitLandscapePane) 12.dp else 14.dp)
                     ) {
                         items(recColumns, key = { col -> "yt-rec-col-${col.first().ytVideoId ?: col.first().id}" }) { pair ->
                             Column(
-                                modifier = Modifier.width(244.dp),
+                                modifier = Modifier.width(quickPickColWidth),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 pair.forEach { ytTrack ->
@@ -690,7 +703,7 @@ fun LibraryScreen(
             }
             .take(3)
         uniqueShelves.forEachIndexed { shelfIdx, shelf ->
-            val cardSize = if (shelfIdx == 0) 154.dp else 132.dp
+            val cardSize = if (shelfIdx == 0) splitShelfCardSize else if (isSplitLandscapePane) splitShelfCardSize else 132.dp
             val cardRadius = if (shelfIdx == 0) 16.dp else 12.dp
             item(key = "yt_shelf_${shelfIdx}_${shelf.title}") {
                 Column(modifier = Modifier.padding(top = 12.dp, bottom = 12.dp)) {
@@ -700,11 +713,11 @@ fun LibraryScreen(
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                        modifier = Modifier.padding(horizontal = sectionHorizontalPad, vertical = 6.dp)
                     )
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        contentPadding = PaddingValues(horizontal = sectionHorizontalPad),
+                        horizontalArrangement = Arrangement.spacedBy(if (isSplitLandscapePane) 12.dp else 14.dp)
                     ) {
                         items(shelf.tracks, key = { "sh-${shelfIdx}-t-${it.ytVideoId ?: it.id}" }, contentType = { "shelf_track" }) { ytTrack ->
                             Column(
@@ -738,10 +751,11 @@ fun LibraryScreen(
                         }
                         items(shelf.collections, key = { "sh-${shelfIdx}-c-${it.browseId}" }, contentType = { "shelf_collection" }) { col ->
                             val isArtistCard = col.type.equals("ARTIST", ignoreCase = true) || col.browseId.startsWith("UC")
+                            val colCardSize = if (isSplitLandscapePane) splitShelfCardSize else 146.dp
                             Column(
                                 horizontalAlignment = if (isArtistCard) Alignment.CenterHorizontally else Alignment.Start,
                                 modifier = Modifier
-                                    .width(146.dp)
+                                    .width(colCardSize)
                                     .clickable { onOpenYtCollection(col.browseId) }
                             ) {
                                 ArtworkThumb(
@@ -749,7 +763,7 @@ fun LibraryScreen(
                                     paletteKey = "cobalt",
                                     contentDescription = null,
                                     shape = if (isArtistCard) CircleShape else RoundedCornerShape(12.dp),
-                                    modifier = Modifier.size(146.dp)
+                                    modifier = Modifier.size(colCardSize)
                                 )
                                 Spacer(Modifier.height(6.dp))
                                 Text(
