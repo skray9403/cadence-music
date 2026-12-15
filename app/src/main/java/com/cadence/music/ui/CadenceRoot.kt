@@ -532,7 +532,7 @@ fun CadenceRoot(
                             scaleX = 1f
                             scaleY = 1f
                         },
-                    userScrollEnabled = !isSearchActive && activeAlbumDetailId == null && !showSettings && !hasYtDetail && isPlayerSettledCollapsed,
+                    userScrollEnabled = false,
                 ) { page ->
                     when (page) {
                         0 -> OpaqueRouteContainer(surfaceBg) {
@@ -713,7 +713,7 @@ fun CadenceRoot(
                 // Bottom vignette removed so Artist/Album/Settings/Search stay crisp without white fog
 
                 // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
-                if (!showSettings && activeAlbumDetailId == null) {
+                if (!showSettings) {
                     CadenceBottomDock(
                         pagerPosition = activeDockPage.toFloat(),
                         track = uiState.currentTrack,
@@ -728,6 +728,7 @@ fun CadenceRoot(
                                 viewModel.closeYtCollection()
                             }
                             activeAlbumDetailId = null
+                            isSearchActive = false
                             scope.launch { pagerState.animateScrollToPage(idx, animationSpec = motion.defaultSpatial()) }
                         },
                         onOpenSearch = {
@@ -806,7 +807,7 @@ fun CadenceRoot(
                                 translationX = 0f
                                 translationY = if (settled) 0f else (1f - p) * 28.dp.toPx()
                                 clip = false
-                                alpha = if (settled) 1f else ((p - 0.14f) / 0.56f).coerceIn(0f, 1f)
+                                alpha = if (settled) 1f else ((p - 0.42f) / 0.48f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(
@@ -851,12 +852,13 @@ fun CadenceRoot(
                             },
                             artModifier = Modifier
                                 .onGloballyPositioned { coords ->
-                                    val r = coords.boundsInRoot()
-                                    if (r.width > 0f && r.height > 0f) expandedArtBounds = r
+                                    if (sheetProgress.value >= 0.98f) {
+                                        val r = coords.boundsInRoot()
+                                        if (r.width > 0f && r.height > 0f) expandedArtBounds = r
+                                    }
                                 }
                                 .graphicsLayer {
-                                    val p = sheetProgress.value.coerceIn(0f, 1f)
-                                    alpha = if (showFlyingArt && p < 0.82f) 0f else 1f
+                                    alpha = if (showFlyingArt) 0f else 1f
                                 },
                             shown = isPlayerSettled,
                             onDragCollapseDelta = { dy ->
@@ -897,9 +899,11 @@ fun CadenceRoot(
                         Rect(left, top, left + side, top + side)
                     }
                     val endCornerDp = if (hasMotionHero) 0.dp else 18.dp
+                    val flyW = with(density) { localEnd.width.coerceAtLeast(1f).toDp() }
+                    val flyH = with(density) { localEnd.height.coerceAtLeast(1f).toDp() }
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .size(flyW, flyH)
                             .graphicsLayer {
                                 val p = sheetProgress.value.coerceIn(0f, 1f)
                                 val curRect = lerp(localStart, localEnd, p)
@@ -912,7 +916,7 @@ fun CadenceRoot(
                                 val invScale = 1f / scaleX.coerceAtLeast(0.05f)
                                 shape = RoundedCornerShape((cornerPx * invScale).coerceAtLeast(0f))
                                 clip = cornerPx > 0.5f
-                                alpha = if (p > 0.80f) (1f - (p - 0.80f) / 0.20f).coerceIn(0f, 1f) else 1f
+                                alpha = 1f
                             },
                     ) {
                         AsyncImage(

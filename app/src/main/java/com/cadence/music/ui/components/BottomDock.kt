@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Search
@@ -294,9 +295,9 @@ fun CadenceBottomDock(
                     horizontalArrangement = Arrangement.spacedBy(ChromeGap),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Left: Content-tinted M3E Nav Circle (Library <-> Albums)
+                    // Left: Home button — returns straight to Home from any Artist/Album/Library/Detail page
                     M3eMorphButton(
-                        onClick = { onSelectPage(nextPage) },
+                        onClick = { onSelectPage(0) },
                         restCorner = 29.dp,
                         pressedCorner = 14.dp,
                         containerColor = navSurface,
@@ -311,8 +312,8 @@ fun CadenceBottomDock(
                             ),
                     ) {
                         Icon(
-                            imageVector = nextTab.icon,
-                            contentDescription = nextTab.label,
+                            imageVector = Icons.Rounded.Home,
+                            contentDescription = "Home",
                             tint = onNavSurface,
                             modifier = Modifier.size(24.dp),
                         )
