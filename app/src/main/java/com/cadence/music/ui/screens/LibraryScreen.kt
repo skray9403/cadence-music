@@ -1,4 +1,5 @@
 package com.cadence.music.ui.screens
+import androidx.compose.foundation.layout.statusBars
 import kotlin.math.roundToInt
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
 import com.cadence.music.ui.theme.edgeToEdgeTopFade
