@@ -145,6 +145,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.SolidColor
@@ -411,7 +412,7 @@ fun NowPlayingSheet(
                     motionPosterUrl = current.motionPosterUrl,
                     paletteKey = current.paletteKey,
                     palette = palette,
-                    sharp = mode == PanelMode.Artwork && !isCompactSidePane && (!isLandscapeFullscreen || hasMotionHeroBg),
+                    sharp = mode == PanelMode.Artwork && !isCompactSidePane && !isLandscapeFullscreen,
                     isPlaying = uiState.isPlaying,
                     breathingBackdropEnabled = uiState.preferences.breathingBackdropEnabled,
                     artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
@@ -505,45 +506,47 @@ fun NowPlayingSheet(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.Center,
                                 ) {
-                                    if (!hasMotionHero) {
-                                        val cardShape = RoundedCornerShape(18.dp)
-                                        Box(
-                                            modifier = artModifier
-                                                .weight(1f, fill = false)
-                                                .aspectRatio(1f)
-                                                .shadow(22.dp, shape = cardShape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
-                                                .clip(cardShape)
-                                                .background(palette.top),
-                                        ) {
-                                            AsyncImage(
-                                                model = cardRequest,
-                                                contentDescription = current.title,
-                                                placeholder = lastCardPainter,
-                                                error = lastCardPainter,
-                                                onSuccess = { lastCardPainter = it.painter },
-                                                contentScale = ContentScale.Crop,
+                                    val cardShape = RoundedCornerShape(18.dp)
+                                    Box(
+                                        modifier = artModifier
+                                            .weight(1f, fill = false)
+                                            .aspectRatio(1f)
+                                            .shadow(22.dp, shape = cardShape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
+                                            .clip(cardShape)
+                                            .background(palette.top),
+                                    ) {
+                                        AsyncImage(
+                                            model = cardRequest,
+                                            contentDescription = current.title,
+                                            placeholder = lastCardPainter,
+                                            error = lastCardPainter,
+                                            onSuccess = { lastCardPainter = it.painter },
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        if (hasMotionHero && !current.motionPosterUrl.isNullOrBlank()) {
+                                            MotionPosterLayer(
+                                                url = current.motionPosterUrl,
                                                 modifier = Modifier.fillMaxSize(),
                                             )
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.BottomCenter)
-                                                    .padding(bottom = 8.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.42f))
-                                                    .clickable { showSignalPathSheet = true }
-                                                    .padding(horizontal = 10.dp, vertical = 3.dp),
-                                            ) {
-                                                Text(
-                                                    text = resolvedCodecBadge,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Color.White.copy(alpha = 0.92f),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
                                         }
-                                    } else {
-                                        Spacer(Modifier.weight(1f))
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .padding(bottom = 8.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.Black.copy(alpha = 0.42f))
+                                                .clickable { showSignalPathSheet = true }
+                                                .padding(horizontal = 10.dp, vertical = 3.dp),
+                                        ) {
+                                            Text(
+                                                text = resolvedCodecBadge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.92f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
                                     Spacer(Modifier.height(14.dp))
                                     Row(
@@ -608,7 +611,7 @@ fun NowPlayingSheet(
                                         dlProgress = dlProgress,
                                         isDownloaded = isDownloaded,
                                         onFavorite = { onToggleFavorite(current.id) },
-                                        onDownload = { onDownloadTrack(current) },
+                                        onDownload = { if (isDownloaded) onDownloadTrack(current) else showDownloadQualitySheet = true },
                                         onArtistClick = { onGoToArtist(current) },
                                         onMore = { mode = PanelMode.Lyrics },
                                         moreMenuContent = {
@@ -685,7 +688,7 @@ fun NowPlayingSheet(
                                     Spacer(Modifier.height(14.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         ToggleIcon(
@@ -695,7 +698,6 @@ fun NowPlayingSheet(
                                             accentColor = albumAccent,
                                             onClick = onToggleShuffle,
                                         )
-                                        Spacer(Modifier.width(8.dp))
                                         ToggleIcon(
                                             icon = if (uiState.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                                             description = "Repeat",
@@ -936,7 +938,7 @@ fun NowPlayingSheet(
                                 dlProgress = dlProgress,
                                 isDownloaded = isDownloaded,
                                 onFavorite = { onToggleFavorite(current.id) },
-                                onDownload = { onDownloadTrack(current) },
+                                onDownload = { if (isDownloaded) onDownloadTrack(current) else showDownloadQualitySheet = true },
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { mode = PanelMode.Lyrics },
                                 moreMenuContent = {
@@ -1702,7 +1704,62 @@ fun NowPlayingSheet(
             }
             }
 
-            if (showSignalPathSheet) {
+            if (showDownloadQualitySheet) {
+            ModalBottomSheet(
+                onDismissRequest = { showDownloadQualitySheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = Color(0xFF1A1A22),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Download quality",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    MoreSheetRow(
+                        icon = Icons.Rounded.GraphicEq,
+                        title = "Lossless (FLAC)",
+                        subtitle = "Tidal / Qobuz Hi-Res FLAC · falls back to 320 kbps",
+                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                        onClick = {
+                            showDownloadQualitySheet = false
+                            com.cadence.music.playback.CadencePlaybackBridge.onDownloadTrackWithQuality?.invoke(current, "LOSSLESS")
+                        },
+                    )
+                    MoreSheetRow(
+                        icon = Icons.Rounded.Download,
+                        title = "High (320 kbps)",
+                        subtitle = "Best lossy audio · balanced file size",
+                        shape = RoundedCornerShape(6.dp),
+                        onClick = {
+                            showDownloadQualitySheet = false
+                            com.cadence.music.playback.CadencePlaybackBridge.onDownloadTrackWithQuality?.invoke(current, "HIGH")
+                        },
+                    )
+                    MoreSheetRow(
+                        icon = Icons.Rounded.DownloadDone,
+                        title = "Standard (~128 kbps)",
+                        subtitle = "Smallest storage footprint · fast download",
+                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                        onClick = {
+                            showDownloadQualitySheet = false
+                            com.cadence.music.playback.CadencePlaybackBridge.onDownloadTrackWithQuality?.invoke(current, "STANDARD")
+                        },
+                    )
+                }
+            }
+        }
+        if (showSignalPathSheet) {
                 val dspState = CadenceDspStore.current()
                 val sourceCodec = when {
                     liveStats.sourceLabel != "Idle" -> liveStats.sourceLabel
@@ -3167,35 +3224,41 @@ private fun LyricsPanel(
                 label = "la",
             )
             val lyricStyleMode = LocalLyricsStyle.current
+            val accentTint = LocalTint.current
+            val lyricDensity = LocalDensity.current
             val waveStiffness = (240f - distance.coerceAtMost(4) * 24f).coerceAtLeast(130f)
             val targetScale = when (lyricStyleMode) {
                 "PLAIN_SWEEP" -> 1.0f
-                "SHIMMER_SWEEP" -> if (isActive) 1.02f else 0.97f
-                "WORD_LIFT" -> if (isActive) 1.06f else 0.94f
-                else -> if (isActive) 1.04f else 0.95f
+                "SHIMMER_SWEEP" -> if (isActive) 1.03f else 0.96f
+                "WORD_LIFT" -> if (isActive) 1.12f else 0.88f
+                else -> if (isActive) 1.07f else 0.94f
             }
-            val targetLiftY = when (lyricStyleMode) {
-                "PLAIN_SWEEP" -> 0f
-                "SHIMMER_SWEEP" -> if (isActive) -3f else 0f
-                "WORD_LIFT" -> if (isActive) -12f else 0f
-                else -> if (isActive) -7f else 0f
+            val targetLiftY = with(lyricDensity) {
+                when (lyricStyleMode) {
+                    "PLAIN_SWEEP" -> 0f
+                    "SHIMMER_SWEEP" -> if (isActive) (-3.dp).toPx() else 0f
+                    "WORD_LIFT" -> if (isActive) (-10.dp).toPx() else 0f
+                    else -> if (isActive) (-6.dp).toPx() else 0f
+                }
             }
+            val scaleDamping = if (lyricStyleMode == "WORD_LIFT") 0.56f else 0.74f
+            val scaleStiffness = if (lyricStyleMode == "WORD_LIFT") 300f else waveStiffness
             val scaleState = animateFloatAsState(
                 targetScale,
-                spring(dampingRatio = 0.74f, stiffness = waveStiffness),
+                spring(dampingRatio = scaleDamping, stiffness = scaleStiffness),
                 label = "ls",
             )
             val liftYState = animateFloatAsState(
                 targetLiftY,
-                spring(dampingRatio = 0.72f, stiffness = waveStiffness),
+                spring(dampingRatio = scaleDamping, stiffness = scaleStiffness),
                 label = "ly",
             )
             val blurDpState = animateDpAsState(
                 targetValue = when {
                     lyricStyleMode != "RISE_GLOW" || isActive || isManualScrolling -> 0.dp
-                    distance == 1 -> 1.6.dp
-                    distance == 2 -> 3.0.dp
-                    else -> 4.4.dp
+                    distance == 1 -> 2.5.dp
+                    distance == 2 -> 4.5.dp
+                    else -> 6.5.dp
                 },
                 animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
                 label = "lblur",
@@ -3255,7 +3318,7 @@ private fun LyricsPanel(
                     .padding(vertical = 14.dp),
             ) {
                 var layoutResult by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
-                val sweepModifier = if (isActive && line.text.isNotBlank()) {
+                val sweepModifier = if (isActive && line.text.isNotBlank() && lyricStyleMode != "PLAIN_SWEEP") {
                     Modifier
                         .fillMaxWidth()
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -3305,21 +3368,21 @@ private fun LyricsPanel(
                                             val ww = (wr - wl).coerceAtLeast(1f)
                                             val wh = (wb - wt).coerceAtLeast(1f)
                                             when {
-                                                wf >= 1f -> drawRect(Color.White, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
+                                                wf >= 1f -> drawRect(if (lyricStyleMode == "WORD_LIFT") accentTint else Color.White, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
                                                 wf <= 0f -> drawRect(dimWhite, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
                                                 else -> {
                                                     val edge = wl + ww * wf
                                                     val f = (featherPx * 0.65f).coerceAtMost(ww * 0.55f).coerceAtLeast(6f)
                                                     val sweepColors = when (lyricStyleMode) {
                                                         "SHIMMER_SWEEP" -> listOf(
-                                                            Color.White.copy(alpha = 0.92f),
-                                                            Color(0xFFFFF8D6),
+                                                            accentTint,
                                                             Color.White,
+                                                            accentTint.copy(alpha = 0.85f),
                                                             dimWhite,
                                                         )
                                                         "WORD_LIFT" -> listOf(
+                                                            accentTint,
                                                             Color.White,
-                                                            Color(0xFFE0F2FE),
                                                             dimWhite,
                                                         )
                                                         else -> listOf(Color.White, dimWhite)
@@ -3373,7 +3436,7 @@ private fun LyricsPanel(
                                         val localX = sweptPx - cumW
                                         when {
                                             localX >= rowW + featherPx -> {
-                                                drawRect(Color.White, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
+                                                drawRect(if (lyricStyleMode == "WORD_LIFT") accentTint else Color.White, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
                                             }
                                             localX <= -featherPx -> {
                                                 drawRect(dimWhite, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
@@ -3381,12 +3444,12 @@ private fun LyricsPanel(
                                             else -> {
                                                 val lineColors = when (lyricStyleMode) {
                                                     "SHIMMER_SWEEP" -> listOf(
-                                                        Color.White.copy(alpha = 0.90f),
-                                                        Color(0xFFFFF8D6),
+                                                        accentTint,
                                                         Color.White,
+                                                        accentTint.copy(alpha = 0.85f),
                                                         dimWhite,
                                                     )
-                                                    "WORD_LIFT" -> listOf(Color.White, Color(0xFFE0F2FE), dimWhite)
+                                                    "WORD_LIFT" -> listOf(accentTint, Color.White, dimWhite)
                                                     else -> listOf(Color.White, dimWhite)
                                                 }
                                                 drawRect(
@@ -3426,13 +3489,21 @@ private fun LyricsPanel(
                     Modifier.fillMaxWidth()
                 }
 
+                val activeShadow = if (isActive) {
+                    when (lyricStyleMode) {
+                        "RISE_GLOW" -> Shadow(color = Color.White.copy(alpha = 0.58f), blurRadius = 26f)
+                        "SHIMMER_SWEEP" -> Shadow(color = accentTint.copy(alpha = 0.70f), blurRadius = 22f)
+                        else -> null
+                    }
+                } else null
+                val baseLyricStyle = if (line.isBackgroundVocal) {
+                    LyricStyle.copy(fontSize = 20.sp, lineHeight = 28.sp, shadow = activeShadow)
+                } else {
+                    LyricStyle.copy(shadow = activeShadow)
+                }
                 Text(
                     text = line.text.ifBlank { "• • •" },
-                    style = if (line.isBackgroundVocal) {
-                        LyricStyle.copy(fontSize = 20.sp, lineHeight = 28.sp)
-                    } else {
-                        LyricStyle
-                    },
+                    style = baseLyricStyle,
                     color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
                     onTextLayout = { layoutResult = it },
                     modifier = if (line.isBackgroundVocal) {

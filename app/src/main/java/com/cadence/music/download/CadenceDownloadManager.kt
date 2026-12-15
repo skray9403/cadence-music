@@ -3,6 +3,8 @@ package com.cadence.music.download
 import android.content.Context
 import android.net.Uri
 import com.cadence.music.model.Track
+import com.cadence.music.catalog.JioSaavnResolver
+import com.cadence.music.catalog.LosslessBroker
 import com.enes.innertube.InnerTube
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,9 +40,20 @@ data class DownloadedTrackEntry(
         artUri = com.cadence.music.catalog.AppleMusicMatcher.cachedArtworkUrl(title, artist, videoId) ?: artUri,
         paletteKey = "cobalt",
         codecLabel = "$codecLabel · Offline",
-        isLossless = false,
+        isLossless = codecLabel.contains("FLAC", ignoreCase = true),
         ytVideoId = videoId,
     )
+}
+
+enum class DownloadQuality(val key: String, val label: String) {
+    LOSSLESS("LOSSLESS", "Lossless FLAC"),
+    HIGH("HIGH", "High 320 kbps"),
+    STANDARD("STANDARD", "Standard ~128 kbps");
+
+    companion object {
+        fun fromKey(key: String?): DownloadQuality =
+            entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: HIGH
+    }
 }
 
 object CadenceDownloadManager {
@@ -56,6 +69,8 @@ object CadenceDownloadManager {
 
     fun localFileFor(context: Context, videoId: String): File? {
         val dir = downloadsDir(context)
+        val flac = File(dir, "$videoId.flac")
+        if (flac.exists() && flac.length() > 4096L) return flac
         val m4a = File(dir, "$videoId.m4a")
         if (m4a.exists() && m4a.length() > 4096L) return m4a
         val webm = File(dir, "$videoId.webm")
@@ -83,6 +98,7 @@ object CadenceDownloadManager {
     suspend fun downloadTrack(
         context: Context,
         track: Track,
+        quality: DownloadQuality = DownloadQuality.HIGH,
         onProgress: (Float) -> Unit,
     ): Track? = withContext(Dispatchers.IO) {
         val videoId = track.ytVideoId ?: return@withContext null
@@ -94,10 +110,58 @@ object CadenceDownloadManager {
             )
         }
 
-        val stream = runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
-            ?: return@withContext null
+        var resolvedLabel: String? = null
+        val stream = when (quality) {
+            DownloadQuality.LOSSLESS -> {
+                val lossless = runCatching {
+                    LosslessBroker.resolve(
+                        cacheKey = videoId,
+                        title = track.title,
+                        artist = track.artist,
+                        durationMs = track.durationMs,
+                        enableQobuz = true,
+                        enableTidal = true,
+                    )
+                }.getOrNull()
+                val directLossless = lossless?.first?.takeIf {
+                    !lossless.second.isDash && !it.url.startsWith("data:") && !it.mimeType.contains("dash", ignoreCase = true)
+                }
+                if (directLossless != null) {
+                    resolvedLabel = lossless.second.codec.ifBlank { "FLAC" }
+                    directLossless
+                } else {
+                    val saavn = runCatching {
+                        JioSaavnResolver.resolve(videoId, track.title, track.artist, track.durationMs)
+                    }.getOrNull()
+                    if (saavn != null) {
+                        resolvedLabel = "320kbps"
+                        saavn
+                    } else {
+                        runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
+                    }
+                }
+            }
+            DownloadQuality.HIGH -> {
+                val saavn = runCatching {
+                    JioSaavnResolver.resolve(videoId, track.title, track.artist, track.durationMs)
+                }.getOrNull()
+                if (saavn != null) {
+                    resolvedLabel = "320kbps"
+                    saavn
+                } else {
+                    runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
+                }
+            }
+            DownloadQuality.STANDARD -> {
+                runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
+            }
+        } ?: return@withContext null
 
-        val ext = if (stream.mimeType.contains("webm", ignoreCase = true)) "webm" else "m4a"
+        val ext = when {
+            stream.mimeType.contains("flac", ignoreCase = true) || resolvedLabel?.contains("FLAC", ignoreCase = true) == true -> "flac"
+            stream.mimeType.contains("webm", ignoreCase = true) -> "webm"
+            else -> "m4a"
+        }
         val outFile = File(downloadsDir(context), "$videoId.$ext")
         val tmpFile = File(downloadsDir(context), "$videoId.$ext.part")
 
@@ -137,7 +201,7 @@ object CadenceDownloadManager {
             return@withContext null
         }
 
-        val kbps = (stream.bitrate / 1000).takeIf { it > 0 }?.let { "${it}kbps" } ?: "YT Audio"
+        val kbps = resolvedLabel ?: (stream.bitrate / 1000).takeIf { it > 0 }?.let { "${it}kbps" } ?: "YT Audio"
         val entry = DownloadedTrackEntry(
             id = track.id,
             videoId = videoId,
@@ -165,6 +229,7 @@ object CadenceDownloadManager {
 
     fun deleteDownload(context: Context, videoId: String) {
         val dir = downloadsDir(context)
+        File(dir, "$videoId.flac").delete()
         File(dir, "$videoId.m4a").delete()
         File(dir, "$videoId.webm").delete()
         val idx = indexFile(context)

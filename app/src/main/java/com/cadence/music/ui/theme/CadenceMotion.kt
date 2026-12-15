@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -118,21 +119,21 @@ data class CadenceMotionTokens(
  */
 fun Modifier.edgeToEdgeBottomFade(
     scrollableState: ScrollableState,
-    fadeHeight: Dp = 44.dp,
+    fadeHeight: Dp = 88.dp,
 ): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
         if (scrollableState.canScrollForward && size.height > 0f) {
-            val fadePx = fadeHeight.toPx().coerceAtMost(size.height * 0.35f)
+            val fadePx = fadeHeight.toPx().coerceAtMost(size.height * 0.35f).coerceAtLeast(1f)
             val startY = (size.height - fadePx).coerceAtLeast(0f)
             drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Black,
-                    0.55f to Color.Black.copy(alpha = 0.72f),
-                    1f to Color.Transparent,
+                brush = smoothVerticalFade(
+                    color = Color.Black,
                     startY = startY,
                     endY = size.height,
+                    solidFraction = 0.22f,
+                    reversed = false,
                 ),
                 topLeft = Offset(0f, startY),
                 size = Size(size.width, fadePx),
@@ -461,9 +462,13 @@ fun Modifier.cadenceAmbientBackdrop(
     luminosityTint: Color,
     blurEffect: RenderEffect?,
     scrollAlpha: Float,
-    maxAlpha: Float = 0.78f,
+    maxAlpha: Float = 0.44f,
 ): Modifier = this
-    .graphicsLayer { alpha = (scrollAlpha * maxAlpha).coerceIn(0f, 1f) }
+    .graphicsLayer {
+        val isDark = surfaceColor.luminance() < 0.5f
+        val effectiveMax = if (isDark) minOf(maxAlpha, 0.36f) else maxAlpha
+        alpha = (scrollAlpha * effectiveMax).coerceIn(0f, 1f)
+    }
     .layout { measurable, constraints ->
         val w = constraints.maxWidth
         val h = constraints.maxHeight
@@ -489,7 +494,7 @@ fun Modifier.cadenceAmbientBackdrop(
     .drawWithCache {
         val bottomScrim = smoothVerticalFade(
             color = Color.White,
-            startY = size.height * 0.42f,
+            startY = size.height * 0.06f,
             endY = size.height.coerceAtLeast(1f),
             reversed = true,
         )
@@ -498,7 +503,7 @@ fun Modifier.cadenceAmbientBackdrop(
             drawContent()
             drawRect(
                 color = luminosityTint,
-                alpha = 0.86f,
+                alpha = 0.92f,
                 blendMode = BlendMode.Luminosity,
             )
             drawRect(brush = bottomScrim, colorFilter = scrimFilter)
@@ -508,6 +513,6 @@ fun Modifier.cadenceAmbientBackdrop(
 fun ambientLightSaturationFilter(isDarkTheme: Boolean): ColorFilter =
     ColorFilter.colorMatrix(
         ColorMatrix().apply {
-            setToSaturation(if (isDarkTheme) 1.0f else 1.12f)
+            setToSaturation(if (isDarkTheme) 0.74f else 1.04f)
         }
     )

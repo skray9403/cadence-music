@@ -102,6 +102,7 @@ object CadencePlaybackBridge {
     @Volatile var onSetSquareVideoThumbnails: ((Boolean) -> Unit)? = null
     // Landscape side-pane collapse callback (preserves NowPlayingSheet composable signature)
     @Volatile var onCollapseLandscapeSidePane: (() -> Unit)? = null
+    @Volatile var onDownloadTrackWithQuality: ((com.cadence.music.model.Track, String) -> Unit)? = null
     val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
 
     fun publishAudioStats(stats: AudioStatsSnapshot) {

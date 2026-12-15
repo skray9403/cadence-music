@@ -922,7 +922,8 @@ fun CadenceRoot(
 
 
                 val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
-                val showFlyingArt = uiState.currentTrack != null &&
+                val showFlyingArt = !hasMotionHero &&
+                    uiState.currentTrack != null &&
                     isSheetInFlight &&
                     miniArtBounds != Rect.Zero
 

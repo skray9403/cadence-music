@@ -241,11 +241,11 @@ fun SettingsScreen(
     val settingsIsDark = settingsSurface.luminance() < 0.5f
     val settingsBlurEffect = remember(settingsDensity) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = with(settingsDensity) { (70.dp / 8f).toPx() }
-            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
+            val r = with(settingsDensity) { (96.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Clamp)
         } else null
     }
-    val settingsLuminosity = if (settingsIsDark) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
+    val settingsLuminosity = if (settingsIsDark) Color(0xFF282828) else Color(0xFFE4E4E4)
     val settingsSatFilter = remember(settingsIsDark) { ambientLightSaturationFilter(settingsIsDark) }
     val settingsStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val settingsContext = LocalContext.current
@@ -255,7 +255,7 @@ fun SettingsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(settingsStatusBarTop + 320.dp)
+                    .height(settingsStatusBarTop + 440.dp)
                     .cadenceAmbientBackdrop(
                         surfaceColor = settingsSurface,
                         luminosityTint = settingsLuminosity,

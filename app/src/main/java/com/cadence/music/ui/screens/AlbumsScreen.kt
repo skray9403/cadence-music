@@ -97,11 +97,11 @@ fun AlbumsScreen(
     val isDarkSurface = surfaceColor.luminance() < 0.5f
     val ambientBlurEffect = remember(density) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = with(density) { (70.dp / 8f).toPx() }
-            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
+            val r = with(density) { (96.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Clamp)
         } else null
     }
-    val luminosityTint = if (isDarkSurface) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
+    val luminosityTint = if (isDarkSurface) Color(0xFF282828) else Color(0xFFE4E4E4)
     val ambientSatFilter = remember(isDarkSurface) { ambientLightSaturationFilter(isDarkSurface) }
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val albumsContext = LocalContext.current
@@ -111,7 +111,7 @@ fun AlbumsScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(statusBarTop + 320.dp)
+                    .height(statusBarTop + 440.dp)
                     .cadenceAmbientBackdrop(
                         surfaceColor = surfaceColor,
                         luminosityTint = luminosityTint,

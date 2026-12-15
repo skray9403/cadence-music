@@ -196,6 +196,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         CadencePlaybackBridge.onSetHideSongStatus = { enabled -> setHideSongStatus(enabled) }
         CadencePlaybackBridge.onSetPreferMusicOnlyVersion = { enabled -> setPreferMusicOnlyVersion(enabled) }
         CadencePlaybackBridge.onSetSquareVideoThumbnails = { enabled -> setSquareVideoThumbnails(enabled) }
+        CadencePlaybackBridge.onDownloadTrackWithQuality = { track, q -> downloadTrackWithQuality(track, q) }
         CadencePlaybackBridge.onCrossfadeCompleted = { nextTrack ->
             _uiState.update { it.copy(currentTrack = nextTrack, isPlaying = true) }
         }
@@ -1430,7 +1431,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun downloadTrack(track: Track) {
+    fun downloadTrack(track: Track) = downloadTrackWithQuality(track, "HIGH")
+
+    fun downloadTrackWithQuality(track: Track, qualityKey: String) {
         val videoId = track.ytVideoId ?: return
         val ctx = getApplication<Application>()
         if (_uiState.value.downloadProgress.containsKey(videoId)) return
@@ -1438,10 +1441,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             deleteDownload(videoId)
             return
         }
+        val quality = com.cadence.music.download.DownloadQuality.fromKey(qualityKey)
 
         viewModelScope.launch {
             _uiState.update { it.copy(downloadProgress = it.downloadProgress + (videoId to 0.02f)) }
-            val result = CadenceDownloadManager.downloadTrack(ctx, track) { pct ->
+            val result = CadenceDownloadManager.downloadTrack(ctx, track, quality) { pct ->
                 _uiState.update { it.copy(downloadProgress = it.downloadProgress + (videoId to pct)) }
             }
             val refreshed = withContext(Dispatchers.IO) {
@@ -1453,7 +1457,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     downloadedTracks = refreshed,
                 )
             }
-            val msg = if (result != null) "Downloaded ${track.title}" else "Download failed"
+            val msg = if (result != null) "Downloaded ${track.title} (${result.codecLabel})" else "Download failed"
             Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
         }
     }
