@@ -28,6 +28,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -191,6 +192,110 @@ fun YtCollectionDetailScreen(
             contentPadding = PaddingValues(bottom = bottomInsetPadding + 68.dp),
         ) {
             item(key = "hero") {
+                val hasFullBleedHero = isArtist ||
+                    !detail.motionPosterUrl.isNullOrBlank() ||
+                    !detail.upgradedArtUri.isNullOrBlank()
+                if (!hasFullBleedHero) {
+                    // Apple Music static album/playlist layout: centered 1:1 floating square cover
+                    // below the top bar so baked-in cover typography never collides with the status bar or title.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to lerp(palette.top, ambientBg, 0.42f),
+                                    0.72f to ambientBg,
+                                    1.00f to ambientBg,
+                                ),
+                            )
+                            .statusBarsPadding()
+                            .padding(top = 64.dp, bottom = 12.dp, start = 24.dp, end = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        val coverShape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(248.dp)
+                                .graphicsLayer {
+                                    alpha = (1f - scrollFraction).coerceIn(0f, 1f)
+                                }
+                                .then(
+                                    if (scrollBlurDp > 0.5.dp) {
+                                        Modifier.blur(scrollBlurDp, BlurredEdgeTreatment.Unbounded)
+                                    } else {
+                                        Modifier
+                                    },
+                                )
+                                .shadow(
+                                    elevation = 22.dp,
+                                    shape = coverShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                                    spotColor = Color.Black.copy(alpha = 0.55f),
+                                )
+                                .clip(coverShape)
+                                .background(palette.top),
+                        ) {
+                            if (!detail.artUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = detail.artUri,
+                                    contentDescription = detail.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Box(
+                                    Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.verticalGradient(listOf(palette.top, ambientBg))),
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(18.dp))
+                        Text(
+                            text = detail.title,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 23.sp,
+                                lineHeight = 28.sp,
+                                letterSpacing = (-0.5).sp,
+                            ),
+                            color = primaryInk,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (detail.subtitle.isNotBlank()) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = detail.subtitle,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = 16.sp,
+                                ),
+                                color = secondaryInk,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        val metaLine = detail.meta?.takeIf { it.isNotBlank() }
+                            ?: if (detail.tracks.isNotEmpty()) "${detail.tracks.size} songs" else null
+                        if (!metaLine.isNullOrBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = metaLine,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium,
+                                ),
+                                color = tertiaryInk,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                } else {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -211,9 +316,10 @@ fun YtCollectionDetailScreen(
                                 },
                             ),
                     ) {
-                    if (!detail.artUri.isNullOrBlank()) {
+                    val heroBaseArt = detail.upgradedArtUri?.takeIf { it.isNotBlank() } ?: detail.artUri
+                    if (!heroBaseArt.isNullOrBlank()) {
                         AsyncImage(
-                            model = detail.artUri,
+                            model = heroBaseArt,
                             contentDescription = detail.title,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize(),
@@ -223,19 +329,6 @@ fun YtCollectionDetailScreen(
                             Modifier
                                 .fillMaxSize()
                                 .background(Brush.verticalGradient(listOf(palette.top, ambientBg))),
-                        )
-                    }
-
-                    // Crossfade curated Apple Music portrait/hi-res art over base art — NEVER blanks out!
-                    if (!detail.upgradedArtUri.isNullOrBlank()) {
-                        AsyncImage(
-                            model = detail.upgradedArtUri,
-                            contentDescription = detail.title,
-                            contentScale = ContentScale.Crop,
-                            onSuccess = { upgradedLoaded = true },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = upgradedAlpha },
                         )
                     }
 
@@ -382,6 +475,7 @@ fun YtCollectionDetailScreen(
                         }
                     }
                 }
+                            }
             }
 
             item(key = "actions") {

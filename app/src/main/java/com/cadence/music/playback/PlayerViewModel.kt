@@ -1268,7 +1268,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val cachedMotion = if (appleEnabled) {
             AppleMusicMatcher.cachedMotionPosterUrl(resolvedTrack.title, resolvedTrack.artist, resolvedTrack.ytVideoId)
         } else null
+        val hasAuthoritativeAppleArt = resolvedTrack.artUri?.contains("mzstatic.com", ignoreCase = true) == true
         val initialDisplayTrack = when {
+            hasAuthoritativeAppleArt -> resolvedTrack.copy(
+                motionPosterUrl = resolvedTrack.motionPosterUrl ?: cachedMotion,
+            )
             cachedAppleArt != null -> resolvedTrack.copy(
                 artUri = cachedAppleArt,
                 motionPosterUrl = cachedMotion ?: resolvedTrack.motionPosterUrl,
@@ -1457,13 +1461,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun crossMatchWithAppleMusic(track: Track) {
         appleMatchJob?.cancel()
         appleMatchJob = viewModelScope.launch {
-            val quickAppleArt = withTimeoutOrNull(950L) {
-                AppleMusicMatcher.resolveArtworkOnly(track)
+            val trackHasAppleArt = track.artUri?.contains("mzstatic.com", ignoreCase = true) == true
+            val quickAppleArt = if (trackHasAppleArt) {
+                track.artUri
+            } else {
+                withTimeoutOrNull(950L) {
+                    AppleMusicMatcher.resolveArtworkOnly(track)
+                }
             }
-            if (!quickAppleArt.isNullOrBlank()) {
+            if (!trackHasAppleArt && !quickAppleArt.isNullOrBlank()) {
                 _uiState.update { state ->
                     val isSame = state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId
-                    if (isSame && state.currentTrack?.artUri != quickAppleArt) {
+                    val curHasAppleArt = state.currentTrack?.artUri?.contains("mzstatic.com", ignoreCase = true) == true
+                    if (isSame && !curHasAppleArt && state.currentTrack?.artUri != quickAppleArt) {
                         state.copy(currentTrack = state.currentTrack?.copy(artUri = quickAppleArt))
                     } else state
                 }
@@ -1504,9 +1514,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 },
             )
             var shouldRefreshLyrics = false
-            val appleArt = matched.artworkUrl?.takeIf { it.isNotBlank() }
+            val appleArt = if (trackHasAppleArt) stableArt else matched.artworkUrl?.takeIf { it.isNotBlank() }
             fun applyAppleArt(t: Track): Track =
-                if (appleArt != null && t.id == track.id && t.ytVideoId == track.ytVideoId) {
+                if (appleArt != null && t.id == track.id && t.ytVideoId == track.ytVideoId && t.artUri?.contains("mzstatic.com", ignoreCase = true) != true) {
                     t.copy(artUri = appleArt)
                 } else t
 

@@ -185,13 +185,19 @@ class AppleMusicMusicDlApiClient(
         }
         return when (kind) {
             "ALBUM" -> {
-                val json = getJson("/v1/catalog/$storefront/albums/${encodePath(id)}", userToken, mapOf("include" to "tracks"))
+                val json = getJson(
+                    "/v1/catalog/$storefront/albums/${encodePath(id)}",
+                    userToken,
+                    mapOf("include" to "tracks", "extend" to "editorialArtwork,editorialVideo"),
+                )
                 val item = json["data"]?.jsonArray?.firstOrNull() as? JsonObject
                 val attrs = item?.get("attributes") as? JsonObject
                 val title = attrs?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.title ?: "Album"
                 val subtitle = attrs?.get("artistName")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.subtitle ?: "Apple Music"
                 val art = (attrs?.get("artwork") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
                     ?.replace("{w}", "900")?.replace("{h}", "900") ?: fallbackCard?.artUri
+                val editorialHero = extractEditorialHeroArt(attrs)
+                val motionUrl = extractMotionPosterUrl(attrs)
                 val tracks = item?.get("relationships")?.jsonObject?.get("tracks")?.jsonObject
                     ?.get("data")?.jsonArray?.mapNotNull { parseSong(it, isLibrary = false) }
                     ?.map(toTrack).orEmpty()
@@ -201,6 +207,8 @@ class AppleMusicMusicDlApiClient(
                     subtitle = subtitle,
                     meta = "${tracks.size} songs · Apple Music",
                     artUri = art,
+                    upgradedArtUri = editorialHero,
+                    motionPosterUrl = motionUrl,
                     type = "ALBUM",
                     tracks = tracks,
                 )
@@ -229,13 +237,19 @@ class AppleMusicMusicDlApiClient(
                 )
             }
             else -> {
-                val json = getJson("/v1/catalog/$storefront/playlists/${encodePath(id)}", userToken, mapOf("include" to "tracks"))
+                val json = getJson(
+                    "/v1/catalog/$storefront/playlists/${encodePath(id)}",
+                    userToken,
+                    mapOf("include" to "tracks", "extend" to "editorialArtwork,editorialVideo"),
+                )
                 val item = json["data"]?.jsonArray?.firstOrNull() as? JsonObject
                 val attrs = item?.get("attributes") as? JsonObject
                 val title = attrs?.get("name")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.title ?: "Playlist"
                 val subtitle = attrs?.get("curatorName")?.jsonPrimitive?.contentOrNull ?: fallbackCard?.subtitle ?: "Apple Music"
                 val art = (attrs?.get("artwork") as? JsonObject)?.get("url")?.jsonPrimitive?.contentOrNull
                     ?.replace("{w}", "900")?.replace("{h}", "900") ?: fallbackCard?.artUri
+                val editorialHero = extractEditorialHeroArt(attrs)
+                val motionUrl = extractMotionPosterUrl(attrs)
                 val tracks = item?.get("relationships")?.jsonObject?.get("tracks")?.jsonObject
                     ?.get("data")?.jsonArray?.mapNotNull { parseSong(it, isLibrary = false) }
                     ?.map(toTrack).orEmpty()
@@ -245,11 +259,44 @@ class AppleMusicMusicDlApiClient(
                     subtitle = subtitle,
                     meta = "${tracks.size} songs · Apple Music",
                     artUri = art,
+                    upgradedArtUri = editorialHero,
+                    motionPosterUrl = motionUrl,
                     type = "PLAYLIST",
                     tracks = tracks,
                 )
             }
         }
+    }
+
+    private fun extractEditorialHeroArt(attrs: JsonObject?): String? {
+        val editorial = attrs?.get("editorialArtwork") as? JsonObject ?: return null
+        val keys = listOf(
+            "staticDetailTall",
+            "subscriptionHero",
+            "superHeroWide",
+            "storeFlowcase",
+            "originalFlowcaseBrick",
+        )
+        for (key in keys) {
+            val obj = editorial[key] as? JsonObject ?: continue
+            val raw = obj["url"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            return raw
+                .replace("{w}", "1080")
+                .replace("{h}", "1440")
+                .replace("{f}", "jpg")
+        }
+        return null
+    }
+
+    private fun extractMotionPosterUrl(attrs: JsonObject?): String? {
+        val editorialVideo = attrs?.get("editorialVideo") as? JsonObject ?: return null
+        val keys = listOf("motionDetailTall", "motionDetailSquare", "motionSquareVideo1x1")
+        for (key in keys) {
+            val obj = editorialVideo[key] as? JsonObject ?: continue
+            val video = obj["video"]?.jsonPrimitive?.contentOrNull?.takeIf { it.startsWith("http") }
+            if (video != null) return video
+        }
+        return null
     }
 
     private fun parseCatalogCollection(element: JsonElement, kind: String): YtCollection? {

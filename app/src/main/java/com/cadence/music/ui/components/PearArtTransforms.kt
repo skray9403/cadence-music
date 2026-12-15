@@ -483,12 +483,15 @@ private fun Color.darkenTo(maxLuminance: Float): Color {
  * video thumbnails so ContentScale.Crop displays clean edge-to-edge album art with zero stretching.
  */
 class TrimBlackBarsTransformation : Transformation() {
-    override val cacheKey: String = "TrimBlackBarsTransformation:v1"
+    override val cacheKey: String = "TrimBlackBarsTransformation:v2"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val w = input.width
         val h = input.height
         if (w < 64 || h < 64) return input
+        // Preserve intentional black-background 1:1 album covers (e.g. Apple Music DJ Mixes).
+        // Only trim letterbox/pillarbox bars from non-square (e.g. 16:9 YouTube) video thumbnails.
+        if (kotlin.math.abs(w - h) <= kotlin.math.min(w, h) * 0.12f) return input
 
         fun isDarkPixel(px: Int): Boolean {
             val r = AndroidColor.red(px)
