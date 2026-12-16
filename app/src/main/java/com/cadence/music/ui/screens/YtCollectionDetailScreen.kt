@@ -783,35 +783,36 @@ fun YtCollectionDetailScreen(
                 key = { idx, t -> "${t.id}_$idx" },
             ) { index, track ->
                 val isActive = track.id == activeTrackId
-                val rowShape = RoundedCornerShape(10.dp)
-                val rowBg = if (isActive) actionCircleBg else Color.Transparent
+                val totalTracks = displayTracks.size
+                val rowShape = when {
+                    totalTracks <= 1 -> RoundedCornerShape(20.dp)
+                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
+                    index == totalTracks - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
+                    else -> RoundedCornerShape(6.dp)
+                }
+                val rowBg = if (isActive) actionCirclePressed else actionCircleBg
 
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = if (index > 0) 2.dp else 0.dp,
+                        ),
                 ) {
-                    if (index > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(
-                                start = if (isArtist) 74.dp else 44.dp,
-                                end = 16.dp,
-                            ),
-                            thickness = 0.5.dp,
-                            color = primaryInk.copy(alpha = 0.10f),
-                        )
-                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = if (isActive) 8.dp else 0.dp)
                             .tactilePress(0.98f)
                             .clip(rowShape)
                             .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
                             .padding(
-                                start = if (isActive) 8.dp else 16.dp,
-                                end = if (isActive) 4.dp else 8.dp,
-                                top = 9.dp,
-                                bottom = 9.dp,
+                                start = 14.dp,
+                                end = 4.dp,
+                                top = 6.dp,
+                                bottom = 6.dp,
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -821,20 +822,20 @@ fun YtCollectionDetailScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(46.dp)
+                                    .size(42.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(actionCircleBg),
                             )
-                            Spacer(Modifier.width(14.dp))
+                            Spacer(Modifier.width(12.dp))
                         } else {
                             Text(
                                 text = "${index + 1}",
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 14.sp,
+                                    fontSize = 13.5.sp,
                                 ),
                                 color = if (isActive) primaryInk else tertiaryInk,
-                                modifier = Modifier.width(28.dp),
+                                modifier = Modifier.width(26.dp),
                                 textAlign = TextAlign.Start,
                             )
                         }
@@ -875,7 +876,7 @@ fun YtCollectionDetailScreen(
                             pressedCorner = 10.dp,
                             containerColor = Color.Transparent,
                             pressedContainerColor = actionCirclePressed,
-                            modifier = Modifier.size(38.dp),
+                            modifier = Modifier.size(36.dp),
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
