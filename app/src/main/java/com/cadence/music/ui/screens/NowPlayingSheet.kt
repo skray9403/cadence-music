@@ -537,23 +537,7 @@ fun NowPlayingSheet(
                                                 modifier = Modifier.fillMaxSize(),
                                             )
                                         }
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.BottomCenter)
-                                                .padding(bottom = 8.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.Black.copy(alpha = 0.42f))
-                                                .clickable { showSignalPathSheet = true }
-                                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                                        ) {
-                                            Text(
-                                                text = resolvedCodecBadge,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = Color.White.copy(alpha = 0.92f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
+
                                     }
                                     Spacer(Modifier.height(14.dp))
                                     Row(
@@ -638,10 +622,20 @@ fun NowPlayingSheet(
                                                         verticalArrangement = Arrangement.spacedBy(12.dp),
                                                     ) {
                                                         MoreSheetRow(
+                                                            icon = Icons.Rounded.SmartDisplay,
+                                                            title = if (mode == PanelMode.Video) "Back to artwork" else "Watch music video",
+                                                            subtitle = if (mode == PanelMode.Video) "Return to album cover" else "Synced with current track",
+                                                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                            onClick = {
+                                                                showMoreMenu = false
+                                                                mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
+                                                            },
+                                                        )
+                                                        MoreSheetRow(
                                                             icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                                             title = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
                                                             subtitle = current.title,
-                                                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                            shape = RoundedCornerShape(6.dp),
                                                             onClick = { showMoreMenu = false; onToggleFavorite(current.id) },
                                                         )
                                                         MoreSheetRow(
@@ -1612,6 +1606,11 @@ fun NowPlayingSheet(
                                                     addListener(object : Player.Listener {
                                                         override fun onRenderedFirstFrame() {
                                                             mvReady = true
+                                                        }
+                                                        override fun onPlaybackStateChanged(playbackState: Int) {
+                                                            if (playbackState == Player.STATE_READY) {
+                                                                mvReady = true
+                                                            }
                                                         }
                                                     })
                                                     prepare()

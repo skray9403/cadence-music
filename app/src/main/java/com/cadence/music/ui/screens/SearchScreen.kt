@@ -212,27 +212,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                // Source switcher pills (YouTube vs Library)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "YouTube", 1 to "Library").forEach { (idx, label) ->
-                        val selected = searchScope == idx
-                        Surface(
-                            shape = CircleShape,
-                            color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { searchScope = idx },
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                            )
-                        }
-                    }
-                }
+
             }
         }
 
@@ -494,12 +474,37 @@ fun SearchScreen(
             val showCatalogSongs = searchScope == 0 && (searchCategory == 0 || searchCategory == 4)
             val showLibrarySongs = searchScope == 1 || (searchScope == 0 && searchCategory == 0)
 
-            val mergedArtists = (uiState.appleSearchArtists + uiState.ytSearchArtists)
+            val cleanQuery = query.lowercase().trim()
+            val mergedCatalogSongs = (uiState.appleSearchResults + uiState.ytSearchResults)
+                .distinctBy { t ->
+                    val nt = com.cadence.music.catalog.AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
+                    val na = t.artist.substringBefore(",").substringBefore("·").substringBefore("&").trim().lowercase()
+                    "$nt|$na"
+                }
+            val filteredYtArtists = if (uiState.appleSearchArtists.isNotEmpty()) {
+                uiState.ytSearchArtists.filterNot { a ->
+                    val sub = a.subtitle.lowercase()
+                    sub.contains("subscriber") && !sub.contains("m ") && !sub.contains("k ") && !sub.contains("million")
+                }
+            } else {
+                uiState.ytSearchArtists
+            }
+            val mergedArtists = (uiState.appleSearchArtists + filteredYtArtists)
                 .distinctBy { it.title.lowercase().trim() }
             val mergedPlaylists = (uiState.appleDirectSearchPlaylists + uiState.appleSearchPlaylists)
                 .distinctBy { it.title.lowercase().trim() }
             val mergedCatalogAlbums = (uiState.appleSearchAlbums + uiState.ytSearchAlbums)
                 .distinctBy { it.title.lowercase().trim() }
+
+            val topSongExact = mergedCatalogSongs.firstOrNull()?.let { s ->
+                val st = com.cadence.music.catalog.AppleMusicMatcher.cleanTitle(s.title).lowercase().trim()
+                st == cleanQuery || st.startsWith("$cleanQuery ")
+            } == true
+            val topArtistExact = mergedArtists.firstOrNull()?.let { a ->
+                val at = a.title.lowercase().trim()
+                at == cleanQuery && !a.artUri.isNullOrBlank()
+            } == true
+            val leadWithSongs = searchCategory == 0 && showCatalogSongs && mergedCatalogSongs.isNotEmpty() && topSongExact && !topArtistExact
 
             if (uiState.isSearchingAppleMusic && mergedArtists.isEmpty() && uiState.appleSearchResults.isEmpty()) {
                 item(key = "apple-search-loading") {
@@ -516,7 +521,39 @@ fun SearchScreen(
                 }
             }
 
-            // 1. Artists shelf first (Apple Music + YouTube Music merged, matching Apple Music Search hierarchy)
+            // 0. Top matching Songs first when query directly matches a song title (e.g. "perfect" -> Perfect - Ed Sheeran)
+            if (leadWithSongs) {
+                item(key = "top-songs-header") {
+                    Text(
+                        "Top Results",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 19.sp,
+                            letterSpacing = (-0.35).sp,
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+                    )
+                }
+                items(mergedCatalogSongs.take(5), key = { "top-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }) { track ->
+                    val isApple = track.isAppleMusicTrack
+                    SearchTrackRow(
+                        track = track,
+                        isActive = if (isApple) {
+                            uiState.currentTrack?.isAppleMusicTrack == true &&
+                                uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId
+                        } else {
+                            uiState.currentTrack?.id == track.id
+                        },
+                        isDownloaded = !isApple && track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = if (!isApple) track.ytVideoId?.let { uiState.downloadProgress[it] } else null,
+                        onDownload = if (!isApple) { { onDownloadTrack(track) } } else null,
+                        onClick = { onPlayTrack(track) },
+                    )
+                }
+            }
+
+            // 1. Artists shelf
             if (showArtists && mergedArtists.isNotEmpty()) {
                 item(key = "artists-header") {
                     Text(
@@ -618,11 +655,12 @@ fun SearchScreen(
                 }
             }
 
-            // 4. Songs list (Apple Music + YouTube Music)
-            if (showCatalogSongs && (uiState.appleSearchResults.isNotEmpty() || uiState.ytSearchResults.isNotEmpty())) {
+            // 4. Songs list (Apple-first deduplicated Apple Music + YouTube Music)
+            val remainingSongs = if (leadWithSongs) mergedCatalogSongs.drop(5) else mergedCatalogSongs
+            if (showCatalogSongs && remainingSongs.isNotEmpty()) {
                 item(key = "yt-results-header") {
                     Text(
-                        "Songs",
+                        if (leadWithSongs) "More Songs" else "Songs",
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 19.sp,
@@ -632,21 +670,19 @@ fun SearchScreen(
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
-                items(uiState.appleSearchResults, key = { "apple-" + (it.appleMusicCatalogId ?: it.id.toString()) }) { track ->
+                items(remainingSongs, key = { "merged-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }) { track ->
+                    val isApple = track.isAppleMusicTrack
                     SearchTrackRow(
                         track = track,
-                        isActive = uiState.currentTrack?.isAppleMusicTrack == true &&
-                            uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId,
-                        onClick = { onPlayTrack(track) },
-                    )
-                }
-                items(uiState.ytSearchResults, key = { "yt-${it.ytVideoId ?: it.id}" }) { track ->
-                    SearchTrackRow(
-                        track = track,
-                        isActive = uiState.currentTrack?.id == track.id,
-                        isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
-                        downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
-                        onDownload = { onDownloadTrack(track) },
+                        isActive = if (isApple) {
+                            uiState.currentTrack?.isAppleMusicTrack == true &&
+                                uiState.currentTrack.appleMusicCatalogId == track.appleMusicCatalogId
+                        } else {
+                            uiState.currentTrack?.id == track.id
+                        },
+                        isDownloaded = !isApple && track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
+                        downloadProgress = if (!isApple) track.ytVideoId?.let { uiState.downloadProgress[it] } else null,
+                        onDownload = if (!isApple) { { onDownloadTrack(track) } } else null,
                         onClick = { onPlayTrack(track) },
                     )
                 }
