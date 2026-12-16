@@ -952,13 +952,14 @@ fun NowPlayingSheet(
 
                                         NowPlayingLayoutPrefs.LAYOUT_POSTER -> {
                                             val posterShape = RoundedCornerShape(22.dp)
+                                            val posterPosState = playbackPositionFlow.collectAsStateWithLifecycle()
                                             val posterLines = uiState.lyricsDoc?.lines.orEmpty()
                                             val posterOffsetMs = uiState.lyricsDoc?.offsetMs ?: 0L
                                             val livePosterLine by remember(posterLines, posterOffsetMs) {
                                                 derivedStateOf {
                                                     if (posterLines.isEmpty()) null
                                                     else {
-                                                        val adj = (playbackPosState.value.positionMs - posterOffsetMs).coerceAtLeast(0L)
+                                                        val adj = (posterPosState.value.positionMs - posterOffsetMs).coerceAtLeast(0L)
                                                         posterLines.lastOrNull { it.startMs <= adj + 180L }?.text?.takeIf { it.isNotBlank() }
                                                     }
                                                 }
@@ -4186,7 +4187,7 @@ private fun LyricsPanel(
             targetValue = 920f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 1250, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
+                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
             ),
             label = "lyricsSkeletonShift",
         )
