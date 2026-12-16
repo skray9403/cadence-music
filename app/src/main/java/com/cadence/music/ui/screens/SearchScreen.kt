@@ -547,7 +547,7 @@ fun SearchScreen(
                         },
                         isDownloaded = !isApple && track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = if (!isApple) track.ytVideoId?.let { uiState.downloadProgress[it] } else null,
-                        onDownload = if (!isApple) { { onDownloadTrack(track) } } else null,
+                        onDownload = { if (!isApple) onDownloadTrack(track) },
                         onClick = { onPlayTrack(track) },
                     )
                 }
@@ -682,7 +682,7 @@ fun SearchScreen(
                         },
                         isDownloaded = !isApple && track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = if (!isApple) track.ytVideoId?.let { uiState.downloadProgress[it] } else null,
-                        onDownload = if (!isApple) { { onDownloadTrack(track) } } else null,
+                        onDownload = { if (!isApple) onDownloadTrack(track) },
                         onClick = { onPlayTrack(track) },
                     )
                 }
