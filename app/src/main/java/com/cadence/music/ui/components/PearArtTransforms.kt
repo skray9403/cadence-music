@@ -332,8 +332,14 @@ fun rememberPearArtworkPalette(
 ): PearArtworkPalette {
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
-    val cacheKey = "v2:" + data.toString()
-    var target by remember(cacheKey) { mutableStateOf(pearPaletteLruCache.get(cacheKey) ?: DefaultPearPalette) }
+    val normalizedKey = if (data is String) {
+        data.replace(Regex("""/\d+x\d+bb(?:-\d+)?\.[a-zA-Z0-9]+$"""), "/ART_SIZE")
+            .replace(Regex("""=w\d+-h\d+[^&]*$"""), "=ART_SIZE")
+    } else {
+        data.toString()
+    }
+    val cacheKey = "v2:$normalizedKey"
+    var target by remember { mutableStateOf(pearPaletteLruCache.get(cacheKey) ?: DefaultPearPalette) }
 
     LaunchedEffect(cacheKey) {
         pearPaletteLruCache.get(cacheKey)?.let { cached ->

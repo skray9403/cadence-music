@@ -47,6 +47,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -3716,7 +3718,7 @@ private val RomanizationStyle = TextStyle(
     letterSpacing = (-0.2).sp,
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun LyricsPanel(
     doc: LyricsDocument?,
@@ -3773,16 +3775,55 @@ private fun LyricsPanel(
     }
 
     val offsetMs = doc?.offsetMs ?: 0L
+    // Continuous 60-120fps monotonic drift-corrected clock (eliminates 1-second MusicKit stutter/freezes)
+    val smoothPosMs = remember { mutableLongStateOf(playbackPosState.value.positionMs) }
+    LaunchedEffect(isPlaying) {
+        var anchorPos = playbackPosState.value.positionMs
+        var anchorUptime = android.os.SystemClock.uptimeMillis()
+        var lastRawPos = anchorPos
+        smoothPosMs.longValue = anchorPos
+        if (!isPlaying) return@LaunchedEffect
+        while (true) {
+            withFrameMillis {
+                val now = android.os.SystemClock.uptimeMillis()
+                val rawPos = playbackPosState.value.positionMs
+                val est = anchorPos + (now - anchorUptime).coerceIn(0L, 1600L)
+                if (rawPos != lastRawPos) {
+                    lastRawPos = rawPos
+                    val drift = rawPos - est
+                    if (kotlin.math.abs(drift) > 1200L) {
+                        anchorPos = rawPos
+                        anchorUptime = now
+                    } else if (kotlin.math.abs(drift) > 40L) {
+                        anchorPos = est + (drift * 0.35f).toLong()
+                        anchorUptime = now
+                    }
+                }
+                val nextPos = (anchorPos + (now - anchorUptime).coerceIn(0L, 1600L)).coerceAtLeast(0L)
+                smoothPosMs.longValue = if (kotlin.math.abs(nextPos - smoothPosMs.longValue) > 1200L) {
+                    nextPos
+                } else {
+                    maxOf(smoothPosMs.longValue, nextPos)
+                }
+            }
+        }
+    }
+    LaunchedEffect(playbackPosState.value.positionMs, isPlaying) {
+        if (!isPlaying) {
+            smoothPosMs.longValue = playbackPosState.value.positionMs
+        }
+    }
+
     val active by remember(resolvedLines, offsetMs) {
         derivedStateOf {
-            val adj = (playbackPosState.value.positionMs - offsetMs).coerceAtLeast(0L)
-            resolvedLines.indexOfLast { it.startMs <= adj + 250L }.coerceAtLeast(0)
+            val adj = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
+            resolvedLines.indexOfLast { it.startMs <= adj + 180L }.coerceAtLeast(0)
         }
     }
     val listState = rememberLazyListState()
     val dragged by listState.interactionSource.collectIsDraggedAsState()
     var lastUserScroll by remember { mutableLongStateOf(0L) }
-        var userPausedFollow by remember { mutableStateOf(false) }
+    var userPausedFollow by remember { mutableStateOf(false) }
     LaunchedEffect(dragged) {
         if (dragged) {
             lastUserScroll = System.currentTimeMillis()
@@ -3801,8 +3842,8 @@ private fun LyricsPanel(
     }
     LaunchedEffect(active, userPausedFollow, viewportHeight) {
         if (!userPausedFollow && viewportHeight > 0 && System.currentTimeMillis() - lastUserScroll > 3500) {
-            // Apple Music top-anchored reading slot (~10% below header) so every line glides cleanly up
-            listState.animateScrollToItem(active, scrollOffset = -(viewportHeight * 0.10f).toInt())
+            // Apple Music top-anchored reading slot (~16% below header) so the previous line fades cleanly
+            listState.animateScrollToItem(active, scrollOffset = -(viewportHeight * 0.16f).toInt())
         }
     }
 
@@ -3839,22 +3880,16 @@ private fun LyricsPanel(
             val accentTint = LocalTint.current
             val lyricDensity = LocalDensity.current
             val waveStiffness = (240f - distance.coerceAtMost(4) * 24f).coerceAtLeast(130f)
+            // Never scale active line above 1.0f so wrapped full-width text never clips on the right edge
             val targetScale = when (lyricStyleMode) {
-                "PLAIN_SWEEP" -> 1.0f
-                "SHIMMER_SWEEP" -> if (isActive) 1.03f else 0.96f
-                "WORD_LIFT" -> if (isActive) 1.12f else 0.88f
-                else -> if (isActive) 1.07f else 0.94f
+                "PLAIN_SWEEP" -> if (isActive) 1.0f else 0.97f
+                "SHIMMER_SWEEP" -> if (isActive) 1.0f else 0.92f
+                "WORD_LIFT" -> if (isActive) 1.0f else 0.88f
+                else -> if (isActive) 1.0f else 0.91f
             }
-            val targetLiftY = with(lyricDensity) {
-                when (lyricStyleMode) {
-                    "PLAIN_SWEEP" -> 0f
-                    "SHIMMER_SWEEP" -> if (isActive) (-3.dp).toPx() else 0f
-                    "WORD_LIFT" -> if (isActive) (-10.dp).toPx() else 0f
-                    else -> if (isActive) (-6.dp).toPx() else 0f
-                }
-            }
-            val scaleDamping = if (lyricStyleMode == "WORD_LIFT") 0.56f else 0.74f
-            val scaleStiffness = if (lyricStyleMode == "WORD_LIFT") 300f else waveStiffness
+            val targetLiftY = 0f
+            val scaleDamping = if (lyricStyleMode == "WORD_LIFT") 0.68f else 0.78f
+            val scaleStiffness = if (lyricStyleMode == "WORD_LIFT") 280f else waveStiffness
             val scaleState = animateFloatAsState(
                 targetScale,
                 spring(dampingRatio = scaleDamping, stiffness = scaleStiffness),
@@ -3868,34 +3903,13 @@ private fun LyricsPanel(
             val blurDpState = animateDpAsState(
                 targetValue = when {
                     lyricStyleMode != "RISE_GLOW" || isActive || isManualScrolling -> 0.dp
-                    distance == 1 -> 2.5.dp
-                    distance == 2 -> 4.5.dp
-                    else -> 6.5.dp
+                    distance == 1 -> 1.8.dp
+                    distance == 2 -> 3.2.dp
+                    else -> 4.8.dp
                 },
                 animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
                 label = "lblur",
             )
-
-            // Draw-phase-only 60-120fps fluid karaoke clock (zero Compose recompositions per frame)
-            val karaokeTickState = remember { mutableLongStateOf(0L) }
-            val anchorPosMs = remember { mutableLongStateOf(0L) }
-            val anchorUptimeMs = remember { mutableLongStateOf(0L) }
-            LaunchedEffect(isActive, isPlaying) {
-                if (!isActive || !isPlaying) return@LaunchedEffect
-                var lastSeenPos = -1L
-                while (true) {
-                    withFrameMillis {
-                        val curPos = playbackPosState.value.positionMs
-                        val nowUp = android.os.SystemClock.uptimeMillis()
-                        if (curPos != lastSeenPos) {
-                            lastSeenPos = curPos
-                            anchorPosMs.longValue = curPos
-                            anchorUptimeMs.longValue = nowUp
-                        }
-                        karaokeTickState.longValue = nowUp
-                    }
-                }
-            }
 
             Column(
                 Modifier
@@ -3929,114 +3943,160 @@ private fun LyricsPanel(
                     )
                     .padding(vertical = 14.dp),
             ) {
-                var layoutResult by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
-                val sweepModifier = if (isActive && line.text.isNotBlank() && lyricStyleMode != "PLAIN_SWEEP") {
-                    Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            val tickNow = karaokeTickState.longValue
-                            val basePos = playbackPosState.value.positionMs
-                            val interpolatedPos = if (isPlaying && anchorUptimeMs.longValue > 0L && tickNow >= anchorUptimeMs.longValue) {
-                                anchorPosMs.longValue + (tickNow - anchorUptimeMs.longValue).coerceAtMost(350L)
-                            } else {
-                                basePos
-                            }
-                            val adjPos = (interpolatedPos - offsetMs).coerceAtLeast(0L)
-                            val layout = layoutResult
-                            if (layout != null && layout.lineCount > 0) {
-                                val dimWhite = Color.White.copy(alpha = 0.38f)
-                                val featherPx = when (lyricStyleMode) {
-                                    "SHIMMER_SWEEP" -> 36.dp.toPx()
-                                    "WORD_LIFT" -> 12.dp.toPx()
-                                    "PLAIN_SWEEP" -> 10.dp.toPx()
-                                    else -> 22.dp.toPx()
+                val activeShadow = if (isActive) {
+                    when (lyricStyleMode) {
+                        "RISE_GLOW" -> Shadow(color = Color.White.copy(alpha = 0.52f), blurRadius = 22f)
+                        "SHIMMER_SWEEP" -> Shadow(color = accentTint.copy(alpha = 0.65f), blurRadius = 20f)
+                        else -> null
+                    }
+                } else null
+                val baseLyricStyle = if (line.isBackgroundVocal) {
+                    LyricStyle.copy(fontSize = 20.sp, lineHeight = 28.sp, shadow = activeShadow)
+                } else {
+                    LyricStyle.copy(shadow = activeShadow)
+                }
+                val dimWhite = Color.White.copy(alpha = 0.36f)
+
+                if (isActive && line.words.isNotEmpty() && lyricStyleMode != "PLAIN_SWEEP") {
+                    // Group contiguous syllables (without trailing space) so FlowRow never wraps mid-word
+                    val wordClusters = remember(line.words) {
+                        buildList<List<com.cadence.music.lyrics.WordTiming>> {
+                            var cur = mutableListOf<com.cadence.music.lyrics.WordTiming>()
+                            for (w in line.words) {
+                                cur.add(w)
+                                if (w.text.endsWith(" ")) {
+                                    add(cur)
+                                    cur = mutableListOf()
                                 }
-                                if (line.words.isNotEmpty()) {
-                                    // Exact pixel-accurate per-word/syllable TTML sweep (zero guessing!)
-                                    val textLen = line.text.length
-                                    var cursor = 0
-                                    for (w in line.words) {
-                                        val wLen = w.text.length
-                                        val startIdx = cursor.coerceIn(0, textLen)
-                                        val endIdx = (cursor + wLen).coerceIn(startIdx, textLen)
-                                        cursor += wLen
-                                        if (endIdx <= startIdx) continue
-                                        val visibleEnd = (endIdx - 1).coerceAtLeast(startIdx)
-                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(60L).toFloat()
-                                        val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
-                                        val firstRow = layout.getLineForOffset(startIdx)
-                                        val lastRow = layout.getLineForOffset(visibleEnd)
-                                        for (r in firstRow..lastRow) {
-                                            val rowStartChar = if (r == firstRow) startIdx else layout.getLineStart(r)
-                                            val rowEndChar = if (r == lastRow) visibleEnd else (layout.getLineEnd(r, visibleEnd = true) - 1).coerceAtLeast(rowStartChar)
-                                            val boxL = layout.getBoundingBox(rowStartChar.coerceIn(0, (textLen - 1).coerceAtLeast(0)))
-                                            val boxR = layout.getBoundingBox(rowEndChar.coerceIn(0, (textLen - 1).coerceAtLeast(0)))
-                                            val wl = minOf(boxL.left, boxR.left)
-                                            val wr = maxOf(boxL.right, boxR.right)
-                                            val wt = layout.getLineTop(r)
-                                            val wb = layout.getLineBottom(r)
-                                            val ww = (wr - wl).coerceAtLeast(1f)
-                                            val wh = (wb - wt).coerceAtLeast(1f)
-                                            when {
-                                                wf >= 1f -> drawRect(if (lyricStyleMode == "WORD_LIFT") accentTint else Color.White, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
-                                                wf <= 0f -> drawRect(dimWhite, Offset(wl, wt), Size(ww, wh), blendMode = BlendMode.SrcIn)
-                                                else -> {
-                                                    val edge = wl + ww * wf
-                                                    val f = (featherPx * 0.65f).coerceAtMost(ww * 0.55f).coerceAtLeast(6f)
-                                                    val sweepColors = when (lyricStyleMode) {
-                                                        "SHIMMER_SWEEP" -> listOf(
-                                                            accentTint,
-                                                            Color.White,
-                                                            accentTint.copy(alpha = 0.85f),
-                                                            dimWhite,
-                                                        )
-                                                        "WORD_LIFT" -> listOf(
-                                                            accentTint,
-                                                            Color.White,
-                                                            dimWhite,
-                                                        )
-                                                        else -> listOf(Color.White, dimWhite)
-                                                    }
-                                                    drawRect(
-                                                        brush = Brush.horizontalGradient(
-                                                            colors = sweepColors,
-                                                            startX = edge - f,
-                                                            endX = edge + f,
-                                                        ),
-                                                        topLeft = Offset(wl, wt),
-                                                        size = Size(ww, wh),
+                            }
+                            if (cur.isNotEmpty()) add(cur)
+                        }
+                    }
+                    FlowRow(
+                        modifier = if (line.isBackgroundVocal) {
+                            Modifier.fillMaxWidth().padding(start = 16.dp)
+                        } else {
+                            Modifier.fillMaxWidth()
+                        },
+                        horizontalArrangement = Arrangement.Start,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        for (cluster in wordClusters) {
+                            Row(verticalAlignment = Alignment.Bottom) {
+                                for (w in cluster) {
+                                    val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
+                                    val maxLiftDp = when (lyricStyleMode) {
+                                        "WORD_LIFT" -> 4.5.dp
+                                        "SHIMMER_SWEEP" -> 2.8.dp
+                                        else -> 3.0.dp
+                                    }
+                                    val maxScaleBoost = when (lyricStyleMode) {
+                                        "WORD_LIFT" -> 0.045f
+                                        "SHIMMER_SWEEP" -> 0.025f
+                                        else -> 0.022f
+                                    }
+                                    Text(
+                                        text = w.text,
+                                        style = baseLyricStyle,
+                                        color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
+                                        modifier = Modifier
+                                            .graphicsLayer {
+                                                compositingStrategy = CompositingStrategy.Offscreen
+                                                val adjPos = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
+                                                val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
+                                                val afterMs = (adjPos - w.endMs).coerceAtLeast(0L).toFloat()
+                                                val settle = (1f - (afterMs / 260f).coerceIn(0f, 1f))
+                                                val rise = kotlin.math.sin((wf.coerceIn(0f, 1f) * kotlin.math.PI * 0.5).toDouble()).toFloat()
+                                                val envelope = if (adjPos < w.startMs) 0f else if (adjPos <= w.endMs) rise else settle
+                                                translationY = -maxLiftDp.toPx() * envelope
+                                                val s = 1f + maxScaleBoost * envelope
+                                                scaleX = s
+                                                scaleY = s
+                                                transformOrigin = TransformOrigin(0.5f, 0.85f)
+                                            }
+                                            .drawWithContent {
+                                                drawContent()
+                                                val adjPos = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
+                                                val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
+                                                val wPx = size.width.coerceAtLeast(1f)
+                                                val hPx = size.height.coerceAtLeast(1f)
+                                                val f = (wPx * 0.42f).coerceIn(14.dp.toPx(), 42.dp.toPx())
+                                                val sweepColors = when (lyricStyleMode) {
+                                                    "SHIMMER_SWEEP" -> listOf(
+                                                        accentTint,
+                                                        Color.White,
+                                                        accentTint.copy(alpha = 0.85f),
+                                                        dimWhite,
+                                                    )
+                                                    "WORD_LIFT" -> listOf(
+                                                        accentTint,
+                                                        Color.White,
+                                                        dimWhite,
+                                                    )
+                                                    else -> listOf(Color.White, dimWhite)
+                                                }
+                                                when {
+                                                    wf >= 1f -> drawRect(
+                                                        if (lyricStyleMode == "WORD_LIFT") accentTint else Color.White,
                                                         blendMode = BlendMode.SrcIn,
                                                     )
-                                                    if (lyricStyleMode == "RISE_GLOW" || lyricStyleMode == "SHIMMER_SWEEP") {
-                                                        val glowR = (wh * if (lyricStyleMode == "SHIMMER_SWEEP") 1.15f else 0.85f).coerceAtLeast(18f)
+                                                    wf <= 0f -> drawRect(dimWhite, blendMode = BlendMode.SrcIn)
+                                                    else -> {
+                                                        // Smooth full-range sweep from -f to wPx + f so word entry/exit never pops
+                                                        val edge = -f + (wPx + 2f * f) * wf
                                                         drawRect(
-                                                            brush = Brush.radialGradient(
-                                                                colors = listOf(
-                                                                    Color.White.copy(alpha = if (lyricStyleMode == "SHIMMER_SWEEP") 0.34f else 0.22f),
-                                                                    Color.Transparent,
-                                                                ),
-                                                                center = Offset(edge, wt + wh * 0.5f),
-                                                                radius = glowR,
+                                                            brush = Brush.horizontalGradient(
+                                                                colors = sweepColors,
+                                                                startX = edge - f,
+                                                                endX = edge + f,
                                                             ),
-                                                            topLeft = Offset(wl, wt),
-                                                            size = Size(ww, wh),
-                                                            blendMode = BlendMode.SrcAtop,
+                                                            blendMode = BlendMode.SrcIn,
                                                         )
+                                                        if (lyricStyleMode == "RISE_GLOW" || lyricStyleMode == "SHIMMER_SWEEP") {
+                                                            val glowR = (hPx * if (lyricStyleMode == "SHIMMER_SWEEP") 1.25f else 0.95f).coerceAtLeast(20f)
+                                                            drawRect(
+                                                                brush = Brush.radialGradient(
+                                                                    colors = listOf(
+                                                                        Color.White.copy(alpha = if (lyricStyleMode == "SHIMMER_SWEEP") 0.34f else 0.22f),
+                                                                        Color.Transparent,
+                                                                    ),
+                                                                    center = Offset(edge.coerceIn(0f, wPx), hPx * 0.5f),
+                                                                    radius = glowR,
+                                                                ),
+                                                                blendMode = BlendMode.SrcAtop,
+                                                            )
+                                                        }
                                                     }
                                                 }
-                                            }
-                                        }
+                                            },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    var layoutResult by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
+                    val sweepModifier = if (isActive && line.text.isNotBlank() && lyricStyleMode != "PLAIN_SWEEP") {
+                        Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val adjPos = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
+                                val layout = layoutResult
+                                if (layout != null && layout.lineCount > 0) {
+                                    val featherPx = when (lyricStyleMode) {
+                                        "SHIMMER_SWEEP" -> 42.dp.toPx()
+                                        "WORD_LIFT" -> 20.dp.toPx()
+                                        else -> 32.dp.toPx()
                                     }
-                                } else {
-                                    val singMs = ((line.endMs - line.startMs) * 0.88f).coerceIn(600f, 9000f)
+                                    val singMs = ((line.endMs - line.startMs) * 0.90f).coerceIn(600f, 9000f)
                                     val frac = ((adjPos - line.startMs) / singMs).coerceIn(0f, 1f)
                                     var totalW = 0f
                                     for (r in 0 until layout.lineCount) {
                                         totalW += (layout.getLineRight(r) - layout.getLineLeft(r)).coerceAtLeast(1f)
                                     }
-                                    val sweptPx = frac * totalW
+                                    val sweptPx = -featherPx + (totalW + 2f * featherPx) * frac
                                     var cumW = 0f
                                     for (r in 0 until layout.lineCount) {
                                         val l = layout.getLineLeft(r)
@@ -4079,10 +4139,10 @@ private fun LyricsPanel(
                                                     drawRect(
                                                         brush = Brush.radialGradient(
                                                             colors = listOf(
-                                                                Color.White.copy(alpha = if (lyricStyleMode == "SHIMMER_SWEEP") 0.36f else 0.22f),
+                                                                Color.White.copy(alpha = if (lyricStyleMode == "SHIMMER_SWEEP") 0.34f else 0.22f),
                                                                 Color.Transparent,
                                                             ),
-                                                            center = Offset(l + localX, t + rowH * 0.5f),
+                                                            center = Offset(l + localX.coerceIn(0f, rowW), t + rowH * 0.5f),
                                                             radius = glowR,
                                                         ),
                                                         topLeft = Offset(l, t),
@@ -4096,34 +4156,21 @@ private fun LyricsPanel(
                                     }
                                 }
                             }
-                        }
-                } else {
-                    Modifier.fillMaxWidth()
-                }
-
-                val activeShadow = if (isActive) {
-                    when (lyricStyleMode) {
-                        "RISE_GLOW" -> Shadow(color = Color.White.copy(alpha = 0.58f), blurRadius = 26f)
-                        "SHIMMER_SWEEP" -> Shadow(color = accentTint.copy(alpha = 0.70f), blurRadius = 22f)
-                        else -> null
-                    }
-                } else null
-                val baseLyricStyle = if (line.isBackgroundVocal) {
-                    LyricStyle.copy(fontSize = 20.sp, lineHeight = 28.sp, shadow = activeShadow)
-                } else {
-                    LyricStyle.copy(shadow = activeShadow)
-                }
-                Text(
-                    text = line.text.ifBlank { "• • •" },
-                    style = baseLyricStyle,
-                    color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
-                    onTextLayout = { layoutResult = it },
-                    modifier = if (line.isBackgroundVocal) {
-                        sweepModifier.padding(start = 16.dp)
                     } else {
-                        sweepModifier
-                    },
-                )
+                        Modifier.fillMaxWidth()
+                    }
+                    Text(
+                        text = line.text.ifBlank { "• • •" },
+                        style = baseLyricStyle,
+                        color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
+                        onTextLayout = { layoutResult = it },
+                        modifier = if (line.isBackgroundVocal) {
+                            sweepModifier.padding(start = 16.dp)
+                        } else {
+                            sweepModifier
+                        },
+                    )
+                }
 
                 if (showPronunciation && !line.romanization.isNullOrBlank()) {
                     Text(
@@ -4519,8 +4566,8 @@ private fun Modifier.fadingEdges(): Modifier = this
         drawRect(
             brush = Brush.verticalGradient(
                 0f to Color.Transparent,
-                0.06f to Color.Black,
-                0.82f to Color.Black,
+                0.14f to Color.Black,
+                0.80f to Color.Black,
                 1f to Color.Transparent,
             ),
             blendMode = BlendMode.DstIn,

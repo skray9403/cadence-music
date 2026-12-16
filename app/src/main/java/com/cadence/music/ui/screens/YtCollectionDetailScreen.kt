@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.activity.compose.BackHandler
 
 import android.content.Intent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -126,14 +127,14 @@ fun YtCollectionDetailScreen(
     val effectiveArtUri = detail.upgradedArtUri ?: detail.artUri
     val palette = rememberPearArtworkPalette(effectiveArtUri, "slate")
     val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val ambientBg = remember(palette.bottom, palette.top, palette.tint, isDarkTheme) {
+    val targetAmbientBg = remember(palette.bottom, palette.top, palette.tint, isDarkTheme) {
         val baseTint = lerp(palette.bottom, palette.top, 0.38f)
         val raw = if (palette.tint != Color.White) lerp(baseTint, palette.tint, 0.16f) else baseTint
         val lum = raw.luminance()
         if (isDarkTheme) {
-            // Preserve true black (#000000) for black-background portraits/covers; clamp others into L in [7%, 22%]
+            // Preserve true black (#000000) only for actual black-background covers; avoid snapping loading placeholder to black
             when {
-                palette.bottom == Color.Black || lum < 0.015f -> Color.Black
+                palette.bottom == Color.Black -> Color.Black
                 lum > 0.065f -> lerp(raw, Color(0xFF0A0C10), ((lum - 0.05f) / lum.coerceAtLeast(0.01f)).coerceIn(0.35f, 0.78f))
                 else -> lerp(raw, Color(0xFF0A0C10), 0.24f)
             }
@@ -146,6 +147,11 @@ fun YtCollectionDetailScreen(
             }
         }
     }
+    val ambientBg by animateColorAsState(
+        targetValue = targetAmbientBg,
+        animationSpec = tween(360),
+        label = "albumAmbientBg",
+    )
     val useBlackInk = !isDarkTheme && ambientBg.luminance() > 0.45f
     val primaryInk = if (useBlackInk) Color.Black else Color.White
     val secondaryInk = if (useBlackInk) Color.Black.copy(alpha = 0.60f) else Color.White.copy(alpha = 0.90f)
