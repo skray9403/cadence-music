@@ -229,6 +229,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.zIndex
 import androidx.compose.material3.Surface
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
@@ -462,6 +469,18 @@ fun NowPlayingSheet(
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
             val isCompactSidePane = !isLandscapeFullscreen && maxHeight < 520.dp
             val hasMotionHeroBg = !current.motionPosterUrl.isNullOrBlank()
+            val lyricsBackdropLum = remember(palette.top, palette.bottom, palette.tint) {
+                maxOf(palette.top.luminance(), palette.bottom.luminance(), palette.tint.luminance())
+            }
+            val lyricsContrastScrimAlpha by animateFloatAsState(
+                targetValue = if (mode == PanelMode.Lyrics) {
+                    (0.18f + lyricsBackdropLum * 0.48f).coerceIn(0.18f, 0.54f)
+                } else {
+                    0f
+                },
+                animationSpec = tween(260),
+                label = "lyrics_contrast_scrim",
+            )
             Box(Modifier.fillMaxSize().clipToBounds()) {
                 FullBleedArtwork(
                     artUri = current.artUri,
@@ -473,6 +492,13 @@ fun NowPlayingSheet(
                     breathingBackdropEnabled = uiState.preferences.breathingBackdropEnabled,
                     artModifier = if (mode == PanelMode.Artwork) artModifier else Modifier,
                 )
+                if (lyricsContrastScrimAlpha > 0.005f) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .background(Color(0xFF0A0B0F).copy(alpha = lyricsContrastScrimAlpha)),
+                    )
+                }
             }
             Column(
                 Modifier
@@ -654,57 +680,7 @@ fun NowPlayingSheet(
                                         onDownload = { if (isDownloaded) confirmDeleteDownload = true else showDownloadQualitySheet = true },
                                         onArtistClick = { onGoToArtist(current) },
                                         onMore = { mode = PanelMode.Lyrics },
-                                        moreMenuContent = {
-                                            if (showMoreMenu) {
-                                                ModalBottomSheet(
-                                                    onDismissRequest = { showMoreMenu = false },
-                                                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                                                    containerColor = Color(0xFF1A1A22),
-                                                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .navigationBarsPadding()
-                                                            .padding(horizontal = 20.dp)
-                                                            .padding(bottom = 24.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                                                    ) {
-                                                        MoreSheetRow(
-                                                            icon = Icons.Rounded.SmartDisplay,
-                                                            title = if (mode == PanelMode.Video) "Back to artwork" else "Watch music video",
-                                                            subtitle = if (mode == PanelMode.Video) "Return to album cover" else "Synced with current track",
-                                                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-                                                            onClick = {
-                                                                showMoreMenu = false
-                                                                mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
-                                                            },
-                                                        )
-                                                        MoreSheetRow(
-                                                            icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                            title = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
-                                                            subtitle = current.title,
-                                                            shape = RoundedCornerShape(6.dp),
-                                                            onClick = { showMoreMenu = false; onToggleFavorite(current.id) },
-                                                        )
-                                                        MoreSheetRow(
-                                                            icon = Icons.Rounded.Radio,
-                                                            title = "Start song radio",
-                                                            subtitle = "Build mix from ${current.artist}",
-                                                            shape = RoundedCornerShape(6.dp),
-                                                            onClick = { showMoreMenu = false; onStartSongRadio(current) },
-                                                        )
-                                                        MoreSheetRow(
-                                                            icon = Icons.Rounded.GraphicEq,
-                                                            title = "Signal path & audio",
-                                                            subtitle = resolvedCodecBadge,
-                                                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-                                                            onClick = { showMoreMenu = false; showSignalPathSheet = true },
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        },
+                                        moreMenuContent = {},
                                     )
                                     if (!liveLyricPreview.isNullOrBlank()) {
                                         Spacer(Modifier.height(8.dp))
@@ -826,38 +802,7 @@ fun NowPlayingSheet(
                                         onClick = { showMoreMenu = true },
                                     )
                                 }
-                                if (showMoreMenu) {
-                                    ModalBottomSheet(
-                                        onDismissRequest = { showMoreMenu = false },
-                                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                                        containerColor = Color(0xFF1A1A22),
-                                        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                                    ) {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .navigationBarsPadding()
-                                                .padding(horizontal = 20.dp)
-                                                .padding(bottom = 24.dp),
-                                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            MoreSheetRow(
-                                                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                title = if (isFavorite) "Remove from Favorites" else "Add to Favorites",
-                                                subtitle = current.title,
-                                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-                                                onClick = { showMoreMenu = false; onToggleFavorite(current.id) },
-                                            )
-                                            MoreSheetRow(
-                                                icon = Icons.Rounded.GraphicEq,
-                                                title = "Signal path & audio",
-                                                subtitle = resolvedCodecBadge,
-                                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-                                                onClick = { showMoreMenu = false; showSignalPathSheet = true },
-                                            )
-                                        }
-                                    }
-                                }
+
                                 Spacer(Modifier.weight(1f))
                             }
                         } else Column(Modifier.fillMaxSize()) {
@@ -986,179 +931,7 @@ fun NowPlayingSheet(
                                 onDownload = { if (isDownloaded) confirmDeleteDownload = true else showDownloadQualitySheet = true },
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { mode = PanelMode.Lyrics },
-                                moreMenuContent = {
-                                    if (showMoreMenu) {
-                                        ModalBottomSheet(
-                                            onDismissRequest = { showMoreMenu = false },
-                                            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                                            containerColor = Color(0xFF1A1A22),
-                                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(horizontal = 18.dp)
-                                                    .padding(bottom = 28.dp),
-                                                verticalArrangement = Arrangement.spacedBy(14.dp),
-                                            ) {
-                                                // Track Header
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                                ) {
-                                                    AsyncImage(
-                                                        model = current.artUri,
-                                                        contentDescription = null,
-                                                        contentScale = ContentScale.Crop,
-                                                        modifier = Modifier
-                                                            .size(50.dp)
-                                                            .clip(RoundedCornerShape(12.dp))
-                                                            .background(Color.White.copy(alpha = 0.08f)),
-                                                    )
-                                                    Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                            text = current.title,
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = Color.White,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                        Text(
-                                                            text = "${current.artist} · $audioPathLabel",
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = Color.White.copy(alpha = 0.65f),
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    }
-                                                }
-
-                                                // 4-up Quick Action Squircle Tile Grid
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                ) {
-                                                    MoreQuickTile(
-                                                        icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                        label = if (isFavorite) "Liked" else "Like",
-                                                        tint = if (isFavorite) albumAccent else Color.White,
-                                                        modifier = Modifier.weight(1f),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            onToggleFavorite(current.id)
-                                                        },
-                                                    )
-                                                    MoreQuickTile(
-                                                        icon = Icons.Rounded.Radio,
-                                                        label = "Radio",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.weight(1f),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            onStartSongRadio(current)
-                                                        },
-                                                    )
-                                                    MoreQuickTile(
-                                                        icon = Icons.Rounded.GraphicEq,
-                                                        label = "Audio",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.weight(1f),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            showSignalPathSheet = true
-                                                        },
-                                                    )
-                                                    MoreQuickTile(
-                                                        icon = Icons.Rounded.Share,
-                                                        label = "Share",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.weight(1f),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                                                                type = "text/plain"
-                                                                putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
-                                                            }
-                                                            context.startActivity(Intent.createChooser(sendIntent, "Share track"))
-                                                        },
-                                                    )
-                                                }
-
-                                                // Grouped Segmented Action Rows
-                                                val suffix = if (uiState.sleepTimerMode != "Off") " (${uiState.sleepTimerMode})" else ""
-                                                val outputLabel = uiState.usbAudio.connectedDeviceName
-                                                    ?: uiState.nectarLink.activePeer?.displayName
-                                                    ?: "Phone / Bluetooth Output"
-                                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                                    MoreSheetRow(
-                                                        icon = Icons.Rounded.SmartDisplay,
-                                                        title = if (mode == PanelMode.Video) "Back to artwork" else "Watch music video",
-                                                        subtitle = if (mode == PanelMode.Video) "Return to album cover" else "Synced with current track",
-                                                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
-                                                        },
-                                                    )
-                                                    MoreSheetRow(
-                                                        icon = Icons.Rounded.Usb,
-                                                        title = "Audio output & NectarLink",
-                                                        subtitle = outputLabel,
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            showNectarLinkSheet = true
-                                                        },
-                                                    )
-                                                    MoreSheetRow(
-                                                        icon = Icons.Rounded.Person,
-                                                        title = "Go to artist",
-                                                        subtitle = current.artist,
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            onGoToArtist(current)
-                                                        },
-                                                    )
-                                                    MoreSheetRow(
-                                                        icon = Icons.Rounded.Album,
-                                                        title = "Go to album",
-                                                        subtitle = current.album.ifBlank { "Open album" },
-                                                        shape = RoundedCornerShape(6.dp),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            onGoToAlbum(current)
-                                                        },
-                                                    )
-                                                    MoreSheetRow(
-                                                        icon = Icons.Rounded.Bedtime,
-                                                        title = "Sleep timer & speed$suffix",
-                                                        subtitle = "Playback speed ${"%.1fx".format(uiState.playbackSpeed)}",
-                                                        shape = if (current.ytVideoId != null) RoundedCornerShape(6.dp) else RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-                                                        onClick = {
-                                                            showMoreMenu = false
-                                                            showSleepSpeedDialog = true
-                                                        },
-                                                    )
-                                                    if (current.ytVideoId != null) {
-                                                        MoreSheetRow(
-                                                            icon = if (isDownloaded) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline,
-                                                            title = if (isDownloaded) "Downloaded" else "Download track",
-                                                            subtitle = if (isDownloaded) "Saved for offline playback" else "Save locally with artwork & lyrics",
-                                                            shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
-                                                            onClick = {
-                                                                showMoreMenu = false
-                                                                if (isDownloaded) confirmDeleteDownload = true else showDownloadQualitySheet = true
-                                                            },
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
+                                moreMenuContent = {},
                             )
                         }
 
@@ -1426,31 +1199,33 @@ fun NowPlayingSheet(
                                 track = current,
                                 isFavorite = isFavorite,
                                 onFavorite = { onToggleFavorite(current.id) },
+                                onBackToPlayer = { mode = PanelMode.Artwork },
                                 artModifier = headerArt,
                             ) {
                                 CircleButton(
                                     icon = if (lyricsFull) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
                                     description = if (lyricsFull) "Show player controls" else "Hide controls for full-screen lyrics",
+                                    touchSize = 40.dp,
                                     onClick = {
                                         lyricsFull = !lyricsFull
                                         lyricsTouchTick++
                                     },
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 CircleButton(
                                     icon = Icons.Rounded.Mic,
                                     description = "Sing vocal reduction",
+                                    touchSize = 40.dp,
                                     onClick = {
                                         lyricsTouchTick++
                                         showSingSlider = !showSingSlider
                                         if (showSingSlider && singAmount < 0.05f) onSetVocalReduction(0.65f)
                                     },
                                 )
-                                Spacer(Modifier.width(8.dp))
                                 Box {
                                     CircleButton(
-                                        icon = Icons.Rounded.MoreHoriz,
+                                        icon = Icons.Rounded.Tune,
                                         description = "Lyrics options",
+                                        touchSize = 40.dp,
                                         onClick = {
                                             lyricsTouchTick++
                                             showLyricsMenu = true
@@ -1763,7 +1538,7 @@ fun NowPlayingSheet(
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    if (isHorizontal) {
+                                                    run {
                                                         Surface(
                                                             shape = CircleShape,
                                                             color = Color.Black.copy(alpha = 0.62f),
@@ -1868,79 +1643,152 @@ fun NowPlayingSheet(
                                                     decorFitsSystemWindows = false,
                                                 ),
                                             ) {
-                                                val immersiveBg = lerp(palette.bottom, Color(0xFF09090D), 0.52f)
-                                                Box(
+                                                val dialogView = LocalView.current
+                                                DisposableEffect(dialogView) {
+                                                    val dialogWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                                                    val controller = dialogWindow?.let { WindowCompat.getInsetsController(it, dialogView) }
+                                                    controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                                    controller?.hide(WindowInsetsCompat.Type.systemBars())
+                                                    onDispose {
+                                                        controller?.show(WindowInsetsCompat.Type.systemBars())
+                                                    }
+                                                }
+                                                val immersiveBg = lerp(palette.bottom, Color(0xFF09090D), 0.56f)
+                                                BoxWithConstraints(
                                                     modifier = Modifier
                                                         .fillMaxSize()
                                                         .background(immersiveBg),
                                                 ) {
-                                                    // Left: full-height live video with foreground horizontal feather into the right lyrics pane
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.CenterStart)
-                                                            .fillMaxHeight()
-                                                            .fillMaxWidth(CadenceTokens.ImmersiveVideoWidthFraction),
-                                                    ) {
-                                                        AndroidView(
-                                                            factory = { ctx ->
-                                                                (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
-                                                                    useController = false
-                                                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                                                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                                                                    player = videoPlayer
-                                                                }
-                                                            },
-                                                            update = { view ->
-                                                                if (view.player !== videoPlayer) view.player = videoPlayer
-                                                            },
-                                                            modifier = Modifier.fillMaxSize(),
-                                                        )
+                                                    val isLandscapeImmersive = maxWidth > maxHeight
+                                                    if (isLandscapeImmersive) {
+                                                        // Landscape: clipped left video with horizontal feather into right lyrics
                                                         Box(
                                                             modifier = Modifier
-                                                                .fillMaxSize()
-                                                                .background(
-                                                                    Brush.horizontalGradient(
-                                                                        0.00f to Color.Transparent,
-                                                                        0.58f to Color.Transparent,
-                                                                        0.78f to immersiveBg.copy(alpha = 0.58f),
-                                                                        0.92f to immersiveBg.copy(alpha = 0.92f),
-                                                                        1.00f to immersiveBg,
-                                                                    )
-                                                                ),
-                                                        )
-                                                    }
+                                                                .align(Alignment.CenterStart)
+                                                                .fillMaxHeight()
+                                                                .fillMaxWidth(CadenceTokens.ImmersiveVideoWidthFraction)
+                                                                .clipToBounds(),
+                                                        ) {
+                                                            AndroidView(
+                                                                factory = { ctx ->
+                                                                    (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                                                        useController = false
+                                                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                                                        clipToOutline = true
+                                                                        clipChildren = true
+                                                                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                                        player = videoPlayer
+                                                                    }
+                                                                },
+                                                                update = { view ->
+                                                                    if (view.player !== videoPlayer) view.player = videoPlayer
+                                                                },
+                                                                modifier = Modifier.fillMaxSize().clipToBounds(),
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(
+                                                                        Brush.horizontalGradient(
+                                                                            0.00f to Color.Transparent,
+                                                                            0.54f to Color.Transparent,
+                                                                            0.76f to immersiveBg.copy(alpha = 0.62f),
+                                                                            0.92f to immersiveBg.copy(alpha = 0.94f),
+                                                                            1.00f to immersiveBg,
+                                                                        )
+                                                                    ),
+                                                            )
+                                                        }
 
-                                                    // Right: synced scrolling lyrics floating seamlessly beside the feathered video edge
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.CenterEnd)
-                                                            .fillMaxHeight()
-                                                            .fillMaxWidth(CadenceTokens.ImmersiveLyricsWidthFraction)
-                                                            .statusBarsPadding()
-                                                            .navigationBarsPadding()
-                                                            .padding(start = 12.dp, end = 24.dp, top = 44.dp, bottom = 16.dp),
-                                                    ) {
-                                                        LyricsPanel(
-                                                            doc = uiState.lyricsDoc,
-                                                            isLoading = uiState.isLoadingLyrics,
-                                                            fallbackLines = current.lyrics,
-                                                            fallbackSynced = current.syncedLyrics,
-                                                            showPronunciation = uiState.showPronunciation,
-                                                            playbackPositionFlow = playbackPositionFlow,
-                                                            durationMs = current.durationMs,
-                                                            isPlaying = uiState.isPlaying,
-                                                            onSeek = onSeek,
-                                                            onTapBackground = {},
-                                                            onLongPressLine = { idx -> editingLineIndex = idx },
-                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.CenterEnd)
+                                                                .fillMaxHeight()
+                                                                .fillMaxWidth(CadenceTokens.ImmersiveLyricsWidthFraction)
+                                                                .padding(start = 14.dp, end = 24.dp, top = 52.dp, bottom = 20.dp),
+                                                        ) {
+                                                            LyricsPanel(
+                                                                doc = uiState.lyricsDoc,
+                                                                isLoading = uiState.isLoadingLyrics,
+                                                                fallbackLines = current.lyrics,
+                                                                fallbackSynced = current.syncedLyrics,
+                                                                showPronunciation = uiState.showPronunciation,
+                                                                playbackPositionFlow = playbackPositionFlow,
+                                                                durationMs = current.durationMs,
+                                                                isPlaying = uiState.isPlaying,
+                                                                onSeek = onSeek,
+                                                                onTapBackground = {},
+                                                                onLongPressLine = { idx -> editingLineIndex = idx },
+                                                            )
+                                                        }
+                                                    } else {
+                                                        // Portrait: clipped top video with vertical bottom feather into full-width lyrics below
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.TopCenter)
+                                                                .fillMaxWidth()
+                                                                .fillMaxHeight(0.42f)
+                                                                .clipToBounds(),
+                                                        ) {
+                                                            AndroidView(
+                                                                factory = { ctx ->
+                                                                    (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                                                        useController = false
+                                                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                                                        clipToOutline = true
+                                                                        clipChildren = true
+                                                                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                                        player = videoPlayer
+                                                                    }
+                                                                },
+                                                                update = { view ->
+                                                                    if (view.player !== videoPlayer) view.player = videoPlayer
+                                                                },
+                                                                modifier = Modifier.fillMaxSize().clipToBounds(),
+                                                            )
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .fillMaxSize()
+                                                                    .background(
+                                                                        Brush.verticalGradient(
+                                                                            0.00f to Color.Transparent,
+                                                                            0.52f to Color.Transparent,
+                                                                            0.78f to immersiveBg.copy(alpha = 0.68f),
+                                                                            0.94f to immersiveBg.copy(alpha = 0.95f),
+                                                                            1.00f to immersiveBg,
+                                                                        )
+                                                                    ),
+                                                            )
+                                                        }
+
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .align(Alignment.BottomCenter)
+                                                                .fillMaxWidth()
+                                                                .fillMaxHeight(0.62f)
+                                                                .padding(horizontal = 24.dp, vertical = 18.dp),
+                                                        ) {
+                                                            LyricsPanel(
+                                                                doc = uiState.lyricsDoc,
+                                                                isLoading = uiState.isLoadingLyrics,
+                                                                fallbackLines = current.lyrics,
+                                                                fallbackSynced = current.syncedLyrics,
+                                                                showPronunciation = uiState.showPronunciation,
+                                                                playbackPositionFlow = playbackPositionFlow,
+                                                                durationMs = current.durationMs,
+                                                                isPlaying = uiState.isPlaying,
+                                                                onSeek = onSeek,
+                                                                onTapBackground = {},
+                                                                onLongPressLine = { idx -> editingLineIndex = idx },
+                                                            )
+                                                        }
                                                     }
 
                                                     // Subtle top-right floating controls (Play/Pause + Exit Immersive)
                                                     Row(
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
-                                                            .statusBarsPadding()
-                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                            .padding(horizontal = 16.dp, vertical = 14.dp),
                                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                                                         verticalAlignment = Alignment.CenterVertically,
                                                     ) {
@@ -2142,15 +1990,13 @@ fun NowPlayingSheet(
                             val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
                             val queueActive = showQueueSheet
 
-                            if (isCompactSidePane) {
-                                ToggleIcon(
-                                    icon = Icons.Rounded.FormatQuote,
-                                    description = "Lyrics",
-                                    active = lyricsActive,
-                                    accentColor = albumAccent,
-                                ) {
-                                    mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
-                                }
+                            ToggleIcon(
+                                icon = Icons.Rounded.FormatQuote,
+                                description = if (lyricsActive) "Back to player" else "Lyrics",
+                                active = lyricsActive,
+                                accentColor = albumAccent,
+                            ) {
+                                mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
                             }
                             ToggleIcon(
                                 icon = Icons.Rounded.MoreHoriz,
@@ -2238,6 +2084,177 @@ fun NowPlayingSheet(
                     )
                 }
             }
+        }
+        if (showMoreMenu) {
+                val moreContext = LocalContext.current
+                val isDownloadedRoot = current.ytVideoId != null && current.ytVideoId in uiState.downloadedVideoIds
+                val moreSuffix = if (uiState.sleepTimerMode != "Off") " (${uiState.sleepTimerMode})" else ""
+                val moreOutputLabel = uiState.usbAudio.connectedDeviceName
+                    ?: uiState.nectarLink.activePeer?.displayName
+                    ?: "Phone / Bluetooth Output"
+                ModalBottomSheet(
+                    onDismissRequest = { showMoreMenu = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = Color(0xFF1A1A22),
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 18.dp)
+                            .padding(bottom = 28.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            AsyncImage(
+                                model = current.artUri,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.08f)),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = current.title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${current.artist} · $resolvedCodecBadge",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.65f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            MoreQuickTile(
+                                icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                label = if (isFavorite) "Liked" else "Like",
+                                tint = if (isFavorite) albumAccent else Color.White,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showMoreMenu = false
+                                    onToggleFavorite(current.id)
+                                },
+                            )
+                            MoreQuickTile(
+                                icon = Icons.Rounded.Radio,
+                                label = "Radio",
+                                tint = Color.White,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showMoreMenu = false
+                                    onStartSongRadio(current)
+                                },
+                            )
+                            MoreQuickTile(
+                                icon = Icons.Rounded.GraphicEq,
+                                label = "Audio",
+                                tint = Color.White,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showMoreMenu = false
+                                    showSignalPathSheet = true
+                                },
+                            )
+                            MoreQuickTile(
+                                icon = Icons.Rounded.Share,
+                                label = "Share",
+                                tint = Color.White,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showMoreMenu = false
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, "${current.title} — ${current.artist}")
+                                    }
+                                    moreContext.startActivity(Intent.createChooser(sendIntent, "Share track"))
+                                },
+                            )
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            MoreSheetRow(
+                                icon = Icons.Rounded.SmartDisplay,
+                                title = if (mode == PanelMode.Video) "Back to artwork" else "Watch music video",
+                                subtitle = if (mode == PanelMode.Video) "Return to album cover" else "Synced with current track",
+                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                onClick = {
+                                    showMoreMenu = false
+                                    mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Usb,
+                                title = "Audio output & NectarLink",
+                                subtitle = moreOutputLabel,
+                                shape = RoundedCornerShape(6.dp),
+                                onClick = {
+                                    showMoreMenu = false
+                                    showNectarLinkSheet = true
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Person,
+                                title = "Go to artist",
+                                subtitle = current.artist,
+                                shape = RoundedCornerShape(6.dp),
+                                onClick = {
+                                    showMoreMenu = false
+                                    onGoToArtist(current)
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Album,
+                                title = "Go to album",
+                                subtitle = current.album.ifBlank { "Open album" },
+                                shape = RoundedCornerShape(6.dp),
+                                onClick = {
+                                    showMoreMenu = false
+                                    onGoToAlbum(current)
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Bedtime,
+                                title = "Sleep timer & speed$moreSuffix",
+                                subtitle = "Playback speed ${"%.1fx".format(uiState.playbackSpeed)}",
+                                shape = if (current.ytVideoId != null) RoundedCornerShape(6.dp) else RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                onClick = {
+                                    showMoreMenu = false
+                                    showSleepSpeedDialog = true
+                                },
+                            )
+                            if (current.ytVideoId != null) {
+                                MoreSheetRow(
+                                    icon = if (isDownloadedRoot) Icons.Rounded.CheckCircle else Icons.Rounded.DownloadForOffline,
+                                    title = if (isDownloadedRoot) "Downloaded" else "Download track",
+                                    subtitle = if (isDownloadedRoot) "Saved for offline playback" else "Save locally with artwork & lyrics",
+                                    shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                    onClick = {
+                                        showMoreMenu = false
+                                        if (isDownloadedRoot) confirmDeleteDownload = true else showDownloadQualitySheet = true
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
         }
         if (showSignalPathSheet) {
                 val dspState = CadenceDspStore.current()
@@ -3188,50 +3205,68 @@ private fun CompactHeader(
     isFavorite: Boolean,
     onFavorite: () -> Unit,
     artModifier: Modifier,
+    onBackToPlayer: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(top = 20.dp, bottom = 10.dp),
+            .padding(top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtworkThumb(
-            artUri = track.artUri,
-            paletteKey = track.paletteKey,
-            contentDescription = track.title,
-            shape = RoundedCornerShape(8.dp),
-            modifier = artModifier.size(64.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
-                    letterSpacing = (-0.4).sp,
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .then(
+                    if (onBackToPlayer != null) {
+                        Modifier.clickable(onClick = onBackToPlayer)
+                    } else {
+                        Modifier
+                    },
                 ),
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArtworkThumb(
+                artUri = track.artUri,
+                paletteKey = track.paletteKey,
+                contentDescription = track.title,
+                shape = RoundedCornerShape(8.dp),
+                modifier = artModifier.size(48.dp),
             )
-            Text(
-                track.artist,
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp,
-                    letterSpacing = (-0.25).sp,
-                ),
-                color = Dim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.title,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp,
+                        letterSpacing = (-0.3).sp,
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
+                )
+                Text(
+                    track.artist,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        letterSpacing = (-0.2).sp,
+                    ),
+                    color = Dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
+                )
+            }
         }
-        Spacer(Modifier.width(12.dp))
+        Spacer(Modifier.width(6.dp))
         extra()
         CircleButton(
             icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             description = "Favorite",
+            touchSize = 40.dp,
             onClick = onFavorite,
         )
     }
@@ -3242,11 +3277,12 @@ private fun CircleButton(
     icon: ImageVector,
     description: String,
     modifier: Modifier = Modifier,
+    touchSize: Dp = 48.dp,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(touchSize)
             .tactilePress(0.88f)
             .clip(CircleShape)
             .clickable(onClick = onClick),
@@ -3254,7 +3290,7 @@ private fun CircleButton(
     ) {
         Box(
             Modifier
-                .size(36.dp)
+                .size(if (touchSize < 44.dp) 34.dp else 36.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
@@ -3980,7 +4016,7 @@ private fun LyricsPanel(
                 } else {
                     LyricStyle.copy(shadow = activeShadow)
                 }
-                val dimWhite = Color.White.copy(alpha = 0.36f)
+                val dimWhite = Color.White.copy(alpha = 0.48f)
 
                 if (isActive && line.words.isNotEmpty() && lyricStyleMode != "PLAIN_SWEEP") {
                     // Group contiguous syllables (without trailing space) so FlowRow never wraps mid-word
@@ -4431,120 +4467,228 @@ private fun QueuePanel(
         }
 
         Spacer(Modifier.height(8.dp))
+        val queueListState = rememberLazyListState()
+        val queueScope = rememberCoroutineScope()
+        val queueHaptic = LocalHapticFeedback.current
+        val queueDensity = LocalDensity.current
+        val rowHeightPx = with(queueDensity) { 62.dp.toPx() }
+        var draggingKey by remember { mutableStateOf<String?>(null) }
+        val dragOffsetY = remember { Animatable(0f) }
+        val queueItemKeys = remember(upNext) {
+            val counts = HashMap<String, Int>(upNext.size)
+            upNext.map { t ->
+                val base = "${t.id}-${t.ytVideoId.orEmpty()}"
+                val seen = (counts[base] ?: 0) + 1
+                counts[base] = seen
+                "$base#$seen"
+            }
+        }
+        val queueSheetGuard = remember {
+            object : NestedScrollConnection {
+                override fun onPostScroll(
+                    consumed: Offset,
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset = if (draggingKey != null || available.y > 0f) {
+                    Offset(0f, available.y)
+                } else {
+                    Offset.Zero
+                }
+
+                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+                    if (draggingKey != null || available.y > 0f) {
+                        Velocity(0f, available.y)
+                    } else {
+                        Velocity.Zero
+                    }
+            }
+        }
         LazyColumn(
-            Modifier
+            state = queueListState,
+            modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 360.dp)
+                .nestedScroll(queueSheetGuard)
                 .fadingEdges(),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            itemsIndexed(upNext, key = { _, t -> "${t.id}-${t.ytVideoId.orEmpty()}" }) { idx, track ->
+            itemsIndexed(upNext, key = { i, _ -> queueItemKeys[i] }) { idx, track ->
+                val itemKey = queueItemKeys[idx]
                 val latestIdx by rememberUpdatedState(idx)
                 val latestLastIdx by rememberUpdatedState(upNext.lastIndex)
-                val haptic = LocalHapticFeedback.current
-                val density = LocalDensity.current
+                val isDragging = draggingKey == itemKey
+                val dragScale by animateFloatAsState(
+                    targetValue = if (isDragging) 1.025f else 1f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMediumLow,
+                    ),
+                    label = "queue_drag_scale",
+                )
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = { value ->
-                        if (value == SwipeToDismissBoxValue.EndToStart) {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (!isDragging && value == SwipeToDismissBoxValue.EndToStart) {
+                            queueHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             onRemoveItem(track)
                             true
                         } else false
                     },
                 )
-                SwipeToDismissBox(
-                    state = dismissState,
-                    enableDismissFromStartToEnd = false,
-                    backgroundContent = {
-                        val isSwiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSwiping) Color(0xFFD93848).copy(alpha = 0.85f) else Color.Transparent)
-                                .padding(horizontal = 20.dp),
-                            contentAlignment = Alignment.CenterEnd,
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .zIndex(if (isDragging) 2f else 0f)
+                        .then(
+                            if (!isDragging) {
+                                Modifier.animateItem(
+                                    placementSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffsetY.value else 0f
+                            scaleX = dragScale
+                            scaleY = dragScale
+                        },
+                ) {
+                    SwipeToDismissBox(
+                        state = dismissState,
+                        enableDismissFromStartToEnd = false,
+                        gesturesEnabled = draggingKey == null,
+                        backgroundContent = {
+                            val isSwiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (isSwiping) Color(0xFFD93848).copy(alpha = 0.85f) else Color.Transparent)
+                                    .padding(horizontal = 20.dp),
+                                contentAlignment = Alignment.CenterEnd,
+                            ) {
+                                if (isSwiping) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Remove from queue",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        },
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(62.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDragging) Color.White.copy(alpha = 0.14f) else Color.Transparent)
+                                .clickable { onPlayTrack(track) }
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (isSwiping) {
+                            ArtworkThumb(
+                                artUri = track.artUri,
+                                paletteKey = track.paletteKey,
+                                contentDescription = track.title,
+                                shape = RoundedCornerShape(7.dp),
+                                modifier = Modifier.size(46.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    track.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
+                                    color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    track.artist,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                                    color = Dim,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Box(
+                                Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .pointerInput(itemKey) {
+                                        detectDragGestures(
+                                            onDragStart = {
+                                                draggingKey = itemKey
+                                                queueScope.launch { dragOffsetY.snapTo(0f) }
+                                                queueHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragEnd = {
+                                                queueScope.launch {
+                                                    dragOffsetY.animateTo(
+                                                        0f,
+                                                        spring(
+                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow,
+                                                        ),
+                                                    )
+                                                    if (draggingKey == itemKey) draggingKey = null
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                queueScope.launch {
+                                                    dragOffsetY.animateTo(
+                                                        0f,
+                                                        spring(
+                                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                                            stiffness = Spring.StiffnessMediumLow,
+                                                        ),
+                                                    )
+                                                    if (draggingKey == itemKey) draggingKey = null
+                                                }
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                var nextOffset = dragOffsetY.value + dragAmount.y
+                                                var curIdx = latestIdx
+                                                val curLast = latestLastIdx
+                                                val swapThreshold = rowHeightPx * 0.5f
+                                                if (nextOffset <= -swapThreshold && curIdx > 0) {
+                                                    nextOffset += rowHeightPx
+                                                    queueHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onMoveItem(curIdx, curIdx - 1)
+                                                    if (curIdx - 1 <= queueListState.firstVisibleItemIndex) {
+                                                        queueScope.launch {
+                                                            queueListState.animateScrollToItem((curIdx - 1).coerceAtLeast(0))
+                                                        }
+                                                    }
+                                                } else if (nextOffset >= swapThreshold && curIdx < curLast) {
+                                                    nextOffset -= rowHeightPx
+                                                    queueHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onMoveItem(curIdx, curIdx + 1)
+                                                    val lastVis = queueListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: curLast
+                                                    if (curIdx + 1 >= lastVis) {
+                                                        queueScope.launch {
+                                                            queueListState.animateScrollToItem((curIdx + 1 - 3).coerceAtLeast(0))
+                                                        }
+                                                    }
+                                                }
+                                                queueScope.launch { dragOffsetY.snapTo(nextOffset) }
+                                            },
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Delete,
-                                    contentDescription = "Remove from queue",
-                                    tint = Color.White,
+                                    imageVector = Icons.Rounded.DragHandle,
+                                    contentDescription = "Drag to reorder",
+                                    tint = if (isDragging) Color.White else Dim,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
-                        }
-                    },
-                ) {
-                    var dragAccumPx by remember(track.id) { mutableFloatStateOf(0f) }
-                    val stepPx = with(density) { 52.dp.toPx() }
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(62.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable { onPlayTrack(track) }
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ArtworkThumb(
-                            artUri = track.artUri,
-                            paletteKey = track.paletteKey,
-                            contentDescription = track.title,
-                            shape = RoundedCornerShape(7.dp),
-                            modifier = Modifier.size(46.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                track.title,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                track.artist,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                color = Dim,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Box(
-                            Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .pointerInput(track.id) {
-                                    detectDragGestures(
-                                        onDragStart = { dragAccumPx = 0f },
-                                        onDragEnd = { dragAccumPx = 0f },
-                                        onDragCancel = { dragAccumPx = 0f },
-                                        onDrag = { change, dragAmount ->
-                                            change.consume()
-                                            dragAccumPx += dragAmount.y
-                                            val curIdx = latestIdx
-                                            val curLast = latestLastIdx
-                                            if (dragAccumPx <= -stepPx && curIdx > 0) {
-                                                dragAccumPx = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onMoveItem(curIdx, curIdx - 1)
-                                            } else if (dragAccumPx >= stepPx && curIdx < curLast) {
-                                                dragAccumPx = 0f
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onMoveItem(curIdx, curIdx + 1)
-                                            }
-                                        },
-                                    )
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.DragHandle,
-                                contentDescription = "Drag to reorder",
-                                tint = Dim,
-                                modifier = Modifier.size(20.dp),
-                            )
                         }
                     }
                 }

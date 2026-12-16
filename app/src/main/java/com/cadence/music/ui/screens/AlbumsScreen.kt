@@ -177,7 +177,7 @@ fun AlbumsScreen(
                 )
                 val appleCount = uiState?.appleMusicPlaylists?.size ?: 0
                 Text(
-                    text = "${ytAlbums.size + albums.size + appleCount} collections · YouTube, Apple & Library",
+                    text = "${ytAlbums.size + albums.size + appleCount} ${if (ytAlbums.size + albums.size + appleCount == 1) "collection" else "collections"} · YouTube, Apple & Library",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -322,7 +322,7 @@ fun AlbumsScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(activePlaylist?.name ?: "Apple Music playlist", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${uiState.appleMusicPlaylistTracks.size} tracks", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${uiState.appleMusicPlaylistTracks.size} ${if (uiState.appleMusicPlaylistTracks.size == 1) "track" else "tracks"}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         TextButton(onClick = { appleDirect?.onClosePlaylist?.invoke() }) { Text("Close") }
                     }
@@ -399,7 +399,7 @@ fun AlbumsScreen(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${album.artist} · ${album.trackCount} tracks",
+                    text = "${album.artist} · ${album.trackCount} ${if (album.trackCount == 1) "track" else "tracks"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

@@ -381,8 +381,13 @@ fun CadenceRoot(
         color = MaterialTheme.colorScheme.surface,
     ) {
         if (isExpandedWidth) {
+            val landscapeBgHiddenForA11y = isLandscapeExpanded && uiState.currentTrack != null
             Box(modifier = Modifier.fillMaxSize()) {
-                Row(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(if (landscapeBgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier),
+                ) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
@@ -676,7 +681,7 @@ fun CadenceRoot(
                     },
             ) {
                 // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
-                val bgHiddenForA11y = isPlayerVisible || isSearchActive || uiState.activeYtCollection != null || activeAlbumDetailId != null
+                val bgHiddenForA11y = isPlayerVisible || showSettings || isSearchActive || uiState.activeYtCollection != null || activeAlbumDetailId != null
                 HorizontalPager(
                     state = pagerState,
                     modifier = Modifier
@@ -739,8 +744,10 @@ fun CadenceRoot(
                 }
 
                 // Layer 1: Detail overlays with snappy M3E spatial transitions + 1:1 Predictive Back peel
+                val albumHiddenForA11y = isPlayerVisible || hasYtDetail || isSearchActive || showSettings
                 AnimatedVisibility(
                     visible = activeAlbumDetailId != null,
+                    modifier = if (albumHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
@@ -766,8 +773,10 @@ fun CadenceRoot(
                 if (uiState.activeYtCollection != null) {
                     renderedYtCollection = uiState.activeYtCollection
                 }
+                val ytDetailHiddenForA11y = isPlayerVisible || isSearchActive || showSettings
                 AnimatedVisibility(
                     visible = hasYtDetail,
+                    modifier = if (ytDetailHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
@@ -795,8 +804,10 @@ fun CadenceRoot(
                 }
 
                 // Search always renders ABOVE detail overlays with 1:1 Predictive Back
+                val searchHiddenForA11y = isPlayerVisible || showSettings
                 AnimatedVisibility(
                     visible = isSearchActive,
+                    modifier = if (searchHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
                 ) {
@@ -832,6 +843,7 @@ fun CadenceRoot(
 
                 AnimatedVisibility(
                     visible = showSettings,
+                    modifier = if (isPlayerVisible) Modifier.semantics { invisibleToUser() } else Modifier,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
                 ) {
@@ -937,10 +949,12 @@ fun CadenceRoot(
                             }
                         },
                         miniAlpha = 1f,
-                        modifier = Modifier.graphicsLayer {
-                            val p = sheetProgress.value.coerceIn(0f, 1f)
-                            alpha = (1f - (p / 0.35f)).coerceIn(0f, 1f)
-                        },
+                        modifier = Modifier
+                            .then(if (isPlayerVisible) Modifier.semantics { invisibleToUser() } else Modifier)
+                            .graphicsLayer {
+                                val p = sheetProgress.value.coerceIn(0f, 1f)
+                                alpha = (1f - (p / 0.35f)).coerceIn(0f, 1f)
+                            },
                     )
                 }
 

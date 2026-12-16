@@ -133,6 +133,7 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.LiveEqualizerOverlay
+import com.cadence.music.ui.components.HomeShelvesSkeleton
 import com.cadence.music.ui.navigation.LibraryRoute
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -632,24 +633,75 @@ fun LibraryScreen(
             }
         }
 
-        val isInitialEmptyLoading = (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse) &&
-            uiState.ytRecommendedTracks.isEmpty() &&
+        val isHomeFeedEmpty = mergedRecommended.isEmpty() &&
             uiState.ytHomeShelves.isEmpty() &&
             uiState.appleHomeShelves.isEmpty() &&
-            uiState.ytAlbums.isEmpty()
+            uiState.ytAlbums.isEmpty() &&
+            uiState.appleMusicPlaylists.isEmpty() &&
+            uiState.pinnedCollections.isEmpty() &&
+            uiState.tracks.isEmpty()
+        val isInitialEmptyLoading = (uiState.isLoadingYtHome || uiState.isLoadingYtBrowse || uiState.isScanning) && isHomeFeedEmpty
 
         if (isInitialEmptyLoading) {
-            item(key = "initial_loading") {
-                Box(
+            item(key = "initial_loading_skeleton") {
+                HomeShelvesSkeleton(cardSize = splitShelfCardSize)
+            }
+        } else if (isHomeFeedEmpty) {
+            item(key = "home_empty_recovery") {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(340.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = sectionHorizontalPad, vertical = 16.dp),
                 ) {
-                    LoadingIndicator(
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(52.dp),
-                    )
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LibraryMusic,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp),
+                        )
+                        Text(
+                            text = "Home feed is empty",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Couldn't load your shelves yet. Refresh to retry or connect a music service in Settings.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Row(
+                            modifier = Modifier.padding(top = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onRefreshYouTube() },
+                            ) {
+                                Text(
+                                    text = "Refresh Home",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                )
+                            }
+                            TextButton(onClick = onOpenSettings) {
+                                Text("Settings")
+                            }
+                        }
+                    }
                 }
             }
         }
