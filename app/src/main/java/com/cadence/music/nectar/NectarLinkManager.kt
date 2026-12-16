@@ -10,6 +10,8 @@ import android.os.Looper
 import android.os.ext.SdkExtensions
 import androidx.compose.runtime.Immutable
 import com.cadence.music.model.Track
+import io.nectarcast.sdk.NectarCastSdk
+import io.nectarcast.sdk.NectarIdentityInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,6 +68,10 @@ data class NectarLinkUiState(
     val remoteControllingUs: String? = null,
     val transferringDeviceId: String? = null,
     val lastError: String? = null,
+    val isNativeSdkLoaded: Boolean = false,
+    val ed25519ShortId: String? = null,
+    val clockRttMs: Long? = null,
+    val clockOffsetMs: Long? = null,
 )
 
 data class IncomingHandoff(
@@ -93,11 +99,17 @@ class NectarLinkManager(
     private val transferSeq = AtomicLong(System.currentTimeMillis())
     private val stateVersion = AtomicLong(1L)
 
+    private val v2Identity: NectarIdentityInfo? by lazy {
+        NectarCastSdk.loadOrCreateIdentity(context, deviceName)
+    }
+
     val deviceId: String by lazy {
-        prefs.getString("device_id", null) ?: ByteArray(16)
-            .also { SecureRandom().nextBytes(it) }
-            .joinToString("") { "%02x".format(it) }
-            .also { prefs.edit().putString("device_id", it).apply() }
+        v2Identity?.deviceId
+            ?: prefs.getString("device_id", null)
+            ?: ByteArray(16)
+                .also { SecureRandom().nextBytes(it) }
+                .joinToString("") { "%02x".format(it) }
+                .also { prefs.edit().putString("device_id", it).apply() }
     }
 
     val deviceName: String
@@ -120,10 +132,13 @@ class NectarLinkManager(
             serverSocket = server
             val port = server.localPort
             val ip = findLanIpv4()
+            val idInfo = v2Identity
             _state.update {
                 it.copy(
                     deviceName = deviceName,
                     localEndpoint = if (ip != null) "$ip:$port" else "Port $port",
+                    isNativeSdkLoaded = NectarCastSdk.isNativeLoaded,
+                    ed25519ShortId = idInfo?.ed25519PubHex?.take(10),
                 )
             }
             registerMdns(port)
@@ -242,6 +257,8 @@ class NectarLinkManager(
                             lastError = null,
                         )
                     }
+                    // Run 4-timestamp NTP/PTP clock sample via NectarCast v2 native core
+                    scope.launch(Dispatchers.IO) { syncClockWithPeer(peer) }
                     onHandoffAccepted()
                 },
                 onFailure = { err ->
@@ -292,6 +309,8 @@ class NectarLinkManager(
             setAttribute("name", deviceName)
             setAttribute("plat", NectarPlatform.ANDROID.ordinal.toString())
             setAttribute("t", "tcp")
+            setAttribute("nc", "2")
+            v2Identity?.ed25519PubHex?.take(16)?.let { setAttribute("ed", it) }
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(serviceInfo: NsdServiceInfo) = Unit
@@ -500,6 +519,20 @@ class NectarLinkManager(
                         true
                     }
 
+                    "clock_ping" -> {
+                        val t2Us = NectarCastSdk.monotonicUs()
+                        val t3Us = NectarCastSdk.monotonicUs()
+                        val pong = JSONObject()
+                            .put("accepted", true)
+                            .put("t2Us", t2Us)
+                            .put("t3Us", t3Us)
+                        val outBytes = pong.toString().encodeToByteArray()
+                        output.writeInt(outBytes.size)
+                        output.write(outBytes)
+                        output.flush()
+                        return
+                    }
+
                     else -> false
                 }
 
@@ -508,6 +541,28 @@ class NectarLinkManager(
                 output.writeInt(outBytes.size)
                 output.write(outBytes)
                 output.flush()
+            }
+        }
+    }
+
+    private suspend fun syncClockWithPeer(peer: NectarPeer) {
+        val t1Us = NectarCastSdk.monotonicUs()
+        val ping = JSONObject()
+            .put("type", "clock_ping")
+            .put("t1Us", t1Us)
+        val res = sendFrame(peer.host, peer.port, ping)
+        val t4Us = NectarCastSdk.monotonicUs()
+        res.onSuccess { ack ->
+            val t2Us = ack.optLong("t2Us", t1Us)
+            val t3Us = ack.optLong("t3Us", t4Us)
+            val sample = NectarCastSdk.computeClockSample(t1Us, t2Us, t3Us, t4Us)
+            if (sample != null) {
+                _state.update {
+                    it.copy(
+                        clockRttMs = (sample.rttUs / 1_000L).coerceAtLeast(0L),
+                        clockOffsetMs = sample.offsetUs / 1_000L,
+                    )
+                }
             }
         }
     }

@@ -128,9 +128,23 @@ fun NectarLinkInlinePanel(
                             )
                         }
                     }
-                    if (state.localEndpoint.isNotBlank()) {
+                    val sdkTag = buildString {
+                        if (state.deviceName.isNotBlank()) append(state.deviceName)
+                        if (state.localEndpoint.isNotBlank()) {
+                            if (isNotEmpty()) append(" · ")
+                            append(state.localEndpoint)
+                        }
+                        if (state.isNativeSdkLoaded) {
+                            append(" · NectarCast v2")
+                            state.ed25519ShortId?.let { append(" ($it)") }
+                        }
+                        state.clockRttMs?.let { rtt ->
+                            append(" · ${rtt}ms RTT")
+                        }
+                    }
+                    if (sdkTag.isNotBlank()) {
                         Text(
-                            text = "${state.deviceName} · ${state.localEndpoint}",
+                            text = sdkTag,
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                             color = Color.White.copy(alpha = 0.56f),
                             maxLines = 1,
