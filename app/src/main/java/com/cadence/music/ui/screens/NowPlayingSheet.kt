@@ -272,6 +272,13 @@ private val Dim: Color
 
 private enum class PanelMode { Artwork, Lyrics, Video }
 
+private object SharedNowPlayingPanelHolder {
+    var mode by mutableStateOf(PanelMode.Artwork)
+    var isFullscreenVideo by mutableStateOf(false)
+    var isImmersiveSplit by mutableStateOf(false)
+    val videoStreamCache = mutableMapOf<String, Pair<String, String>?>()
+}
+
 private const val CoverAspect = 0.76f
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -353,7 +360,9 @@ fun NowPlayingSheet(
         label = "albumAccent",
     )
 
-    var mode by rememberSaveable { mutableStateOf(PanelMode.Artwork) }
+    var mode: PanelMode
+        get() = SharedNowPlayingPanelHolder.mode
+        set(value) { SharedNowPlayingPanelHolder.mode = value }
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var showSignalPathSheet by rememberSaveable { mutableStateOf(false) }
@@ -1566,14 +1575,26 @@ fun NowPlayingSheet(
                             val videoPosState by playbackPositionFlow.collectAsStateWithLifecycle()
                             val videoPositionMs = videoPosState.positionMs
                             val videoIsPlaying = uiState.isPlaying
-                            var streamPair by remember(current.id) { mutableStateOf<Pair<String, String>?>(null) }
-                            var isResolvingVideo by remember(current.id) { mutableStateOf(true) }
+                            val videoKey = current.ytVideoId ?: "${current.title}|${current.artist}"
+                            var streamPair by remember(videoKey) {
+                                mutableStateOf(SharedNowPlayingPanelHolder.videoStreamCache[videoKey])
+                            }
+                            var isResolvingVideo by remember(videoKey) {
+                                mutableStateOf(!SharedNowPlayingPanelHolder.videoStreamCache.containsKey(videoKey))
+                            }
 
-                            LaunchedEffect(current.id, current.title, current.artist, current.ytVideoId) {
+                            LaunchedEffect(videoKey, current.title, current.artist, current.ytVideoId) {
+                                if (SharedNowPlayingPanelHolder.videoStreamCache.containsKey(videoKey)) {
+                                    streamPair = SharedNowPlayingPanelHolder.videoStreamCache[videoKey]
+                                    isResolvingVideo = false
+                                    return@LaunchedEffect
+                                }
                                 isResolvingVideo = true
-                                streamPair = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val resolved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                                     InnerTube.findMusicVideoUrl(current.title, current.artist, current.ytVideoId)
                                 }
+                                SharedNowPlayingPanelHolder.videoStreamCache[videoKey] = resolved
+                                streamPair = resolved
                                 isResolvingVideo = false
                             }
 
@@ -1632,8 +1653,12 @@ fun NowPlayingSheet(
                                     else -> {
                                         val (videoUrl, ua) = pair
                                         var mvReady by remember(videoUrl) { mutableStateOf(false) }
-                                        var isFullscreen by remember(videoUrl) { mutableStateOf(false) }
-                                        var isImmersiveSplit by remember(videoUrl) { mutableStateOf(false) }
+                                        var isFullscreen: Boolean
+                                            get() = SharedNowPlayingPanelHolder.isFullscreenVideo
+                                            set(value) { SharedNowPlayingPanelHolder.isFullscreenVideo = value }
+                                        var isImmersiveSplit: Boolean
+                                            get() = SharedNowPlayingPanelHolder.isImmersiveSplit
+                                            set(value) { SharedNowPlayingPanelHolder.isImmersiveSplit = value }
                                         val isHorizontal = isLandscapeFullscreen ||
                                             LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                                         val mvAlpha by animateFloatAsState(if (mvReady) 1f else 0f, tween(280), label = "mvAlpha")
@@ -1675,10 +1700,18 @@ fun NowPlayingSheet(
                                         DisposableEffect(videoPlayer) {
                                             onDispose { videoPlayer.release() }
                                         }
+                                        BoxWithConstraints(
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                        val fitByHeight = maxHeight * (16f / 9f)
+                                        val videoCardModifier = if (fitByHeight < maxWidth) {
+                                            Modifier.fillMaxHeight().aspectRatio(16f / 9f)
+                                        } else {
+                                            Modifier.fillMaxWidth().aspectRatio(16f / 9f)
+                                        }
                                         Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .aspectRatio(16f / 9f)
+                                            modifier = videoCardModifier
                                                 .clip(RoundedCornerShape(CadenceTokens.VideoCardCorner))
                                                 .background(Color.Black.copy(alpha = 0.28f)),
                                             contentAlignment = Alignment.Center,
@@ -1783,6 +1816,7 @@ fun NowPlayingSheet(
                                                 }
                                             }
                                         }
+                                        }
                                         if (isFullscreen) {
                                             Dialog(
                                                 onDismissRequest = { isFullscreen = false },
@@ -1846,28 +1880,12 @@ fun NowPlayingSheet(
                                                         .fillMaxSize()
                                                         .background(immersiveBg),
                                                 ) {
-                                                    // Left: full-height live video with smooth horizontal feather into the right lyrics pane
+                                                    // Left: full-height live video with foreground horizontal feather into the right lyrics pane
                                                     Box(
                                                         modifier = Modifier
                                                             .align(Alignment.CenterStart)
                                                             .fillMaxHeight()
-                                                            .fillMaxWidth(CadenceTokens.ImmersiveVideoWidthFraction)
-                                                            .graphicsLayer {
-                                                                compositingStrategy = CompositingStrategy.Offscreen
-                                                            }
-                                                            .drawWithContent {
-                                                                drawContent()
-                                                                drawRect(
-                                                                    brush = Brush.horizontalGradient(
-                                                                        0.00f to Color.Black,
-                                                                        0.62f to Color.Black,
-                                                                        0.80f to Color.Black.copy(alpha = 0.45f),
-                                                                        0.93f to Color.Black.copy(alpha = 0.08f),
-                                                                        1.00f to Color.Transparent,
-                                                                    ),
-                                                                    blendMode = BlendMode.DstIn,
-                                                                )
-                                                            },
+                                                            .fillMaxWidth(CadenceTokens.ImmersiveVideoWidthFraction),
                                                     ) {
                                                         AndroidView(
                                                             factory = { ctx ->
@@ -1882,6 +1900,19 @@ fun NowPlayingSheet(
                                                                 if (view.player !== videoPlayer) view.player = videoPlayer
                                                             },
                                                             modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxSize()
+                                                                .background(
+                                                                    Brush.horizontalGradient(
+                                                                        0.00f to Color.Transparent,
+                                                                        0.58f to Color.Transparent,
+                                                                        0.78f to immersiveBg.copy(alpha = 0.58f),
+                                                                        0.92f to immersiveBg.copy(alpha = 0.92f),
+                                                                        1.00f to immersiveBg,
+                                                                    )
+                                                                ),
                                                         )
                                                     }
 

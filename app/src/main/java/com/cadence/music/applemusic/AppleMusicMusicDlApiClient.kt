@@ -272,10 +272,6 @@ class AppleMusicMusicDlApiClient(
         val editorial = attrs?.get("editorialArtwork") as? JsonObject ?: return null
         val keys = listOf(
             "staticDetailTall",
-            "subscriptionHero",
-            "superHeroWide",
-            "storeFlowcase",
-            "originalFlowcaseBrick",
         )
         for (key in keys) {
             val obj = editorial[key] as? JsonObject ?: continue

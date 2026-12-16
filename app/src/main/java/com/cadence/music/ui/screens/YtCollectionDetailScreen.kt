@@ -135,8 +135,16 @@ fun YtCollectionDetailScreen(
             // Preserve true black (#000000) only for actual black-background covers; avoid snapping loading placeholder to black
             when {
                 palette.bottom == Color.Black -> Color.Black
-                lum > 0.065f -> lerp(raw, Color(0xFF0A0C10), ((lum - 0.05f) / lum.coerceAtLeast(0.01f)).coerceIn(0.35f, 0.78f))
-                else -> lerp(raw, Color(0xFF0A0C10), 0.24f)
+                lum > 0.065f -> {
+                    val scale = (0.062f / lum.coerceAtLeast(0.062f)).coerceIn(0.28f, 0.72f)
+                    Color(
+                        red = (raw.red * scale).coerceIn(0f, 1f),
+                        green = (raw.green * scale).coerceIn(0f, 1f),
+                        blue = (raw.blue * scale).coerceIn(0f, 1f),
+                        alpha = 1f,
+                    )
+                }
+                else -> raw
             }
         } else {
             // Apple Music Light Mode: avoid low-contrast middle band (Y in 0.27..0.62)

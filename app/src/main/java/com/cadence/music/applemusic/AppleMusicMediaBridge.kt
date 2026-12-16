@@ -121,7 +121,7 @@ object AppleMusicMediaBridge {
             }
         }
 
-        if (stamped.active && !prev.active) {
+        if (stamped.active && (!prev.active || (stamped.isPlaying && !prev.isPlaying))) {
             runCatching {
                 val intent = Intent(ctx, CadencePlaybackService::class.java)
                     .setAction(CadencePlaybackService.ACTION_ACTIVATE_APPLE_MUSIC)
