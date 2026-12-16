@@ -2591,7 +2591,7 @@ fun NowPlayingSheet(
                     titleContentColor = Color.White,
                     textContentColor = Color.White.copy(alpha = 0.82f),
                     title = { Text("Remove offline download?", fontWeight = FontWeight.Bold) },
-                    text = { Text("Delete the saved offline copy of "${current.title}"?") },
+                    text = { Text("Delete the saved offline copy of “${current.title}”?") },
                     confirmButton = {
                         TextButton(
                             onClick = {
