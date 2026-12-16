@@ -486,10 +486,10 @@ class MusicKitHost private constructor(
 
                 try {
                     rotateNow()
-                } catch (error: MusicKitException) {
-                    diagnose("idle token rotation failed: ${error.message}")
-                } catch (error: TimeoutException) {
-                    diagnose("idle token rotation failed: ${error.message}")
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Throwable) {
+                    diagnose("idle token rotation failed: ${error.javaClass.simpleName}: ${error.message}")
                 }
             }
         }

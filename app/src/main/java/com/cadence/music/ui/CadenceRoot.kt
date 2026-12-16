@@ -204,9 +204,10 @@ fun CadenceRoot(
     // Track expanded state across portrait <-> landscape rotation:
     // - Rotating while expanded opens the full-screen Laya-style landscape player directly.
     // - Rotating from collapsed miniplayer opens the split-pane view.
-    LaunchedEffect(sheetProgress.value, isExpandedWidth) {
+    val isHalfExpanded by remember { derivedStateOf { sheetProgress.value >= 0.5f } }
+    LaunchedEffect(isHalfExpanded, isExpandedWidth) {
         if (!isExpandedWidth) {
-            wasExpandedInPortrait = sheetProgress.value >= 0.5f
+            wasExpandedInPortrait = isHalfExpanded
         }
     }
     LaunchedEffect(isExpandedWidth) {
@@ -938,20 +939,16 @@ fun CadenceRoot(
                         miniAlpha = 1f,
                         modifier = Modifier.graphicsLayer {
                             val p = sheetProgress.value.coerceIn(0f, 1f)
-                            alpha = (1f - (p / 0.22f)).coerceIn(0f, 1f)
+                            alpha = (1f - (p / 0.35f)).coerceIn(0f, 1f)
                         },
                     )
                 }
 
                 var isDraggingSheet by remember { mutableStateOf(false) }
                 var dragProgress by remember { mutableFloatStateOf(1f) }
-                val effectiveP = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                 val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
-                val showFlyingArt = uiState.currentTrack != null &&
-                    !hasMotionHero &&
-                    (isSheetInFlight || (isDraggingSheet && effectiveP < 0.995f)) &&
-                    miniArtBounds != Rect.Zero &&
-                    expandedArtBounds != Rect.Zero
+                // Solid slide-up sheet carries the live artwork directly: zero floating gap, zero paused-scale jump, zero see-through blend
+                val showFlyingArt = false
 
                 // Layer 2.5: Apple Music ease-out black scrim (0% -> 60%, drops fastest in first third of collapse)
                 if (isPlayerVisible) {
@@ -978,13 +975,13 @@ fun CadenceRoot(
                                 val settled = !isDraggingSheet && p >= 0.995f
                                 transformOrigin = TransformOrigin(0.5f, 0.5f)
                                 translationX = 0f
-                                translationY = if (settled) 0f else (1f - p) * 120.dp.toPx()
+                                translationY = if (settled) 0f else (1f - p) * size.height
                                 scaleX = 1f
                                 scaleY = 1f
-                                val corner = if (settled) 0f else ((1f - p) * 48.dp.toPx()).coerceAtMost(32.dp.toPx())
+                                val corner = if (settled) 0f else ((1f - p) * 36.dp.toPx()).coerceAtMost(28.dp.toPx())
                                 shape = RoundedCornerShape(corner)
                                 clip = corner > 0.5f
-                                alpha = if (settled) 1f else ((p - 0.44f) / 0.48f).coerceIn(0f, 1f)
+                                alpha = if (settled) 1f else (p / 0.14f).coerceIn(0f, 1f)
                             },
                     ) {
                         NowPlayingSheet(

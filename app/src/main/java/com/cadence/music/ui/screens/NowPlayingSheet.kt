@@ -144,7 +144,12 @@ import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.unit.LayoutDirection
@@ -354,8 +359,13 @@ fun NowPlayingSheet(
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
     var showDownloadQualitySheet by rememberSaveable { mutableStateOf(false) }
+    var confirmDeleteDownload by rememberSaveable { mutableStateOf(false) }
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
     var editingLineIndex by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(current.id) {
+        editingLineIndex = -1
+        confirmDeleteDownload = false
+    }
 
     ForceLightSystemBars()
     val hideStatusBarNow = uiState.preferences.hideStatusBarInPlayer && shown
@@ -632,7 +642,7 @@ fun NowPlayingSheet(
                                         dlProgress = dlProgress,
                                         isDownloaded = isDownloaded,
                                         onFavorite = { onToggleFavorite(current.id) },
-                                        onDownload = { if (isDownloaded) onDownloadTrack(current) else showDownloadQualitySheet = true },
+                                        onDownload = { if (isDownloaded) confirmDeleteDownload = true else showDownloadQualitySheet = true },
                                         onArtistClick = { onGoToArtist(current) },
                                         onMore = { mode = PanelMode.Lyrics },
                                         moreMenuContent = {
@@ -964,7 +974,7 @@ fun NowPlayingSheet(
                                 dlProgress = dlProgress,
                                 isDownloaded = isDownloaded,
                                 onFavorite = { onToggleFavorite(current.id) },
-                                onDownload = { if (isDownloaded) onDownloadTrack(current) else showDownloadQualitySheet = true },
+                                onDownload = { if (isDownloaded) confirmDeleteDownload = true else showDownloadQualitySheet = true },
                                 onArtistClick = { onGoToArtist(current) },
                                 onMore = { mode = PanelMode.Lyrics },
                                 moreMenuContent = {
@@ -1131,7 +1141,7 @@ fun NowPlayingSheet(
                                                             shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
                                                             onClick = {
                                                                 showMoreMenu = false
-                                                                onDownloadTrack(current)
+                                                                if (isDownloaded) confirmDeleteDownload = true else showDownloadQualitySheet = true
                                                             },
                                                         )
                                                     }
@@ -2206,8 +2216,9 @@ fun NowPlayingSheet(
                 val dspState = CadenceDspStore.current()
                 val sourceCodec = when {
                     liveStats.sourceLabel != "Idle" -> liveStats.sourceLabel
+                    liveStats.bitrateKbps > 0 -> "${liveStats.codec} ${liveStats.bitrateKbps} kbps"
                     current.isLossless -> current.codecLabel.ifBlank { "FLAC / Lossless" }
-                    current.ytVideoId != null -> "Opus 160 kbps (48 kHz)"
+                    current.ytVideoId != null -> current.codecLabel.ifBlank { "YouTube Audio" }
                     else -> current.codecLabel.ifBlank { "AAC 256 kbps" }
                 }
                 val srStr = if (liveStats.sampleRateHz > 0) "${"%.1f".format(liveStats.sampleRateHz / 1000.0)} kHz" else "—"
@@ -2568,6 +2579,32 @@ fun NowPlayingSheet(
                     confirmButton = {
                         TextButton(onClick = { showSleepSpeedDialog = false }) {
                             Text("Done", color = Color(0xFFD0BCFF))
+                        }
+                    },
+                )
+            }
+
+            if (confirmDeleteDownload) {
+                AlertDialog(
+                    onDismissRequest = { confirmDeleteDownload = false },
+                    containerColor = Color(0xFF1C1C1E),
+                    titleContentColor = Color.White,
+                    textContentColor = Color.White.copy(alpha = 0.82f),
+                    title = { Text("Remove offline download?", fontWeight = FontWeight.Bold) },
+                    text = { Text("Delete the saved offline copy of "${current.title}"?") },
+                    confirmButton = {
+                        TextButton(
+                            onClick = {
+                                confirmDeleteDownload = false
+                                onDownloadTrack(current)
+                            },
+                        ) {
+                            Text("Remove", color = Color(0xFFFF6961), fontWeight = FontWeight.Bold)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { confirmDeleteDownload = false }) {
+                            Text("Cancel", color = Color.White.copy(alpha = 0.75f))
                         }
                     },
                 )
@@ -3017,7 +3054,31 @@ private fun TitleRow(
                 ),
                 color = Color.White,
                 maxLines = 1,
-                modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
+                modifier = Modifier
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        val edgePx = 12.dp.toPx().coerceAtMost(size.width * 0.15f)
+                        if (edgePx > 1f) {
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, Color.Black),
+                                    startX = 0f,
+                                    endX = edgePx,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(Color.Black, Color.Transparent),
+                                    startX = size.width - edgePx,
+                                    endX = size.width,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
+                        }
+                    }
+                    .basicMarquee(initialDelayMillis = 2500),
             )
             Text(
                 track.artist,
@@ -3229,6 +3290,7 @@ private fun Scrubber(
         fontFeatureSettings = "tnum",
     )
     val dimColor = Dim
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
     Box(Modifier.fillMaxWidth()) {
         Text(
             formatMs(shownMs),
@@ -3268,6 +3330,7 @@ private fun Scrubber(
             modifier = Modifier.align(Alignment.CenterEnd),
         )
     }
+    }
 }
 
 @Composable
@@ -3298,6 +3361,7 @@ private fun PillSlider(
     )
     val tint = LocalTint.current
     val haptic = LocalHapticFeedback.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     var lastHapticBucket by remember { mutableIntStateOf(-1) }
     var hitEdge by remember { mutableStateOf(false) }
 
@@ -3320,8 +3384,16 @@ private fun PillSlider(
                 .fillMaxWidth()
                 .height(28.dp)
                 .testTag("playback_scrubber")
-                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f) }
-                .pointerInput(Unit) {
+                .semantics {
+                    progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                    setProgress { targetValue ->
+                        val clamped = targetValue.coerceIn(0f, 1f)
+                        change(clamped)
+                        finish(clamped)
+                        true
+                    }
+                }
+                .pointerInput(isRtl) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
@@ -3332,7 +3404,8 @@ private fun PillSlider(
                         hitEdge = false
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val w = size.width.coerceAtLeast(1).toFloat()
-                        dragValue = (down.position.x / w).coerceIn(0f, 1f)
+                        val rawStart = down.position.x / w
+                        dragValue = (if (isRtl) 1f - rawStart else rawStart).coerceIn(0f, 1f)
                         lastHapticBucket = (dragValue * 20f).toInt()
                         change(dragValue)
 
@@ -3341,12 +3414,17 @@ private fun PillSlider(
                             val event = awaitPointerEvent()
                             val pt = event.changes.firstOrNull { it.id == down.id }
                                 ?: event.changes.firstOrNull()
-                                ?: break
+                                ?: run { cancelled = true; break }
+                            if (pt.isConsumed && !pt.pressed) {
+                                cancelled = true
+                                break
+                            }
                             if (!pt.pressed) {
                                 pt.consume()
                                 break
                             }
-                            val dx = pt.position.x - pt.previousPosition.x
+                            val rawDx = pt.position.x - pt.previousPosition.x
+                            val dx = if (isRtl) -rawDx else rawDx
                             val dy = abs(pt.position.y - startY)
                             val speed = when {
                                 dy > 180f -> { scrubMode = "Fine Scrubbing"; 0.25f }
@@ -3520,6 +3598,14 @@ private fun MorphTransportButton(
     )
     Box(
         modifier
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = description
+                onClick(label = description) {
+                    onClick()
+                    true
+                }
+            }
             .clip(RoundedCornerShape(radius))
             .background(bg)
             .pointerInput(Unit) {
@@ -4280,7 +4366,9 @@ private fun QueuePanel(
                 .fadingEdges(),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { idx, track ->
+            itemsIndexed(upNext, key = { _, t -> "${t.id}-${t.ytVideoId.orEmpty()}" }) { idx, track ->
+                val latestIdx by rememberUpdatedState(idx)
+                val latestLastIdx by rememberUpdatedState(upNext.lastIndex)
                 val haptic = LocalHapticFeedback.current
                 val density = LocalDensity.current
                 val dismissState = rememberSwipeToDismissBoxState(
@@ -4316,7 +4404,7 @@ private fun QueuePanel(
                         }
                     },
                 ) {
-                    var dragAccumPx by remember(idx, track.id) { mutableFloatStateOf(0f) }
+                    var dragAccumPx by remember(track.id) { mutableFloatStateOf(0f) }
                     val stepPx = with(density) { 52.dp.toPx() }
                     Row(
                         Modifier
@@ -4355,7 +4443,7 @@ private fun QueuePanel(
                             Modifier
                                 .size(38.dp)
                                 .clip(CircleShape)
-                                .pointerInput(idx, upNext.size) {
+                                .pointerInput(track.id) {
                                     detectDragGestures(
                                         onDragStart = { dragAccumPx = 0f },
                                         onDragEnd = { dragAccumPx = 0f },
@@ -4363,14 +4451,16 @@ private fun QueuePanel(
                                         onDrag = { change, dragAmount ->
                                             change.consume()
                                             dragAccumPx += dragAmount.y
-                                            if (dragAccumPx <= -stepPx && idx > 0) {
+                                            val curIdx = latestIdx
+                                            val curLast = latestLastIdx
+                                            if (dragAccumPx <= -stepPx && curIdx > 0) {
                                                 dragAccumPx = 0f
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onMoveItem(idx, idx - 1)
-                                            } else if (dragAccumPx >= stepPx && idx < upNext.lastIndex) {
+                                                onMoveItem(curIdx, curIdx - 1)
+                                            } else if (dragAccumPx >= stepPx && curIdx < curLast) {
                                                 dragAccumPx = 0f
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                onMoveItem(idx, idx + 1)
+                                                onMoveItem(curIdx, curIdx + 1)
                                             }
                                         },
                                     )
@@ -4450,11 +4540,13 @@ private fun ForceLightSystemBars() {
     DisposableEffect(Unit) {
         val window = (view.context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
+        val prevLightStatus = controller?.isAppearanceLightStatusBars ?: false
+        val prevLightNav = controller?.isAppearanceLightNavigationBars ?: false
         controller?.isAppearanceLightStatusBars = false
         controller?.isAppearanceLightNavigationBars = false
         onDispose {
-            controller?.isAppearanceLightStatusBars = false
-            controller?.isAppearanceLightNavigationBars = false
+            controller?.isAppearanceLightStatusBars = prevLightStatus
+            controller?.isAppearanceLightNavigationBars = prevLightNav
         }
     }
 }

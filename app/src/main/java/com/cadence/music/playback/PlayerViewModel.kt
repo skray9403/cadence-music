@@ -2322,6 +2322,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                             }
                         }
                         controller?.pause()
+                        runCatching { appleMusicDirectManager?.pause() }
+                        if (_uiState.value.nectarLink.activePeer != null) {
+                            runCatching { nectarLinkManager.sendRemoteCommand("pause") }
+                        }
                         _uiState.update { it.copy(isPlaying = false, sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
                     } finally {
                         CadencePlaybackBridge.onSetSleepFadeMultiplier?.invoke(1.0f)
@@ -2339,6 +2343,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
+        if (fromIndex == toIndex) return
         _uiState.update { st ->
             val cur = st.currentTrack
             if (cur?.ytVideoId != null && st.ytQueue.isNotEmpty()) {
@@ -2352,6 +2357,18 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     list.add(realTo, moved)
                     return@update st.copy(ytQueue = list)
                 }
+            } else if (cur != null && st.tracks.isNotEmpty()) {
+                val curIdx = st.tracks.indexOfFirst { it.id == cur.id }
+                val baseOffset = if (curIdx >= 0) curIdx + 1 else 0
+                val list = st.tracks.toMutableList()
+                val realFrom = baseOffset + fromIndex
+                val realTo = baseOffset + toIndex
+                if (realFrom in list.indices && realTo in list.indices) {
+                    val moved = list.removeAt(realFrom)
+                    list.add(realTo, moved)
+                    runCatching { controller?.moveMediaItem(realFrom, realTo) }
+                    return@update st.copy(tracks = list)
+                }
             }
             st
         }
@@ -2359,7 +2376,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun removeFromQueue(track: Track) {
         _uiState.update { st ->
-            st.copy(ytQueue = st.ytQueue.filterNot { it.id == track.id && it.ytVideoId == track.ytVideoId })
+            if (track.ytVideoId != null && st.ytQueue.any { it.ytVideoId == track.ytVideoId }) {
+                st.copy(ytQueue = st.ytQueue.filterNot { it.id == track.id && it.ytVideoId == track.ytVideoId })
+            } else {
+                val removeIdx = st.tracks.indexOfFirst { it.id == track.id }
+                if (removeIdx >= 0) {
+                    runCatching { controller?.removeMediaItem(removeIdx) }
+                    st.copy(tracks = st.tracks.filterNot { it.id == track.id })
+                } else {
+                    st
+                }
+            }
         }
     }
 

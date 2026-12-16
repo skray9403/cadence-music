@@ -37,13 +37,17 @@ class AppleMusicWebTokenProvider : DeveloperTokenProvider {
                 cached?.takeIf { !forceRefresh && it.expiresAt.isAfter(now.plusSeconds(90)) }
                     ?.let { return@withContext it }
 
-                val homepage = getText("$MUSIC_HOME/?l=en-US")
-                val assetPath = ASSET_PATH.find(homepage)?.groupValues?.getOrNull(1)
-                    ?: throw IllegalStateException("Apple Music did not publish its web JavaScript asset path.")
-                val assetUrl = if (assetPath.startsWith("http")) assetPath else "$MUSIC_HOME$assetPath"
-                val bundle = getText(assetUrl)
-                val jwt = TOKEN.find(bundle)?.groupValues?.getOrNull(1)
-                    ?: throw IllegalStateException("Could not locate the current Apple Music web token.")
+                val jwt = try {
+                    fetchFreshJwt()
+                } catch (io: java.io.IOException) {
+                    kotlinx.coroutines.delay(300L)
+                    try {
+                        fetchFreshJwt()
+                    } catch (retryError: java.io.IOException) {
+                        cached?.takeIf { it.expiresAt.isAfter(now) }?.let { return@withContext it }
+                        throw retryError
+                    }
+                }
 
                 val expiry = runCatching {
                     val payload = jwt.split('.')[1]
@@ -63,6 +67,16 @@ class AppleMusicWebTokenProvider : DeveloperTokenProvider {
 
     override fun invalidate() {
         cached = null
+    }
+
+    private fun fetchFreshJwt(): String {
+        val homepage = getText("$MUSIC_HOME/?l=en-US")
+        val assetPath = ASSET_PATH.find(homepage)?.groupValues?.getOrNull(1)
+            ?: throw IllegalStateException("Apple Music did not publish its web JavaScript asset path.")
+        val assetUrl = if (assetPath.startsWith("http")) assetPath else "$MUSIC_HOME$assetPath"
+        val bundle = getText(assetUrl)
+        return TOKEN.find(bundle)?.groupValues?.getOrNull(1)
+            ?: throw IllegalStateException("Could not locate the current Apple Music web token.")
     }
 
     private fun getText(url: String): String {
