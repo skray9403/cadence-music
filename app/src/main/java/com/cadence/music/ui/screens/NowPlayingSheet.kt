@@ -1199,13 +1199,12 @@ fun NowPlayingSheet(
                                 track = current,
                                 isFavorite = isFavorite,
                                 onFavorite = { onToggleFavorite(current.id) },
-                                onBackToPlayer = { mode = PanelMode.Artwork },
-                                artModifier = headerArt,
+                                artModifier = headerArt.clickable { mode = PanelMode.Artwork },
                             ) {
                                 CircleButton(
                                     icon = if (lyricsFull) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
                                     description = if (lyricsFull) "Show player controls" else "Hide controls for full-screen lyrics",
-                                    touchSize = 40.dp,
+                                    modifier = Modifier.size(40.dp),
                                     onClick = {
                                         lyricsFull = !lyricsFull
                                         lyricsTouchTick++
@@ -1214,7 +1213,7 @@ fun NowPlayingSheet(
                                 CircleButton(
                                     icon = Icons.Rounded.Mic,
                                     description = "Sing vocal reduction",
-                                    touchSize = 40.dp,
+                                    modifier = Modifier.size(40.dp),
                                     onClick = {
                                         lyricsTouchTick++
                                         showSingSlider = !showSingSlider
@@ -1225,7 +1224,7 @@ fun NowPlayingSheet(
                                     CircleButton(
                                         icon = Icons.Rounded.Tune,
                                         description = "Lyrics options",
-                                        touchSize = 40.dp,
+                                        modifier = Modifier.size(40.dp),
                                         onClick = {
                                             lyricsTouchTick++
                                             showLyricsMenu = true
@@ -3205,7 +3204,6 @@ private fun CompactHeader(
     isFavorite: Boolean,
     onFavorite: () -> Unit,
     artModifier: Modifier,
-    onBackToPlayer: (() -> Unit)? = null,
     extra: @Composable () -> Unit = {},
 ) {
     Row(
@@ -3214,59 +3212,45 @@ private fun CompactHeader(
             .padding(top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .then(
-                    if (onBackToPlayer != null) {
-                        Modifier.clickable(onClick = onBackToPlayer)
-                    } else {
-                        Modifier
-                    },
+        ArtworkThumb(
+            artUri = track.artUri,
+            paletteKey = track.paletteKey,
+            contentDescription = track.title,
+            shape = RoundedCornerShape(8.dp),
+            modifier = artModifier.size(48.dp),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                track.title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    letterSpacing = (-0.3).sp,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ArtworkThumb(
-                artUri = track.artUri,
-                paletteKey = track.paletteKey,
-                contentDescription = track.title,
-                shape = RoundedCornerShape(8.dp),
-                modifier = artModifier.size(48.dp),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
             )
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    track.title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp,
-                        letterSpacing = (-0.3).sp,
-                    ),
-                    color = Color.White,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
-                )
-                Text(
-                    track.artist,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        letterSpacing = (-0.2).sp,
-                    ),
-                    color = Dim,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
-                )
-            }
+            Text(
+                track.artist,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    letterSpacing = (-0.2).sp,
+                ),
+                color = Dim,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
+            )
         }
         Spacer(Modifier.width(6.dp))
         extra()
         CircleButton(
             icon = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             description = "Favorite",
-            touchSize = 40.dp,
+            modifier = Modifier.size(40.dp),
             onClick = onFavorite,
         )
     }
@@ -3277,12 +3261,11 @@ private fun CircleButton(
     icon: ImageVector,
     description: String,
     modifier: Modifier = Modifier,
-    touchSize: Dp = 48.dp,
     onClick: () -> Unit,
 ) {
     Box(
         modifier = modifier
-            .size(touchSize)
+            .size(48.dp)
             .tactilePress(0.88f)
             .clip(CircleShape)
             .clickable(onClick = onClick),
@@ -3290,7 +3273,7 @@ private fun CircleButton(
     ) {
         Box(
             Modifier
-                .size(if (touchSize < 44.dp) 34.dp else 36.dp)
+                .size(34.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.15f)),
             contentAlignment = Alignment.Center,
