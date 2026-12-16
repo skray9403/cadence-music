@@ -133,7 +133,7 @@ import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.Track
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.components.LiveEqualizerOverlay
-import com.cadence.music.ui.components.HomeShelvesSkeleton
+import androidx.compose.ui.geometry.Offset
 import com.cadence.music.ui.navigation.LibraryRoute
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -1298,5 +1298,127 @@ private fun MiniEqualizerBars(isPlaying: Boolean) {
                     .background(Color.White)
             )
         }
+    }
+}
+
+@Composable
+private fun rememberCadenceShimmerBrush(
+    baseColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    highlightColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+): Brush {
+    val transition = rememberInfiniteTransition(label = "cadence_shimmer")
+    val shift by transition.animateFloat(
+        initialValue = -320f,
+        targetValue = 960f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "cadence_shimmer_shift",
+    )
+    return Brush.linearGradient(
+        colors = listOf(baseColor, highlightColor, baseColor),
+        start = Offset(shift, 0f),
+        end = Offset(shift + 320f, 180f),
+    )
+}
+
+@Composable
+private fun HomeShelvesSkeleton(
+    cardSize: Dp = 156.dp,
+    modifier: Modifier = Modifier,
+) {
+    val brush = rememberCadenceShimmerBrush()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(132.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(brush),
+            )
+            repeat(3) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(brush),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.68f)
+                                .height(15.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(brush),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.42f)
+                                .height(12.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(brush),
+                        )
+                    }
+                }
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(
+                modifier = Modifier
+                    .width(164.dp)
+                    .height(22.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(brush),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                repeat(3) {
+                    Column(
+                        modifier = Modifier.width(cardSize),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(cardSize)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(brush),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.78f)
+                                .height(14.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(brush),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.52f)
+                                .height(11.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(brush),
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
     }
 }
