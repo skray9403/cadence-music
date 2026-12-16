@@ -1,4 +1,8 @@
 package com.cadence.music.ui.screens
+
+import com.cadence.music.catalog.AppleMusicMatcher
+
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.activity.compose.BackHandler
 
 import android.content.Intent
@@ -168,12 +172,7 @@ fun YtCollectionDetailScreen(
     }
     var sheetTrack by remember { mutableStateOf<Track?>(null) }
     var showArtistInfoSheet by remember { mutableStateOf(false) }
-    var upgradedLoaded by remember(detail.upgradedArtUri) { mutableStateOf(false) }
-    val upgradedAlpha by animateFloatAsState(
-        targetValue = if (upgradedLoaded && !detail.upgradedArtUri.isNullOrBlank()) 1f else 0f,
-        animationSpec = tween(360),
-        label = "upgradedArtFade",
-    )
+    var stableHeroPainter by remember(detail.browseId) { mutableStateOf<Painter?>(null) }
 
     val listState = rememberLazyListState()
     val scrollFraction by remember {
@@ -195,9 +194,7 @@ fun YtCollectionDetailScreen(
             contentPadding = PaddingValues(bottom = bottomInsetPadding + 68.dp),
         ) {
             item(key = "hero") {
-                val hasFullBleedHero = isArtist ||
-                    !detail.motionPosterUrl.isNullOrBlank() ||
-                    !detail.upgradedArtUri.isNullOrBlank()
+                val hasFullBleedHero = isArtist || !detail.motionPosterUrl.isNullOrBlank()
                 if (!hasFullBleedHero) {
                     // Apple Music static album/playlist layout: centered 1:1 floating square cover
                     // below the top bar so baked-in cover typography never collides with the status bar or title.
@@ -238,10 +235,15 @@ fun YtCollectionDetailScreen(
                                 .clip(coverShape)
                                 .background(palette.top),
                         ) {
-                            if (!detail.artUri.isNullOrBlank()) {
+                            val squareArt = detail.upgradedArtUri?.takeIf { it.isNotBlank() }
+                                ?: detail.artUri?.takeIf { it.isNotBlank() }
+                            if (squareArt != null) {
                                 AsyncImage(
-                                    model = detail.artUri,
+                                    model = squareArt,
                                     contentDescription = detail.title,
+                                    placeholder = stableHeroPainter,
+                                    error = stableHeroPainter,
+                                    onSuccess = { stableHeroPainter = it.painter },
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -319,25 +321,22 @@ fun YtCollectionDetailScreen(
                                 },
                             ),
                     ) {
-                    val primaryArt = detail.artUri?.takeIf { it.isNotBlank() }
-                    val upgradedArt = detail.upgradedArtUri?.takeIf { it.isNotBlank() && it != primaryArt }
-                    if (primaryArt != null || upgradedArt != null) {
-                        if (primaryArt != null) {
-                            AsyncImage(
-                                model = primaryArt,
-                                contentDescription = detail.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        if (upgradedArt != null) {
-                            AsyncImage(
-                                model = upgradedArt,
-                                contentDescription = detail.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
+                    val motionPreviewUrl = remember(detail.motionPosterUrl) {
+                        AppleMusicMatcher.cachedMotionPreviewUrl(detail.motionPosterUrl)
+                    }
+                    val heroArtUrl = motionPreviewUrl
+                        ?: detail.upgradedArtUri?.takeIf { it.isNotBlank() }
+                        ?: detail.artUri?.takeIf { it.isNotBlank() }
+                    if (heroArtUrl != null) {
+                        AsyncImage(
+                            model = heroArtUrl,
+                            contentDescription = detail.title,
+                            placeholder = stableHeroPainter,
+                            error = stableHeroPainter,
+                            onSuccess = { stableHeroPainter = it.painter },
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
                         Box(
                             Modifier
