@@ -1506,7 +1506,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         }.getOrNull()
                     } ?: return@launch
                     hit.toAppleCadenceTrack().copy(
-                        artUri = track.artUri ?: hit.artworkUrl?.replace("{w}", "1200")?.replace("{h}", "1200"),
+                        artUri = track.artUri ?: hit.artworkUrl(1200),
                         motionPosterUrl = track.motionPosterUrl,
                     )
                 }

@@ -2,7 +2,7 @@ package io.nectarcast.sdk
 
 /**
  * App-agnostic JNI bridge to the cross-platform Rust NectarCast v2 core (`libnectarcast.so`).
- * Drop `jniLibs/<abi>/libnectarcast.so` and `io/nectarcast/sdk/*.kt` into any Android app.
+ * Drop `jniLibs/<abi>/libnectarcast.so` and `io/nectarcast/sdk/` into any Android app.
  */
 object NectarCastJni {
     val isAvailable: Boolean by lazy {
