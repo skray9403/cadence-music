@@ -844,6 +844,13 @@ public fun com.cadence.music.ui.screens.YtCollectionDetailScreen(detail: com.cad
     - onTogglePin: STABLE (function type)
 
 @Composable
+public fun com.cadence.music.ui.theme.CadenceReactiveIndication.rememberUpdatedInstance(interactionSource: androidx.compose.foundation.interaction.InteractionSource): androidx.compose.foundation.IndicationInstance
+  skippable: false
+  restartable: false
+  params:
+    - interactionSource: STABLE (marked @Stable or @Immutable)
+
+@Composable
 public fun com.cadence.music.ui.theme.CadenceTheme(themeMode: com.cadence.music.model.AppThemeMode, darkTheme: kotlin.Boolean, accentSeed: androidx.compose.ui.graphics.Color?, content: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
