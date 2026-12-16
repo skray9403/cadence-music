@@ -7,7 +7,8 @@ import android.content.Intent
 import android.media.AudioManager
 import android.graphics.Matrix
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import kotlinx.coroutines.CancellationException
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -367,8 +368,19 @@ fun NowPlayingSheet(
             controller?.show(WindowInsetsCompat.Type.statusBars())
         }
     }
-    BackHandler(enabled = mode != PanelMode.Artwork) {
-        mode = PanelMode.Artwork
+    val panelBackProgress = remember { Animatable(0f) }
+    var panelBackSwipeDir by remember { mutableFloatStateOf(1f) }
+    PredictiveBackHandler(enabled = mode != PanelMode.Artwork) { backFlow ->
+        try {
+            backFlow.collect { event ->
+                panelBackSwipeDir = if (event.swipeEdge == 0) 1f else -1f
+                panelBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            mode = PanelMode.Artwork
+            panelBackProgress.snapTo(0f)
+        } catch (_: CancellationException) {
+            panelBackProgress.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f))
+        }
     }
 
     val topColor = palette.top
@@ -380,6 +392,17 @@ fun NowPlayingSheet(
         Box(
             containerModifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val p = panelBackProgress.value
+                    if (p > 0.001f && mode != PanelMode.Artwork) {
+                        val s = 1f - p * 0.06f
+                        scaleX = s
+                        scaleY = s
+                        translationX = panelBackSwipeDir * p * 18.dp.toPx()
+                        shape = RoundedCornerShape(p * 24.dp.toPx())
+                        clip = true
+                    }
+                }
                 .testTag("now_playing_sheet")
                 .background(palette.bottom)
                 .pointerInput(mode) {

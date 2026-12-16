@@ -1,5 +1,8 @@
 package com.cadence.music.ui.theme
 
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.runtime.CompositionLocalProvider
+
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
@@ -272,7 +275,11 @@ fun CadenceTheme(
             motionScheme = motionTokens,
             shapes = CadenceShapes,
             typography = CadenceTypography,
-            content = content,
-        )
+        ) {
+            CompositionLocalProvider(
+                LocalIndication provides CadenceReactiveIndication,
+                content = content,
+            )
+        }
     }
 }

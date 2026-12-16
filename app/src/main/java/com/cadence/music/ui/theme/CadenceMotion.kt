@@ -1,9 +1,24 @@
 package com.cadence.music.ui.theme
 
+import androidx.compose.ui.node.DrawModifierNode
+
+import androidx.compose.ui.node.DelegatableNode
+
+import androidx.compose.ui.graphics.drawscope.scale
+
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+
+import androidx.compose.foundation.interaction.PressInteraction
+
+import androidx.compose.foundation.interaction.InteractionSource
+
+import androidx.compose.foundation.IndicationNodeFactory
+
 import android.provider.Settings
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
@@ -345,8 +360,9 @@ fun PredictiveBackContainer(
                 progress.snapTo(event.progress.coerceIn(0f, 1f))
             }
             onBack()
+            progress.snapTo(0f)
         } catch (_: CancellationException) {
-            progress.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f))
+            progress.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f))
         }
     }
 
@@ -516,3 +532,67 @@ fun ambientLightSaturationFilter(isDarkTheme: Boolean): ColorFilter =
             setToSaturation(if (isDarkTheme) 0.74f else 1.04f)
         }
     )
+
+
+/**
+ * Global M3 Expressive reactive indication: applies a subtle GPU spring-scale compression
+ * and tonal press wash to every clickable element across the app without layout invalidation.
+ */
+object CadenceReactiveIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode =
+        CadenceReactiveIndicationNode(interactionSource)
+
+    override fun hashCode(): Int = -1
+    override fun equals(other: Any?): Boolean = other === this
+}
+
+private class CadenceReactiveIndicationNode(
+    private val interactionSource: InteractionSource,
+) : Modifier.Node(),
+    DrawModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private val pressScale = Animatable(1f)
+    private val pressAlpha = Animatable(0f)
+
+    override fun onAttach() {
+        coroutineScope.launch {
+            interactionSource.interactions.collect { interaction ->
+                val reduced = runCatching { currentValueOf(LocalCadenceMotion).reducedMotion }.getOrDefault(false)
+                val scaleSpec: SpringSpec<Float> = if (reduced) {
+                    spring(dampingRatio = 1f, stiffness = 4000f)
+                } else {
+                    spring(dampingRatio = 0.62f, stiffness = 920f)
+                }
+                when (interaction) {
+                    is PressInteraction.Press -> {
+                        launch { pressScale.animateTo(0.968f, scaleSpec) }
+                        launch { pressAlpha.animateTo(0.09f, spring(dampingRatio = 1f, stiffness = 1400f)) }
+                    }
+                    is PressInteraction.Release, is PressInteraction.Cancel -> {
+                        launch { pressScale.animateTo(1f, scaleSpec) }
+                        launch { pressAlpha.animateTo(0f, spring(dampingRatio = 1f, stiffness = 700f)) }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun ContentDrawScope.draw() {
+        val s = pressScale.value
+        val a = pressAlpha.value
+        if (s != 1f) {
+            scale(scaleX = s, scaleY = s) {
+                this@draw.drawContent()
+                if (a > 0.002f) {
+                    drawRect(color = Color.White.copy(alpha = a))
+                }
+            }
+        } else {
+            drawContent()
+            if (a > 0.002f) {
+                drawRect(color = Color.White.copy(alpha = a))
+            }
+        }
+    }
+}

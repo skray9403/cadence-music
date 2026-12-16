@@ -378,7 +378,6 @@ fun CadenceRoot(
         color = MaterialTheme.colorScheme.surface,
     ) {
         if (isExpandedWidth) {
-            BackHandler(enabled = isLandscapeExpanded) { isLandscapeExpanded = false }
             Box(modifier = Modifier.fillMaxSize()) {
                 Row(modifier = Modifier.fillMaxSize()) {
                     NavigationRail(
@@ -618,11 +617,22 @@ fun CadenceRoot(
             val miniCornerPx = with(density) { 30.dp.toPx() }
             val dragSpanPx = with(density) { 460.dp.toPx() }
 
-            // Back from Albums tab returns smoothly to Library instead of exiting the app
-            BackHandler(
+            // Predictive Back from Library tab previews smooth return to Home
+            val libraryBackProgress = remember { Animatable(0f) }
+            var libraryBackSwipeDir by remember { mutableFloatStateOf(1f) }
+            PredictiveBackHandler(
                 enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && uiState.activeYtCollection == null && !isPlayerExpanded,
-            ) {
-                scope.launch { pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial()) }
+            ) { backFlow ->
+                try {
+                    backFlow.collect { event ->
+                        libraryBackSwipeDir = if (event.swipeEdge == 0) 1f else -1f
+                        libraryBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                    }
+                    pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial())
+                    libraryBackProgress.snapTo(0f)
+                } catch (_: CancellationException) {
+                    libraryBackProgress.animateTo(0f, spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 520f))
+                }
             }
 
             // Predictive Back peels the full-screen player straight back into the miniplayer pill!
@@ -670,9 +680,18 @@ fun CadenceRoot(
                         .fillMaxSize()
                         .then(if (bgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier)
                         .graphicsLayer {
-                            // Keep underlying screen stationary like Laya so the eye tracks only the hero artwork + backdrop dissolve
-                            scaleX = 1f
-                            scaleY = 1f
+                            val p = libraryBackProgress.value
+                            if (p > 0.001f && pagerState.currentPage == 1) {
+                                val s = 1f - p * 0.07f
+                                scaleX = s
+                                scaleY = s
+                                translationX = libraryBackSwipeDir * p * 22.dp.toPx()
+                                shape = RoundedCornerShape(p * 26.dp.toPx())
+                                clip = true
+                            } else {
+                                scaleX = 1f
+                                scaleY = 1f
+                            }
                         },
                     userScrollEnabled = false,
                 ) { page ->

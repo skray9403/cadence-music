@@ -28,7 +28,13 @@ import com.cadence.music.applemusic.AppleMusicConnectPanel
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -94,6 +100,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -160,8 +167,22 @@ fun SettingsScreen(
     val activePage = remember(activePageName) {
         runCatching { SettingsSubPage.valueOf(activePageName) }.getOrDefault(SettingsSubPage.HUB)
     }
-    BackHandler(enabled = activePage != SettingsSubPage.HUB) {
-        activePageName = SettingsSubPage.HUB.name
+    val subPageBackProgress = remember { Animatable(0f) }
+    var subPageSwipeDir by remember { mutableFloatStateOf(1f) }
+    val subPageDensity = LocalDensity.current
+    val subPageMaxCornerPx = with(subPageDensity) { 28.dp.toPx() }
+    val subPageMaxShiftPx = with(subPageDensity) { 24.dp.toPx() }
+    PredictiveBackHandler(enabled = activePage != SettingsSubPage.HUB) { backFlow ->
+        try {
+            backFlow.collect { event ->
+                subPageSwipeDir = if (event.swipeEdge == 0) 1f else -1f
+                subPageBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            activePageName = SettingsSubPage.HUB.name
+            subPageBackProgress.snapTo(0f)
+        } catch (_: CancellationException) {
+            subPageBackProgress.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f))
+        }
     }
 
     val isOnWifi = remember(context) {
@@ -228,7 +249,19 @@ fun SettingsScreen(
             (enterSlide + fadeIn(settingsMotion.fastEffects())) togetherWith
                 (exitSlide + fadeOut(settingsMotion.fastEffects()))
         },
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val p = subPageBackProgress.value
+                if (p > 0.001f) {
+                    val s = 1f - p * 0.08f
+                    scaleX = s
+                    scaleY = s
+                    translationX = subPageSwipeDir * p * subPageMaxShiftPx
+                    shape = RoundedCornerShape(p * subPageMaxCornerPx)
+                    clip = true
+                }
+            },
         label = "settingsSubPage",
     ) { currentPage ->
     @Suppress("NAME_SHADOWING")
