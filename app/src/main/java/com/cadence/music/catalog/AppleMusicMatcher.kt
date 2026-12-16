@@ -37,7 +37,30 @@ object AppleMusicMatcher {
     private val collectionCache = LruCache<String, AppleCollectionMatch>(128)
     private val cache = LruCache<String, AppleMusicMatch>(256)
     private val motionCache = LruCache<String, String>(128)
+    private val motionPreviewCache = ConcurrentHashMap<String, String>()
+    private val motionBgColorCache = ConcurrentHashMap<String, String>()
     private const val NO_MOTION = "__NONE__"
+
+    fun cachedMotionPreviewUrl(motionPosterUrl: String?): String? =
+        motionPosterUrl?.takeIf { it.isNotBlank() }?.let { motionPreviewCache[it] }
+
+    fun cachedMotionBgColorHex(motionPosterUrl: String?): String? =
+        motionPosterUrl?.takeIf { it.isNotBlank() }?.let { motionBgColorCache[it] }
+
+    private fun cacheMotionPreviewMetadata(node: JSONObject?, videoUrl: String) {
+        val pf = node?.optJSONObject("previewFrame") ?: return
+        pf.optString("url")
+            .takeIf { it.startsWith("http") }
+            ?.replace("{w}", "1080")
+            ?.replace("{h}", "1440")
+            ?.replace("{f}", "jpg")
+            ?.let { motionPreviewCache[videoUrl] = it }
+        pf.optString("bgColor")
+            .trim()
+            .removePrefix("#")
+            .takeIf { it.length == 6 && it.all { c -> c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F' } }
+            ?.let { motionBgColorCache[videoUrl] = it }
+    }
     private val diskArtCache = ConcurrentHashMap<String, String>()
     private val missedArtKeys = ConcurrentHashMap.newKeySet<String>()
     @Volatile
@@ -247,9 +270,10 @@ object AppleMusicMatcher {
 
         val rawItems = mutableListOf<JSONObject>()
         val seenTrackIds = HashSet<Long>()
-        fun fetchCandidates(q: String, limit: Int) {
+        fun fetchCandidates(q: String, limit: Int, country: String = "IN") {
             val encoded = URLEncoder.encode(q, "UTF-8")
-            val url = "https://itunes.apple.com/search?term=$encoded&media=music&entity=song&limit=$limit"
+            val countryParam = if (country.isNotBlank()) "&country=$country" else ""
+            val url = "https://itunes.apple.com/search?term=$encoded$countryParam&media=music&entity=song&limit=$limit"
             val body = httpGet(url) ?: return
             val arr = runCatching { JSONObject(body).optJSONArray("results") }.getOrNull() ?: return
             for (i in 0 until arr.length()) {
@@ -264,6 +288,9 @@ object AppleMusicMatcher {
         fetchCandidates(canonQuery, 8)
         if (!canonQuery.equals(query, ignoreCase = true)) {
             fetchCandidates(query, 6)
+        }
+        if (rawItems.isEmpty()) {
+            fetchCandidates(canonQuery, 8, country = "")
         }
         if (rawItems.isEmpty()) return@withContext null
 
@@ -297,10 +324,11 @@ object AppleMusicMatcher {
 
             if (track.durationMs > 0L && durMs > 0L) {
                 val diffSec = abs(track.durationMs - durMs) / 1000L
+                val exactTitleMatch = (tl == cl || tCanon == cl)
                 when {
                     diffSec <= 4 -> score += 20
                     diffSec <= 10 -> score += 10
-                    diffSec > 35 -> score -= 25
+                    diffSec > 35 -> score -= if (exactTitleMatch) 5 else 25
                 }
             }
 
@@ -575,7 +603,10 @@ object AppleMusicMatcher {
                         ?.optJSONObject("editorialVideo")
                     listOf("motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1")
                         .firstNotNullOfOrNull { k ->
-                            ev?.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+                            val node = ev?.optJSONObject(k)
+                            val v = node?.optString("video")?.takeIf { it.startsWith("http") }
+                            if (v != null) cacheMotionPreviewMetadata(node, v)
+                            v
                         }
                 }.getOrNull()
                 if (!videoUrl.isNullOrBlank()) {
@@ -594,6 +625,20 @@ object AppleMusicMatcher {
             ?: tallM3u8Regex.find(html)?.value
 
         val unescaped = found?.replace("\\/", "/")?.replace("\\u002F", "/")
+        if (!unescaped.isNullOrBlank()) {
+            val blockMatch = Regex("""motion(?:DetailTall|TallVideo3x4)"\s*:\s*\{([\s\S]{0,1400}?)"video""").find(html)?.groupValues?.getOrNull(1)
+            if (!blockMatch.isNullOrBlank()) {
+                Regex("""bgColor"\s*:\s*"([0-9a-fA-F]{6})""").find(blockMatch)?.groupValues?.getOrNull(1)
+                    ?.let { motionBgColorCache[unescaped] = it }
+                Regex("""url"\s*:\s*"(https://[^"]+?\{w\}x\{h\}[^"]+)""").find(blockMatch)?.groupValues?.getOrNull(1)
+                    ?.replace("\\/", "/")
+                    ?.replace("\\u002F", "/")
+                    ?.replace("{w}", "1080")
+                    ?.replace("{h}", "1440")
+                    ?.replace("{f}", "jpg")
+                    ?.let { motionPreviewCache[unescaped] = it }
+            }
+        }
         motionCache.put(albumUrl, unescaped ?: NO_MOTION)
         return unescaped
     }
@@ -656,7 +701,10 @@ object AppleMusicMatcher {
                 ?.optJSONObject("editorialVideo")
             listOf("motionDetailTall", "motionTallVideo3x4", "motionDetailSquare", "motionSquareVideo1x1")
                 .firstNotNullOfOrNull { k ->
-                    ev?.optJSONObject(k)?.optString("video")?.takeIf { it.startsWith("http") }
+                    val node = ev?.optJSONObject(k)
+                    val v = node?.optString("video")?.takeIf { it.startsWith("http") }
+                    if (v != null) cacheMotionPreviewMetadata(node, v)
+                    v
                 }
         }.getOrNull()
         motionCache.put(cacheKey, videoUrl ?: NO_MOTION)

@@ -1199,16 +1199,26 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 if (losslessHit != null) {
                     playTrackInternal(track, allowAppleAuto = false)
                 } else {
-                    val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
-                    val primaryArtist = track.artist.substringBefore(",").substringBefore("·").trim()
+                    val canonTitle = AppleMusicMatcher.canonicalTitle(track.title)
+                    val canonLower = canonTitle.lowercase().trim()
+                    val artistTokens = track.artist
+                        .split(",", "·", "&", "feat.", "ft.", ignoreCase = true)
+                        .map { it.trim().lowercase() }
+                        .filter { it.length >= 2 }
+                    val primaryArtist = artistTokens.firstOrNull().orEmpty()
+                    fun matchesSong(song: com.druware.musickit.MusicSong): Boolean {
+                        val tNorm = AppleMusicMatcher.canonicalTitle(song.title).lowercase().trim()
+                        val aNorm = song.artistName.lowercase().trim()
+                        val titleOk = tNorm == canonLower || tNorm.contains(canonLower) || canonLower.contains(tNorm)
+                        val artistOk = artistTokens.isEmpty() || artistTokens.any { tok -> aNorm.contains(tok) || tok.contains(aNorm) }
+                        return titleOk && artistOk
+                    }
                     val appleCandidate = runCatching {
-                        manager.searchCatalogSongs("$cleanTitle $primaryArtist".trim(), 3)
-                            .firstOrNull { song ->
-                                val tNorm = AppleMusicMatcher.cleanTitle(song.title).lowercase().trim()
-                                val aNorm = song.artistName.lowercase().trim()
-                                (tNorm.contains(cleanTitle.lowercase().trim()) || cleanTitle.lowercase().trim().contains(tNorm)) &&
-                                    (primaryArtist.isBlank() || aNorm.contains(primaryArtist.lowercase()) || primaryArtist.lowercase().contains(aNorm))
-                            }
+                        val primaryHits = manager.searchCatalogSongs("$canonTitle $primaryArtist".trim(), 8)
+                        primaryHits.firstOrNull(::matchesSong)
+                            ?: if (primaryArtist.isNotBlank()) {
+                                manager.searchCatalogSongs(canonTitle, 6).firstOrNull(::matchesSong)
+                            } else null
                     }.getOrNull()
                     if (appleCandidate != null) {
                         val appleTrack = appleCandidate.toAppleCadenceTrack().copy(

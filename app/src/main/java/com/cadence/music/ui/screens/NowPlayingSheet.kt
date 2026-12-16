@@ -1,5 +1,7 @@
 package com.cadence.music.ui.screens
 
+import com.cadence.music.catalog.AppleMusicMatcher
+
 import android.app.Activity
 import android.content.Intent
 import android.media.AudioManager
@@ -2539,34 +2541,47 @@ private fun FullBleedArtwork(
     var lastBgPainter by remember { mutableStateOf<Painter?>(null) }
     var lastFgPainter by remember { mutableStateOf<Painter?>(null) }
 
-    Box(Modifier.fillMaxSize().background(palette.bottom)) {
-        AsyncImage(
-            model = backdrop,
-            contentDescription = null,
-            placeholder = lastBgPainter,
-            error = lastBgPainter,
-            onSuccess = { lastBgPainter = it.painter },
-            contentScale = ContentScale.FillWidth,
-            alignment = Alignment.TopCenter,
-            filterQuality = FilterQuality.High,
-            modifier = Modifier.fillMaxSize(),
-        )
-        val isMotionHero = !motionPosterUrl.isNullOrBlank()
+    val isMotionHero = !motionPosterUrl.isNullOrBlank()
+    val motionPreviewUrl = remember(motionPosterUrl) {
+        AppleMusicMatcher.cachedMotionPreviewUrl(motionPosterUrl)
+    }
+    val motionBgColor = remember(motionPosterUrl) {
+        AppleMusicMatcher.cachedMotionBgColorHex(motionPosterUrl)?.let { hex ->
+            runCatching { Color(android.graphics.Color.parseColor("#$hex")) }.getOrNull()
+        }
+    }
+    val effectiveBottomColor = if (isMotionHero && motionBgColor != null) motionBgColor else palette.bottom
+
+    Box(Modifier.fillMaxSize().background(effectiveBottomColor)) {
+        if (!isMotionHero || motionBgColor == null) {
+            AsyncImage(
+                model = backdrop,
+                contentDescription = null,
+                placeholder = lastBgPainter,
+                error = lastBgPainter,
+                onSuccess = { lastBgPainter = it.painter },
+                contentScale = ContentScale.FillWidth,
+                alignment = Alignment.TopCenter,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         AgslFluidNowPlayingBackdrop(
-            topColor = if (isMotionHero) palette.bottom else palette.top,
-            bottomColor = palette.bottom,
-            accentColor = if (isMotionHero) palette.bottom else palette.tint,
+            topColor = if (isMotionHero) effectiveBottomColor else palette.top,
+            bottomColor = effectiveBottomColor,
+            accentColor = if (isMotionHero) effectiveBottomColor else palette.tint,
             isPlaying = isPlaying,
             animateMotion = breathingBackdropEnabled && !isMotionHero,
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = if (isMotionHero) 0.56f else if (breathingBackdropEnabled) 0.76f else 0.48f },
+                .graphicsLayer { alpha = if (isMotionHero) 0.48f else if (breathingBackdropEnabled) 0.76f else 0.48f },
         )
 
         if (!motionPosterUrl.isNullOrBlank()) {
-            val fgRequest = remember(data) {
+            val fgData: Any = motionPreviewUrl ?: data
+            val fgRequest = remember(fgData) {
                 ImageRequest.Builder(context)
-                    .data(data)
+                    .data(fgData)
                     .size(1080)
                     .transformations(TrimBlackBarsTransformation())
                     .crossfade(true)
@@ -2643,8 +2658,8 @@ private fun FullBleedArtwork(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
                         0.52f to Color.Transparent,
-                        0.76f to palette.bottom.copy(alpha = 0.26f),
-                        1f to palette.bottom.copy(alpha = 0.44f),
+                        0.76f to effectiveBottomColor.copy(alpha = 0.26f),
+                        1f to effectiveBottomColor.copy(alpha = 0.44f),
                     ),
                 ),
         )
