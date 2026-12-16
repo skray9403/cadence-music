@@ -350,8 +350,8 @@ fun PredictiveBackContainer(
     var swipeDir by remember { mutableFloatStateOf(1f) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val maxCornerPx = with(density) { 28.dp.toPx() }
-    val maxShiftPx = with(density) { 24.dp.toPx() }
+    val maxCornerPx = with(density) { CadenceTokens.PredictiveBackCorner.toPx() }
+    val maxShiftPx = with(density) { CadenceTokens.PredictiveBackShift.toPx() }
 
     PredictiveBackHandler(enabled = enabled) { backFlow ->
         try {
@@ -362,7 +362,7 @@ fun PredictiveBackContainer(
             onBack()
             progress.snapTo(0f)
         } catch (_: CancellationException) {
-            progress.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f))
+            progress.animateTo(0f, CadenceTokens.PredictiveBackCancelSpring)
         }
     }
 
@@ -372,7 +372,7 @@ fun PredictiveBackContainer(
             .graphicsLayer {
                 val p = progress.value
                 if (p > 0.001f) {
-                    val s = 1f - p * 0.09f
+                    val s = 1f - p * CadenceTokens.PredictiveBackScaleDelta
                     scaleX = s
                     scaleY = s
                     translationX = swipeDir * p * maxShiftPx
@@ -391,8 +391,8 @@ fun PredictiveBackContainer(
 fun m3eSegmentedItemShape(
     index: Int,
     count: Int,
-    outer: Dp = 20.dp,
-    inner: Dp = 6.dp,
+    outer: Dp = CadenceTokens.SegmentedOuterCorner,
+    inner: Dp = CadenceTokens.SegmentedInnerCorner,
 ): RoundedCornerShape {
     val top = if (index == 0) outer else inner
     val bottom = if (index >= count - 1) outer else inner
@@ -538,6 +538,42 @@ fun ambientLightSaturationFilter(isDarkTheme: Boolean): ColorFilter =
  * Global M3 Expressive reactive indication: applies a subtle GPU spring-scale compression
  * and tonal press wash to every clickable element across the app without layout invalidation.
  */
+
+/**
+ * Central reusable design, list/card geometry, and motion tokens shared across all screens.
+ */
+object CadenceTokens {
+    // List & M3 Expressive segmented card geometry
+    val ListHorizontalInset: Dp = 16.dp
+    val SegmentedOuterCorner: Dp = 20.dp
+    val SegmentedInnerCorner: Dp = 6.dp
+    val SegmentedGap: Dp = 2.dp
+    val CompactRowVerticalPadding: Dp = 6.dp
+    val CompactRowStartPadding: Dp = 14.dp
+    val CompactRowEndPadding: Dp = 4.dp
+    val CompactRowActionSize: Dp = 36.dp
+    val AlbumCoverCorner: Dp = 12.dp
+    val ArtistThumbSize: Dp = 42.dp
+    val VideoCardCorner: Dp = 14.dp
+
+    // Reactive press & spring motion
+    const val PressScale: Float = 0.968f
+    const val PressAlpha: Float = 0.09f
+    val PressSpring: SpringSpec<Float> = spring(dampingRatio = 0.62f, stiffness = 920f)
+    val ReducedSpring: SpringSpec<Float> = spring(dampingRatio = 1f, stiffness = 4000f)
+    val SheetNoBounceSpring: SpringSpec<Float> = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 420f)
+    val PredictiveBackCancelSpring: SpringSpec<Float> = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f)
+
+    // Predictive back gesture transform tokens
+    const val PredictiveBackScaleDelta: Float = 0.08f
+    val PredictiveBackCorner: Dp = 28.dp
+    val PredictiveBackShift: Dp = 24.dp
+
+    // Horizontal immersive video + lyrics split
+    const val ImmersiveVideoWidthFraction: Float = 0.62f
+    const val ImmersiveLyricsWidthFraction: Float = 0.46f
+}
+
 object CadenceReactiveIndication : IndicationNodeFactory {
     override fun create(interactionSource: InteractionSource): DelegatableNode =
         CadenceReactiveIndicationNode(interactionSource)
@@ -560,14 +596,14 @@ private class CadenceReactiveIndicationNode(
             interactionSource.interactions.collect { interaction ->
                 val reduced = runCatching { currentValueOf(LocalCadenceMotion).reducedMotion }.getOrDefault(false)
                 val scaleSpec: SpringSpec<Float> = if (reduced) {
-                    spring(dampingRatio = 1f, stiffness = 4000f)
+                    CadenceTokens.ReducedSpring
                 } else {
-                    spring(dampingRatio = 0.62f, stiffness = 920f)
+                    CadenceTokens.PressSpring
                 }
                 when (interaction) {
                     is PressInteraction.Press -> {
-                        launch { pressScale.animateTo(0.968f, scaleSpec) }
-                        launch { pressAlpha.animateTo(0.09f, spring(dampingRatio = 1f, stiffness = 1400f)) }
+                        launch { pressScale.animateTo(CadenceTokens.PressScale, scaleSpec) }
+                        launch { pressAlpha.animateTo(CadenceTokens.PressAlpha, spring(dampingRatio = 1f, stiffness = 1400f)) }
                     }
                     is PressInteraction.Release, is PressInteraction.Cancel -> {
                         launch { pressScale.animateTo(1f, scaleSpec) }

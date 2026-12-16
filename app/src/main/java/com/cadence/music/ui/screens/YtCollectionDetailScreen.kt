@@ -1,5 +1,8 @@
 package com.cadence.music.ui.screens
 
+import com.cadence.music.ui.theme.CadenceTokens
+import com.cadence.music.ui.theme.m3eSegmentedItemShape
+
 import com.cadence.music.catalog.AppleMusicMatcher
 
 import androidx.compose.ui.graphics.painter.Painter
@@ -548,7 +551,7 @@ fun YtCollectionDetailScreen(
                                 restCorner = 18.dp,
                                 pressedCorner = 10.dp,
                                 containerColor = Color.White.copy(alpha = 0.14f),
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.size(CadenceTokens.CompactRowActionSize),
                             ) {
                                 Icon(Icons.Rounded.ChevronRight, null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(22.dp))
                             }
@@ -782,22 +785,16 @@ fun YtCollectionDetailScreen(
                 key = { idx, t -> "${t.id}_$idx" },
             ) { index, track ->
                 val isActive = track.id == activeTrackId
-                val totalTracks = displayTracks.size
-                val rowShape = when {
-                    totalTracks <= 1 -> RoundedCornerShape(20.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                    index == totalTracks - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp)
-                    else -> RoundedCornerShape(6.dp)
-                }
+                val rowShape = m3eSegmentedItemShape(index = index, count = displayTracks.size)
                 val rowBg = if (isActive) actionCirclePressed else actionCircleBg
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = if (index > 0) 2.dp else 0.dp,
+                            start = CadenceTokens.ListHorizontalInset,
+                            end = CadenceTokens.ListHorizontalInset,
+                            top = if (index > 0) CadenceTokens.SegmentedGap else 0.dp,
                         ),
                 ) {
                     Row(
@@ -808,10 +805,10 @@ fun YtCollectionDetailScreen(
                             .background(rowBg)
                             .clickable { onPlayTracks(detail.tracks, track) }
                             .padding(
-                                start = 14.dp,
-                                end = 4.dp,
-                                top = 6.dp,
-                                bottom = 6.dp,
+                                start = CadenceTokens.CompactRowStartPadding,
+                                end = CadenceTokens.CompactRowEndPadding,
+                                top = CadenceTokens.CompactRowVerticalPadding,
+                                bottom = CadenceTokens.CompactRowVerticalPadding,
                             ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -821,7 +818,7 @@ fun YtCollectionDetailScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(CadenceTokens.ArtistThumbSize)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(actionCircleBg),
                             )

@@ -1,4 +1,6 @@
 package com.cadence.music.ui.screens
+
+import com.cadence.music.ui.theme.CadenceTokens
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
 import android.os.Build
 import androidx.compose.foundation.layout.WindowInsets
@@ -33,7 +35,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
@@ -170,8 +171,8 @@ fun SettingsScreen(
     val subPageBackProgress = remember { Animatable(0f) }
     var subPageSwipeDir by remember { mutableFloatStateOf(1f) }
     val subPageDensity = LocalDensity.current
-    val subPageMaxCornerPx = with(subPageDensity) { 28.dp.toPx() }
-    val subPageMaxShiftPx = with(subPageDensity) { 24.dp.toPx() }
+    val subPageMaxCornerPx = with(subPageDensity) { CadenceTokens.PredictiveBackCorner.toPx() }
+    val subPageMaxShiftPx = with(subPageDensity) { CadenceTokens.PredictiveBackShift.toPx() }
     PredictiveBackHandler(enabled = activePage != SettingsSubPage.HUB) { backFlow ->
         try {
             backFlow.collect { event ->
@@ -181,7 +182,7 @@ fun SettingsScreen(
             activePageName = SettingsSubPage.HUB.name
             subPageBackProgress.snapTo(0f)
         } catch (_: CancellationException) {
-            subPageBackProgress.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f))
+            subPageBackProgress.animateTo(0f, CadenceTokens.PredictiveBackCancelSpring)
         }
     }
 
@@ -254,7 +255,7 @@ fun SettingsScreen(
             .graphicsLayer {
                 val p = subPageBackProgress.value
                 if (p > 0.001f) {
-                    val s = 1f - p * 0.08f
+                    val s = 1f - p * CadenceTokens.PredictiveBackScaleDelta
                     scaleX = s
                     scaleY = s
                     translationX = subPageSwipeDir * p * subPageMaxShiftPx

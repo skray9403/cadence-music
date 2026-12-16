@@ -1,4 +1,6 @@
 package com.cadence.music.ui
+
+import com.cadence.music.ui.theme.CadenceTokens
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.foundation.shape.CircleShape
@@ -225,7 +227,7 @@ fun CadenceRoot(
             CadencePlaybackBridge.onCollapseLandscapeSidePane = null
         }
     }
-    val sheetSpring = remember { spring<Float>(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 420f) }
+    val sheetSpring = remember { CadenceTokens.SheetNoBounceSpring }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
     var expandedArtBounds by remember { mutableStateOf(Rect.Zero) }
@@ -631,7 +633,7 @@ fun CadenceRoot(
                     pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial())
                     libraryBackProgress.snapTo(0f)
                 } catch (_: CancellationException) {
-                    libraryBackProgress.animateTo(0f, spring(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 520f))
+                    libraryBackProgress.animateTo(0f, CadenceTokens.PredictiveBackCancelSpring)
                 }
             }
 
@@ -1078,7 +1080,7 @@ fun CadenceRoot(
                         val top = rootBounds.height * 0.14f
                         Rect(left, top, left + side, top + side)
                     }
-                    val endCornerDp = if (hasMotionHero) 0.dp else 12.dp
+                    val endCornerDp = if (hasMotionHero) 0.dp else CadenceTokens.AlbumCoverCorner
                     val flyW = with(density) { localEnd.width.coerceAtLeast(1f).toDp() }
                     val flyH = with(density) { localEnd.height.coerceAtLeast(1f).toDp() }
                     Box(

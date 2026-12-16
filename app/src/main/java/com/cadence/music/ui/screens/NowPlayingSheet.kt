@@ -1,5 +1,7 @@
 package com.cadence.music.ui.screens
 
+import com.cadence.music.ui.theme.CadenceTokens
+
 import com.cadence.music.catalog.AppleMusicMatcher
 
 import android.app.Activity
@@ -379,7 +381,7 @@ fun NowPlayingSheet(
             mode = PanelMode.Artwork
             panelBackProgress.snapTo(0f)
         } catch (_: CancellationException) {
-            panelBackProgress.animateTo(0f, spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 520f))
+            panelBackProgress.animateTo(0f, CadenceTokens.PredictiveBackCancelSpring)
         }
     }
 
@@ -1616,6 +1618,9 @@ fun NowPlayingSheet(
                                         val (videoUrl, ua) = pair
                                         var mvReady by remember(videoUrl) { mutableStateOf(false) }
                                         var isFullscreen by remember(videoUrl) { mutableStateOf(false) }
+                                        var isImmersiveSplit by remember(videoUrl) { mutableStateOf(false) }
+                                        val isHorizontal = isLandscapeFullscreen ||
+                                            LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                                         val mvAlpha by animateFloatAsState(if (mvReady) 1f else 0f, tween(280), label = "mvAlpha")
                                         val videoPlayer = remember(videoUrl) {
                                             val factory = DefaultHttpDataSource.Factory()
@@ -1659,11 +1664,11 @@ fun NowPlayingSheet(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .aspectRatio(16f / 9f)
-                                                .clip(RoundedCornerShape(14.dp))
+                                                .clip(RoundedCornerShape(CadenceTokens.VideoCardCorner))
                                                 .background(Color.Black.copy(alpha = 0.28f)),
                                             contentAlignment = Alignment.Center,
                                         ) {
-                                            if (!isFullscreen) {
+                                            if (!isFullscreen && !isImmersiveSplit) {
                                                 AndroidView(
                                                     factory = { ctx ->
                                                         (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
@@ -1709,22 +1714,57 @@ fun NowPlayingSheet(
                                                 )
                                             }
                                             if (mvReady) {
-                                                Box(
+                                                Row(
                                                     modifier = Modifier
                                                         .align(Alignment.BottomEnd)
-                                                        .padding(8.dp)
-                                                        .size(34.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color.Black.copy(alpha = 0.56f))
-                                                        .clickable { isFullscreen = true },
-                                                    contentAlignment = Alignment.Center,
+                                                        .padding(8.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
                                                 ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.OpenInFull,
-                                                        contentDescription = "Fullscreen video",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(18.dp),
-                                                    )
+                                                    if (isHorizontal) {
+                                                        Surface(
+                                                            shape = CircleShape,
+                                                            color = Color.Black.copy(alpha = 0.62f),
+                                                            modifier = Modifier
+                                                                .clip(CircleShape)
+                                                                .clickable { isImmersiveSplit = true },
+                                                        ) {
+                                                            Row(
+                                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            ) {
+                                                                Icon(
+                                                                    imageVector = Icons.Rounded.FormatQuote,
+                                                                    contentDescription = "Immersive video and lyrics",
+                                                                    tint = Color.White,
+                                                                    modifier = Modifier.size(16.dp),
+                                                                )
+                                                                Text(
+                                                                    text = "Immersive",
+                                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                                        fontWeight = FontWeight.SemiBold,
+                                                                    ),
+                                                                    color = Color.White,
+                                                                )
+                                                            }
+                                                        }
+                                                    }
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(34.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.Black.copy(alpha = 0.56f))
+                                                            .clickable { isFullscreen = true },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.OpenInFull,
+                                                            contentDescription = "Fullscreen video",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(18.dp),
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1773,6 +1813,127 @@ fun NowPlayingSheet(
                                                             tint = Color.White,
                                                             modifier = Modifier.size(20.dp),
                                                         )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if (isImmersiveSplit) {
+                                            Dialog(
+                                                onDismissRequest = { isImmersiveSplit = false },
+                                                properties = DialogProperties(
+                                                    usePlatformDefaultWidth = false,
+                                                    decorFitsSystemWindows = false,
+                                                ),
+                                            ) {
+                                                val immersiveBg = lerp(palette.bottom, Color(0xFF09090D), 0.52f)
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(immersiveBg),
+                                                ) {
+                                                    // Left: full-height live video with smooth horizontal feather into the right lyrics pane
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.CenterStart)
+                                                            .fillMaxHeight()
+                                                            .fillMaxWidth(CadenceTokens.ImmersiveVideoWidthFraction)
+                                                            .graphicsLayer {
+                                                                compositingStrategy = CompositingStrategy.Offscreen
+                                                            }
+                                                            .drawWithContent {
+                                                                drawContent()
+                                                                drawRect(
+                                                                    brush = Brush.horizontalGradient(
+                                                                        0.00f to Color.Black,
+                                                                        0.62f to Color.Black,
+                                                                        0.80f to Color.Black.copy(alpha = 0.45f),
+                                                                        0.93f to Color.Black.copy(alpha = 0.08f),
+                                                                        1.00f to Color.Transparent,
+                                                                    ),
+                                                                    blendMode = BlendMode.DstIn,
+                                                                )
+                                                            },
+                                                    ) {
+                                                        AndroidView(
+                                                            factory = { ctx ->
+                                                                (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                                                    useController = false
+                                                                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                                                    setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                                    player = videoPlayer
+                                                                }
+                                                            },
+                                                            update = { view ->
+                                                                if (view.player !== videoPlayer) view.player = videoPlayer
+                                                            },
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    }
+
+                                                    // Right: synced scrolling lyrics floating seamlessly beside the feathered video edge
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.CenterEnd)
+                                                            .fillMaxHeight()
+                                                            .fillMaxWidth(CadenceTokens.ImmersiveLyricsWidthFraction)
+                                                            .statusBarsPadding()
+                                                            .navigationBarsPadding()
+                                                            .padding(start = 12.dp, end = 24.dp, top = 44.dp, bottom = 16.dp),
+                                                    ) {
+                                                        LyricsPanel(
+                                                            doc = uiState.lyricsDoc,
+                                                            isLoading = uiState.isLoadingLyrics,
+                                                            fallbackLines = current.lyrics,
+                                                            fallbackSynced = current.syncedLyrics,
+                                                            showPronunciation = uiState.showPronunciation,
+                                                            playbackPositionFlow = playbackPositionFlow,
+                                                            durationMs = current.durationMs,
+                                                            isPlaying = uiState.isPlaying,
+                                                            onSeek = onSeek,
+                                                            onTapBackground = {},
+                                                            onLongPressLine = { idx -> editingLineIndex = idx },
+                                                        )
+                                                    }
+
+                                                    // Subtle top-right floating controls (Play/Pause + Exit Immersive)
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .statusBarsPadding()
+                                                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(38.dp)
+                                                                .clip(CircleShape)
+                                                                .background(Color.Black.copy(alpha = 0.54f))
+                                                                .clickable { onTogglePlayPause() },
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                                contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(20.dp),
+                                                            )
+                                                        }
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(38.dp)
+                                                                .clip(CircleShape)
+                                                                .background(Color.Black.copy(alpha = 0.54f))
+                                                                .clickable { isImmersiveSplit = false },
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.CloseFullscreen,
+                                                                contentDescription = "Exit immersive mode",
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(20.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
