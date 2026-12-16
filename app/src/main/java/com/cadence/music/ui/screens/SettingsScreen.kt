@@ -1,5 +1,7 @@
 package com.cadence.music.ui.screens
 
+import com.cadence.music.data.NowPlayingLayoutPrefs
+
 import com.cadence.music.ui.theme.CadenceTokens
 import com.cadence.music.ui.theme.edgeToEdgeBottomFade
 import android.os.Build
@@ -1142,6 +1144,75 @@ fun SettingsScreen(
                             uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
                         ),
                     )
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(6.dp),
+                color = settingsCardBg,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                val settingsContext = LocalContext.current
+                LaunchedEffect(settingsContext) { NowPlayingLayoutPrefs.ensureLoaded(settingsContext) }
+                val activeLayout by NowPlayingLayoutPrefs.layout.collectAsState()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Album,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Now Playing style",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Default M3E player, Poster lyrics rim, or spinning Vinyl",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        listOf(
+                            NowPlayingLayoutPrefs.LAYOUT_DEFAULT to "Default",
+                            NowPlayingLayoutPrefs.LAYOUT_POSTER to "Poster",
+                            NowPlayingLayoutPrefs.LAYOUT_VINYL to "Vinyl",
+                        ).forEach { (key, label) ->
+                            val selected = activeLayout == key
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    )
+                                    .clickable { NowPlayingLayoutPrefs.setLayout(settingsContext, key) }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
                 }
             }
             Surface(

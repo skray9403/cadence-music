@@ -12,6 +12,12 @@ import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -659,17 +665,72 @@ fun YtCollectionDetailScreen(
 
             if (isLoading && detail.tracks.isEmpty()) {
                 item(key = "loading") {
-                    Box(
-                        Modifier
+                    val shimmerTransition = rememberInfiniteTransition(label = "collectionSkeleton")
+                    val shimmerShift by shimmerTransition.animateFloat(
+                        initialValue = -320f,
+                        targetValue = 980f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                        label = "collectionSkeletonShift",
+                    )
+                    val shimmerBrush = Brush.linearGradient(
+                        colors = listOf(
+                            primaryInk.copy(alpha = 0.06f),
+                            primaryInk.copy(alpha = 0.16f),
+                            primaryInk.copy(alpha = 0.06f),
+                        ),
+                        start = androidx.compose.ui.geometry.Offset(shimmerShift, 0f),
+                        end = androidx.compose.ui.geometry.Offset(shimmerShift + 300f, 110f),
+                    )
+                    Column(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        CircularProgressIndicator(
-                            color = primaryInk,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(28.dp),
-                        )
+                        val titleFractions = listOf(0.68f, 0.54f, 0.76f, 0.60f, 0.72f, 0.50f, 0.66f)
+                        titleFractions.forEach { frac ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(shimmerBrush),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .height(14.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth((frac * 0.62f).coerceAtLeast(0.28f))
+                                            .height(11.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .width(34.dp)
+                                        .height(12.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(shimmerBrush),
+                                )
+                            }
+                        }
                     }
                 }
             }

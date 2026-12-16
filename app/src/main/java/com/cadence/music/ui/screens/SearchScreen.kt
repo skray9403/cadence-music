@@ -1,6 +1,12 @@
 package com.cadence.music.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -364,16 +370,69 @@ fun SearchScreen(
 
             if (uiState.isLoadingYtHome && uiState.ytHomeTracks.isEmpty()) {
                 item(key = "yt-loading") {
-                    Box(
-                        Modifier
+                    val shimmerTransition = rememberInfiniteTransition(label = "searchPicksSkeleton")
+                    val shimmerShift by shimmerTransition.animateFloat(
+                        initialValue = -320f,
+                        targetValue = 980f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                        label = "searchPicksShift",
+                    )
+                    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+                    val hi = MaterialTheme.colorScheme.surfaceContainerHighest
+                    val shimmerBrush = Brush.linearGradient(
+                        colors = listOf(base.copy(alpha = 0.55f), hi.copy(alpha = 0.95f), base.copy(alpha = 0.55f)),
+                        start = androidx.compose.ui.geometry.Offset(shimmerShift, 0f),
+                        end = androidx.compose.ui.geometry.Offset(shimmerShift + 300f, 110f),
+                    )
+                    Column(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 28.dp),
-                        contentAlignment = Alignment.Center,
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        LoadingIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(36.dp),
+                        Box(
+                            modifier = Modifier
+                                .width(84.dp)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(shimmerBrush),
                         )
+                        listOf(0.72f, 0.58f, 0.80f, 0.64f, 0.52f, 0.70f).forEach { frac ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(shimmerBrush),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .height(14.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth((frac * 0.6f).coerceAtLeast(0.28f))
+                                            .height(11.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             } else if (uiState.ytHomeTracks.isNotEmpty()) {
@@ -508,15 +567,84 @@ fun SearchScreen(
 
             if (uiState.isSearchingAppleMusic && mergedArtists.isEmpty() && uiState.appleSearchResults.isEmpty()) {
                 item(key = "apple-search-loading") {
-                    Box(
-                        Modifier.fillMaxWidth().padding(vertical = 18.dp),
-                        contentAlignment = Alignment.Center,
+                    val shimmerTransition = rememberInfiniteTransition(label = "activeSearchSkeleton")
+                    val shimmerShift by shimmerTransition.animateFloat(
+                        initialValue = -320f,
+                        targetValue = 980f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(durationMillis = 1200, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart,
+                        ),
+                        label = "activeSearchShift",
+                    )
+                    val base = MaterialTheme.colorScheme.surfaceContainerHigh
+                    val hi = MaterialTheme.colorScheme.surfaceContainerHighest
+                    val shimmerBrush = Brush.linearGradient(
+                        colors = listOf(base.copy(alpha = 0.55f), hi.copy(alpha = 0.95f), base.copy(alpha = 0.55f)),
+                        start = androidx.compose.ui.geometry.Offset(shimmerShift, 0f),
+                        end = androidx.compose.ui.geometry.Offset(shimmerShift + 300f, 110f),
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        CircularProgressIndicator(
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            repeat(3) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(72.dp)
+                                            .clip(CircleShape)
+                                            .background(shimmerBrush),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(58.dp)
+                                            .height(11.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                }
+                            }
+                        }
+                        listOf(0.74f, 0.56f, 0.82f, 0.62f).forEach { frac ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(shimmerBrush),
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth(frac)
+                                            .height(14.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth((frac * 0.6f).coerceAtLeast(0.28f))
+                                            .height(11.dp)
+                                            .clip(RoundedCornerShape(5.dp))
+                                            .background(shimmerBrush),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
