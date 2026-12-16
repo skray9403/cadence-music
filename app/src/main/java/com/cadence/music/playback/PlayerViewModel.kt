@@ -1,5 +1,11 @@
 package com.cadence.music.playback
 
+import com.cadence.music.audio.OutputMediumAnalyzer
+import com.cadence.music.audio.OutputMediumKind
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+
 import android.app.Application
 import android.content.ComponentName
 import android.net.Uri
@@ -54,9 +60,6 @@ import com.enes.innertube.hiResThumbnail
 import com.enes.innertube.models.CollectionItem
 import com.enes.innertube.models.SongItem
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -147,6 +150,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         startProgressTicker()
         // Deferred: NectarLink NSD starts on demand when user opens NectarLink (avoids Android 17 NsdPickerActivity on cold start)
         usbAudioController.start(enabled = true)
+        OutputMediumAnalyzer.start(appCtx)
+        CadencePlaybackBridge.onRefreshAvailableSources = ::refreshAvailableSourcesForCurrentTrack
+        CadencePlaybackBridge.onSwitchCurrentTrackSource = ::switchCurrentTrackSource
         viewModelScope.launch {
             nectarLinkManager.state.collect { nlState ->
                 _uiState.update { it.copy(nectarLink = nlState) }
@@ -1182,8 +1188,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (canAutoApple && !isOffline) {
             autoSourceJob = viewModelScope.launch {
                 val prefs = _uiState.value.preferences
-                val losslessWanted = (prefs.tidalLosslessEnabled || prefs.qobuzLosslessEnabled) &&
-                    prefs.wifiAudioQuality == "LOSSLESS"
+                val medium = OutputMediumAnalyzer.refresh(ctx)
+                val isSbcOnly = medium.kind == OutputMediumKind.BT_SBC
+                val autoLosslessMedium = medium.kind == OutputMediumKind.USB_DAC ||
+                    medium.kind == OutputMediumKind.WIRED_ANALOG ||
+                    medium.kind == OutputMediumKind.BT_HI_RES
+                val losslessWanted = !isSbcOnly &&
+                    (prefs.tidalLosslessEnabled || prefs.qobuzLosslessEnabled) &&
+                    (autoLosslessMedium || prefs.wifiAudioQuality == "LOSSLESS")
                 val losslessHit = if (losslessWanted) {
                     runCatching {
                         com.cadence.music.catalog.LosslessAudioResolver.resolve(
@@ -1196,7 +1208,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         )
                     }.getOrNull()
                 } else null
-                if (losslessHit != null) {
+                if (losslessHit != null || isSbcOnly) {
                     playTrackInternal(track, allowAppleAuto = false)
                 } else {
                     val canonTitle = AppleMusicMatcher.canonicalTitle(track.title)
@@ -1333,6 +1345,216 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         val videoId = resolvedTrack.ytVideoId
         if (videoId != null) {
             fetchYouTubeRadio(resolvedTrack, videoId)
+        }
+    }
+
+    private var sourceProbeJob: Job? = null
+
+    fun refreshAvailableSourcesForCurrentTrack() {
+        val track = _uiState.value.currentTrack ?: return
+        sourceProbeJob?.cancel()
+        sourceProbeJob = viewModelScope.launch {
+            val ctx = getApplication<Application>()
+            val stats = CadencePlaybackBridge.audioStats.value
+            val currentSrcLabel = stats.sourceLabel.lowercase()
+            val dspOrDirect = isDspOrDirectOutputActive()
+            val manager = appleMusicDirectManager
+            val hasApple = !dspOrDirect && manager != null && manager.isReadyForCatalog && manager.isPlaybackAuthorized
+            val isOffline = track.ytVideoId?.let { CadenceDownloadManager.localFileFor(ctx, it) } != null
+
+            val initial = buildList {
+                if (isOffline) {
+                    add(TrackSourceOption("offline", "Offline", "Downloaded file", true, currentSrcLabel.contains("offline")))
+                }
+                add(
+                    TrackSourceOption(
+                        id = "apple",
+                        label = "Apple Music",
+                        detail = if (dspOrDirect) "Disabled with DSP/USB Direct" else if (hasApple) "Checking…" else "Connect in Settings",
+                        available = track.isAppleMusicTrack && !dspOrDirect,
+                        isCurrent = track.isAppleMusicTrack && !dspOrDirect,
+                    ),
+                )
+                add(TrackSourceOption("tidal", "Tidal", if (com.cadence.music.catalog.LosslessProvider.Tidal.session.verified.value) "Checking…" else "Not verified", false, currentSrcLabel.contains("tidal")))
+                add(TrackSourceOption("qobuz", "Qobuz", if (com.cadence.music.catalog.LosslessProvider.Qobuz.session.verified.value) "Checking…" else "Not verified", false, currentSrcLabel.contains("qobuz")))
+                add(TrackSourceOption("jiosaavn", "JioSaavn", "Checking…", false, currentSrcLabel.contains("jiosaavn")))
+                add(TrackSourceOption("youtube", "YouTube Music", "Opus / AAC", true, !track.isAppleMusicTrack && !currentSrcLabel.contains("tidal") && !currentSrcLabel.contains("qobuz") && !currentSrcLabel.contains("jiosaavn") && !currentSrcLabel.contains("offline")))
+            }
+            CadencePlaybackBridge.publishAvailableSources(initial, loading = true)
+
+            val canonTitle = AppleMusicMatcher.canonicalTitle(track.title)
+            val artistTokens = track.artist
+                .split(",", "·", "&", "feat.", "ft.", ignoreCase = true)
+                .map { it.trim().lowercase() }
+                .filter { it.length >= 2 }
+            val primaryArtist = artistTokens.firstOrNull().orEmpty()
+            val cacheKey = track.ytVideoId ?: "am:${track.appleMusicCatalogId ?: track.id}"
+
+            val probed = withContext(Dispatchers.IO) {
+                coroutineScope {
+                    val appleDef = async {
+                        if (!hasApple) false to (if (dspOrDirect) "Disabled with DSP/USB Direct" else "Connect in Settings")
+                        else if (track.isAppleMusicTrack) true to "Lossless · ALAC/AAC"
+                        else {
+                            val hit = runCatching {
+                                manager!!.searchCatalogSongs("$canonTitle $primaryArtist".trim(), 6)
+                                    .firstOrNull { song ->
+                                        val tn = AppleMusicMatcher.canonicalTitle(song.title).lowercase()
+                                        val an = song.artistName.lowercase()
+                                        (tn.contains(canonTitle.lowercase()) || canonTitle.lowercase().contains(tn)) &&
+                                            (artistTokens.isEmpty() || artistTokens.any { an.contains(it) || it.contains(an) })
+                                    }
+                            }.getOrNull()
+                            if (hit != null) true to "Lossless · ALAC/AAC" else false to "No catalog match"
+                        }
+                    }
+                    val tidalDef = async {
+                        if (!com.cadence.music.catalog.LosslessProvider.Tidal.session.verified.value) {
+                            false to "Verify in Settings"
+                        } else {
+                            val hit = runCatching {
+                                com.cadence.music.catalog.LosslessAudioResolver.resolve(
+                                    cacheKey = cacheKey,
+                                    title = track.title,
+                                    artist = track.artist,
+                                    durationMs = track.durationMs,
+                                    enableQobuz = false,
+                                    enableTidal = true,
+                                )
+                            }.getOrNull()
+                            if (hit != null) true to "${hit.second.bitDepth ?: 16}-bit/${(hit.second.sampleRateHz ?: 44100) / 1000}kHz FLAC"
+                            else false to "No match"
+                        }
+                    }
+                    val qobuzDef = async {
+                        if (!com.cadence.music.catalog.LosslessProvider.Qobuz.session.verified.value) {
+                            false to "Verify in Settings"
+                        } else {
+                            val hit = runCatching {
+                                com.cadence.music.catalog.LosslessAudioResolver.resolve(
+                                    cacheKey = cacheKey,
+                                    title = track.title,
+                                    artist = track.artist,
+                                    durationMs = track.durationMs,
+                                    enableQobuz = true,
+                                    enableTidal = false,
+                                )
+                            }.getOrNull()
+                            if (hit != null) true to "${hit.second.bitDepth ?: 16}-bit/${(hit.second.sampleRateHz ?: 44100) / 1000}kHz FLAC"
+                            else false to "No match"
+                        }
+                    }
+                    val saavnDef = async {
+                        val hit = runCatching {
+                            com.cadence.music.catalog.JioSaavnResolver.resolve(
+                                cacheKey = cacheKey,
+                                title = track.title,
+                                artist = track.artist,
+                                durationMs = track.durationMs,
+                            )
+                        }.getOrNull()
+                        if (hit != null) true to "${hit.bitrate / 1000}k AAC" else false to "No match"
+                    }
+                    val ytDef = async {
+                        val vid = track.ytVideoId ?: runCatching {
+                            com.enes.innertube.InnerTube.searchSongs("$canonTitle $primaryArtist".trim()).firstOrNull()?.id
+                        }.getOrNull()
+                        if (vid != null) true to "Opus / AAC" else false to "Unavailable"
+                    }
+
+                    val (appleOk, appleDetail) = appleDef.await()
+                    val (tidalOk, tidalDetail) = tidalDef.await()
+                    val (qobuzOk, qobuzDetail) = qobuzDef.await()
+                    val (saavnOk, saavnDetail) = saavnDef.await()
+                    val (ytOk, ytDetail) = ytDef.await()
+
+                    buildList {
+                        if (isOffline) {
+                            add(TrackSourceOption("offline", "Offline", "Downloaded file", true, currentSrcLabel.contains("offline")))
+                        }
+                        add(TrackSourceOption("apple", "Apple Music", appleDetail, appleOk, track.isAppleMusicTrack && !dspOrDirect))
+                        add(TrackSourceOption("tidal", "Tidal", tidalDetail, tidalOk, currentSrcLabel.contains("tidal")))
+                        add(TrackSourceOption("qobuz", "Qobuz", qobuzDetail, qobuzOk, currentSrcLabel.contains("qobuz")))
+                        add(TrackSourceOption("jiosaavn", "JioSaavn", saavnDetail, saavnOk, currentSrcLabel.contains("jiosaavn")))
+                        add(TrackSourceOption("youtube", "YouTube Music", ytDetail, ytOk, !track.isAppleMusicTrack && !currentSrcLabel.contains("tidal") && !currentSrcLabel.contains("qobuz") && !currentSrcLabel.contains("jiosaavn") && !currentSrcLabel.contains("offline")))
+                    }
+                }
+            }
+            CadencePlaybackBridge.publishAvailableSources(probed, loading = false)
+        }
+    }
+
+    fun switchCurrentTrackSource(sourceId: String) {
+        val track = _uiState.value.currentTrack ?: return
+        val resumeMs = _playbackPosition.value.positionMs.coerceAtLeast(0L)
+        viewModelScope.launch {
+            val canonTitle = AppleMusicMatcher.canonicalTitle(track.title)
+            val primaryArtist = track.artist.split(",", "·", "&", "feat.", "ft.", ignoreCase = true)
+                .firstOrNull()?.trim().orEmpty()
+            if (sourceId == "apple") {
+                val manager = appleMusicDirectManager ?: return@launch
+                if (isDspOrDirectOutputActive()) {
+                    Toast.makeText(getApplication(), "Disable DSP/USB Direct to play Apple Music", Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val appleTrack = if (track.isAppleMusicTrack) {
+                    track
+                } else {
+                    val hit = withContext(Dispatchers.IO) {
+                        runCatching {
+                            manager.searchCatalogSongs("$canonTitle $primaryArtist".trim(), 6).firstOrNull()
+                        }.getOrNull()
+                    } ?: return@launch
+                    hit.toAppleCadenceTrack().copy(
+                        artUri = track.artUri ?: hit.artworkUrl?.replace("{w}", "1200")?.replace("{h}", "1200"),
+                        motionPosterUrl = track.motionPosterUrl,
+                    )
+                }
+                playDirectAppleMusicTrack(appleTrack)
+                if (resumeMs > 1500L) {
+                    delay(600L)
+                    runCatching { manager.seekTo(resumeMs) }
+                }
+                refreshAvailableSourcesForCurrentTrack()
+                return@launch
+            }
+
+            // Switching to an ExoPlayer-backed source (Tidal, Qobuz, JioSaavn, YouTube, Offline)
+            val ytTrack = if (track.ytVideoId != null) {
+                track.copy(appleMusicCatalogId = null, appleMusicLibraryId = null)
+            } else {
+                val hit = withContext(Dispatchers.IO) {
+                    runCatching {
+                        com.enes.innertube.InnerTube.searchSongs("$canonTitle $primaryArtist".trim())
+                            .firstOrNull()?.toCadenceTrack()
+                    }.getOrNull()
+                } ?: return@launch
+                hit.copy(
+                    title = track.title,
+                    artist = track.artist,
+                    album = track.album.ifBlank { hit.album },
+                    artUri = track.artUri ?: hit.artUri,
+                    motionPosterUrl = track.motionPosterUrl ?: hit.motionPosterUrl,
+                    appleMusicCatalogId = null,
+                    appleMusicLibraryId = null,
+                )
+            }
+            val vid = ytTrack.ytVideoId ?: return@launch
+            if (sourceId == "offline") {
+                CadencePlaybackBridge.preferredSourceByVideoId.remove(vid)
+            } else {
+                CadencePlaybackBridge.preferredSourceByVideoId[vid] = sourceId
+            }
+            CadencePlaybackBridge.onEvictStreamCache?.invoke(vid)
+            CadencePlaybackBridge.trackMetadataByVideoId[vid] = ytTrack
+            appleMusicDirectManager?.pause()
+            playTrackInternal(ytTrack, allowAppleAuto = false)
+            if (resumeMs > 1500L) {
+                delay(450L)
+                controller?.seekTo(resumeMs)
+            }
+            delay(500L)
+            refreshAvailableSourcesForCurrentTrack()
         }
     }
 

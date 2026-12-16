@@ -1,5 +1,8 @@
 package com.cadence.music.playback
 
+import com.cadence.music.audio.OutputMediumAnalyzer
+import com.cadence.music.audio.OutputMediumKind
+
 import android.content.Context
 import android.content.Intent
 import android.media.AudioDeviceInfo
@@ -115,6 +118,10 @@ class CadencePlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        OutputMediumAnalyzer.start(this)
+        CadencePlaybackBridge.onEvictStreamCache = { vid ->
+            streamCache.keys.removeIf { it.endsWith(":$vid") }
+        }
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -630,25 +637,49 @@ class CadencePlaybackService : MediaLibraryService() {
         val now = System.currentTimeMillis()
         val isWifi = isWifiNetwork()
         val networkLabel = if (isWifi) "Wi-Fi" else "Mobile Data"
-        val qualityCeiling = if (isWifi) CadencePlaybackBridge.wifiAudioQuality else CadencePlaybackBridge.cellularAudioQuality
+        val baseCeiling = if (isWifi) CadencePlaybackBridge.wifiAudioQuality else CadencePlaybackBridge.cellularAudioQuality
+        val medium = OutputMediumAnalyzer.refresh(this)
+        val preferredSource = CadencePlaybackBridge.preferredSourceByVideoId[videoId]
+        val qualityCeiling = when {
+            preferredSource == "tidal" || preferredSource == "qobuz" -> "LOSSLESS"
+            preferredSource == "jiosaavn" || preferredSource == "youtube" -> "HIGH"
+            medium.kind == OutputMediumKind.USB_DAC || medium.kind == OutputMediumKind.WIRED_ANALOG -> "LOSSLESS"
+            medium.kind == OutputMediumKind.BT_HI_RES -> if (baseCeiling == "NORMAL") "HIGH" else "LOSSLESS"
+            medium.kind == OutputMediumKind.BT_SBC || medium.kind == OutputMediumKind.BT_AAC -> "HIGH"
+            else -> baseCeiling
+        }
         val failed = failedProvidersByVideoId[videoId].orEmpty()
 
-        val qobuzAllowed = CadencePlaybackBridge.qobuzLosslessEnabled && PROVIDER_QOBUZ !in failed
-        val tidalAllowed = CadencePlaybackBridge.tidalLosslessEnabled && PROVIDER_TIDAL !in failed
+        val qobuzAllowed = when (preferredSource) {
+            "qobuz" -> PROVIDER_QOBUZ !in failed
+            "tidal", "jiosaavn", "youtube" -> false
+            else -> CadencePlaybackBridge.qobuzLosslessEnabled && PROVIDER_QOBUZ !in failed
+        }
+        val tidalAllowed = when (preferredSource) {
+            "tidal" -> PROVIDER_TIDAL !in failed
+            "qobuz", "jiosaavn", "youtube" -> false
+            else -> CadencePlaybackBridge.tidalLosslessEnabled && PROVIDER_TIDAL !in failed
+        }
         val allowLossless = qualityCeiling == "LOSSLESS" && (qobuzAllowed || tidalAllowed)
-        val useJioSaavn = CadencePlaybackBridge.jioSaavnEnabled && qualityCeiling != "NORMAL" && PROVIDER_JIOSAAVN !in failed
+        val useJioSaavn = when (preferredSource) {
+            "jiosaavn" -> PROVIDER_JIOSAAVN !in failed
+            "youtube" -> false
+            else -> CadencePlaybackBridge.jioSaavnEnabled && qualityCeiling != "NORMAL" && PROVIDER_JIOSAAVN !in failed
+        }
 
         val meta = CadencePlaybackBridge.trackMetadataByVideoId[videoId]
             ?: CadencePlaybackBridge.snapshot.value.track?.takeIf { it.ytVideoId == videoId }
 
-        val seamlessFastStart = allowLossless &&
+        val seamlessFastStart = preferredSource == null &&
+            allowLossless &&
             CadencePlaybackBridge.seamlessQualityUpgrade &&
             !CadencePlaybackBridge.isBitPerfectUsbActive &&
+            medium.kind != OutputMediumKind.USB_DAC &&
             videoId !in upgradedVideoIds &&
             meta != null &&
             !LosslessAudioResolver.hasCached(videoId, qobuzAllowed, tidalAllowed)
 
-        val cacheKey = "${qualityCeiling}:${if (qobuzAllowed && !seamlessFastStart) 'q' else '-'}${if (tidalAllowed && !seamlessFastStart) 't' else '-'}${if (useJioSaavn) 'j' else '-'}:$videoId"
+        val cacheKey = "${preferredSource ?: "auto"}:${qualityCeiling}:${if (qobuzAllowed && !seamlessFastStart) 'q' else '-'}${if (tidalAllowed && !seamlessFastStart) 't' else '-'}${if (useJioSaavn) 'j' else '-'}:$videoId"
 
         var resolvedBitDepth = 0
         var resolvedSampleRate = 0

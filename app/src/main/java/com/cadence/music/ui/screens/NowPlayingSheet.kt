@@ -1,5 +1,7 @@
 package com.cadence.music.ui.screens
 
+import com.cadence.music.audio.OutputMediumAnalyzer
+
 import com.cadence.music.ui.theme.CadenceTokens
 
 import com.cadence.music.catalog.AppleMusicMatcher
@@ -2215,10 +2217,18 @@ fun NowPlayingSheet(
                     2 -> "Stereo"
                     else -> if (liveStats.channels > 2) "${liveStats.channels}ch" else "—"
                 }
+                val outputMedium by OutputMediumAnalyzer.snapshot.collectAsStateWithLifecycle()
+                val availableSources by CadencePlaybackBridge.availableSources.collectAsStateWithLifecycle()
+                val isCheckingSources by CadencePlaybackBridge.isCheckingSources.collectAsStateWithLifecycle()
+                LaunchedEffect(current.id, current.ytVideoId, showSignalPathSheet) {
+                    if (showSignalPathSheet) {
+                        CadencePlaybackBridge.onRefreshAvailableSources?.invoke()
+                    }
+                }
                 val outputRoute = when {
-                    uiState.usbAudio.isBitPerfectActive -> "USB DAC · Bit-Perfect Direct"
+                    uiState.usbAudio.isBitPerfectActive -> "${outputMedium.deviceName} · USB Bit-Perfect"
                     uiState.nectarLink.activePeer != null -> "NectarLink · ${uiState.nectarLink.activePeer.displayName}"
-                    else -> "System output"
+                    else -> "${outputMedium.summaryLabel} (${outputMedium.optimizationHint})"
                 }
                 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
                 ModalBottomSheet(
@@ -2270,6 +2280,69 @@ fun NowPlayingSheet(
                                 color = Color.White.copy(alpha = 0.82f),
                             )
                             Text("Output · $outputRoute", fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Available sources", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
+                            if (isCheckingSources) {
+                                Text("Checking…", fontSize = 12.sp, color = Color.White.copy(alpha = 0.6f))
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            availableSources.chunked(2).forEach { rowSources ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    rowSources.forEach { srcOpt ->
+                                        val pillBg = when {
+                                            srcOpt.isCurrent -> albumAccent
+                                            srcOpt.available -> Color.White.copy(alpha = 0.11f)
+                                            else -> Color.White.copy(alpha = 0.04f)
+                                        }
+                                        val pillText = when {
+                                            srcOpt.isCurrent -> onAlbumAccent
+                                            srcOpt.available -> Color.White
+                                            else -> Color.White.copy(alpha = 0.38f)
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(pillBg)
+                                                .then(
+                                                    if (srcOpt.available && !srcOpt.isCurrent) {
+                                                        Modifier.clickable {
+                                                            CadencePlaybackBridge.onSwitchCurrentTrackSource?.invoke(srcOpt.id)
+                                                        }
+                                                    } else Modifier
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        ) {
+                                            Text(
+                                                text = if (srcOpt.isCurrent) "${srcOpt.label} · Active" else srcOpt.label,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = pillText,
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = srcOpt.detail,
+                                                fontSize = 11.sp,
+                                                color = pillText.copy(alpha = 0.78f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    if (rowSources.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
                         }
                         Text("Quick preset", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {

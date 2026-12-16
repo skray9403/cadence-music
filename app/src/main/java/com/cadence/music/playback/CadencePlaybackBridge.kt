@@ -27,6 +27,15 @@ data class LivePlaybackSnapshot(
     val isFavorite: Boolean = false,
 )
 
+@androidx.compose.runtime.Immutable
+data class TrackSourceOption(
+    val id: String,          // "apple", "tidal", "qobuz", "jiosaavn", "youtube", "offline"
+    val label: String,       // "Apple Music", "Tidal", "Qobuz", "JioSaavn", "YouTube", "Offline"
+    val detail: String,      // "Lossless · ALAC/AAC", "Hi-Res FLAC", "320k AAC", "Opus 160k", etc.
+    val available: Boolean,
+    val isCurrent: Boolean = false,
+)
+
 object CadencePlaybackBridge {
     private val _snapshot = MutableStateFlow(LivePlaybackSnapshot())
     val snapshot: StateFlow<LivePlaybackSnapshot> = _snapshot.asStateFlow()
@@ -104,6 +113,22 @@ object CadencePlaybackBridge {
     @Volatile var onCollapseLandscapeSidePane: (() -> Unit)? = null
     @Volatile var onDownloadTrackWithQuality: ((com.cadence.music.model.Track, String) -> Unit)? = null
     val trackMetadataByVideoId: ConcurrentHashMap<String, Track> = ConcurrentHashMap()
+    val preferredSourceByVideoId: ConcurrentHashMap<String, String> = ConcurrentHashMap()
+
+    private val _availableSources = MutableStateFlow<List<TrackSourceOption>>(emptyList())
+    val availableSources: StateFlow<List<TrackSourceOption>> = _availableSources.asStateFlow()
+
+    private val _isCheckingSources = MutableStateFlow(false)
+    val isCheckingSources: StateFlow<Boolean> = _isCheckingSources.asStateFlow()
+
+    @Volatile var onRefreshAvailableSources: (() -> Unit)? = null
+    @Volatile var onSwitchCurrentTrackSource: ((String) -> Unit)? = null
+    @Volatile var onEvictStreamCache: ((String) -> Unit)? = null
+
+    fun publishAvailableSources(sources: List<TrackSourceOption>, loading: Boolean) {
+        _availableSources.value = sources
+        _isCheckingSources.value = loading
+    }
 
     fun publishAudioStats(stats: AudioStatsSnapshot) {
         _audioStats.value = stats
