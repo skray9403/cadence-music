@@ -273,9 +273,9 @@ private val Dim: Color
 private enum class PanelMode { Artwork, Lyrics, Video }
 
 private object SharedNowPlayingPanelHolder {
-    var mode by mutableStateOf(PanelMode.Artwork)
-    var isFullscreenVideo by mutableStateOf(false)
-    var isImmersiveSplit by mutableStateOf(false)
+    val modeState = mutableStateOf(PanelMode.Artwork)
+    val isFullscreenVideoState = mutableStateOf(false)
+    val isImmersiveSplitState = mutableStateOf(false)
     val videoStreamCache = mutableMapOf<String, Pair<String, String>?>()
 }
 
@@ -360,9 +360,7 @@ fun NowPlayingSheet(
         label = "albumAccent",
     )
 
-    var mode: PanelMode
-        get() = SharedNowPlayingPanelHolder.mode
-        set(value) { SharedNowPlayingPanelHolder.mode = value }
+    var mode by SharedNowPlayingPanelHolder.modeState
     var lyricsFull by rememberSaveable { mutableStateOf(false) }
     var showLyricsTools by rememberSaveable { mutableStateOf(false) }
     var showSignalPathSheet by rememberSaveable { mutableStateOf(false) }
@@ -1653,12 +1651,8 @@ fun NowPlayingSheet(
                                     else -> {
                                         val (videoUrl, ua) = pair
                                         var mvReady by remember(videoUrl) { mutableStateOf(false) }
-                                        var isFullscreen: Boolean
-                                            get() = SharedNowPlayingPanelHolder.isFullscreenVideo
-                                            set(value) { SharedNowPlayingPanelHolder.isFullscreenVideo = value }
-                                        var isImmersiveSplit: Boolean
-                                            get() = SharedNowPlayingPanelHolder.isImmersiveSplit
-                                            set(value) { SharedNowPlayingPanelHolder.isImmersiveSplit = value }
+                                        var isFullscreen by SharedNowPlayingPanelHolder.isFullscreenVideoState
+                                        var isImmersiveSplit by SharedNowPlayingPanelHolder.isImmersiveSplitState
                                         val isHorizontal = isLandscapeFullscreen ||
                                             LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
                                         val mvAlpha by animateFloatAsState(if (mvReady) 1f else 0f, tween(280), label = "mvAlpha")
