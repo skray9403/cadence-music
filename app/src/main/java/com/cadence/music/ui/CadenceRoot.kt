@@ -225,7 +225,7 @@ fun CadenceRoot(
             CadencePlaybackBridge.onCollapseLandscapeSidePane = null
         }
     }
-    val sheetSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 360f) }
+    val sheetSpring = remember { spring<Float>(dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy, stiffness = 420f) }
     var miniBounds by remember { mutableStateOf(Rect.Zero) }
     var miniArtBounds by remember { mutableStateOf(Rect.Zero) }
     var expandedArtBounds by remember { mutableStateOf(Rect.Zero) }
@@ -1059,14 +1059,14 @@ fun CadenceRoot(
                         val top = rootBounds.height * 0.14f
                         Rect(left, top, left + side, top + side)
                     }
-                    val endCornerDp = if (hasMotionHero) 0.dp else 18.dp
+                    val endCornerDp = if (hasMotionHero) 0.dp else 12.dp
                     val flyW = with(density) { localEnd.width.coerceAtLeast(1f).toDp() }
                     val flyH = with(density) { localEnd.height.coerceAtLeast(1f).toDp() }
                     Box(
                         modifier = Modifier
                             .size(flyW, flyH)
                             .graphicsLayer {
-                                val p = sheetProgress.value.coerceIn(0f, 1f)
+                                val p = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                                 val curRect = lerp(localStart, localEnd, p)
                                 transformOrigin = TransformOrigin(0f, 0f)
                                 translationX = curRect.left
