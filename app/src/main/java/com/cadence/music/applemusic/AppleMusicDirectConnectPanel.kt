@@ -11,18 +11,30 @@ import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -54,85 +66,94 @@ internal fun AppleMusicDirectConnectPanel(
 
     LaunchedEffect(manager) { manager.restoreIfConfigured() }
 
+    val statusText = when (val connection = state) {
+        AppleMusicDirectState.NotConfigured,
+        AppleMusicDirectState.NeedsAuthorization -> "Not connected"
+        AppleMusicDirectState.Connecting -> "Connecting…"
+        AppleMusicDirectState.Authorizing -> "Authorizing…"
+        is AppleMusicDirectState.Connected -> {
+            val region = connection.storefront?.uppercase()?.let { " · $it" } ?: ""
+            when (connection.subscriptionActive) {
+                false -> "No active subscription$region"
+                else -> "Connected$region"
+            }
+        }
+        is AppleMusicDirectState.Failed -> connection.message
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("Apple Music · Direct")
-        Text(
-            "No Apple Developer account, private signing key, Wrapper or Docker server. Cadence reads the media-user-token from your Apple Music web session.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Apple Music",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state is AppleMusicDirectState.Failed) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
+            when (state) {
+                AppleMusicDirectState.NotConfigured,
+                AppleMusicDirectState.NeedsAuthorization -> {
+                    FilledTonalButton(
+                        onClick = { showLogin = true },
+                        shape = RoundedCornerShape(20.dp),
+                    ) { Text("Connect") }
+                }
+                AppleMusicDirectState.Connecting,
+                AppleMusicDirectState.Authorizing -> {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
+                }
+                else -> {}
+            }
+        }
 
         when (val connection = state) {
-            AppleMusicDirectState.NotConfigured,
-            AppleMusicDirectState.NeedsAuthorization -> {
-                Button(
-                    onClick = { showLogin = true },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Connect Apple Music") }
-                Text(
-                    "Sign in on music.apple.com inside Apple's own web page. Cadence stores only the media-user-token cookie, encrypted with Android Keystore.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            AppleMusicDirectState.Connecting,
-            AppleMusicDirectState.Authorizing -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator()
-                    Text(
-                        if (connection == AppleMusicDirectState.Connecting) {
-                            "Validating Apple Music web session…"
-                        } else {
-                            "Waiting for Apple Music authorization…"
-                        },
-                    )
-                }
-            }
-
             is AppleMusicDirectState.Connected -> {
-                Text(
-                    "Connected" + (connection.storefront?.let { " · $it" } ?: ""),
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    when (connection.subscriptionActive) {
-                        true -> "Apple Music subscription active"
-                        false -> "Apple Music account found, but no active subscription was reported"
-                        null -> "Apple Music account session validated"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (!connection.playbackAuthorized) {
                     Button(
                         onClick = { scope.launch { manager.authorize() } },
+                        shape = RoundedCornerShape(20.dp),
                         modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Enable protected playback") }
-                    Text(
-                        "Apple handles protected playback in Android System WebView. The first playback authorization may open Apple's sign-in sheet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                } else {
-                    Text(
-                        "Protected playback is authorized · " + widevineReport.summaryLine(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    ) { Text("Enable playback") }
                 }
                 playbackError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                Text(
-                    "Your encrypted session stays saved across app updates. Copy the token if you ever want to restore it on a fresh install without creating a new Apple login.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     TextButton(
                         onClick = {
                             val token = manager.exportSavedMediaUserToken()
@@ -150,7 +171,7 @@ internal fun AppleMusicDirectConnectPanel(
                             }
                         },
                     ) {
-                        Text(if (copiedNotice) "Token copied" else "Copy session token")
+                        Text(if (copiedNotice) "Copied" else "Copy token")
                     }
                     TextButton(onClick = { scope.launch { manager.disconnect() } }) {
                         Text("Disconnect")
@@ -159,15 +180,21 @@ internal fun AppleMusicDirectConnectPanel(
             }
 
             is AppleMusicDirectState.Failed -> {
-                Text(connection.message, color = MaterialTheme.colorScheme.error)
-                Button(
-                    onClick = { showLogin = true },
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                ) { Text("Sign in again") }
-                TextButton(onClick = { scope.launch { manager.disconnect() } }) {
-                    Text("Clear saved session")
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    TextButton(onClick = { scope.launch { manager.disconnect() } }) {
+                        Text("Clear")
+                    }
+                    FilledTonalButton(
+                        onClick = { showLogin = true },
+                        shape = RoundedCornerShape(20.dp),
+                    ) { Text("Sign in") }
                 }
             }
+
+            else -> {}
         }
     }
 

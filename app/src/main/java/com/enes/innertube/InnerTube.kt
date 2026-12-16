@@ -721,13 +721,51 @@ object InnerTube {
 
     /** Find and resolve an official music video MP4 stream for any track (Apple Music, YT Music, or Local). */
     suspend fun findMusicVideoUrl(title: String, artist: String, preferredVideoId: String? = null): Pair<String, String>? {
+        fun cleanNorm(s: String): String = s
+            .replace(Regex("\\([^)]*(feat|ft\\.|deluxe|remaster|version|edit|explicit|bonus)[^)]*\\)", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\[[^\\]]*\\]"), " ")
+            .lowercase()
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+
+        val normTitle = cleanNorm(title)
+        val normArtist = cleanNorm(artist.substringBefore(",").substringBefore("&").substringBefore("·"))
+        val titleWords = normTitle.split(" ").filter { it.length >= 2 }
+
+        fun scoreCandidate(songTitle: String, songArtist: String): Int {
+            val candTitle = cleanNorm(songTitle)
+            val candArtist = cleanNorm(songArtist)
+            val exactTitle = normTitle.isNotEmpty() && candTitle.contains(normTitle)
+            val matchedWords = if (titleWords.isEmpty()) 0 else titleWords.count { w -> candTitle.contains(w) }
+            val wordRatio = if (titleWords.isEmpty()) 0f else matchedWords.toFloat() / titleWords.size
+            if (!exactTitle && wordRatio < 0.70f) return -1
+            if (normArtist.length >= 3 && !candArtist.contains(normArtist) && !candTitle.contains(normArtist)) {
+                return -1
+            }
+            var score = if (exactTitle) 100 else (wordRatio * 80).toInt()
+            val rawLower = songTitle.lowercase()
+            if (rawLower.contains("official music video") || rawLower.contains("official video")) score += 30
+            else if (rawLower.contains("music video")) score += 15
+            if (rawLower.contains("lyric") || rawLower.contains("audio") || rawLower.contains("karaoke") || rawLower.contains("cover")) score -= 25
+            return score
+        }
+
         val query = listOf(title, artist, "official music video").filter { it.isNotBlank() }.joinToString(" ")
-        val searchHitId = runCatching {
-            searchFiltered(query, SearchFilter.Videos).items
-                .filterIsInstance<SongItem>()
-                .firstOrNull()?.id
-        }.getOrNull()
-        val ids = listOfNotNull(searchHitId, preferredVideoId).distinct()
+        val videoCandidates = runCatching {
+            searchFiltered(query, SearchFilter.Videos).items.filterIsInstance<SongItem>()
+        }.getOrDefault(emptyList())
+        val rankedIds = videoCandidates
+            .mapNotNull { item ->
+                val s = scoreCandidate(item.title, item.artists)
+                if (s >= 0) item.id to s else null
+            }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .distinct()
+            .take(3)
+
+        val ids = (rankedIds + listOfNotNull(preferredVideoId.takeIf { rankedIds.isEmpty() })).distinct()
         for (id in ids) {
             val resolved = runCatching { resolveVideoStream(id) }.getOrNull()
             if (resolved != null) return resolved

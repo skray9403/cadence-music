@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.remember
@@ -256,103 +257,79 @@ fun SettingsScreen(
     val settingsStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val settingsContext = LocalContext.current
 
-    Box(modifier = Modifier.fillMaxSize().background(settingsSurface)) {
-        if (!settingsAmbientArt.isNullOrBlank()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(settingsStatusBarTop + 440.dp)
-                    .cadenceAmbientBackdrop(
-                        surfaceColor = settingsSurface,
-                        luminosityTint = settingsLuminosity,
-                        blurEffect = settingsBlurEffect,
-                        scrollAlpha = settingsAmbientAlpha,
-                    ),
+    val settingsCanvasBg = if (settingsIsDark) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
+    val settingsCardBg = if (settingsIsDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(settingsCanvasBg),
+    ) {
+        // Pinned Android 16 M3 Expressive Top App Bar (never collides with status bar)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            FilledTonalIconButton(
+                onClick = {
+                    if (activePage != SettingsSubPage.HUB) {
+                        activePageName = SettingsSubPage.HUB.name
+                    } else {
+                        onBack()
+                    }
+                },
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = if (settingsIsDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
             ) {
-                AsyncImage(
-                    model = ImageRequest.Builder(settingsContext)
-                        .data(settingsAmbientArt)
-                        .size(100)
-                        .crossfade(320)
-                        .build(),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    colorFilter = settingsSatFilter,
-                    modifier = Modifier.fillMaxSize(),
-                )
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
             }
+            Text(
+                text = activePage.title,
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+                fontWeight = FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+
     LazyColumn(
         state = settingsListState,
         modifier = Modifier
-            .fillMaxSize()
-            .edgeToEdgeTopFade(settingsListState, fadeHeight = settingsStatusBarTop + 22.dp)
+            .weight(1f)
+            .fillMaxWidth()
             .edgeToEdgeBottomFade(settingsListState),
         contentPadding = PaddingValues(
-            top = settingsStatusBarTop + 12.dp,
-            bottom = bottomInsetPadding + 20.dp,
-            start = 18.dp,
-            end = 18.dp,
+            top = 4.dp,
+            bottom = bottomInsetPadding + 24.dp,
+            start = 16.dp,
+            end = 16.dp,
         ),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item(key = "settingsHeader") {
-            Row(
-                modifier = Modifier
-                    .padding(top = 8.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                FilledTonalIconButton(
-                    onClick = {
-                        if (activePage != SettingsSubPage.HUB) {
-                            activePageName = SettingsSubPage.HUB.name
-                        } else {
-                            onBack()
-                        }
-                    },
-                    colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                }
-                Column {
-                    Text(
-                        text = activePage.title,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (activePage.subtitle.isNotEmpty()) {
-                        Text(
-                            text = activePage.subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Material 3 Expressive filled tonal pill SearchBar (zero 1dp border)
+        // Android 16 Settings pill SearchBar
         if (activePage == SettingsSubPage.HUB) {
             item(key = "settingsSearch") {
                 Surface(
                     shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    color = settingsCardBg,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                         Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                             if (searchQuery.isEmpty()) {
-                                Text("Search settings…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Search settings", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             BasicTextField(
                                 value = searchQuery,
@@ -380,80 +357,79 @@ fun SettingsScreen(
             }
         }
 
-        // Hub category groups (when not searching)
+        // Hub category groups (Android 16 M3 Expressive grouped containers)
         if (activePage == SettingsSubPage.HUB && !isSearching) {
             item(key = "hubCategories") {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    SettingsHubGroupLabel("LOOK")
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SettingsHubGroupLabel("Look")
                     SettingsHubCard(
                         icon = Icons.Rounded.Palette,
                         title = "Appearance",
-                        subtitle = "Theme, backdrop, blur, player codec stats & motion covers",
-                        shape = RoundedCornerShape(24.dp),
+                        subtitle = "Theme, backdrop, motion covers",
+                        shape = RoundedCornerShape(22.dp),
                         onClick = { activePageName = SettingsSubPage.APPEARANCE.name },
                     )
 
-                    SettingsHubGroupLabel("LISTENING")
+                    SettingsHubGroupLabel("Listening")
                     val hubStats = uiState.listeningStats
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         SettingsHubCard(
                             icon = Icons.Rounded.HighQuality,
-                            title = "Sources & Quality",
-                            subtitle = "Auto source routing, Tidal/Qobuz FLAC, USB DAC & ceilings",
-                            shape = m3eSegmentedItemShape(0, 5, outer = 24.dp, inner = 6.dp),
+                            title = "Sources & quality",
+                            subtitle = "Auto routing, lossless, USB DAC",
+                            shape = m3eSegmentedItemShape(0, 5, outer = 22.dp, inner = 4.dp),
                             onClick = { activePageName = SettingsSubPage.SOURCES.name },
                         )
                         SettingsHubCard(
                             icon = Icons.Rounded.Headphones,
-                            title = "Playback & Loudness",
-                            subtitle = "Gapless, crossfade, ReplayGain, cache & fade-out",
-                            shape = m3eSegmentedItemShape(1, 5, outer = 24.dp, inner = 6.dp),
+                            title = "Playback & loudness",
+                            subtitle = "Gapless, crossfade, ReplayGain",
+                            shape = m3eSegmentedItemShape(1, 5, outer = 22.dp, inner = 4.dp),
                             onClick = { activePageName = SettingsSubPage.PLAYBACK.name },
                         )
                         SettingsHubCard(
                             icon = Icons.Rounded.QueueMusic,
-                            title = "Queue, Lyrics & Library",
-                            subtitle = "Lyrics style, queue behavior, videos & local scanner",
-                            shape = m3eSegmentedItemShape(2, 5, outer = 24.dp, inner = 6.dp),
+                            title = "Queue & lyrics",
+                            subtitle = "Lyrics style, queue, player HUD",
+                            shape = m3eSegmentedItemShape(2, 5, outer = 22.dp, inner = 4.dp),
                             onClick = { activePageName = SettingsSubPage.QUEUE_LYRICS.name },
                         )
                         SettingsHubCard(
                             icon = Icons.Rounded.GraphicEq,
                             title = "Equalizer & DSP",
-                            subtitle = "2D Tone Pad, 64-bit biquad EQ, reverb & AutoEQ PEQ",
-                            shape = m3eSegmentedItemShape(3, 5, outer = 24.dp, inner = 6.dp),
+                            subtitle = "Tone pad, 64-bit EQ, reverb",
+                            shape = m3eSegmentedItemShape(3, 5, outer = 22.dp, inner = 4.dp),
                             onClick = { activePageName = SettingsSubPage.DSP.name },
                         )
                         SettingsHubCard(
                             icon = Icons.Rounded.BarChart,
-                            title = "Listening Insights",
+                            title = "Listening insights",
                             subtitle = if (hubStats.totalPlays > 0) {
                                 "${hubStats.totalMinutes} min · ${hubStats.totalPlays} plays · ${hubStats.streakDays}d streak"
                             } else {
-                                "Minutes listened, streaks & top artists"
+                                "Minutes, streaks, top artists"
                             },
-                            shape = m3eSegmentedItemShape(4, 5, outer = 24.dp, inner = 6.dp),
+                            shape = m3eSegmentedItemShape(4, 5, outer = 22.dp, inner = 4.dp),
                             onClick = { activePageName = SettingsSubPage.INSIGHTS.name },
                         )
                     }
 
-                    SettingsHubGroupLabel("ACCOUNT & IMPORT")
+                    SettingsHubGroupLabel("Accounts")
                     SettingsHubCard(
                         icon = Icons.Rounded.AccountCircle,
-                        title = "Accounts & Playlists",
+                        title = "Accounts & playlists",
                         subtitle = if (uiState.isYtLoggedIn) {
-                            "${uiState.ytAccountName ?: "YouTube Music"} · Spotify, Apple Music & URL import"
+                            "${uiState.ytAccountName ?: "YouTube Music"} · Apple Music, Spotify"
                         } else {
-                            "YouTube Music, Apple Music & Spotify/Apple URL import"
+                            "YouTube Music, Apple Music, Spotify"
                         },
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(22.dp),
                         onClick = { activePageName = SettingsSubPage.ACCOUNT.name },
                     )
                 }
             }
         }
 
-        // Twine-inspired Listening Insights (Bento Grid + Top Artists & Albums)
         if (activePage == SettingsSubPage.INSIGHTS || matches("stats", "insights", "recap", "listening", "streak", "history")) {
             item(key = "listeningInsights") {
                 val stats = uiState.listeningStats
@@ -494,7 +470,7 @@ fun SettingsScreen(
                     if (stats.totalPlays == 0) {
                         Surface(
                             shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            color = settingsCardBg,
                             modifier = Modifier
                                 .fillMaxWidth(),
                         ) {
@@ -531,7 +507,7 @@ fun SettingsScreen(
                                 // Minutes Listened
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = settingsCardBg,
                                     modifier = Modifier
                                         .weight(1f),
                                 ) {
@@ -560,7 +536,7 @@ fun SettingsScreen(
                                 // Average per play
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = settingsCardBg,
                                     modifier = Modifier
                                         .weight(1f),
                                 ) {
@@ -594,7 +570,7 @@ fun SettingsScreen(
                                 // Current Streak (highlighted like Twine)
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = settingsCardBg,
                                     modifier = Modifier
                                         .weight(1f),
                                 ) {
@@ -634,7 +610,7 @@ fun SettingsScreen(
                                 // Top Artist
                                 Surface(
                                     shape = RoundedCornerShape(20.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    color = settingsCardBg,
                                     modifier = Modifier
                                         .weight(1f),
                                 ) {
@@ -670,7 +646,7 @@ fun SettingsScreen(
                             val maxPlays = stats.topArtists.maxOf { it.playCount }.coerceAtLeast(1)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = settingsCardBg,
                                 modifier = Modifier
                                     .fillMaxWidth(),
                             ) {
@@ -736,7 +712,7 @@ fun SettingsScreen(
                             val maxAlbumPlays = stats.topAlbums.maxOf { it.playCount }.coerceAtLeast(1)
                             Surface(
                                 shape = RoundedCornerShape(24.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                color = settingsCardBg,
                                 modifier = Modifier
                                     .fillMaxWidth(),
                             ) {
@@ -802,23 +778,24 @@ fun SettingsScreen(
         }
 
         // YouTube Music Account
-        if (activePage == SettingsSubPage.ACCOUNT || matches("youtube", "account", "sign in", "login")) {
-        item(key = "ytAccount") {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+        if (activePage == SettingsSubPage.ACCOUNT || matches("youtube", "apple", "spotify", "account", "sign in", "login", "musickit", "token")) {
+        item(key = "connectedServicesGroup") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsHubGroupLabel("Connected services")
+                Spacer(Modifier.height(4.dp))
+
+                // YouTube Music
+                Surface(
+                    shape = m3eSegmentedItemShape(0, 3, outer = 22.dp, inner = 4.dp),
+                    color = settingsCardBg,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         if (!uiState.ytAccountAvatar.isNullOrBlank()) {
                             AsyncImage(
@@ -826,43 +803,43 @@ fun SettingsScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape),
                             )
                         } else {
                             Box(
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.AccountCircle,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(26.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(22.dp),
                                 )
                             }
                         }
-
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = if (uiState.isYtLoggedIn) {
-                                    uiState.ytAccountName ?: "YouTube Music Connected"
+                                    uiState.ytAccountName ?: "YouTube Music"
                                 } else {
-                                    "YouTube Music Account"
+                                    "YouTube Music"
                                 },
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = if (uiState.isYtLoggedIn) {
-                                    uiState.ytAccountHandle ?: "Library & recommendations synced"
+                                    uiState.ytAccountHandle ?: "Connected"
                                 } else {
-                                    "Sign in to sync your library"
+                                    "Not connected"
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -871,142 +848,159 @@ fun SettingsScreen(
                             )
                         }
                         if (uiState.isYtLoggedIn) {
-                            FilledTonalButton(
-                                onClick = onYouTubeSignOut,
-                                shape = RoundedCornerShape(14.dp),
-                            ) {
-                                Text("Sign out", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
-
-                    if (!uiState.isYtLoggedIn) {
-                        Button(
-                            onClick = { showLoginDialog = true },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                            ),
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Sign in with YouTube Music", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-        }
-
-        // Theme Mode Picker (System / Light / Dark / AMOLED)
-        }
-        // Apple Music Wrapper Auth + Direct Playback Engine
-        if (activePage == SettingsSubPage.ACCOUNT || matches("apple", "account", "musickit", "token")) {
-        item(key = "appleMusicDirectAccount") {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                AppleMusicConnectPanel(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                )
-            }
-        }
-
-        item(key = "spotifySyncAccount") {
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Spotify Playlists & Liked Songs",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = if (spotifyState.isConnected)
-                            "Connected · ${spotifyState.playlists.size} playlists synced (plays via active audio sources)"
-                        else
-                            "Sign in to sync your Spotify playlists and Liked Songs into Cadence",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!spotifyState.error.isNullOrBlank()) {
-                        Text(
-                            text = spotifyState.error.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (spotifyState.isConnected) {
-                            Button(
-                                onClick = { settingsScope.launch { SpotifySyncManager.syncPlaylists() } },
-                                enabled = !spotifyState.isLoading,
-                            ) {
-                                Text(if (spotifyState.isLoading) "Syncing…" else "Sync Playlists")
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    clearSpotifyWebSession()
-                                    com.cadence.music.playback.CadencePlaybackBridge.onSetSpotifyCookie?.invoke("")
-                                },
-                            ) {
+                            TextButton(onClick = onYouTubeSignOut) {
                                 Text("Sign out")
                             }
                         } else {
-                            Button(onClick = { showSpotifyLogin = true }) {
-                                Text("Sign in with Spotify")
+                            FilledTonalButton(
+                                onClick = { showLoginDialog = true },
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Text("Sign in")
                             }
                         }
                     }
-                    if (spotifyState.playlists.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            spotifyState.playlists.take(12).forEach { pl ->
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainer,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            com.cadence.music.playback.CadencePlaybackBridge.onOpenSpotifyPlaylist?.invoke(pl)
-                                        },
+                }
+
+                // Apple Music
+                Surface(
+                    shape = m3eSegmentedItemShape(1, 3, outer = 22.dp, inner = 4.dp),
+                    color = settingsCardBg,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    AppleMusicConnectPanel(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                    )
+                }
+
+                // Spotify
+                Surface(
+                    shape = m3eSegmentedItemShape(2, 3, outer = 22.dp, inner = 4.dp),
+                    color = settingsCardBg,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.LibraryMusic,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Spotify",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = if (spotifyState.isConnected) {
+                                        "Connected · ${spotifyState.playlists.size} playlists"
+                                    } else {
+                                        "Not connected"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (!spotifyState.isConnected) {
+                                FilledTonalButton(
+                                    onClick = { showSpotifyLogin = true },
+                                    shape = RoundedCornerShape(20.dp),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                    Text("Sign in")
+                                }
+                            }
+                        }
+                        if (!spotifyState.error.isNullOrBlank()) {
+                            Text(
+                                text = spotifyState.error.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                        if (spotifyState.isConnected) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                TextButton(
+                                    onClick = { settingsScope.launch { SpotifySyncManager.syncPlaylists() } },
+                                    enabled = !spotifyState.isLoading,
+                                ) {
+                                    Text(if (spotifyState.isLoading) "Syncing…" else "Sync")
+                                }
+                                TextButton(
+                                    onClick = {
+                                        clearSpotifyWebSession()
+                                        com.cadence.music.playback.CadencePlaybackBridge.onSetSpotifyCookie?.invoke("")
+                                    },
+                                ) {
+                                    Text("Sign out")
+                                }
+                            }
+                        }
+                        if (spotifyState.playlists.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val shownPlaylists = spotifyState.playlists.take(12)
+                                shownPlaylists.forEachIndexed { idx, pl ->
+                                    Surface(
+                                        shape = m3eSegmentedItemShape(idx, shownPlaylists.size, outer = 16.dp, inner = 4.dp),
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable {
+                                                com.cadence.music.playback.CadencePlaybackBridge.onOpenSpotifyPlaylist?.invoke(pl)
+                                            },
                                     ) {
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                text = pl.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                            )
-                                            if (!pl.owner.isNullOrBlank()) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
                                                 Text(
-                                                    text = pl.owner,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    text = pl.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
                                                     maxLines = 1,
                                                 )
+                                                if (!pl.owner.isNullOrBlank()) {
+                                                    Text(
+                                                        text = pl.owner,
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        maxLines = 1,
+                                                    )
+                                                }
                                             }
+                                            Text(
+                                                text = "Play",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
                                         }
-                                        Text(
-                                            text = "Play",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
                                     }
                                 }
                             }
@@ -1015,12 +1009,12 @@ fun SettingsScreen(
                 }
             }
         }
-
         }
+
         if (activePage == SettingsSubPage.APPEARANCE || matches("theme", "dark", "light", "system", "amoled", "appearance")) {
         item(key = "themeModeCard") {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1075,7 +1069,7 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Surface(
                 shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1117,7 +1111,7 @@ fun SettingsScreen(
             }
             Surface(
                 shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -1171,7 +1165,7 @@ fun SettingsScreen(
         item(key = "playerHudAndDataCard") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1283,7 +1277,7 @@ fun SettingsScreen(
         item(key = "liveOutputPipelineCard") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1357,7 +1351,7 @@ fun SettingsScreen(
             }
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -1446,7 +1440,7 @@ fun SettingsScreen(
             item(key = "autoSourceRoutingCard") {
                 val dspOrUsb = dspConfig.enabled || prefs.usbDirectAudio || uiState.usbAudio.isBitPerfectActive
                 Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    color = settingsCardBg,
                     shape = RoundedCornerShape(24.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -1520,7 +1514,7 @@ fun SettingsScreen(
         if (activePage == SettingsSubPage.SOURCES || matches("tidal", "qobuz", "lossless", "flac", "hires", "source")) {
         item(key = "losslessSourcesCard") {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1598,7 +1592,7 @@ fun SettingsScreen(
         if (activePage == SettingsSubPage.SOURCES || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network", "seamless", "upgrade")) {
         item(key = "networkQualityAndSilenceCard") {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1687,7 +1681,7 @@ fun SettingsScreen(
         if (activePage == SettingsSubPage.PLAYBACK || matches("crossfade", "gapless", "playback", "cache", "studio", "guard", "replaygain", "loudness", "normalize", "speaker", "fade", "sleep", "recents")) {
         item(key = "playbackEngineCard") {
             Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = settingsCardBg,
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -1818,26 +1812,26 @@ fun SettingsScreen(
         }
 
         }
-        if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("queue", "history", "swipe", "shuffle", "repeat", "session", "lyrics", "style", "status bar", "video", "home")) {
-        item(key = "ergonomicsAndLyricsCard") {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+        if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("queue", "history", "swipe", "shuffle", "repeat", "session", "lyrics", "style", "status bar", "video", "home", "balance")) {
+        item(key = "lyricsStyleGroup") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsHubGroupLabel("Lyrics")
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "Queue, Lyrics & Immersion",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Lyrics animation style", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Applies to expanded synced lyrics", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "Animation style",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf(
                                 "RISE_GLOW" to "Rise & glow",
@@ -1849,119 +1843,141 @@ fun SettingsScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
                                         .tactilePress(pressedScale = 0.97f)
                                         .clickable { com.cadence.music.playback.CadencePlaybackBridge.onSetLyricsStyle?.invoke(key) }
-                                        .padding(vertical = 9.dp),
+                                        .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                    )
                                 }
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Don't repeat songs in session", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("AutoPlay avoids suggesting songs already played this session", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item(key = "queueBehaviorGroup") {
+            val queueToggles = listOf(
+                Triple("Don't repeat songs in session", "Skip played songs in AutoPlay", prefs.dontRepeatSessionSongs to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetDontRepeatSessionSongs?.invoke(v) }),
+                Triple("Play resets shuffle", "Turn off shuffle when starting an album or playlist", prefs.playResetsShuffle to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetPlayResetsShuffle?.invoke(v) }),
+                Triple("Show queue history", "Up to 25 previous tracks above Playing Next", prefs.showQueueHistory to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetShowQueueHistory?.invoke(v) }),
+                Triple("Play next on swipe", "Off adds to end of queue", prefs.playNextOnSwipe to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetPlayNextOnSwipe?.invoke(v) }),
+                Triple("Continue to next album", "", prefs.continueToNextAlbum to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetContinueToNextAlbum?.invoke(v) }),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsHubGroupLabel("Queue")
+                Spacer(Modifier.height(4.dp))
+                queueToggles.forEachIndexed { idx, (title, subtitle, stateAndCb) ->
+                    Surface(
+                        color = settingsCardBg,
+                        shape = m3eSegmentedItemShape(idx, queueToggles.size, outer = 22.dp, inner = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { stateAndCb.second(!stateAndCb.first) }
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (subtitle.isNotEmpty()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = stateAndCb.first,
+                                onCheckedChange = { stateAndCb.second(it) },
+                            )
                         }
-                        Switch(
-                            checked = prefs.dontRepeatSessionSongs,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetDontRepeatSessionSongs?.invoke(it) },
-                        )
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Play resets shuffle", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Starting an album or playlist turns shuffle off so it plays in order", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+
+        item(key = "playerFeedGroup") {
+            val playerToggles = listOf(
+                Triple("Hide status bar in player", "", prefs.hideStatusBarInPlayer to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetHideStatusBarInPlayer?.invoke(v) }),
+                Triple("Hide song status in player", "Hide source label in Now Playing", prefs.hideSongStatus to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetHideSongStatus?.invoke(v) }),
+                Triple("Hide videos from Home", "", prefs.hideVideosFromHome to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetHideVideosFromHome?.invoke(v) }),
+                Triple("Prefer music-only version", "Official audio over music videos", prefs.preferMusicOnlyVersion to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetPreferMusicOnlyVersion?.invoke(v) }),
+                Triple("Square video thumbnails", "", prefs.squareVideoThumbnails to { v: Boolean -> com.cadence.music.playback.CadencePlaybackBridge.onSetSquareVideoThumbnails?.invoke(v) }),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsHubGroupLabel("Player & feed")
+                Spacer(Modifier.height(4.dp))
+                playerToggles.forEachIndexed { idx, (title, subtitle, stateAndCb) ->
+                    Surface(
+                        color = settingsCardBg,
+                        shape = m3eSegmentedItemShape(idx, playerToggles.size, outer = 22.dp, inner = 4.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { stateAndCb.second(!stateAndCb.first) }
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                if (subtitle.isNotEmpty()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = stateAndCb.first,
+                                onCheckedChange = { stateAndCb.second(it) },
+                            )
                         }
-                        Switch(
-                            checked = prefs.playResetsShuffle,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetPlayResetsShuffle?.invoke(it) },
-                        )
                     }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Show queue history", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Show up to 25 previously played tracks above Playing Next", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.showQueueHistory,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetShowQueueHistory?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Play next on swipe", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("When off, swiping adds songs to the end of the queue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.playNextOnSwipe,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetPlayNextOnSwipe?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Hide status bar in player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Hide clock, battery, and notification icons while Now Playing is open", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.hideStatusBarInPlayer,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideStatusBarInPlayer?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Hide videos from Home", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Filter music video shelves from Home while keeping them in Search", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.hideVideosFromHome,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideVideosFromHome?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Continue to next album", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Automatically queue the next album when the current album finishes", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.continueToNextAlbum,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetContinueToNextAlbum?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Hide song status in player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Hide the \"Playing from\" / source label in the Now Playing window", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.hideSongStatus,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetHideSongStatus?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Prefer music-only version", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Prefer official audio tracks over music videos when matching streams", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.preferMusicOnlyVersion,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetPreferMusicOnlyVersion?.invoke(it) },
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Square video thumbnails", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Display music video covers as clean 1:1 squares across the app", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.squareVideoThumbnails,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetSquareVideoThumbnails?.invoke(it) },
-                        )
-                    }
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                }
+            }
+        }
+
+        item(key = "balanceGroup") {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsHubGroupLabel("Audio balance")
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         val balPct = (dspConfig.channelBalance * 100f).toInt()
                         val balLabel = when {
                             balPct < -2 -> "L ${-balPct}%"
@@ -1969,8 +1985,8 @@ fun SettingsScreen(
                             else -> "Center"
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Stereo L/R balance", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text(balLabel, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                            Text("Stereo L/R balance", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Normal, color = MaterialTheme.colorScheme.onSurface)
+                            Text(balLabel, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         Slider(
                             value = dspConfig.channelBalance,
@@ -1985,113 +2001,55 @@ fun SettingsScreen(
             }
         }
         }
-        if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("local", "scan", "nomedia", "short", "voice", "recording", "filter")) {
-        item(key = "localScannerHygieneCard") {
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Text(
-                        text = "Local Music Scanner",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Filter non-music audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Hide voice notes, WhatsApp audio, recordings, and system sounds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.filterNonMusicAudio,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetFilterNonMusicAudio?.invoke(it) },
-                        )
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Ignore short audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text(
-                                if (prefs.minLocalDurationSec == 0) "Off" else "${prefs.minLocalDurationSec}s",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        Slider(
-                            value = prefs.minLocalDurationSec.toFloat(),
-                            onValueChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetMinLocalDurationSec?.invoke((it.roundToInt() / 5) * 5) },
-                            valueRange = 0f..120f,
-                            steps = 23,
-                        )
-                    }
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Skip .nomedia folders", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                            Text("Ignore directories containing a .nomedia file during local scans", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Switch(
-                            checked = prefs.skipNomediaFolders,
-                            onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetSkipNomediaFolders?.invoke(it) },
-                        )
-                    }
-                }
-            }
-        }
-        }
-        // Playlist URL Importer (Spotify / Apple Music / YouTube Music)
+        // Playlist URL Importer
         if (activePage == SettingsSubPage.ACCOUNT || matches("import", "playlist", "spotify", "apple", "url")) {
         item(key = "playlistImportCard") {
             var importUrl by rememberSaveable { mutableStateOf("") }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SettingsHubGroupLabel("Import")
+                Spacer(Modifier.height(4.dp))
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "Import Playlist by URL",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "Paste a Spotify, Apple Music, or YouTube Music playlist link to match & queue with Apple artwork.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    OutlinedTextField(
-                        value = importUrl,
-                        onValueChange = { importUrl = it },
-                        placeholder = { Text("https://music.apple.com/... or Spotify link") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
-                            text = uiState.importStatusMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 2,
+                            text = "Import playlist by URL",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
-                        Spacer(Modifier.width(8.dp))
-                        FilledTonalButton(
-                            onClick = { if (importUrl.isNotBlank()) onImportPlaylistUrl(importUrl) },
+                        OutlinedTextField(
+                            value = importUrl,
+                            onValueChange = { importUrl = it },
+                            placeholder = { Text("Spotify, Apple Music, or YouTube URL") },
+                            singleLine = true,
                             shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Import", fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = uiState.importStatusMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalButton(
+                                onClick = { if (importUrl.isNotBlank()) onImportPlaylistUrl(importUrl) },
+                                shape = RoundedCornerShape(20.dp),
+                            ) {
+                                Text("Import")
+                            }
                         }
                     }
                 }
@@ -2107,23 +2065,23 @@ fun SettingsScreen(
 
 private enum class SettingsSubPage(val title: String, val subtitle: String) {
     HUB("Settings", ""),
-    APPEARANCE("Appearance", "Theme, player HUD & motion covers"),
-    SOURCES("Sources & Quality", "Auto routing, FLAC, USB DAC & ceilings"),
-    PLAYBACK("Playback & Loudness", "Gapless, crossfade, ReplayGain & cache"),
-    QUEUE_LYRICS("Queue, Lyrics & Library", "Lyrics style, queue behavior & scanner"),
-    DSP("Equalizer & DSP", "2D Tone Pad, 64-bit EQ & reverb"),
-    INSIGHTS("Listening Insights", "Minutes, streaks & top artists"),
-    ACCOUNT("Accounts & Playlists", "YouTube Music, Apple Music & import"),
+    APPEARANCE("Appearance", ""),
+    SOURCES("Sources & quality", ""),
+    PLAYBACK("Playback & loudness", ""),
+    QUEUE_LYRICS("Queue & lyrics", ""),
+    DSP("Equalizer & DSP", ""),
+    INSIGHTS("Listening insights", ""),
+    ACCOUNT("Accounts & playlists", ""),
 }
 
 @Composable
 private fun SettingsHubGroupLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.labelMedium,
-        fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 6.dp, top = 4.dp),
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.Medium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 2.dp),
     )
 }
 
@@ -2135,41 +2093,43 @@ private fun SettingsHubCard(
     shape: RoundedCornerShape,
     onClick: () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val cardColor = if (isDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = cardColor,
         modifier = Modifier
             .fillMaxWidth()
-            .tactilePress(0.97f)
+            .tactilePress(0.98f)
             .clip(shape)
             .clickable(onClick = onClick),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.Normal,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2178,16 +2138,10 @@ private fun SettingsHubCard(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Icon(
-                imageVector = Icons.Rounded.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
-            )
         }
     }
 }

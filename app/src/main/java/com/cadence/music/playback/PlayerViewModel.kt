@@ -550,7 +550,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             _uiState.update { state ->
-                val mergedLibrary = (localTracks + state.downloadedTracks + allSongs).distinctBy { it.ytVideoId ?: it.id }
+                val mergedLibrary = (state.downloadedTracks + allSongs).distinctBy { it.ytVideoId ?: it.id }
                 val nextCurrent = state.currentTrack ?: mergedLibrary.firstOrNull()
                 state.copy(
                     tracks = mergedLibrary,
@@ -1105,36 +1105,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun refreshLocalLibrary() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isScanning = true) }
-            val prefs = _uiState.value.preferences
-            val scanned = MediaStoreScanner.scanLocalAudio(
-                context = getApplication(),
-                minDurationSec = prefs.minLocalDurationSec,
-                filterNonMusic = prefs.filterNonMusicAudio,
-                skipNomedia = prefs.skipNomediaFolders,
-            )
-            localTracks = scanned
-            if (scanned.isNotEmpty()) {
-                _uiState.update {
-                    val combined = (scanned + it.downloadedTracks + it.ytHomeTracks).distinctBy { t -> t.ytVideoId ?: t.id }
-                    it.copy(
-                        tracks = combined,
-                        albums = buildAlbums(combined),
-                        currentTrack = it.currentTrack ?: combined.firstOrNull(),
-                        durationMs = it.currentTrack?.durationMs ?: combined.firstOrNull()?.durationMs ?: 0L,
-                        isScanning = false
-                    )
-                }
-            } else {
-                _uiState.update { it.copy(isScanning = false) }
-            }
-        }
+        localTracks = emptyList()
+        _uiState.update { it.copy(isScanning = false) }
     }
 
     private fun isDspOrDirectOutputActive(): Boolean {
         val dspOn = com.cadence.music.audio.dsp.CadenceDspStore.current().enabled
-        val usbDirect = CadencePlaybackBridge.isBitPerfectUsbActive || _uiState.value.preferences.usbDirectAudio
+        // Only exclude Apple Music when Bit-Perfect USB Direct is ACTUALLY active (DAC connected),
+        // not merely because the usbDirectAudio preference toggle defaults to true on System output.
+        val usbDirect = CadencePlaybackBridge.isBitPerfectUsbActive
         return dspOn || usbDirect
     }
 

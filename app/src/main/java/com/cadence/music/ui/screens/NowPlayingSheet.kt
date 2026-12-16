@@ -94,6 +94,8 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AlertDialog
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -930,15 +932,6 @@ fun NowPlayingSheet(
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = audioPathLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFeatureSettings = "tnum",
-                                        ),
-                                        color = Color.White.copy(alpha = 0.65f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
                                 }
                             }
                             TitleRow(
@@ -1057,10 +1050,20 @@ fun NowPlayingSheet(
                                                     ?: "Phone / Bluetooth Output"
                                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                                     MoreSheetRow(
+                                                        icon = Icons.Rounded.SmartDisplay,
+                                                        title = if (mode == PanelMode.Video) "Back to artwork" else "Watch music video",
+                                                        subtitle = if (mode == PanelMode.Video) "Return to album cover" else "Synced with current track",
+                                                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                        onClick = {
+                                                            showMoreMenu = false
+                                                            mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
+                                                        },
+                                                    )
+                                                    MoreSheetRow(
                                                         icon = Icons.Rounded.Usb,
                                                         title = "Audio output & NectarLink",
                                                         subtitle = outputLabel,
-                                                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                                        shape = RoundedCornerShape(6.dp),
                                                         onClick = {
                                                             showMoreMenu = false
                                                             showNectarLinkSheet = true
@@ -1592,6 +1595,9 @@ fun NowPlayingSheet(
                                     }
                                     else -> {
                                         val (videoUrl, ua) = pair
+                                        var mvReady by remember(videoUrl) { mutableStateOf(false) }
+                                        var isFullscreen by remember(videoUrl) { mutableStateOf(false) }
+                                        val mvAlpha by animateFloatAsState(if (mvReady) 1f else 0f, tween(280), label = "mvAlpha")
                                         val videoPlayer = remember(videoUrl) {
                                             val factory = DefaultHttpDataSource.Factory()
                                                 .setUserAgent(ua)
@@ -1603,6 +1609,11 @@ fun NowPlayingSheet(
                                                     volume = 0f
                                                     repeatMode = Player.REPEAT_MODE_ONE
                                                     setMediaItem(MediaItem.fromUri(videoUrl))
+                                                    addListener(object : Player.Listener {
+                                                        override fun onRenderedFirstFrame() {
+                                                            mvReady = true
+                                                        }
+                                                    })
                                                     prepare()
                                                     if (videoPositionMs > 1500L) seekTo(videoPositionMs)
                                                     playWhenReady = videoIsPlaying
@@ -1625,22 +1636,122 @@ fun NowPlayingSheet(
                                                 .fillMaxWidth()
                                                 .aspectRatio(16f / 9f)
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .background(Color.Black)
-                                                .clickable { mode = PanelMode.Artwork },
+                                                .background(Color.Black.copy(alpha = 0.28f)),
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            AndroidView(
-                                                factory = { ctx ->
-                                                    (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
-                                                        useController = false
-                                                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                                                        player = videoPlayer
+                                            if (!isFullscreen) {
+                                                AndroidView(
+                                                    factory = { ctx ->
+                                                        (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                                            useController = false
+                                                            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                                                            setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                            visibility = android.view.View.INVISIBLE
+                                                            alpha = 0f
+                                                            player = videoPlayer
+                                                        }
+                                                    },
+                                                    update = { view ->
+                                                        if (view.player !== videoPlayer) view.player = videoPlayer
+                                                        val targetVis = if (mvReady) android.view.View.VISIBLE else android.view.View.INVISIBLE
+                                                        if (view.visibility != targetVis) view.visibility = targetVis
+                                                        view.alpha = mvAlpha
+                                                    },
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                            if (!mvReady) {
+                                                CircularProgressIndicator(
+                                                    color = Color.White.copy(alpha = 0.85f),
+                                                    strokeWidth = 2.5.dp,
+                                                    modifier = Modifier.size(28.dp),
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .padding(8.dp)
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color.Black.copy(alpha = 0.52f))
+                                                    .clickable { mode = PanelMode.Artwork },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Back to artwork",
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                            if (mvReady) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(8.dp)
+                                                        .size(34.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color.Black.copy(alpha = 0.56f))
+                                                        .clickable { isFullscreen = true },
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.OpenInFull,
+                                                        contentDescription = "Fullscreen video",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(18.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        if (isFullscreen) {
+                                            Dialog(
+                                                onDismissRequest = { isFullscreen = false },
+                                                properties = DialogProperties(
+                                                    usePlatformDefaultWidth = false,
+                                                    decorFitsSystemWindows = false,
+                                                ),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxSize()
+                                                        .background(Color.Black),
+                                                    contentAlignment = Alignment.Center,
+                                                ) {
+                                                    AndroidView(
+                                                        factory = { ctx ->
+                                                            (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                                                                useController = false
+                                                                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                                                                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                                                                player = videoPlayer
+                                                            }
+                                                        },
+                                                        update = { view ->
+                                                            if (view.player !== videoPlayer) view.player = videoPlayer
+                                                        },
+                                                        modifier = Modifier.fillMaxSize(),
+                                                    )
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .align(Alignment.TopEnd)
+                                                            .statusBarsPadding()
+                                                            .padding(16.dp)
+                                                            .size(40.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color.Black.copy(alpha = 0.62f))
+                                                            .clickable { isFullscreen = false },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.CloseFullscreen,
+                                                            contentDescription = "Exit fullscreen",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(20.dp),
+                                                        )
                                                     }
-                                                },
-                                                update = { view ->
-                                                    if (view.player !== videoPlayer) view.player = videoPlayer
-                                                },
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -1823,14 +1934,6 @@ fun NowPlayingSheet(
                                 accentColor = albumAccent,
                             ) {
                                 showMoreMenu = true
-                            }
-                            ToggleIcon(
-                                icon = Icons.Rounded.SmartDisplay,
-                                description = "Music Video",
-                                active = mode == PanelMode.Video,
-                                accentColor = albumAccent,
-                            ) {
-                                mode = if (mode == PanelMode.Video) PanelMode.Artwork else PanelMode.Video
                             }
                             ToggleIcon(
                                 icon = Icons.Rounded.SpeakerGroup,
@@ -4128,6 +4231,8 @@ internal fun MotionPosterLayer(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setKeepContentOnPlayerReset(true)
+                visibility = android.view.View.INVISIBLE
+                alpha = 0f
                 player = exoPlayer
             }
         },
@@ -4135,6 +4240,11 @@ internal fun MotionPosterLayer(
             if (view.player !== exoPlayer) {
                 view.player = exoPlayer
             }
+            val targetVis = if (videoReady) android.view.View.VISIBLE else android.view.View.INVISIBLE
+            if (view.visibility != targetVis) {
+                view.visibility = targetVis
+            }
+            view.alpha = videoAlpha
         },
         modifier = modifier.graphicsLayer { alpha = videoAlpha },
     )

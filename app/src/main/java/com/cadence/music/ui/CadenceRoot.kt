@@ -927,6 +927,7 @@ fun CadenceRoot(
                 val effectiveP = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                 val hasMotionHero = !uiState.currentTrack?.motionPosterUrl.isNullOrBlank()
                 val showFlyingArt = uiState.currentTrack != null &&
+                    !hasMotionHero &&
                     (isSheetInFlight || (isDraggingSheet && effectiveP < 0.995f)) &&
                     miniArtBounds != Rect.Zero &&
                     expandedArtBounds != Rect.Zero

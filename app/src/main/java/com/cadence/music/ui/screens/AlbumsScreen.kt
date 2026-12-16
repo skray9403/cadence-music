@@ -76,6 +76,7 @@ import com.cadence.music.applemusic.LocalAppleMusicDirect
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
@@ -180,6 +181,76 @@ fun AlbumsScreen(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (uiState != null && uiState.downloadedTracks.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_library_header", contentType = "dl_header") {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DownloadDone,
+                            contentDescription = null,
+                            tint = Color(0xFF30D158),
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = "Downloaded",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = "${uiState.downloadedTracks.size} offline",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "downloaded_library_row", contentType = "dl_row") {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(
+                        items = uiState.downloadedTracks,
+                        key = { "dl-${it.ytVideoId ?: it.id}" },
+                    ) { dlTrack ->
+                        Column(
+                            modifier = Modifier
+                                .width(156.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onPlayTrack(dlTrack) },
+                        ) {
+                            ArtworkThumb(
+                                artUri = dlTrack.artUri,
+                                paletteKey = dlTrack.paletteKey,
+                                contentDescription = dlTrack.title,
+                                shape = RoundedCornerShape(6.dp),
+                                modifier = Modifier.size(156.dp),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = dlTrack.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (uiState.currentTrack?.id == dlTrack.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = dlTrack.artist,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
         }
 

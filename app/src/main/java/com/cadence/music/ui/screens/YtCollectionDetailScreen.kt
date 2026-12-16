@@ -319,14 +319,25 @@ fun YtCollectionDetailScreen(
                                 },
                             ),
                     ) {
-                    val heroBaseArt = detail.upgradedArtUri?.takeIf { it.isNotBlank() } ?: detail.artUri
-                    if (!heroBaseArt.isNullOrBlank()) {
-                        AsyncImage(
-                            model = heroBaseArt,
-                            contentDescription = detail.title,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                    val primaryArt = detail.artUri?.takeIf { it.isNotBlank() }
+                    val upgradedArt = detail.upgradedArtUri?.takeIf { it.isNotBlank() && it != primaryArt }
+                    if (primaryArt != null || upgradedArt != null) {
+                        if (primaryArt != null) {
+                            AsyncImage(
+                                model = primaryArt,
+                                contentDescription = detail.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        if (upgradedArt != null) {
+                            AsyncImage(
+                                model = upgradedArt,
+                                contentDescription = detail.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     } else {
                         Box(
                             Modifier
