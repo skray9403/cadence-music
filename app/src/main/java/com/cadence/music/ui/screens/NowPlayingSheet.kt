@@ -102,6 +102,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -890,12 +891,15 @@ fun NowPlayingSheet(
                                 }
                                 val vinylScope = rememberCoroutineScope()
 
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    // Top-left oversized spinning vinyl extending past the left edge (1:1 Laya proportions)
+                                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                                    val vinylDiscSize = minOf(maxWidth * 1.02f, maxHeight * 0.60f).coerceIn(280.dp, 540.dp)
+                                    val vinylOffsetX = -vinylDiscSize * 0.28f
+                                    val vinylOffsetY = (-6).dp
+                                    // Top-left oversized spinning vinyl extending past the left edge (scales proportionally to any screen)
                                     Box(
                                         modifier = artModifier
-                                            .size(416.dp)
-                                            .offset(x = (-132).dp, y = (-6).dp)
+                                            .size(vinylDiscSize)
+                                            .offset(x = vinylOffsetX, y = vinylOffsetY)
                                             .align(Alignment.TopStart)
                                             .graphicsLayer { rotationZ = vinylAngle.floatValue }
                                             .shadow(
@@ -979,20 +983,30 @@ fun NowPlayingSheet(
                                         )
                                     }
 
-                                    // Top-right brushed aluminum tonearm (animates onto grooves when playing)
-                                    Canvas(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .size(width = 164.dp, height = 370.dp)
-                                            .offset(x = 8.dp, y = 4.dp),
-                                    ) {
-                                        val pivot = Offset(size.width * 0.72f, size.height * 0.155f)
+                                    // Proportional brushed-aluminum tonearm mathematically locked onto the vinyl's outer grooves
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val discPx = vinylDiscSize.toPx()
+                                        val discR = discPx * 0.5f
+                                        val discCx = vinylOffsetX.toPx() + discR
+                                        val discCy = vinylOffsetY.toPx() + discR
+                                        val pivot = Offset(
+                                            x = (discCx + discR * 1.12f).coerceAtMost(size.width - 34.dp.toPx()),
+                                            y = (vinylOffsetY.toPx() + discR * 0.36f).coerceAtLeast(48.dp.toPx()),
+                                        )
+                                        val tip = Offset(
+                                            x = discCx + discR * 0.72f,
+                                            y = discCy + discR * 0.44f,
+                                        )
+                                        val elbow = Offset(
+                                            x = tip.x + (pivot.x - tip.x) * 0.16f,
+                                            y = tip.y - (tip.y - pivot.y) * 0.14f,
+                                        )
                                         // Dark rounded pivot housing base
                                         drawRoundRect(
                                             color = Color(0xFF141418).copy(alpha = 0.85f),
-                                            topLeft = Offset(pivot.x - 28.dp.toPx(), pivot.y - 24.dp.toPx()),
-                                            size = Size(54.dp.toPx(), 78.dp.toPx()),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(27.dp.toPx(), 27.dp.toPx()),
+                                            topLeft = Offset(pivot.x - 26.dp.toPx(), pivot.y - 24.dp.toPx()),
+                                            size = Size(52.dp.toPx(), 76.dp.toPx()),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(26.dp.toPx(), 26.dp.toPx()),
                                         )
                                         rotate(degrees = tonearmAngle, pivot = pivot) {
                                             // Counterweight cylinder behind pivot
@@ -1025,9 +1039,6 @@ fun NowPlayingSheet(
                                                 radius = 2.0.dp.toPx(),
                                                 center = Offset(pivot.x - 3.dp.toPx(), pivot.y + 6.dp.toPx()),
                                             )
-                                            // Main brushed-silver tonearm wand angled onto the vinyl grooves
-                                            val elbow = Offset(pivot.x - 76.dp.toPx(), pivot.y + 236.dp.toPx())
-                                            val tip = Offset(pivot.x - 102.dp.toPx(), pivot.y + 280.dp.toPx())
                                             // Soft drop shadow under wand
                                             drawLine(
                                                 color = Color.Black.copy(alpha = 0.32f),
@@ -1622,20 +1633,34 @@ fun NowPlayingSheet(
                                 horizontalArrangement = Arrangement.spacedBy(24.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                // Left column: Laya-style artwork + compact controls + output label
+                                // Apple Music iPad-style Left Pane: Artwork + Title/Artist/... + Scrubber + Transport + Volume + Output
+                                val landPosState = playbackPositionFlow.collectAsStateWithLifecycle()
+                                val landDurMs = landPosState.value.durationMs.coerceAtLeast(current.durationMs).coerceAtLeast(1L)
+                                val audioMgr = remember(context) {
+                                    context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+                                }
+                                val maxVol = remember(audioMgr) {
+                                    (audioMgr?.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) ?: 15).coerceAtLeast(1)
+                                }
+                                var landVolFrac by remember {
+                                    mutableFloatStateOf(
+                                        ((audioMgr?.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) ?: maxVol / 2).toFloat() / maxVol.toFloat()).coerceIn(0f, 1f),
+                                    )
+                                }
                                 Column(
                                     modifier = Modifier
-                                        .weight(0.42f)
-                                        .fillMaxHeight(),
+                                        .weight(0.44f)
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
+                                    verticalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    val cardShape = RoundedCornerShape(18.dp)
+                                    val cardShape = RoundedCornerShape(16.dp)
                                     Box(
                                         modifier = artModifier
                                             .weight(1f, fill = false)
                                             .aspectRatio(1f)
-                                            .shadow(20.dp, shape = cardShape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
+                                            .shadow(22.dp, shape = cardShape, ambientColor = Color.Black.copy(alpha = 0.45f), spotColor = Color.Black.copy(alpha = 0.55f))
                                             .clip(cardShape)
                                             .background(palette.top)
                                             .clickable { onTogglePlayPause() },
@@ -1647,34 +1672,120 @@ fun NowPlayingSheet(
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
-                                    Spacer(Modifier.height(14.dp))
+                                    Spacer(Modifier.height(12.dp))
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceEvenly,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = current.title,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = current.artist,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White.copy(alpha = 0.72f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        CircleButton(
+                                            icon = Icons.Rounded.MoreHoriz,
+                                            description = "More options",
+                                            modifier = Modifier.size(34.dp),
+                                            onClick = { showMoreMenu = true },
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                    Scrubber(
+                                        positionProvider = { landPosState.value.positionMs },
+                                        durationMs = landDurMs,
+                                        onSeek = onSeek,
+                                        badge = if (singAmount > 0.05f) "Sing" else resolvedCodecBadge,
+                                        onBadgeClick = { showSignalPathSheet = true },
+                                    )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        ToggleIcon(
-                                            icon = Icons.Rounded.FormatQuote,
-                                            description = "Back to player",
-                                            active = true,
-                                            accentColor = albumAccent,
-                                        ) {
-                                            mode = PanelMode.Artwork
-                                        }
+                                        CircleButton(
+                                            icon = Icons.Rounded.Shuffle,
+                                            description = "Shuffle",
+                                            modifier = Modifier.size(36.dp),
+                                            onClick = onToggleShuffle,
+                                        )
+                                        CircleButton(
+                                            icon = Icons.Rounded.FastRewind,
+                                            description = "Previous",
+                                            modifier = Modifier.size(44.dp),
+                                            onClick = onSkipPrevious,
+                                        )
+                                        CircleButton(
+                                            icon = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                            description = if (uiState.isPlaying) "Pause" else "Play",
+                                            modifier = Modifier.size(50.dp),
+                                            onClick = onTogglePlayPause,
+                                        )
+                                        CircleButton(
+                                            icon = Icons.Rounded.FastForward,
+                                            description = "Next",
+                                            modifier = Modifier.size(44.dp),
+                                            onClick = onSkipNext,
+                                        )
+                                        CircleButton(
+                                            icon = Icons.Rounded.Repeat,
+                                            description = "Repeat",
+                                            modifier = Modifier.size(36.dp),
+                                            onClick = onCycleRepeat,
+                                        )
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.VolumeDown, null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
+                                        androidx.compose.material3.Slider(
+                                            value = landVolFrac,
+                                            onValueChange = { f ->
+                                                landVolFrac = f.coerceIn(0f, 1f)
+                                                val targetIdx = (landVolFrac * maxVol).roundToInt().coerceIn(0, maxVol)
+                                                audioMgr?.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, targetIdx, 0)
+                                            },
+                                            modifier = Modifier.weight(1f).height(24.dp),
+                                            colors = androidx.compose.material3.SliderDefaults.colors(
+                                                thumbColor = Color.White,
+                                                activeTrackColor = Color.White.copy(alpha = 0.85f),
+                                                inactiveTrackColor = Color.White.copy(alpha = 0.22f),
+                                            ),
+                                        )
+                                        Icon(Icons.AutoMirrored.Rounded.VolumeUp, null, tint = Color.White.copy(alpha = 0.65f), modifier = Modifier.size(16.dp))
+                                    }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Start,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
                                         Surface(
                                             shape = CircleShape,
-                                            color = Color.White.copy(alpha = 0.14f),
+                                            color = Color.White.copy(alpha = 0.12f),
                                             modifier = Modifier
                                                 .tactilePress(0.95f)
                                                 .clip(CircleShape)
                                                 .clickable { showNectarLinkSheet = true },
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                             ) {
-                                                Icon(Icons.Rounded.SpeakerGroup, contentDescription = "Output", tint = Color.White, modifier = Modifier.size(18.dp))
+                                                Icon(Icons.Rounded.SpeakerGroup, contentDescription = "Output", tint = Color.White, modifier = Modifier.size(16.dp))
                                                 Text(
                                                     text = outputDeviceLabel,
                                                     style = MaterialTheme.typography.labelSmall,
@@ -1684,20 +1795,12 @@ fun NowPlayingSheet(
                                                 )
                                             }
                                         }
-                                        ToggleIcon(
-                                            icon = Icons.AutoMirrored.Rounded.QueueMusic,
-                                            description = "Playing next",
-                                            active = showQueueSheet,
-                                            accentColor = albumAccent,
-                                        ) {
-                                            showQueueSheet = !showQueueSheet
-                                        }
                                     }
                                 }
-                                // Right column: Full-height karaoke lyrics + bottom lyrics toolbar
+                                // Apple Music iPad-style Right Pane: Full-height synced lyrics + floating top-right Sing pill + bottom-right Lyrics/Queue toggles
                                 Column(
                                     modifier = Modifier
-                                        .weight(0.58f)
+                                        .weight(0.56f)
                                         .fillMaxHeight(),
                                 ) {
                                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
@@ -1722,40 +1825,78 @@ fun NowPlayingSheet(
                                                 editingLineIndex = idx
                                             },
                                         )
+                                        Surface(
+                                            shape = RoundedCornerShape(22.dp),
+                                            color = if (singAmount > 0.05f) Color.White else Color.Black.copy(alpha = 0.36f),
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .padding(top = 12.dp, end = 4.dp)
+                                                .width(42.dp)
+                                                .height(if (showSingSlider) 132.dp else 72.dp)
+                                                .clip(RoundedCornerShape(22.dp))
+                                                .clickable {
+                                                    if (singAmount > 0.05f) {
+                                                        onSetVocalReduction(0f)
+                                                        showSingSlider = false
+                                                    } else {
+                                                        onSetVocalReduction(0.68f)
+                                                        showSingSlider = true
+                                                    }
+                                                },
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.Bottom,
+                                            ) {
+                                                if (showSingSlider) {
+                                                    Text(
+                                                        text = "${((1f - singAmount) * 100f).roundToInt()}%",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = if (singAmount > 0.05f) Color(0xFF141418) else Color.White,
+                                                    )
+                                                    Spacer(Modifier.height(8.dp))
+                                                }
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Mic,
+                                                    contentDescription = "Sing vocal reduction",
+                                                    tint = if (singAmount > 0.05f) Color(0xFF141418) else Color.White,
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(top = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        horizontalArrangement = Arrangement.End,
                                     ) {
-                                        Text(
-                                            text = doc?.source?.takeIf { it.isNotBlank() }?.let { "Lyrics by $it" } ?: current.title,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.62f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                             CircleButton(
                                                 icon = Icons.Rounded.Translate,
                                                 description = "Toggle pronunciation",
+                                                modifier = Modifier.size(36.dp),
                                                 onClick = onTogglePronunciation,
                                             )
-                                            CircleButton(
-                                                icon = Icons.Rounded.Mic,
-                                                description = "Sing vocal reduction",
-                                                onClick = {
-                                                    showSingSlider = !showSingSlider
-                                                    if (showSingSlider && singAmount < 0.05f) onSetVocalReduction(0.65f)
-                                                },
-                                            )
-                                            CircleButton(
-                                                icon = Icons.Rounded.MoreHoriz,
-                                                description = "More options",
-                                                onClick = { showMoreMenu = true },
-                                            )
+                                            ToggleIcon(
+                                                icon = Icons.Rounded.FormatQuote,
+                                                description = "Lyrics",
+                                                active = true,
+                                                accentColor = albumAccent,
+                                            ) {
+                                                mode = PanelMode.Artwork
+                                            }
+                                            ToggleIcon(
+                                                icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                                description = "Playing next",
+                                                active = showQueueSheet,
+                                                accentColor = albumAccent,
+                                            ) {
+                                                showQueueSheet = !showQueueSheet
+                                            }
                                         }
                                     }
                                 }
@@ -2528,18 +2669,20 @@ fun NowPlayingSheet(
                                                     ) {
                                                         val immDurMs = videoPosState.durationMs.coerceAtLeast(current.durationMs).coerceAtLeast(1L)
                                                         val immFrac = (videoPositionMs.toFloat() / immDurMs.toFloat()).coerceIn(0f, 1f)
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .navigationBarsPadding()
+                                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
                                                         Column(
                                                             modifier = Modifier
                                                                 .fillMaxWidth()
-                                                                .background(
-                                                                    Brush.verticalGradient(
-                                                                        0.0f to Color.Transparent,
-                                                                        0.35f to Color.Black.copy(alpha = 0.62f),
-                                                                        1.0f to Color.Black.copy(alpha = 0.88f),
-                                                                    ),
-                                                                )
-                                                                .navigationBarsPadding()
-                                                                .padding(horizontal = 22.dp, vertical = 14.dp),
+                                                                .widthIn(max = 560.dp)
+                                                                .clip(RoundedCornerShape(24.dp))
+                                                                .background(Color.Black.copy(alpha = 0.68f))
+                                                                .padding(horizontal = 18.dp, vertical = 10.dp),
                                                             horizontalAlignment = Alignment.CenterHorizontally,
                                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                                         ) {
@@ -2623,6 +2766,7 @@ fun NowPlayingSheet(
                                                                     color = Color.White.copy(alpha = 0.72f),
                                                                 )
                                                             }
+                                                        }
                                                         }
                                                     }
                                                 }
@@ -4957,8 +5101,8 @@ private fun LyricsPanel(
 
     val offsetMs = doc?.offsetMs ?: 0L
     // Continuous 60-120fps monotonic drift-corrected clock (eliminates 1-second MusicKit stutter/freezes)
-    val smoothPosMs = remember { mutableLongStateOf(playbackPosState.value.positionMs) }
-    LaunchedEffect(isPlaying) {
+    val smoothPosMs = remember(resolvedLines) { mutableLongStateOf(playbackPosState.value.positionMs) }
+    LaunchedEffect(isPlaying, resolvedLines) {
         var anchorPos = playbackPosState.value.positionMs
         var anchorUptime = android.os.SystemClock.uptimeMillis()
         var lastRawPos = anchorPos
@@ -4968,20 +5112,20 @@ private fun LyricsPanel(
             withFrameMillis {
                 val now = android.os.SystemClock.uptimeMillis()
                 val rawPos = playbackPosState.value.positionMs
-                val est = anchorPos + (now - anchorUptime).coerceIn(0L, 1600L)
+                val elapsed = (now - anchorUptime).coerceAtLeast(0L)
+                val est = anchorPos + elapsed
                 if (rawPos != lastRawPos) {
                     lastRawPos = rawPos
                     val drift = rawPos - est
-                    if (kotlin.math.abs(drift) > 1200L) {
-                        anchorPos = rawPos
-                        anchorUptime = now
-                    } else if (kotlin.math.abs(drift) > 40L) {
-                        anchorPos = est + (drift * 0.35f).toLong()
-                        anchorUptime = now
+                    anchorPos = if (kotlin.math.abs(drift) > 350L) {
+                        rawPos
+                    } else {
+                        est + (drift * 0.50f).toLong()
                     }
+                    anchorUptime = now
                 }
-                val nextPos = (anchorPos + (now - anchorUptime).coerceIn(0L, 1600L)).coerceAtLeast(0L)
-                smoothPosMs.longValue = if (kotlin.math.abs(nextPos - smoothPosMs.longValue) > 1200L) {
+                val nextPos = (anchorPos + (now - anchorUptime).coerceAtLeast(0L)).coerceAtLeast(0L)
+                smoothPosMs.longValue = if (kotlin.math.abs(nextPos - smoothPosMs.longValue) > 450L) {
                     nextPos
                 } else {
                     maxOf(smoothPosMs.longValue, nextPos)

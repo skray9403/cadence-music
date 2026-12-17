@@ -138,6 +138,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import coil3.SingletonImageLoader
@@ -228,7 +229,10 @@ fun CadenceRoot(
         }
     }
     LaunchedEffect(isExpandedWidth) {
-        if (isExpandedWidth) {
+        val adaptiveWidthDp = LocalConfiguration.current.screenWidthDp
+        val isMediumOrWider = isExpandedWidth || adaptiveWidthDp >= 600
+        val isTrueExpanded = isExpandedWidth || adaptiveWidthDp >= 840
+        if (isMediumOrWider) {
             isLandscapeExpanded = wasExpandedInPortrait && uiState.currentTrack != null
         } else {
             if (isLandscapeExpanded && uiState.currentTrack != null) {
@@ -455,7 +459,7 @@ fun CadenceRoot(
                         )
                     }
                     AnimatedVisibility(
-                        visible = !isLandscapeSidePaneCollapsed,
+                        visible = isTrueExpanded && !isLandscapeSidePaneCollapsed,
                         enter = expandHorizontally(motion.defaultSpatial(), expandFrom = Alignment.End) + fadeIn(motion.fastEffects()),
                         exit = shrinkHorizontally(motion.defaultSpatial(), shrinkTowards = Alignment.End) + fadeOut(motion.fastEffects()),
                     ) {
@@ -514,7 +518,7 @@ fun CadenceRoot(
 
                 // Floating horizontal miniplayer pill when the landscape side-pane is collapsed
                 AnimatedVisibility(
-                    visible = isLandscapeSidePaneCollapsed && !isLandscapeExpanded && uiState.currentTrack != null,
+                    visible = (!isTrueExpanded || isLandscapeSidePaneCollapsed) && !isLandscapeExpanded && uiState.currentTrack != null,
                     enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.92f, animationSpec = motion.defaultSpatial()),
                     exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.92f, animationSpec = motion.fastSpatial()),
                     modifier = Modifier
@@ -532,7 +536,7 @@ fun CadenceRoot(
                                 .shadow(10.dp, RoundedCornerShape(28.dp))
                                 .widthIn(min = 260.dp, max = 340.dp)
                                 .clip(RoundedCornerShape(28.dp))
-                                .clickable { isLandscapeSidePaneCollapsed = false },
+                                .clickable { if (isTrueExpanded) isLandscapeSidePaneCollapsed = false else isLandscapeExpanded = true },
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
