@@ -493,7 +493,7 @@ fun CadenceRoot(
                         if (uiState.activeYtCollection != null) {
                             renderedWideYtCollection = uiState.activeYtCollection
                         }
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = uiState.activeYtCollection != null,
                             enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()),
                             exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
