@@ -1,5 +1,12 @@
 package com.cadence.music.ui.components
 
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.Spring
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.draw.drawWithContent
+
 import android.content.Context
 import android.media.AudioManager
 import androidx.compose.animation.AnimatedContent
@@ -647,15 +654,28 @@ private fun CadenceMiniPlayer(
         val curV = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         mutableFloatStateOf(curV.toFloat() / maxV.toFloat())
     }
+    var isPillPressed by remember { mutableStateOf(false) }
+    var touchLocalPos by remember { mutableStateOf(Offset.Unspecified) }
+    val dragRubberX = remember { Animatable(0f) }
+    val dragRubberY = remember { Animatable(0f) }
     val pillHeight by animateDpAsState(
         targetValue = if (isVolumeMode) 66.dp else BarHeight,
         animationSpec = spring(dampingRatio = 0.74f, stiffness = 420f),
         label = "miniVolH",
     )
     val pillScale by animateFloatAsState(
-        targetValue = if (isVolumeMode) 1.03f else 1f,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        targetValue = when {
+            isVolumeMode -> 1.038f
+            isPillPressed -> 1.032f
+            else -> 1f
+        },
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 380f),
         label = "miniVolScale",
+    )
+    val touchGlowAlpha by animateFloatAsState(
+        targetValue = if (isPillPressed) 1f else 0f,
+        animationSpec = tween(durationMillis = if (isPillPressed) 110 else 240),
+        label = "miniTouchGlow",
     )
     val playbackPosState = playbackPositionFlow.collectAsStateWithLifecycle()
 
@@ -671,11 +691,15 @@ private fun CadenceMiniPlayer(
                 onBoundsChanged(coords.boundsInRoot())
             }
             .graphicsLayer {
-                scaleX = pillScale
-                scaleY = pillScale
+                val rx = dragRubberX.value
+                val ry = dragRubberY.value
+                translationX = rx
+                translationY = ry
+                scaleX = pillScale + (abs(rx) / 1400f).coerceAtMost(0.025f)
+                scaleY = pillScale + (abs(ry) / 900f).coerceAtMost(0.025f)
             }
             .shadow(
-                elevation = 10.dp,
+                elevation = if (isPillPressed) 14.dp else 10.dp,
                 shape = miniShape,
                 ambientColor = Color.Black.copy(alpha = 0.32f),
                 spotColor = Color.Black.copy(alpha = 0.42f),
@@ -695,6 +719,27 @@ private fun CadenceMiniPlayer(
                         color = fillColor,
                         topLeft = Offset.Zero,
                         size = Size(size.width * fillFrac.coerceIn(0f, 1f), size.height),
+                    )
+                }
+            }
+            .drawWithContent {
+                drawContent()
+                if (touchGlowAlpha > 0.01f && touchLocalPos != Offset.Unspecified) {
+                    val glowTint = if (baseBg.luminance() > 0.45f) Color.Black else Color.White
+                    val center = Offset(
+                        x = touchLocalPos.x.coerceIn(0f, size.width),
+                        y = touchLocalPos.y.coerceIn(0f, size.height),
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                glowTint.copy(alpha = 0.18f * touchGlowAlpha),
+                                glowTint.copy(alpha = 0.06f * touchGlowAlpha),
+                                Color.Transparent,
+                            ),
+                            center = center,
+                            radius = size.height * 1.55f,
+                        ),
                     )
                 }
             }
@@ -723,6 +768,10 @@ private fun CadenceMiniPlayer(
                                 val velocityTracker = VelocityTracker()
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = true)
+                                    isPillPressed = true
+                                    touchLocalPos = down.position
+                                    val maxRx = with(density) { 12.dp.toPx() }
+                                    val maxRy = with(density) { 8.dp.toPx() }
                                     velocityTracker.resetTracking()
                                     velocityTracker.addPointerInputChange(down)
 
@@ -730,104 +779,142 @@ private fun CadenceMiniPlayer(
                                     var sawSlop = false
                                     var releasedEarly = false
                                     var totalDx = 0f
-                                    val slopResult = withTimeoutOrNull(480L) {
-                                        val c = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
-                                            sawSlop = true
-                                            val dir = if (overSlop == Offset.Zero) change.position - down.position else overSlop
-                                            verticalDrag = abs(dir.y) > abs(dir.x)
-                                            change.consume()
-                                            velocityTracker.addPointerInputChange(change)
-                                            if (verticalDrag == true) {
-                                                onDragExpandDelta(overSlop.y)
-                                            } else {
-                                                totalDx += dir.x
-                                                val snapX = totalDx
-                                                scope.launch { swipe.snapTo(snapX) }
-                                            }
-                                        }
-                                        if (c == null) releasedEarly = true
-                                        c
-                                    }
-
-                                    if (releasedEarly) {
-                                        onExpand()
-                                        return@awaitEachGesture
-                                    }
-
-                                    if (!sawSlop && slopResult == null) {
-                                        val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-                                        var currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxV.toFloat()
-                                        volumeFraction = currentVol
-                                        isVolumeMode = true
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        var lastStep = (currentVol * maxV).roundToInt()
-                                        var lastX = down.position.x
-                                        try {
-                                            while (true) {
-                                                val event = awaitPointerEvent()
-                                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                                if (!change.pressed) break
-                                                val dx = change.position.x - lastX
-                                                lastX = change.position.x
-                                                if (abs(dx) > 0.5f) {
-                                                    change.consume()
-                                                    val widthPx = size.width.toFloat().coerceAtLeast(1f)
-                                                    currentVol = (currentVol + dx / (widthPx * 0.78f)).coerceIn(0f, 1f)
-                                                    volumeFraction = currentVol
-                                                    val step = (currentVol * maxV).roundToInt().coerceIn(0, maxV)
-                                                    if (step != lastStep) {
-                                                        lastStep = step
-                                                        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    var totalDy = 0f
+                                    try {
+                                        val slopResult = withTimeoutOrNull(480L) {
+                                            val c = awaitTouchSlopOrCancellation(down.id) { change, overSlop ->
+                                                sawSlop = true
+                                                touchLocalPos = change.position
+                                                val dir = if (overSlop == Offset.Zero) change.position - down.position else overSlop
+                                                verticalDrag = abs(dir.y) > abs(dir.x)
+                                                change.consume()
+                                                velocityTracker.addPointerInputChange(change)
+                                                if (verticalDrag == true) {
+                                                    totalDy += overSlop.y
+                                                    val dampedY = (kotlin.math.tanh((totalDy / 120f).toDouble()) * maxRy).toFloat()
+                                                    scope.launch { dragRubberY.snapTo(dampedY) }
+                                                    onDragExpandDelta(overSlop.y)
+                                                } else {
+                                                    totalDx += dir.x
+                                                    val snapX = totalDx
+                                                    val dampedX = (kotlin.math.tanh((totalDx / 160f).toDouble()) * maxRx).toFloat()
+                                                    scope.launch {
+                                                        swipe.snapTo(snapX)
+                                                        dragRubberX.snapTo(dampedX)
                                                     }
                                                 }
                                             }
-                                        } finally {
-                                            isVolumeMode = false
+                                            if (c == null) releasedEarly = true
+                                            c
                                         }
-                                        return@awaitEachGesture
-                                    }
 
-                                    if (slopResult == null) return@awaitEachGesture
+                                        if (releasedEarly) {
+                                            onExpand()
+                                            return@awaitEachGesture
+                                        }
 
-                                    if (verticalDrag == true) {
-                                        try {
+                                        if (!sawSlop && slopResult == null) {
+                                            val maxV = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+                                            var currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxV.toFloat()
+                                            volumeFraction = currentVol
+                                            isVolumeMode = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            var lastStep = (currentVol * maxV).roundToInt()
+                                            var lastX = down.position.x
+                                            try {
+                                                while (true) {
+                                                    val event = awaitPointerEvent()
+                                                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!change.pressed) break
+                                                    touchLocalPos = change.position
+                                                    val dx = change.position.x - lastX
+                                                    lastX = change.position.x
+                                                    if (abs(dx) > 0.5f) {
+                                                        change.consume()
+                                                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                                                        currentVol = (currentVol + dx / (widthPx * 0.78f)).coerceIn(0f, 1f)
+                                                        volumeFraction = currentVol
+                                                        val step = (currentVol * maxV).roundToInt().coerceIn(0, maxV)
+                                                        if (step != lastStep) {
+                                                            lastStep = step
+                                                            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, step, 0)
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                    }
+                                                }
+                                            } finally {
+                                                isVolumeMode = false
+                                            }
+                                            return@awaitEachGesture
+                                        }
+
+                                        if (slopResult == null) return@awaitEachGesture
+
+                                        if (verticalDrag == true) {
+                                            try {
+                                                drag(slopResult.id) { change ->
+                                                    touchLocalPos = change.position
+                                                    velocityTracker.addPointerInputChange(change)
+                                                    val delta = change.positionChange()
+                                                    totalDy += delta.y
+                                                    totalDx += delta.x
+                                                    val dampedX = (kotlin.math.tanh((totalDx / 180f).toDouble()) * maxRx * 0.7f).toFloat()
+                                                    val dampedY = (kotlin.math.tanh((totalDy / 120f).toDouble()) * maxRy).toFloat()
+                                                    scope.launch {
+                                                        dragRubberX.snapTo(dampedX)
+                                                        dragRubberY.snapTo(dampedY)
+                                                    }
+                                                    onDragExpandDelta(delta.y)
+                                                    change.consume()
+                                                }
+                                            } finally {
+                                                val vy = -velocityTracker.calculateVelocity().y
+                                                onDragExpandEnd(vy)
+                                            }
+                                        } else {
                                             drag(slopResult.id) { change ->
-                                                velocityTracker.addPointerInputChange(change)
-                                                onDragExpandDelta(change.positionChange().y)
+                                                touchLocalPos = change.position
+                                                val delta = change.positionChange()
                                                 change.consume()
+                                                velocityTracker.addPointerInputChange(change)
+                                                totalDx += delta.x
+                                                totalDy += delta.y
+                                                val snapX = totalDx
+                                                val dampedX = (kotlin.math.tanh((totalDx / 160f).toDouble()) * maxRx).toFloat()
+                                                val dampedY = (kotlin.math.tanh((totalDy / 140f).toDouble()) * maxRy * 0.6f).toFloat()
+                                                scope.launch {
+                                                    swipe.snapTo(snapX)
+                                                    dragRubberX.snapTo(dampedX)
+                                                    dragRubberY.snapTo(dampedY)
+                                                }
                                             }
-                                        } finally {
-                                            val vy = -velocityTracker.calculateVelocity().y
-                                            onDragExpandEnd(vy)
+                                            val vx = velocityTracker.calculateVelocity().x
+                                            val dx = totalDx
+                                            scope.launch {
+                                                when {
+                                                    dx < -swipeThreshold || vx < -320f -> {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        swipe.animateTo(-size.width.toFloat() * 0.55f, tween(120))
+                                                        onSkipNext()
+                                                        swipe.snapTo(size.width * 0.35f)
+                                                    }
+                                                    dx > swipeThreshold || vx > 320f -> {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        swipe.animateTo(size.width.toFloat() * 0.55f, tween(120))
+                                                        onSkipPrevious()
+                                                        swipe.snapTo(-size.width * 0.35f)
+                                                    }
+                                                }
+                                                swipe.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 460f))
+                                            }
                                         }
-                                    } else {
-                                        drag(slopResult.id) { change ->
-                                            val deltaX = change.positionChange().x
-                                            change.consume()
-                                            velocityTracker.addPointerInputChange(change)
-                                            totalDx += deltaX
-                                            val snapX = totalDx
-                                            scope.launch { swipe.snapTo(snapX) }
-                                        }
-                                        val vx = velocityTracker.calculateVelocity().x
-                                        val dx = totalDx
+                                    } finally {
+                                        isPillPressed = false
                                         scope.launch {
-                                            when {
-                                                dx < -swipeThreshold || vx < -320f -> {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    swipe.animateTo(-size.width.toFloat() * 0.55f, tween(120))
-                                                    onSkipNext()
-                                                    swipe.snapTo(size.width * 0.35f)
-                                                }
-                                                dx > swipeThreshold || vx > 320f -> {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    swipe.animateTo(size.width.toFloat() * 0.55f, tween(120))
-                                                    onSkipPrevious()
-                                                    swipe.snapTo(-size.width * 0.35f)
-                                                }
-                                            }
-                                            swipe.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 460f))
+                                            dragRubberX.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 360f))
+                                        }
+                                        scope.launch {
+                                            dragRubberY.animateTo(0f, spring(dampingRatio = 0.58f, stiffness = 360f))
                                         }
                                     }
                                 }
@@ -853,60 +940,162 @@ private fun CadenceMiniPlayer(
                                 .graphicsLayer { alpha = if (hideArt) 0f else 1f },
                         )
                         Spacer(Modifier.width(10.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                track.title,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 14.sp,
-                                    letterSpacing = (-0.2).sp,
-                                ),
-                                color = onBaseBg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                track.artist,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = onBaseBg.copy(alpha = 0.72f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                        AnimatedContent(
+                            targetState = track,
+                            contentKey = { it.id },
+                            transitionSpec = {
+                                (slideInHorizontally(spring(dampingRatio = 0.80f, stiffness = 380f)) { it / 3 } + fadeIn(tween(160)))
+                                    .togetherWith(slideOutHorizontally(tween(140)) { -it / 3 } + fadeOut(tween(120)))
+                            },
+                            modifier = Modifier.weight(1f),
+                            label = "miniTrackSlide",
+                        ) { targetTrack ->
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(
+                                    targetTrack.title,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 14.sp,
+                                        letterSpacing = (-0.2).sp,
+                                    ),
+                                    color = onBaseBg,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    targetTrack.artist,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    color = onBaseBg.copy(alpha = 0.72f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.width(4.dp))
-                    // Play/Pause & Next are completely isolated from onExpand()
-                    M3eMorphButton(
-                        onClick = onTogglePlayPause,
-                        active = isPlaying,
-                        restCorner = 20.dp,
-                        activeCorner = 12.dp,
-                        pressedCorner = 10.dp,
-                        containerColor = playBg,
-                        activeContainerColor = playBg,
-                        pressedContainerColor = lerp(playBg, Color.White, 0.16f),
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = onPlayBg,
-                            modifier = Modifier.size(22.dp),
+                    // ReChord-style Play/Pause & Skip Next with blooming circular press wash + bouncy icon spring
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playPressed by playInteraction.collectIsPressedAsState()
+                    val playWashProgress by animateFloatAsState(
+                        targetValue = if (playPressed) 1f else 0f,
+                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f),
+                        label = "miniPlayWash",
+                    )
+                    val playPressScale by animateFloatAsState(
+                        targetValue = if (playPressed) 0.82f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "miniPlayPressScale",
+                    )
+                    val playTogglePop = remember { Animatable(1f) }
+                    LaunchedEffect(isPlaying) {
+                        playTogglePop.snapTo(0.76f)
+                        playTogglePop.animateTo(
+                            1f,
+                            spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessLow),
                         )
                     }
                     Box(
-                        Modifier
+                        modifier = Modifier
                             .size(44.dp)
-                            .tactilePress(0.86f)
                             .clip(CircleShape)
-                            .clickable(onClick = onSkipNext),
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onTogglePlayPause()
+                                },
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .graphicsLayer {
+                                    val s = 0.58f + 0.44f * playWashProgress
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = playWashProgress
+                                }
+                                .clip(CircleShape)
+                                .background(onBaseBg.copy(alpha = 0.14f)),
+                        )
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = onBaseBg,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer {
+                                    val s = playPressScale * playTogglePop.value
+                                    scaleX = s
+                                    scaleY = s
+                                },
+                        )
+                    }
+
+                    val nextInteraction = remember { MutableInteractionSource() }
+                    val nextPressed by nextInteraction.collectIsPressedAsState()
+                    val nextWashProgress by animateFloatAsState(
+                        targetValue = if (nextPressed) 1f else 0f,
+                        animationSpec = spring(dampingRatio = 0.66f, stiffness = 420f),
+                        label = "miniNextWash",
+                    )
+                    val nextPressScale by animateFloatAsState(
+                        targetValue = if (nextPressed) 0.82f else 1f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+                        label = "miniNextPressScale",
+                    )
+                    var nextPulse by remember { mutableIntStateOf(0) }
+                    val nextKickX = remember { Animatable(0f) }
+                    LaunchedEffect(nextPulse) {
+                        if (nextPulse > 0) {
+                            nextKickX.snapTo(0f)
+                            nextKickX.animateTo(6.5f, tween(80))
+                            nextKickX.animateTo(
+                                0f,
+                                spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .clickable(
+                                interactionSource = nextInteraction,
+                                indication = null,
+                                onClick = {
+                                    nextPulse = (nextPulse % 64) + 1
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSkipNext()
+                                },
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .graphicsLayer {
+                                    val s = 0.58f + 0.44f * nextWashProgress
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = nextWashProgress
+                                }
+                                .clip(CircleShape)
+                                .background(onBaseBg.copy(alpha = 0.14f)),
+                        )
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = "Next",
                             tint = onBaseBg,
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer {
+                                    scaleX = nextPressScale
+                                    scaleY = nextPressScale
+                                    translationX = nextKickX.value.dp.toPx()
+                                },
                         )
                     }
                 }
