@@ -454,11 +454,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             runCatching { manager.playCadenceTracksQueue(tracks, startIndex) }.onFailure { error ->
                 _uiState.update { it.copy(isPlaying = false) }
-                Toast.makeText(
-                    getApplication(),
-                    error.message ?: "Apple Music playlist playback failed",
-                    Toast.LENGTH_LONG,
-                ).show()
+                showToast("Couldn't start Apple Music playlist. Try again.")
             }
         }
     }
@@ -874,7 +870,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 }
             } else {
                 _uiState.update { it.copy(isLoadingYtBrowse = false, activeYtCollection = null) }
-                Toast.makeText(ctx, "Couldn't load page", Toast.LENGTH_SHORT).show()
+                showToast("Couldn't load page. Check your connection.")
             }
         }
     }
@@ -1174,7 +1170,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 )
                 playTrackInternal(bridged, allowAppleAuto = false)
             } else {
-                Toast.makeText(getApplication(), "No alternate stream found for DSP/USB Direct", Toast.LENGTH_SHORT).show()
+                showToast("No alternate stream available for DSP/USB Direct")
             }
         }
     }
@@ -1509,7 +1505,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (sourceId == "apple") {
                 val manager = appleMusicDirectManager ?: return@launch
                 if (isDspOrDirectOutputActive()) {
-                    Toast.makeText(getApplication(), "Disable DSP/USB Direct to play Apple Music", Toast.LENGTH_SHORT).show()
+                    showToast("Turn off DSP/USB Direct in Audio settings to play Apple Music")
                     return@launch
                 }
                 val appleTrack = if (track.isAppleMusicTrack) {
@@ -1576,7 +1572,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     private fun playDirectAppleMusicTrack(track: Track) {
         val manager = appleMusicDirectManager
         if (manager == null || !manager.isReadyForCatalog) {
-            Toast.makeText(getApplication(), "Connect Apple Music in Settings first", Toast.LENGTH_SHORT).show()
+            showToast("Connect Apple Music in Settings to play")
             return
         }
         activeAppleQueueEntries = emptyList()
@@ -1600,11 +1596,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             runCatching { manager.play(track) }.onFailure { error ->
                 _uiState.update { it.copy(isPlaying = false) }
-                Toast.makeText(
-                    getApplication(),
-                    error.message ?: "Apple Music playback failed",
-                    Toast.LENGTH_LONG,
-                ).show()
+                showToast("Couldn't play Apple Music track. Try again.")
             }
         }
     }
@@ -1633,7 +1625,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (entries.isEmpty() || startIndex !in entries.indices) return
         val manager = appleMusicDirectManager
         if (manager == null || !manager.isReadyForCatalog) {
-            Toast.makeText(getApplication(), "Connect Apple Music in Settings first", Toast.LENGTH_SHORT).show()
+            showToast("Connect Apple Music in Settings to play")
             return
         }
         val tracks = entries.map { entry ->
@@ -1660,11 +1652,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             runCatching { manager.playCadenceTracksQueue(tracks, startIndex) }.onFailure { error ->
                 _uiState.update { it.copy(isPlaying = false) }
-                Toast.makeText(
-                    getApplication(),
-                    error.message ?: "Apple Music queue failed",
-                    Toast.LENGTH_LONG,
-                ).show()
+                showToast("Couldn't start Apple Music queue. Try again.")
             }
         }
     }
@@ -1856,7 +1844,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 LyricsRepository.exportLrcToMusicFolder(track, doc)
             }
             val msg = if (file != null) "Saved ${file.name} to Music/Cadence" else "Failed to export .lrc"
-            Toast.makeText(getApplication(), msg, Toast.LENGTH_SHORT).show()
+            showToast(msg)
         }
     }
 
@@ -1887,7 +1875,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
             val msg = if (result != null) "Downloaded ${track.title} (${result.codecLabel})" else "Download failed"
-            Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+            showToast(msg)
         }
     }
 
@@ -1901,7 +1889,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CadenceDownloadManager.loadDownloadedTracks(ctx)
             }
             _uiState.update { it.copy(downloadedTracks = refreshed) }
-            Toast.makeText(ctx, "Removed offline download", Toast.LENGTH_SHORT).show()
+            showToast("Removed offline download")
         }
     }
 
@@ -1969,7 +1957,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         if (state.currentTrack?.isAppleMusicTrack == true) {
             viewModelScope.launch {
                 runCatching { appleMusicDirectManager?.skipToNext() }
-                    .onFailure { Toast.makeText(getApplication(), it.message ?: "Could not skip track", Toast.LENGTH_SHORT).show() }
+                    .onFailure { showToast("Couldn't skip track") }
             }
             return
         }
@@ -2014,7 +2002,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     if (_playbackPosition.value.positionMs > 3_500L) manager.seekTo(0L)
                     else manager.skipToPrevious()
                 }.onFailure {
-                    Toast.makeText(getApplication(), it.message ?: "Could not go to previous track", Toast.LENGTH_SHORT).show()
+                    showToast("Couldn't go to previous track")
                 }
             }
             return
@@ -2044,7 +2032,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val manager = appleMusicDirectManager ?: return
             viewModelScope.launch {
                 runCatching { manager.seekTo(targetMs) }.onFailure {
-                    Toast.makeText(getApplication(), it.message ?: "Could not seek in Apple Music", Toast.LENGTH_SHORT).show()
+                    showToast("Couldn't seek in Apple Music")
                 }
             }
             return
@@ -2175,7 +2163,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun signInYouTube(cookie: String) {
         viewModelScope.launch {
             prefsRepo.setYtCookie(cookie)
-            Toast.makeText(getApplication(), "Signed in to YouTube Music", Toast.LENGTH_SHORT).show()
+            showToast("Signed in to YouTube Music")
         }
     }
 
@@ -2186,7 +2174,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 CookieManager.getInstance().flush()
             }
             prefsRepo.setYtCookie("")
-            Toast.makeText(getApplication(), "Signed out of YouTube Music", Toast.LENGTH_SHORT).show()
+            showToast("Signed out of YouTube Music")
         }
     }
 
@@ -2422,11 +2410,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             st.copy(ytQueue = list)
         }
-        Toast.makeText(
-            getApplication(),
-            if (playNext) "Playing next: ${track.title}" else "Added to end of queue: ${track.title}",
-            Toast.LENGTH_SHORT,
-        ).show()
+        showToast(if (playNext) "Playing next · ${track.title}" else "Added to queue · ${track.title}")
     }
 
     fun togglePinCollection(collection: YtCollection) {
@@ -2450,7 +2434,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 playTrack(clean.first())
                 enrichAppleArtInBackground(clean.take(20))
             } else {
-                Toast.makeText(getApplication(), "No tracks found for $mood", Toast.LENGTH_SHORT).show()
+                showToast("No tracks found for $mood")
             }
         }
     }
@@ -2829,7 +2813,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             if (first != null) {
                 playTrack(first)
             } else {
-                Toast.makeText(getApplication(), "Recognized: $title — $artist", Toast.LENGTH_LONG).show()
+                showToast("Found: $title — $artist")
             }
         }
     }
