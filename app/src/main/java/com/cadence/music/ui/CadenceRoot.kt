@@ -421,14 +421,25 @@ fun CadenceRoot(
         val isTrueExpanded = isExpandedWidth || adaptiveWidthDp >= 840
         if (isMediumOrWider) {
             val landscapeBgHiddenForA11y = isLandscapeExpanded && uiState.currentTrack != null
-            Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black),
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 8.dp, vertical = 6.dp)
                         .then(if (landscapeBgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     NavigationRail(
                         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(22.dp)),
                     ) {
                         CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
                             NavigationRailItem(
@@ -443,7 +454,8 @@ fun CadenceRoot(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clipToBounds(),
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(MaterialTheme.colorScheme.surface),
                     ) {
                         NavDisplay(
                             entries = navState.toDecoratedEntries(entryProvider),
@@ -458,24 +470,18 @@ fun CadenceRoot(
                             },
                         )
                     }
+                    // Spotify iPad-style 3-state expanding/contracting rounded right Now Playing card
                     AnimatedVisibility(
                         visible = isTrueExpanded && !isLandscapeSidePaneCollapsed,
                         enter = expandHorizontally(motion.defaultSpatial(), expandFrom = Alignment.End) + fadeIn(motion.fastEffects()),
                         exit = shrinkHorizontally(motion.defaultSpatial(), shrinkTowards = Alignment.End) + fadeOut(motion.fastEffects()),
                     ) {
-                        Row(modifier = Modifier.fillMaxHeight()) {
                         Box(
                             modifier = Modifier
-                                .width(1.dp)
+                                .width(344.dp)
                                 .fillMaxHeight()
-                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(336.dp)
-                                .fillMaxHeight()
-                                .clipToBounds()
-                                .background(Color.Black),
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(Color(0xFF141418)),
                         ) {
                             NowPlayingSheet(
                                 uiState = uiState,
@@ -511,7 +517,6 @@ fun CadenceRoot(
                                     if (uiState.currentTrack != null) isLandscapeExpanded = true
                                 },
                             )
-                        }
                         }
                     }
                 }
@@ -588,8 +593,12 @@ fun CadenceRoot(
 
                 AnimatedVisibility(
                     visible = isLandscapeExpanded && uiState.currentTrack != null,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.95f, animationSpec = motion.defaultSpatial()),
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.96f, animationSpec = motion.fastSpatial()),
+                    enter = fadeIn(motion.fastEffects()) +
+                        slideInHorizontally(motion.defaultSpatial()) { (it * 0.22f).toInt() } +
+                        scaleIn(initialScale = 0.94f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) +
+                        slideOutHorizontally(motion.fastSpatial()) { (it * 0.22f).toInt() } +
+                        scaleOut(targetScale = 0.94f, animationSpec = motion.fastSpatial()),
                 ) {
                     PredictiveBackContainer(
                         enabled = isLandscapeExpanded,

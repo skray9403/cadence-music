@@ -323,7 +323,7 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    M3eMorphButton(
+                    if (!isSplitLandscapePane && maxWidth < 600.dp) M3eMorphButton(
                         onClick = onOpenAlbums,
                         restCorner = 22.dp,
                         pressedCorner = 12.dp,

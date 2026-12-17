@@ -498,7 +498,7 @@ fun NowPlayingSheet(
                 },
         ) {
             BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
-            val isCompactSidePane = !isLandscapeFullscreen && maxHeight < 520.dp
+            val isCompactSidePane = !isLandscapeFullscreen && (maxHeight < 520.dp || maxWidth < 380.dp)
             val hasMotionHeroBg = !current.motionPosterUrl.isNullOrBlank()
             val lyricsBackdropLum = remember(palette.top, palette.bottom, palette.tint) {
                 maxOf(palette.top.luminance(), palette.bottom.luminance(), palette.tint.luminance())
@@ -2678,8 +2678,8 @@ fun NowPlayingSheet(
                                                         ) {
                                                         Column(
                                                             modifier = Modifier
-                                                                .fillMaxWidth()
                                                                 .widthIn(max = 560.dp)
+                                                                .fillMaxWidth()
                                                                 .clip(RoundedCornerShape(24.dp))
                                                                 .background(Color.Black.copy(alpha = 0.68f))
                                                                 .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -5338,24 +5338,8 @@ private fun LyricsPanel(
                         })
                             .graphicsLayer {
                                 compositingStrategy = CompositingStrategy.Offscreen
-                                val adjPos = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
-                                var peakEnvelope = 0f
-                                for (idx in wordSpans.indices) {
-                                    val w = wordSpans[idx].third
-                                    if (adjPos >= w.startMs && adjPos <= w.endMs + 240L) {
-                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
-                                        val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
-                                        val afterMs = (adjPos - w.endMs).coerceAtLeast(0L).toFloat()
-                                        val settle = 1f - (afterMs / 240f).coerceIn(0f, 1f)
-                                        val rise = kotlin.math.sin((wf * kotlin.math.PI * 0.5).toDouble()).toFloat()
-                                        val env = if (adjPos <= w.endMs) rise else settle
-                                        if (env > peakEnvelope) peakEnvelope = env
-                                    }
-                                }
-                                translationY = -maxLiftDp.toPx() * peakEnvelope
-                                val s = 1f + maxScaleBoost * peakEnvelope
-                                scaleX = s
-                                scaleY = s
+                                scaleX = 1.02f
+                                scaleY = 1.02f
                                 transformOrigin = TransformOrigin(0f, 0.5f)
                             }
                             .drawWithContent {
@@ -5388,9 +5372,10 @@ private fun LyricsPanel(
                                         val right = maxOf(startBox.right, endBox.right).coerceIn(left, lineRight)
                                         val wPx = right - left
                                         if (wPx < 0.5f) continue
-                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
-                                        val wf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
-                                        if (wf >= 1f) {
+                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(120L).toFloat()
+                                        val rawWf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
+                                        val wf = rawWf * rawWf * (3f - 2f * rawWf)
+                                        if (rawWf >= 1f) {
                                             drawRect(
                                                 color = sweptFilledColor,
                                                 topLeft = Offset(left, top),
@@ -5398,11 +5383,15 @@ private fun LyricsPanel(
                                                 blendMode = BlendMode.SrcIn,
                                             )
                                         } else {
-                                            val f = (wPx * 0.42f).coerceIn(12.dp.toPx(), 40.dp.toPx())
-                                            val edge = left - f + (wPx + 2f * f) * wf
+                                            val f = (wPx * 0.55f).coerceIn(18.dp.toPx(), 48.dp.toPx())
+                                            val edge = left - f * 0.5f + (wPx + f) * wf
                                             drawRect(
                                                 brush = Brush.horizontalGradient(
-                                                    colors = sweptGradientColors,
+                                                    0.00f to sweptFilledColor,
+                                                    0.38f to sweptFilledColor.copy(alpha = 0.94f),
+                                                    0.66f to sweptFilledColor.copy(alpha = 0.68f),
+                                                    0.86f to dimWhite.copy(alpha = 0.46f),
+                                                    1.00f to dimWhite,
                                                     startX = edge - f,
                                                     endX = edge + f,
                                                 ),

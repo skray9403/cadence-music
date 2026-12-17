@@ -46,7 +46,7 @@ data class TopLevelDestination(
 )
 
 val CADENCE_TOP_LEVEL_DESTINATIONS = listOf(
-    TopLevelDestination(LibraryRoute, "Library", Icons.Rounded.LibraryMusic),
+    TopLevelDestination(LibraryRoute, "Home", Icons.Rounded.LibraryMusic),
     TopLevelDestination(AlbumsRoute, "Albums", Icons.Rounded.Album),
     TopLevelDestination(SearchRoute, "Search", Icons.Rounded.Search)
 )
