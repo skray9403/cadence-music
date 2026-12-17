@@ -1,5 +1,14 @@
 package com.cadence.music.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.ui.unit.lerp as lerpDp
+import androidx.compose.ui.util.lerp as lerpFloat
+import com.cadence.music.ui.components.M3eMorphButton
+import com.cadence.music.ui.screens.LocalUnifiedHomeAlbumsHeader
+
 import com.cadence.music.ui.theme.CadenceTokens
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.invisibleToUser
@@ -680,10 +689,9 @@ fun CadenceRoot(
                         if (r.width > 0f && r.height > 0f) rootBounds = r
                     },
             ) {
-                // Layer 0: 2-Tab Swipeable HorizontalPager (Library <-> Albums)
+                // Layer 0: Single Unified Swipeable Sheet (Home <-> Albums) with Exchanging Header Tags
                 val bgHiddenForA11y = isPlayerVisible || showSettings || isSearchActive || uiState.activeYtCollection != null || activeAlbumDetailId != null
-                HorizontalPager(
-                    state = pagerState,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .then(if (bgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier)
@@ -701,44 +709,222 @@ fun CadenceRoot(
                                 scaleY = 1f
                             }
                         },
-                    userScrollEnabled = false,
-                ) { page ->
-                    when (page) {
-                        0 -> OpaqueRouteContainer(surfaceBg) {
-                            LibraryScreen(
-                                uiState = uiState,
-                                reselectEvents = navigator.reselectEvents,
-                                scrollConnection = scrollConnection,
-                                bottomInsetPadding = bottomDockClearance,
-                                onSelectFilter = viewModel::setFilter,
-                                onPlayTrack = viewModel::playTrack,
-                                onShuffleAll = viewModel::shuffleAll,
-                                onOpenAlbums = {
-                                    scope.launch { pagerState.animateScrollToPage(1, animationSpec = motion.defaultSpatial()) }
-                                },
-                                onOpenSettings = { showSettings = true },
-                                onRequestPermission = onRequestAudioPermission,
-                                onDownloadTrack = viewModel::downloadTrack,
-                                onOpenYtCollection = viewModel::openYtCollection,
-                                onRefreshYouTube = viewModel::refreshYouTubeHome,
-                    onStartMoodStation = viewModel::startMoodStation,
-                    onTogglePinCollection = viewModel::togglePinCollection,
-                    onPlayNext = viewModel::playNextInQueue,
-                    onToggleFavorite = viewModel::toggleFavorite,
-                    onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
-                            )
+                ) {
+                    CompositionLocalProvider(LocalUnifiedHomeAlbumsHeader provides true) {
+                        HorizontalPager(
+                            state = pagerState,
+                            modifier = Modifier.fillMaxSize(),
+                            userScrollEnabled = true,
+                        ) { page ->
+                            when (page) {
+                                0 -> OpaqueRouteContainer(surfaceBg) {
+                                    LibraryScreen(
+                                        uiState = uiState,
+                                        reselectEvents = navigator.reselectEvents,
+                                        scrollConnection = scrollConnection,
+                                        bottomInsetPadding = bottomDockClearance,
+                                        onSelectFilter = viewModel::setFilter,
+                                        onPlayTrack = viewModel::playTrack,
+                                        onShuffleAll = viewModel::shuffleAll,
+                                        onOpenAlbums = {
+                                            scope.launch { pagerState.animateScrollToPage(1, animationSpec = motion.defaultSpatial()) }
+                                        },
+                                        onOpenSettings = { showSettings = true },
+                                        onRequestPermission = onRequestAudioPermission,
+                                        onDownloadTrack = viewModel::downloadTrack,
+                                        onOpenYtCollection = viewModel::openYtCollection,
+                                        onRefreshYouTube = viewModel::refreshYouTubeHome,
+                                        onStartMoodStation = viewModel::startMoodStation,
+                                        onTogglePinCollection = viewModel::togglePinCollection,
+                                        onPlayNext = viewModel::playNextInQueue,
+                                        onToggleFavorite = viewModel::toggleFavorite,
+                                        onImportPlaylistUrl = viewModel::importPlaylistFromUrl,
+                                    )
+                                }
+                                else -> OpaqueRouteContainer(surfaceBg) {
+                                    CompositionLocalProvider(LocalAlbumsAppleState provides (uiState to viewModel::playTrack)) {
+                                        AlbumsScreen(
+                                            albums = uiState.albums,
+                                            ytAlbums = uiState.ytAlbums,
+                                            scrollConnection = scrollConnection,
+                                            bottomInsetPadding = bottomDockClearance,
+                                            onSelectAlbum = { albumId -> activeAlbumDetailId = albumId },
+                                            onOpenYtCollection = viewModel::openYtCollection,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        else -> OpaqueRouteContainer(surfaceBg) {
-                            CompositionLocalProvider(LocalAlbumsAppleState provides (uiState to viewModel::playTrack)) {
-                                AlbumsScreen(
-                                    albums = uiState.albums,
-                                    ytAlbums = uiState.ytAlbums,
-                                    scrollConnection = scrollConnection,
-                                    bottomInsetPadding = bottomDockClearance,
-                                    onSelectAlbum = { albumId -> activeAlbumDetailId = albumId },
-                                    onOpenYtCollection = viewModel::openYtCollection,
+                    }
+
+                    // Shared Home <-> Albums Exchanging Header Bar (1:1 driven by pagerProgress)
+                    val headerProgress by remember {
+                        derivedStateOf {
+                            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
+                        }
+                    }
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp)
+                            .height(48.dp)
+                            .align(Alignment.TopCenter),
+                    ) {
+                        val settingsReserved = 52.dp
+                        val trackW = (maxWidth - settingsReserved).coerceAtLeast(160.dp)
+                        val homePillW = 112.dp
+                        val albumsPillW = 122.dp
+                        val p = headerProgress
+
+                        // Home tag: Left display title (p=0) <-> Right tonal pill (p=1)
+                        val homeX = lerpDp(0.dp, (trackW - homePillW).coerceAtLeast(0.dp), p)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .graphicsLayer { translationX = homeX.toPx() },
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            val titleAlpha = (1f - p * 1.45f).coerceIn(0f, 1f)
+                            val pillAlpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                            if (titleAlpha > 0.01f) {
+                                Text(
+                                    text = "Home",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = titleAlpha
+                                        val s = lerpFloat(1f, 0.72f, p)
+                                        scaleX = s
+                                        scaleY = s
+                                    },
                                 )
                             }
+                            if (pillAlpha > 0.01f) {
+                                M3eMorphButton(
+                                    onClick = {
+                                        scope.launch { pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial()) }
+                                    },
+                                    restCorner = 22.dp,
+                                    pressedCorner = 12.dp,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    pressedScale = 0.94f,
+                                    modifier = Modifier
+                                        .width(homePillW)
+                                        .height(44.dp)
+                                        .graphicsLayer {
+                                            alpha = pillAlpha
+                                            val s = lerpFloat(0.84f, 1f, p)
+                                            scaleX = s
+                                            scaleY = s
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Home,
+                                            contentDescription = "Home",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Home",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Albums tag: Right tonal pill (p=0) <-> Left display title (p=1)
+                        val albumsX = lerpDp((trackW - albumsPillW).coerceAtLeast(0.dp), 0.dp, p)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .graphicsLayer { translationX = albumsX.toPx() },
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            val pillAlpha = (1f - p * 1.45f).coerceIn(0f, 1f)
+                            val titleAlpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                            if (pillAlpha > 0.01f) {
+                                M3eMorphButton(
+                                    onClick = {
+                                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = motion.defaultSpatial()) }
+                                    },
+                                    restCorner = 22.dp,
+                                    pressedCorner = 12.dp,
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    pressedScale = 0.94f,
+                                    modifier = Modifier
+                                        .width(albumsPillW)
+                                        .height(44.dp)
+                                        .graphicsLayer {
+                                            alpha = pillAlpha
+                                            val s = lerpFloat(1f, 0.84f, p)
+                                            scaleX = s
+                                            scaleY = s
+                                        },
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LibraryMusic,
+                                            contentDescription = "Albums",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = "Albums",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                            if (titleAlpha > 0.01f) {
+                                Text(
+                                    text = "Albums",
+                                    style = MaterialTheme.typography.displaySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.graphicsLayer {
+                                        alpha = titleAlpha
+                                        val s = lerpFloat(0.72f, 1f, p)
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                                )
+                            }
+                        }
+
+                        // Settings button anchored on the far right on both Home and Albums
+                        M3eMorphButton(
+                            onClick = { showSettings = true },
+                            restCorner = 22.dp,
+                            pressedCorner = 11.dp,
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            pressedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            pressedScale = 0.90f,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .align(Alignment.CenterEnd),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Tune,
+                                contentDescription = "Settings",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
                         }
                     }
                 }

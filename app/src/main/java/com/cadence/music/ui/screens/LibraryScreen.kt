@@ -286,10 +286,13 @@ fun LibraryScreen(
             .nestedScroll(scrollConnection)
             .edgeToEdgeTopFade(listState, fadeHeight = statusBarTop + 22.dp)
             .edgeToEdgeBottomFade(listState),
-        contentPadding = PaddingValues(top = statusBarTop + 12.dp, bottom = bottomInsetPadding + 48.dp)
+        contentPadding = PaddingValues(
+            top = statusBarTop + if (LocalUnifiedHomeAlbumsHeader.current) 72.dp else 12.dp,
+            bottom = bottomInsetPadding + 48.dp,
+        )
     ) {
-        // Clean Twine-inspired Home Header with single translucent Settings control
-        item(key = "header") {
+        // Clean Twine-inspired Home Header (rendered by unified sheet header when active)
+        if (!LocalUnifiedHomeAlbumsHeader.current) item(key = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -1090,7 +1090,7 @@ fun NowPlayingSheet(
                                     liveMedium.kind != OutputMediumKind.SPEAKER -> liveMedium.summaryLabel
                                     else -> "This phone"
                                 }
-                                val pillText = if (audioPathLabel.isNotBlank()) "$outputDeviceLabel · $audioPathLabel" else outputDeviceLabel
+                                val pillText = outputDeviceLabel
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -2619,7 +2619,7 @@ fun NowPlayingSheet(
                             }
                         }
                         Text(
-                            text = "Stream: $sourceCodec · $bdStr / $srStr · $brStr",
+                            text = listOfNotNull(sourceCodec.takeIf { it.isNotBlank() }, liveStats.bitDepth.takeIf { it > 0 }?.let { "${it}-bit" }, srStr.takeIf { it != "—" }, brStr.takeIf { it != "—" }).joinToString(" · "),
                             fontSize = 12.sp,
                             color = Color.White.copy(alpha = 0.76f),
                             maxLines = 1,
@@ -2682,7 +2682,7 @@ fun NowPlayingSheet(
                         ) {
                             Text("Source · $sourceCodec", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
                             Text("Codec · ${liveStats.codec} (${liveStats.mimeType})", fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
-                            Text("Format · $bdStr / $srStr · $brStr · $chStr", fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
+                            Text("Format · " + listOfNotNull(liveStats.bitDepth.takeIf { it > 0 }?.let { "${it}-bit" }, srStr.takeIf { it != "—" }, brStr.takeIf { it != "—" }, chStr.takeIf { it != "—" }).joinToString(" · ").ifBlank { "—" }, fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
                             Text("Network · ${liveStats.networkLabel} (ceiling: ${liveStats.qualityCeiling})", fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
                             Text(
                                 "Playback · ${"%.2fx".format(uiState.playbackSpeed)} · Skip silence: ${if (uiState.preferences.skipSilence) "On" else "Off"}",
@@ -2805,20 +2805,7 @@ fun NowPlayingSheet(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.12f))
-                            .clickable {
-                                showSignalPathSheet = false
-                                showNectarLinkSheet = false
-                            }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("Close", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                    }
+
                 }
             }
         }
@@ -3296,16 +3283,23 @@ private fun FullBleedArtwork(
             }
         }
 
-        val bright = maxOf(palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
-        val dim = 0.12f + 0.14f * bright
+        val bottomLum = effectiveBottomColor.luminance()
+        val bright = maxOf(bottomLum, palette.bottom.luminance(), palette.top.luminance()).coerceIn(0f, 1f)
+        val dim = 0.14f + 0.34f * bright
+        val safeBottomTint = if (bottomLum > 0.32f) {
+            lerp(effectiveBottomColor, Color(0xFF141416), ((bottomLum - 0.32f) * 0.85f).coerceIn(0f, 0.58f))
+        } else {
+            effectiveBottomColor
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
                         0f to Color.Black.copy(alpha = 0.16f),
-                        0.22f to Color.Black.copy(alpha = 0.04f),
-                        0.56f to Color.Black.copy(alpha = dim * 0.65f),
+                        0.22f to Color.Black.copy(alpha = 0.03f),
+                        0.48f to Color.Black.copy(alpha = dim * 0.38f),
+                        0.64f to Color.Black.copy(alpha = dim * 0.86f),
                         1f to Color.Black.copy(alpha = dim),
                     ),
                 )
@@ -3313,8 +3307,8 @@ private fun FullBleedArtwork(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
                         0.52f to Color.Transparent,
-                        0.76f to effectiveBottomColor.copy(alpha = 0.26f),
-                        1f to effectiveBottomColor.copy(alpha = 0.44f),
+                        0.76f to safeBottomTint.copy(alpha = 0.28f),
+                        1f to safeBottomTint.copy(alpha = 0.46f),
                     ),
                 ),
         )
@@ -4324,10 +4318,10 @@ private fun LyricsPanel(
                 when {
                     isActive -> 1f
                     isManualScrolling -> 0.76f
-                    i < active -> 0.34f
-                    distance == 1 -> 0.52f
-                    distance == 2 -> 0.40f
-                    else -> 0.30f
+                    i < active -> 0.28f
+                    distance == 1 -> 0.40f
+                    distance == 2 -> 0.30f
+                    else -> 0.22f
                 },
                 spring(dampingRatio = 0.88f, stiffness = 260f),
                 label = "la",
@@ -4411,7 +4405,7 @@ private fun LyricsPanel(
                 } else {
                     LyricStyle.copy(shadow = activeShadow)
                 }
-                val dimWhite = Color.White.copy(alpha = 0.48f)
+                val dimWhite = Color.White.copy(alpha = 0.36f)
 
                 if (isActive && line.words.isNotEmpty() && lyricStyleMode != "PLAIN_SWEEP") {
                     // Draw-Phase SweptLyricLine Engine: single-Text TextLayoutResult horizontal sweep
@@ -4511,10 +4505,12 @@ private fun LyricsPanel(
                                         val segStart = maxOf(wStart, lineStart).coerceIn(0, textLen)
                                         val segEnd = minOf(wEnd, lineEnd).coerceIn(0, textLen)
                                         if (segEnd <= segStart) continue
-                                        val x0 = layout.getHorizontalPosition(segStart, usePrimaryDirection = true)
-                                        val x1 = layout.getHorizontalPosition(segEnd, usePrimaryDirection = true)
-                                        val left = minOf(x0, x1)
-                                        val right = maxOf(x0, x1)
+                                        val lineLeft = layout.getLineLeft(lineIdx)
+                                        val lineRight = layout.getLineRight(lineIdx)
+                                        val startBox = layout.getBoundingBox(segStart)
+                                        val endBox = layout.getBoundingBox((segEnd - 1).coerceAtLeast(segStart))
+                                        val left = minOf(startBox.left, endBox.left).coerceIn(lineLeft, lineRight)
+                                        val right = maxOf(startBox.right, endBox.right).coerceIn(left, lineRight)
                                         val wPx = right - left
                                         if (wPx < 0.5f) continue
                                         val wDur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
@@ -5204,7 +5200,7 @@ internal fun MotionPosterLayer(
 
     val exoPlayer = remember(url) {
         val trackSelector = DefaultTrackSelector(context).apply {
-            setParameters(buildUponParameters().setForceHighestSupportedBitrate(true))
+            setParameters(buildUponParameters().setMaxVideoSize(1920, 1080))
         }
         ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
@@ -5236,7 +5232,7 @@ internal fun MotionPosterLayer(
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setKeepContentOnPlayerReset(true)
-                visibility = android.view.View.INVISIBLE
+                visibility = android.view.View.VISIBLE
                 alpha = 0f
                 player = exoPlayer
             }
@@ -5245,9 +5241,8 @@ internal fun MotionPosterLayer(
             if (view.player !== exoPlayer) {
                 view.player = exoPlayer
             }
-            val targetVis = if (videoReady) android.view.View.VISIBLE else android.view.View.INVISIBLE
-            if (view.visibility != targetVis) {
-                view.visibility = targetVis
+            if (view.visibility != android.view.View.VISIBLE) {
+                view.visibility = android.view.View.VISIBLE
             }
             view.alpha = videoAlpha
         },

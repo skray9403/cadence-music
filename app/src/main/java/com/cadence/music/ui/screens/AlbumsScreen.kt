@@ -85,6 +85,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 
 internal val LocalAlbumsAppleState = compositionLocalOf<Pair<PlayerUiState, (Track) -> Unit>?> { null }
+internal val LocalUnifiedHomeAlbumsHeader = compositionLocalOf { false }
 
 @Composable
 fun AlbumsScreen(
@@ -160,7 +161,7 @@ fun AlbumsScreen(
             .edgeToEdgeTopFade(gridState, fadeHeight = statusBarTop + 22.dp)
             .edgeToEdgeBottomFade(gridState),
         contentPadding = PaddingValues(
-            top = statusBarTop + 12.dp,
+            top = statusBarTop + if (LocalUnifiedHomeAlbumsHeader.current) 68.dp else 12.dp,
             bottom = bottomInsetPadding,
             start = 20.dp,
             end = 20.dp
@@ -169,12 +170,15 @@ fun AlbumsScreen(
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         item(span = { GridItemSpan(maxLineSpan) }, key = "albumsHeader", contentType = "header") {
-            Column(modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)) {
-                Text(
-                    text = "Albums",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            val unifiedHeader = LocalUnifiedHomeAlbumsHeader.current
+            Column(modifier = Modifier.padding(top = if (unifiedHeader) 2.dp else 10.dp, bottom = 6.dp)) {
+                if (!unifiedHeader) {
+                    Text(
+                        text = "Albums",
+                        style = MaterialTheme.typography.displaySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
                 val appleCount = uiState?.appleMusicPlaylists?.size ?: 0
                 Text(
                     text = "${ytAlbums.size + albums.size + appleCount} ${if (ytAlbums.size + albums.size + appleCount == 1) "collection" else "collections"} · YouTube, Apple & Library",
