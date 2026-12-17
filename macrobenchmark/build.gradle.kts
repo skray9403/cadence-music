@@ -8,7 +8,7 @@ android {
     namespace = "com.cadence.music.macrobenchmark"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
     buildToolsVersion = "37.0.0"
