@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.cadence.music.ui.screens
 
 import androidx.compose.foundation.layout.WindowInsets
@@ -133,6 +135,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -2193,10 +2196,9 @@ fun NowPlayingSheet(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(10.dp),
                                         ) {
-                                            CircularProgressIndicator(
+                                            LoadingIndicator(
                                                 color = Color.White,
-                                                strokeWidth = 2.5.dp,
-                                                modifier = Modifier.size(30.dp),
+                                                modifier = Modifier.size(32.dp),
                                             )
                                             Text(
                                                 text = "Loading music video…",
@@ -2327,10 +2329,9 @@ fun NowPlayingSheet(
                                                 )
                                             }
                                             if (!mvReady) {
-                                                CircularProgressIndicator(
+                                                LoadingIndicator(
                                                     color = Color.White.copy(alpha = 0.85f),
-                                                    strokeWidth = 2.5.dp,
-                                                    modifier = Modifier.size(28.dp),
+                                                    modifier = Modifier.size(30.dp),
                                                 )
                                             }
                                             Box(

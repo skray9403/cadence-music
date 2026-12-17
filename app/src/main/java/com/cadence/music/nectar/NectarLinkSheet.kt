@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.cadence.music.nectar
 
 import com.cadence.music.ui.theme.tactilePress
@@ -122,10 +124,9 @@ fun NectarLinkInlinePanel(
                             color = Color.White,
                         )
                         if (state.isScanning) {
-                            CircularProgressIndicator(
+                            LoadingIndicator(
                                 color = accentColor,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(14.dp),
+                                modifier = Modifier.size(18.dp),
                             )
                         }
                     }
@@ -309,10 +310,9 @@ fun NectarLinkInlinePanel(
                                 )
                             }
                             when {
-                                isTransferring -> CircularProgressIndicator(
+                                isTransferring -> LoadingIndicator(
                                     color = accentColor,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                                 isActive -> Box(
                                     modifier = Modifier

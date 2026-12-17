@@ -58,6 +58,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
@@ -713,7 +715,9 @@ fun SearchScreen(
                             letterSpacing = (-0.35).sp,
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
+                        modifier = Modifier
+                            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)
+                            .semantics { heading() },
                     )
                 }
                 items(mergedCatalogSongs.take(5), key = { "top-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }, contentType = { "top_song" }) { track ->
@@ -937,8 +941,8 @@ private fun SearchArtistCard(
     Column(
         modifier = Modifier
             .width(96.dp)
-            .tactilePress(0.94f)
-            .tactilePress(pressedScale = 0.96f).clickable(onClick = onClick),
+            .tactilePress(pressedScale = 0.95f)
+            .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         ArtworkThumb(
