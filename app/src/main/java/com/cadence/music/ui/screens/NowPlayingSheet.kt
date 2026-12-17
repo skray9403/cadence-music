@@ -2192,7 +2192,6 @@ fun NowPlayingSheet(
                         ) {
                             val hasAnyLyrics = uiState.lyricsDoc != null || current.lyrics.isNotEmpty() || current.syncedLyrics.isNotEmpty()
                             val lyricsActive = mode == PanelMode.Lyrics
-                            val nectarActive = showNectarLinkSheet || uiState.nectarLink.activePeer != null
                             val queueActive = showQueueSheet
 
                             ToggleIcon(
@@ -2210,14 +2209,6 @@ fun NowPlayingSheet(
                                 accentColor = albumAccent,
                             ) {
                                 showMoreMenu = true
-                            }
-                            ToggleIcon(
-                                icon = Icons.Rounded.SpeakerGroup,
-                                description = "NectarLink Streaming",
-                                active = nectarActive,
-                                accentColor = albumAccent,
-                            ) {
-                                showNectarLinkSheet = !showNectarLinkSheet
                             }
                             ToggleIcon(
                                 icon = Icons.AutoMirrored.Rounded.QueueMusic,

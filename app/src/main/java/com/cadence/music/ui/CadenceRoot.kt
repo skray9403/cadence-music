@@ -6,7 +6,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.util.lerp as lerpFloat
-import com.cadence.music.ui.components.M3eMorphButton
+import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.screens.LocalUnifiedHomeAlbumsHeader
 
 import com.cadence.music.ui.theme.CadenceTokens

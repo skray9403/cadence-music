@@ -278,6 +278,7 @@ fun LibraryScreen(
         }
     }
 
+    val unifiedHeader = LocalUnifiedHomeAlbumsHeader.current
     LazyColumn(
         state = listState,
         modifier = Modifier
@@ -287,12 +288,12 @@ fun LibraryScreen(
             .edgeToEdgeTopFade(listState, fadeHeight = statusBarTop + 22.dp)
             .edgeToEdgeBottomFade(listState),
         contentPadding = PaddingValues(
-            top = statusBarTop + if (LocalUnifiedHomeAlbumsHeader.current) 72.dp else 12.dp,
+            top = statusBarTop + if (unifiedHeader) 72.dp else 12.dp,
             bottom = bottomInsetPadding + 48.dp,
         )
     ) {
         // Clean Twine-inspired Home Header (rendered by unified sheet header when active)
-        if (!LocalUnifiedHomeAlbumsHeader.current) item(key = "header") {
+        if (!unifiedHeader) item(key = "header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
