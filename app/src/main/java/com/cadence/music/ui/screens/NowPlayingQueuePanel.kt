@@ -304,6 +304,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun QueuePanel(
     upNext: List<Track>,

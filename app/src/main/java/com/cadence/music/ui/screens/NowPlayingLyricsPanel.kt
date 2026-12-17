@@ -867,5 +867,3 @@ private fun karaoke(text: String, start: Long, end: Long, pos: Long): AnnotatedS
         }
     }
 }
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
