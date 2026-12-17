@@ -134,7 +134,7 @@ object CadenceDownloadManager {
                         JioSaavnResolver.resolve(videoId, track.title, track.artist, track.durationMs)
                     }.getOrNull()
                     if (saavn != null) {
-                        resolvedLabel = "320kbps"
+                        resolvedLabel = "320 kbps"
                         saavn
                     } else {
                         runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
@@ -146,7 +146,7 @@ object CadenceDownloadManager {
                     JioSaavnResolver.resolve(videoId, track.title, track.artist, track.durationMs)
                 }.getOrNull()
                 if (saavn != null) {
-                    resolvedLabel = "320kbps"
+                    resolvedLabel = "320 kbps"
                     saavn
                 } else {
                     runCatching { InnerTube.resolveStream(videoId) }.getOrNull()
@@ -201,7 +201,7 @@ object CadenceDownloadManager {
             return@withContext null
         }
 
-        val kbps = resolvedLabel ?: (stream.bitrate / 1000).takeIf { it > 0 }?.let { "${it}kbps" } ?: "YT Audio"
+        val kbps = resolvedLabel ?: (stream.bitrate / 1000).takeIf { it > 0 }?.let { "${it} kbps" } ?: "YT Audio"
         val entry = DownloadedTrackEntry(
             id = track.id,
             videoId = videoId,

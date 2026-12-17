@@ -44,6 +44,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,14 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.cadence.music.ui.theme.m3eSegmentedItemShape
-
-private val SegmentSurface = Color.White.copy(alpha = 0.10f)
-private val ActiveSegmentSurface = Color.White.copy(alpha = 0.22f)
-
-private fun segmentShape(index: Int, total: Int): RoundedCornerShape =
-    m3eSegmentedItemShape(index = index, count = total)
 
 @Composable
 fun NectarLinkInlinePanel(
@@ -81,6 +75,9 @@ fun NectarLinkInlinePanel(
     modifier: Modifier = Modifier,
 ) {
     val onAccentColor = if (accentColor.luminance() > 0.36f) Color(0xFF141418) else Color.White
+    val ink = LocalContentColor.current
+    val segmentSurface = ink.copy(alpha = 0.10f)
+    val activesegmentSurface = ink.copy(alpha = 0.22f)
     val context = LocalContext.current
     var manualHostPort by remember { mutableStateOf("") }
     var showManualIp by remember { mutableStateOf(false) }
@@ -109,12 +106,8 @@ fun NectarLinkInlinePanel(
                     ) {
                         Text(
                             text = "Output & NectarLink",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 19.sp,
-                                letterSpacing = (-0.35).sp,
-                            ),
-                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = ink,
                         )
                         if (state.isScanning) {
                             LoadingIndicator(
@@ -133,8 +126,8 @@ fun NectarLinkInlinePanel(
                     if (sdkTag.isNotBlank()) {
                         Text(
                             text = sdkTag,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = Color.White.copy(alpha = 0.56f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ink.copy(alpha = 0.56f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -147,7 +140,7 @@ fun NectarLinkInlinePanel(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Rescan devices",
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = ink.copy(alpha = 0.85f),
                     )
                 }
             }
@@ -172,8 +165,8 @@ fun NectarLinkInlinePanel(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(segmentShape(0, totalSegments))
-                        .background(if (phoneActive) ActiveSegmentSurface else SegmentSurface)
+                        .clip(m3eSegmentedItemShape(index = 0, count = totalSegments))
+                        .background(if (phoneActive) activesegmentSurface else segmentSurface)
                         .tactilePress(pressedScale = 0.97f).clickable {
                             if (!phoneActive) {
                                 onReturnToPhone()
@@ -188,7 +181,7 @@ fun NectarLinkInlinePanel(
                     Icon(
                         imageVector = Icons.Rounded.Speaker,
                         contentDescription = null,
-                        tint = if (phoneActive) accentColor else Color.White.copy(alpha = 0.85f),
+                        tint = if (phoneActive) accentColor else ink.copy(alpha = 0.85f),
                         modifier = Modifier.size(22.dp),
                     )
                     Column(modifier = Modifier.weight(1f)) {
@@ -197,14 +190,14 @@ fun NectarLinkInlinePanel(
                             style = MaterialTheme.typography.bodyLarge.copy(
                                 fontWeight = if (phoneActive) FontWeight.SemiBold else FontWeight.Medium,
                             ),
-                            color = Color.White,
+                            color = ink,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
                             text = if (phoneActive) "Active · Tap to switch audio device" else "Switch playback here",
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.62f),
+                            color = ink.copy(alpha = 0.62f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -232,8 +225,8 @@ fun NectarLinkInlinePanel(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(segmentShape(1, totalSegments))
-                            .background(SegmentSurface)
+                            .clip(m3eSegmentedItemShape(index = 1, count = totalSegments))
+                            .background(segmentSurface)
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -241,13 +234,13 @@ fun NectarLinkInlinePanel(
                         Icon(
                             imageVector = Icons.Rounded.Devices,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.45f),
+                            tint = ink.copy(alpha = 0.45f),
                             modifier = Modifier.size(20.dp),
                         )
                         Text(
                             text = if (state.isScanning) "Scanning Wi-Fi for nearby devices…" else "No nearby devices found · Open NectarLink on the same Wi-Fi network",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.62f),
+                            color = ink.copy(alpha = 0.62f),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -259,8 +252,8 @@ fun NectarLinkInlinePanel(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(segmentShape(idx + 1, totalSegments))
-                                .background(if (isActive) ActiveSegmentSurface else SegmentSurface)
+                                .clip(m3eSegmentedItemShape(index = idx + 1, count = totalSegments))
+                                .background(if (isActive) activesegmentSurface else segmentSurface)
                                 .tactilePress(pressedScale = 0.97f).clickable { onSelectPeer(peer) }
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -274,7 +267,7 @@ fun NectarLinkInlinePanel(
                                     NectarPlatform.UNKNOWN -> Icons.Rounded.Devices
                                 },
                                 contentDescription = null,
-                                tint = if (isActive) accentColor else Color.White.copy(alpha = 0.85f),
+                                tint = if (isActive) accentColor else ink.copy(alpha = 0.85f),
                                 modifier = Modifier.size(22.dp),
                             )
                             Column(modifier = Modifier.weight(1f)) {
@@ -283,14 +276,14 @@ fun NectarLinkInlinePanel(
                                     style = MaterialTheme.typography.bodyLarge.copy(
                                         fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
                                     ),
-                                    color = Color.White,
+                                    color = ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "${peer.transportLabel} · ${peer.host}:${peer.port}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White.copy(alpha = 0.60f),
+                                    color = ink.copy(alpha = 0.60f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -332,7 +325,7 @@ fun NectarLinkInlinePanel(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(SegmentSurface)
+                            .background(segmentSurface)
                             .tactilePress(pressedScale = 0.97f)
                             .clickable { openSystemMediaOutputSwitcher(context) }
                             .padding(horizontal = 14.dp, vertical = 9.dp),
@@ -342,19 +335,19 @@ fun NectarLinkInlinePanel(
                         Icon(
                             imageVector = Icons.Rounded.Speaker,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
+                            tint = ink.copy(alpha = 0.85f),
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Audio devices",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = ink.copy(alpha = 0.9f),
                         )
                     }
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (showManualIp) ActiveSegmentSurface else SegmentSurface)
+                            .background(if (showManualIp) activesegmentSurface else segmentSurface)
                             .tactilePress(pressedScale = 0.97f).clickable { showManualIp = !showManualIp }
                             .padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -363,13 +356,13 @@ fun NectarLinkInlinePanel(
                         Icon(
                             imageVector = Icons.Rounded.Lan,
                             contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.85f),
+                            tint = ink.copy(alpha = 0.85f),
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
                             text = "Connect by IP",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = Color.White.copy(alpha = 0.9f),
+                            color = ink.copy(alpha = 0.9f),
                         )
                     }
                 }
@@ -383,7 +376,7 @@ fun NectarLinkInlinePanel(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(SegmentSurface)
+                            .background(segmentSurface)
                             .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -393,7 +386,7 @@ fun NectarLinkInlinePanel(
                                 Text(
                                     text = "192.168.1.42:41234",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.42f),
+                                    color = ink.copy(alpha = 0.42f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -402,7 +395,7 @@ fun NectarLinkInlinePanel(
                                 value = manualHostPort,
                                 onValueChange = { manualHostPort = it },
                                 singleLine = true,
-                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
                                 cursorBrush = SolidColor(accentColor),
                                 modifier = Modifier.fillMaxWidth(),
                             )

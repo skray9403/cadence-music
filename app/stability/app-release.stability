@@ -360,7 +360,7 @@ public fun com.cadence.music.ui.screens.AlbumsScreen(albums: kotlin.collections.
     - onOpenYtCollection: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.CircleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.CircleButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -370,7 +370,7 @@ private fun com.cadence.music.ui.screens.CircleButton(icon: androidx.compose.ui.
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.CompactHeader(track: com.cadence.music.model.Track, isFavorite: kotlin.Boolean, onFavorite: kotlin.Function0<kotlin.Unit>, artModifier: androidx.compose.ui.Modifier, extra: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.CompactHeader(track: com.cadence.music.model.Track, isFavorite: kotlin.Boolean, onFavorite: kotlin.Function0<kotlin.Unit>, artModifier: androidx.compose.ui.Modifier, extra: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -387,13 +387,13 @@ private fun com.cadence.music.ui.screens.Dim(): androidx.compose.ui.graphics.Col
   params:
 
 @Composable
-private fun com.cadence.music.ui.screens.ForceLightSystemBars(): kotlin.Unit
+internal fun com.cadence.music.ui.screens.ForceLightSystemBars(): kotlin.Unit
   skippable: true
   restartable: true
   params:
 
 @Composable
-private fun com.cadence.music.ui.screens.FullBleedArtwork(artUri: kotlin.String?, motionPosterUrl: kotlin.String?, paletteKey: kotlin.String, palette: com.cadence.music.ui.components.PearArtworkPalette, sharp: kotlin.Boolean, isPlaying: kotlin.Boolean, breathingBackdropEnabled: kotlin.Boolean, artModifier: androidx.compose.ui.Modifier): kotlin.Unit
+internal fun com.cadence.music.ui.screens.FullBleedArtwork(artUri: kotlin.String?, motionPosterUrl: kotlin.String?, paletteKey: kotlin.String, palette: com.cadence.music.ui.components.PearArtworkPalette, sharp: kotlin.Boolean, isPlaying: kotlin.Boolean, breathingBackdropEnabled: kotlin.Boolean, artModifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -532,7 +532,7 @@ private fun com.cadence.music.ui.screens.MoreSheetRow(icon: androidx.compose.ui.
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.MorphTransportButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, iconSize: androidx.compose.ui.unit.Dp, isPrimary: kotlin.Boolean, isPlaying: kotlin.Boolean, pressed: kotlin.Boolean, modifier: androidx.compose.ui.Modifier, onPressChange: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.MorphTransportButton(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, iconSize: androidx.compose.ui.unit.Dp, isPrimary: kotlin.Boolean, isPlaying: kotlin.Boolean, pressed: kotlin.Boolean, modifier: androidx.compose.ui.Modifier, onPressChange: kotlin.Function1<kotlin.Boolean, kotlin.Unit>, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -599,7 +599,7 @@ public fun com.cadence.music.ui.screens.NowPlayingSheet(uiState: com.cadence.mus
     - onExpandFromSidePane: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.PillSlider(value: kotlin.Float, onValueChange: kotlin.Function1<kotlin.Float, kotlin.Unit>, onValueChangeFinished: kotlin.Function1<kotlin.Float, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
+internal fun com.cadence.music.ui.screens.PillSlider(value: kotlin.Float, onValueChange: kotlin.Function1<kotlin.Float, kotlin.Unit>, onValueChangeFinished: kotlin.Function1<kotlin.Float, kotlin.Unit>, modifier: androidx.compose.ui.Modifier): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -638,7 +638,7 @@ private fun com.cadence.music.ui.screens.QueueToggle(icon: androidx.compose.ui.g
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.Scrubber(positionProvider: kotlin.Function0<kotlin.Long>, durationMs: kotlin.Long, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, badge: kotlin.String?, onBadgeClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.Scrubber(positionProvider: kotlin.Function0<kotlin.Long>, durationMs: kotlin.Long, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, badge: kotlin.String?, onBadgeClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -764,7 +764,7 @@ private fun com.cadence.music.ui.screens.SubCollectionCard(item: com.cadence.mus
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.TitleRow(track: com.cadence.music.model.Track, isFavorite: kotlin.Boolean, dlProgress: kotlin.Float?, isDownloaded: kotlin.Boolean, onFavorite: kotlin.Function0<kotlin.Unit>, onDownload: kotlin.Function0<kotlin.Unit>, onArtistClick: kotlin.Function0<kotlin.Unit>, onMore: kotlin.Function0<kotlin.Unit>, moreMenuContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.TitleRow(track: com.cadence.music.model.Track, isFavorite: kotlin.Boolean, dlProgress: kotlin.Float?, isDownloaded: kotlin.Boolean, onFavorite: kotlin.Function0<kotlin.Unit>, onDownload: kotlin.Function0<kotlin.Unit>, onArtistClick: kotlin.Function0<kotlin.Unit>, onMore: kotlin.Function0<kotlin.Unit>, moreMenuContent: @[Composable] androidx.compose.runtime.internal.ComposableFunction0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -779,7 +779,7 @@ private fun com.cadence.music.ui.screens.TitleRow(track: com.cadence.music.model
     - moreMenuContent: STABLE (composable function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.ToggleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, active: kotlin.Boolean, accentColor: androidx.compose.ui.graphics.Color, dimmed: kotlin.Boolean, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.ToggleIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: kotlin.String, active: kotlin.Boolean, accentColor: androidx.compose.ui.graphics.Color, dimmed: kotlin.Boolean, modifier: androidx.compose.ui.Modifier, onClick: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -812,7 +812,7 @@ public fun com.cadence.music.ui.screens.TrackRow(track: com.cadence.music.model.
     - onClick: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.Transport(isPlaying: kotlin.Boolean, onPrevious: kotlin.Function0<kotlin.Unit>, onToggle: kotlin.Function0<kotlin.Unit>, onNext: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.Transport(isPlaying: kotlin.Boolean, onPrevious: kotlin.Function0<kotlin.Unit>, onToggle: kotlin.Function0<kotlin.Unit>, onNext: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -822,7 +822,7 @@ private fun com.cadence.music.ui.screens.Transport(isPlaying: kotlin.Boolean, on
     - onNext: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.VolumeRow(): kotlin.Unit
+internal fun com.cadence.music.ui.screens.VolumeRow(): kotlin.Unit
   skippable: true
   restartable: true
   params:
