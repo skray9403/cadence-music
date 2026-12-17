@@ -31,6 +31,8 @@ import android.provider.Settings
 import androidx.activity.compose.PredictiveBackHandler
 import kotlinx.coroutines.CancellationException
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -100,6 +102,11 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -830,8 +837,452 @@ fun NowPlayingSheet(
                             }
                         } else Column(Modifier.fillMaxSize()) {
                             val context = LocalContext.current
+                            LaunchedEffect(context) { NowPlayingLayoutPrefs.ensureLoaded(context) }
+                            val portraitLayout by NowPlayingLayoutPrefs.layout.collectAsStateWithLifecycle()
                             val hasMotionHero = !current.motionPosterUrl.isNullOrBlank()
-                            if (hasMotionHero) {
+                            if (!hasMotionHero && portraitLayout == NowPlayingLayoutPrefs.LAYOUT_VINYL) {
+                                // 1:1 Laya Vinyl Turntable Layout: oversized half-off-screen vinyl + brushed aluminum tonearm + right circular action stack
+                                val vinylAngle = remember { mutableFloatStateOf(0f) }
+                                LaunchedEffect(uiState.isPlaying) {
+                                    if (!uiState.isPlaying) return@LaunchedEffect
+                                    var lastFrameNs = 0L
+                                    while (true) {
+                                        withFrameNanos { frameNs ->
+                                            if (lastFrameNs != 0L) {
+                                                val dtSec = ((frameNs - lastFrameNs) / 1_000_000_000f).coerceIn(0f, 0.1f)
+                                                vinylAngle.floatValue = (vinylAngle.floatValue + dtSec * 30f) % 360f
+                                            }
+                                            lastFrameNs = frameNs
+                                        }
+                                    }
+                                }
+                                val tonearmAngle by animateFloatAsState(
+                                    targetValue = if (uiState.isPlaying) 0f else -14f,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 260f),
+                                    label = "layaTonearmAngle",
+                                )
+                                val artDataVinyl: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
+                                val vinylArtReq = remember(artDataVinyl) {
+                                    ImageRequest.Builder(context)
+                                        .data(artDataVinyl)
+                                        .size(1080)
+                                        .transformations(TrimBlackBarsTransformation())
+                                        .crossfade(true)
+                                        .build()
+                                }
+                                val vinylPosState by playbackPositionFlow.collectAsStateWithLifecycle()
+                                val vinylDurMs = vinylPosState.durationMs.coerceAtLeast(current.durationMs).coerceAtLeast(1L)
+                                val vinylFrac = (vinylPosState.positionMs.toFloat() / vinylDurMs.toFloat()).coerceIn(0f, 1f)
+                                val vinylLyricLine = remember(uiState.lyricsDoc, vinylPosState.positionMs) {
+                                    val doc = uiState.lyricsDoc
+                                    if (doc == null || !doc.isSynced || doc.lines.isEmpty()) null
+                                    else {
+                                        val pos = vinylPosState.positionMs + doc.offsetMs
+                                        doc.lines.lastOrNull { !it.isInterlude && it.text.isNotBlank() && it.startMs <= pos }?.text
+                                    }
+                                }
+                                val liveMediumVinyl by OutputMediumAnalyzer.snapshot.collectAsStateWithLifecycle()
+                                val vinylOutputLabel = when {
+                                    uiState.nectarLink.activePeer != null -> uiState.nectarLink.activePeer.displayName
+                                    uiState.usbAudio.connectedDeviceName != null -> uiState.usbAudio.connectedDeviceName
+                                    liveMediumVinyl.kind != OutputMediumKind.SPEAKER -> liveMediumVinyl.summaryLabel
+                                    else -> "This phone"
+                                }
+                                val vinylScope = rememberCoroutineScope()
+
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    // Top-left oversized spinning vinyl extending past the left edge (1:1 Laya proportions)
+                                    Box(
+                                        modifier = artModifier
+                                            .size(416.dp)
+                                            .offset(x = (-132).dp, y = (-6).dp)
+                                            .align(Alignment.TopStart)
+                                            .graphicsLayer { rotationZ = vinylAngle.floatValue }
+                                            .shadow(
+                                                elevation = 28.dp,
+                                                shape = CircleShape,
+                                                ambientColor = Color.Black.copy(alpha = 0.65f),
+                                                spotColor = Color.Black.copy(alpha = 0.75f),
+                                            )
+                                            .clip(CircleShape)
+                                            .background(Color(0xFF0A0A0D)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Canvas(modifier = Modifier.fillMaxSize()) {
+                                            val r = size.minDimension * 0.5f
+                                            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(Color(0xFF1A1A20), Color(0xFF0A0A0D), Color(0xFF16161B), Color(0xFF09090C)),
+                                                    center = c,
+                                                    radius = r,
+                                                ),
+                                                radius = r,
+                                                center = c,
+                                            )
+                                            // Outer rim subtle bevel highlight
+                                            drawCircle(
+                                                color = Color.White.copy(alpha = 0.14f),
+                                                radius = r * 0.992f,
+                                                center = c,
+                                                style = Stroke(width = 2.0f),
+                                            )
+                                            // Dense realistic vinyl micro-grooves
+                                            val grooveSteps = 22
+                                            for (i in 0..grooveSteps) {
+                                                val frac = 0.56f + (i.toFloat() / grooveSteps) * 0.40f
+                                                val alpha = if (i % 5 == 0) 0.11f else 0.045f
+                                                drawCircle(
+                                                    color = Color.White.copy(alpha = alpha),
+                                                    radius = r * frac,
+                                                    center = c,
+                                                    style = Stroke(width = if (i % 5 == 0) 1.4f else 0.9f),
+                                                )
+                                            }
+                                            // Diagonal vinyl specular sheen
+                                            drawCircle(
+                                                brush = Brush.sweepGradient(
+                                                    colors = listOf(
+                                                        Color.Transparent,
+                                                        Color.White.copy(alpha = 0.11f),
+                                                        Color.Transparent,
+                                                        Color.Transparent,
+                                                        Color.White.copy(alpha = 0.09f),
+                                                        Color.Transparent,
+                                                    ),
+                                                    center = c,
+                                                ),
+                                                radius = r * 0.96f,
+                                                center = c,
+                                            )
+                                        }
+                                        // Center circular artwork label
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize(0.55f)
+                                                .clip(CircleShape)
+                                                .background(palette.top),
+                                        ) {
+                                            AsyncImage(
+                                                model = vinylArtReq,
+                                                contentDescription = current.title,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        // Center metallic spindle
+                                        Box(
+                                            modifier = Modifier
+                                                .size(14.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFF141418)),
+                                        )
+                                    }
+
+                                    // Top-right brushed aluminum tonearm (animates onto grooves when playing)
+                                    Canvas(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(width = 164.dp, height = 370.dp)
+                                            .offset(x = 8.dp, y = 4.dp),
+                                    ) {
+                                        val pivot = Offset(size.width * 0.72f, size.height * 0.155f)
+                                        // Dark rounded pivot housing base
+                                        drawRoundRect(
+                                            color = Color(0xFF141418).copy(alpha = 0.85f),
+                                            topLeft = Offset(pivot.x - 28.dp.toPx(), pivot.y - 24.dp.toPx()),
+                                            size = Size(54.dp.toPx(), 78.dp.toPx()),
+                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(27.dp.toPx(), 27.dp.toPx()),
+                                        )
+                                        rotate(degrees = tonearmAngle, pivot = pivot) {
+                                            // Counterweight cylinder behind pivot
+                                            val cwStart = Offset(pivot.x + 4.dp.toPx(), pivot.y - 12.dp.toPx())
+                                            val cwEnd = Offset(pivot.x + 15.dp.toPx(), pivot.y - 38.dp.toPx())
+                                            drawLine(
+                                                brush = Brush.linearGradient(listOf(Color(0xFFBFC4CC), Color(0xFFEFF2F6), Color(0xFF9EA4AE))),
+                                                start = cwStart,
+                                                end = cwEnd,
+                                                strokeWidth = 17.dp.toPx(),
+                                                cap = StrokeCap.Butt,
+                                            )
+                                            // Gimbal metallic ring + housing
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(Color(0xFFF0F2F5), Color(0xFFC2C7D0), Color(0xFF8C929C)),
+                                                    center = pivot,
+                                                    radius = 22.dp.toPx(),
+                                                ),
+                                                radius = 21.dp.toPx(),
+                                                center = pivot,
+                                            )
+                                            drawCircle(
+                                                color = Color(0xFF282B30),
+                                                radius = 3.2.dp.toPx(),
+                                                center = Offset(pivot.x - 2.dp.toPx(), pivot.y - 4.dp.toPx()),
+                                            )
+                                            drawCircle(
+                                                color = Color(0xFF565B64),
+                                                radius = 2.0.dp.toPx(),
+                                                center = Offset(pivot.x - 3.dp.toPx(), pivot.y + 6.dp.toPx()),
+                                            )
+                                            // Main brushed-silver tonearm wand angled onto the vinyl grooves
+                                            val elbow = Offset(pivot.x - 76.dp.toPx(), pivot.y + 236.dp.toPx())
+                                            val tip = Offset(pivot.x - 102.dp.toPx(), pivot.y + 280.dp.toPx())
+                                            // Soft drop shadow under wand
+                                            drawLine(
+                                                color = Color.Black.copy(alpha = 0.32f),
+                                                start = Offset(pivot.x + 3.dp.toPx(), pivot.y + 10.dp.toPx()),
+                                                end = Offset(elbow.x + 5.dp.toPx(), elbow.y + 8.dp.toPx()),
+                                                strokeWidth = 7.dp.toPx(),
+                                                cap = StrokeCap.Round,
+                                            )
+                                            drawLine(
+                                                brush = Brush.linearGradient(listOf(Color(0xFFE8ECF2), Color(0xFFB7BDC7), Color(0xFFF4F6FA))),
+                                                start = Offset(pivot.x - 2.dp.toPx(), pivot.y + 6.dp.toPx()),
+                                                end = elbow,
+                                                strokeWidth = 5.5.dp.toPx(),
+                                                cap = StrokeCap.Round,
+                                            )
+                                            // Angled black headshell cartridge
+                                            drawLine(
+                                                color = Color(0xFF15161A),
+                                                start = elbow,
+                                                end = tip,
+                                                strokeWidth = 13.dp.toPx(),
+                                                cap = StrokeCap.Round,
+                                            )
+                                            // White curved finger-lift hook + stylus needle dot
+                                            drawLine(
+                                                color = Color(0xFFE6EAF0),
+                                                start = Offset(elbow.x - 8.dp.toPx(), elbow.y + 14.dp.toPx()),
+                                                end = Offset(elbow.x - 26.dp.toPx(), elbow.y + 30.dp.toPx()),
+                                                strokeWidth = 2.2.dp.toPx(),
+                                                cap = StrokeCap.Round,
+                                            )
+                                            drawCircle(
+                                                color = Color.White,
+                                                radius = 2.2.dp.toPx(),
+                                                center = Offset(tip.x + 2.dp.toPx(), tip.y - 2.dp.toPx()),
+                                            )
+                                        }
+                                    }
+
+                                    // Lower section: Track Info (left) + 6 Vertical Circular Buttons (right) + Scrubber + Bottom 3-icon bar
+                                    Column(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .padding(bottom = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.Bottom,
+                                        ) {
+                                            // Bottom-left track metadata & live lyric preview
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .padding(end = 14.dp, bottom = 6.dp),
+                                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            ) {
+                                                Text(
+                                                    text = current.title,
+                                                    style = MaterialTheme.typography.titleLarge.copy(
+                                                        fontWeight = FontWeight.Bold,
+                                                        fontSize = 22.sp,
+                                                        letterSpacing = (-0.4).sp,
+                                                    ),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.basicMarquee(initialDelayMillis = 2000),
+                                                )
+                                                Text(
+                                                    text = current.artist,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                                                    color = Color.White.copy(alpha = 0.72f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.clickable { onGoToArtist(current) },
+                                                )
+                                                Text(
+                                                    text = "Playing ${current.album.ifBlank { current.artist }}",
+                                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                                                    color = Color.White.copy(alpha = 0.56f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Spacer(Modifier.height(6.dp))
+                                                Row(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .clickable {
+                                                            lyricsTouchTick++
+                                                            mode = PanelMode.Lyrics
+                                                        }
+                                                        .padding(vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.MusicNote,
+                                                        contentDescription = null,
+                                                        tint = Color.White.copy(alpha = 0.72f),
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                    Text(
+                                                        text = vinylLyricLine ?: "Lyrics",
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                                        color = Color.White.copy(alpha = 0.68f),
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        modifier = Modifier.weight(1f, fill = false),
+                                                    )
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.ChevronRight,
+                                                        contentDescription = null,
+                                                        tint = Color.White.copy(alpha = 0.50f),
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+
+                                            // Right-hand 6-button vertical circular action stack (1:1 Laya)
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                val vBtnBg = Color.White.copy(alpha = 0.12f)
+                                                val vBtnPressed = Color.White.copy(alpha = 0.24f)
+                                                M3eMorphButton(
+                                                    onClick = {
+                                                        vinylScope.launch {
+                                                            NowPlayingLayoutPrefs.set(context, NowPlayingLayoutPrefs.LAYOUT_DEFAULT)
+                                                        }
+                                                    },
+                                                    restCorner = 22.dp,
+                                                    pressedCorner = 12.dp,
+                                                    containerColor = vBtnBg,
+                                                    pressedContainerColor = vBtnPressed,
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.Album, "Switch player style", tint = Color.White, modifier = Modifier.size(21.dp))
+                                                }
+                                                M3eMorphButton(
+                                                    onClick = { showMoreMenu = true },
+                                                    restCorner = 22.dp,
+                                                    pressedCorner = 12.dp,
+                                                    containerColor = vBtnBg,
+                                                    pressedContainerColor = vBtnPressed,
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.MoreHoriz, "More options", tint = Color.White, modifier = Modifier.size(21.dp))
+                                                }
+                                                M3eMorphButton(
+                                                    onClick = { onToggleFavorite(current.id) },
+                                                    restCorner = 22.dp,
+                                                    pressedCorner = 12.dp,
+                                                    containerColor = vBtnBg,
+                                                    pressedContainerColor = vBtnPressed,
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                        contentDescription = "Favorite",
+                                                        tint = if (isFavorite) Color(0xFFFF4D6D) else Color.White,
+                                                        modifier = Modifier.size(21.dp),
+                                                    )
+                                                }
+                                                M3eMorphButton(
+                                                    onClick = onSkipPrevious,
+                                                    restCorner = 22.dp,
+                                                    pressedCorner = 12.dp,
+                                                    containerColor = vBtnBg,
+                                                    pressedContainerColor = vBtnPressed,
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.FastRewind, "Previous", tint = Color.White, modifier = Modifier.size(21.dp))
+                                                }
+                                                M3eMorphButton(
+                                                    onClick = onTogglePlayPause,
+                                                    restCorner = 22.dp,
+                                                    pressedCorner = 12.dp,
+                                                    containerColor = vBtnBg,
+                                                    pressedContainerColor = vBtnPressed,
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                        contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(23.dp),
+                                                    )
+                                                }
+                                                M3eMorphButton(
+                                                    onClick = onSkipNext,
+                                                    restCorner = 22.dp,
+                                                    pressedCorner = 12.dp,
+                                                    containerColor = vBtnBg,
+                                                    pressedContainerColor = vBtnPressed,
+                                                    modifier = Modifier.size(44.dp),
+                                                ) {
+                                                    Icon(Icons.Rounded.FastForward, "Next", tint = Color.White, modifier = Modifier.size(21.dp))
+                                                }
+                                            }
+                                        }
+
+                                        // Slim horizontal scrubber
+                                        Scrubber(
+                                            positionProvider = { vinylPosState.positionMs },
+                                            durationMs = vinylDurMs,
+                                            onSeek = onSeek,
+                                            badge = resolvedCodecBadge,
+                                            onBadgeClick = { showSignalPathSheet = true },
+                                        )
+
+                                        // Bottom 3-icon row + subtle output label (1:1 Laya footer)
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceAround,
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                ToggleIcon(
+                                                    icon = Icons.Rounded.Info,
+                                                    description = "Track info",
+                                                    active = showTrackInfoSheet,
+                                                    accentColor = albumAccent,
+                                                ) { showTrackInfoSheet = true }
+                                                ToggleIcon(
+                                                    icon = Icons.Rounded.Usb,
+                                                    description = "Audio output",
+                                                    active = showNectarLinkSheet,
+                                                    accentColor = albumAccent,
+                                                ) { showNectarLinkSheet = true }
+                                                ToggleIcon(
+                                                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                                                    description = "Playing next",
+                                                    active = showQueueSheet,
+                                                    accentColor = albumAccent,
+                                                ) { showQueueSheet = !showQueueSheet }
+                                            }
+                                            Text(
+                                                text = vinylOutputLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = Color.White.copy(alpha = 0.56f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.clickable { showNectarLinkSheet = true },
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (hasMotionHero) {
                                 Box(
                                     modifier = artModifier
                                         .weight(1f)
@@ -1078,6 +1529,7 @@ fun NowPlayingSheet(
                                     }
                                 }
                             }
+                            if (!(!hasMotionHero && portraitLayout == NowPlayingLayoutPrefs.LAYOUT_VINYL)) {
                             val dspCfg = remember { CadenceDspStore.current() }
                             val audioPathLabel = remember(current.id, uiState.usbAudio, dspCfg, uiState.isAutoMixing, resolvedCodecBadge) {
                                 if (uiState.isAutoMixing) return@remember "Mixing… · AutoMix"
@@ -1147,6 +1599,7 @@ fun NowPlayingSheet(
                                 onMore = { mode = PanelMode.Lyrics },
                                 moreMenuContent = {},
                             )
+                            }
                         }
 
                         PanelMode.Lyrics -> if (isLandscapeFullscreen) {
@@ -1672,12 +2125,23 @@ fun NowPlayingSheet(
                                                     playWhenReady = videoIsPlaying
                                                 }
                                         }
-                                        LaunchedEffect(videoPlayer, videoIsPlaying) {
+                                        LaunchedEffect(videoPlayer, videoIsPlaying, mvReady, isImmersiveSplit, isFullscreen) {
+                                            if (mvReady && videoPlayer.duration > 0L && videoPositionMs < videoPlayer.duration) {
+                                                val d = kotlin.math.abs(videoPlayer.currentPosition - videoPositionMs)
+                                                if (d > 500L) videoPlayer.seekTo(videoPositionMs)
+                                            }
                                             videoPlayer.playWhenReady = videoIsPlaying
+                                            if (videoIsPlaying && videoPlayer.playbackState == Player.STATE_READY) {
+                                                videoPlayer.play()
+                                            }
                                         }
-                                        LaunchedEffect(videoPlayer, videoPositionMs / 3000L) {
+                                        LaunchedEffect(videoPlayer, videoPositionMs / 1000L, videoIsPlaying) {
+                                            if (videoIsPlaying && !videoPlayer.isPlaying && videoPlayer.playbackState == Player.STATE_READY) {
+                                                videoPlayer.playWhenReady = true
+                                                videoPlayer.play()
+                                            }
                                             val drift = kotlin.math.abs(videoPlayer.currentPosition - videoPositionMs)
-                                            if (drift > 2500L && videoPlayer.duration > 0L && videoPositionMs < videoPlayer.duration) {
+                                            if (drift > 750L && videoPlayer.duration > 0L && videoPositionMs < videoPlayer.duration) {
                                                 videoPlayer.seekTo(videoPositionMs)
                                             }
                                         }
@@ -1869,10 +2333,25 @@ fun NowPlayingSheet(
                                                     }
                                                 }
                                                 val immersiveBg = lerp(palette.bottom, Color(0xFF09090D), 0.56f)
+                                                var immersiveControlsVisible by remember { mutableStateOf(true) }
+                                                var immersiveTouchTick by remember { mutableIntStateOf(0) }
+                                                LaunchedEffect(immersiveTouchTick, immersiveControlsVisible, uiState.isPlaying) {
+                                                    if (immersiveControlsVisible && uiState.isPlaying) {
+                                                        kotlinx.coroutines.delay(3500L)
+                                                        immersiveControlsVisible = false
+                                                    }
+                                                }
                                                 BoxWithConstraints(
                                                     modifier = Modifier
                                                         .fillMaxSize()
-                                                        .background(immersiveBg),
+                                                        .background(immersiveBg)
+                                                        .clickable(
+                                                            interactionSource = remember { MutableInteractionSource() },
+                                                            indication = null,
+                                                        ) {
+                                                            immersiveControlsVisible = !immersiveControlsVisible
+                                                            immersiveTouchTick++
+                                                        },
                                                 ) {
                                                     val isLandscapeImmersive = maxWidth > maxHeight
                                                     if (isLandscapeImmersive) {
@@ -1931,8 +2410,14 @@ fun NowPlayingSheet(
                                                                 playbackPositionFlow = playbackPositionFlow,
                                                                 durationMs = current.durationMs,
                                                                 isPlaying = uiState.isPlaying,
-                                                                onSeek = onSeek,
-                                                                onTapBackground = {},
+                                                                onSeek = { frac ->
+                                                                    immersiveTouchTick++
+                                                                    onSeek(frac)
+                                                                },
+                                                                onTapBackground = {
+                                                                    immersiveControlsVisible = !immersiveControlsVisible
+                                                                    immersiveTouchTick++
+                                                                },
                                                                 onLongPressLine = { idx -> editingLineIndex = idx },
                                                             )
                                                         }
@@ -1992,43 +2477,36 @@ fun NowPlayingSheet(
                                                                 playbackPositionFlow = playbackPositionFlow,
                                                                 durationMs = current.durationMs,
                                                                 isPlaying = uiState.isPlaying,
-                                                                onSeek = onSeek,
-                                                                onTapBackground = {},
+                                                                onSeek = { frac ->
+                                                                    immersiveTouchTick++
+                                                                    onSeek(frac)
+                                                                },
+                                                                onTapBackground = {
+                                                                    immersiveControlsVisible = !immersiveControlsVisible
+                                                                    immersiveTouchTick++
+                                                                },
                                                                 onLongPressLine = { idx -> editingLineIndex = idx },
                                                             )
                                                         }
                                                     }
 
-                                                    // Subtle top-right floating controls (Play/Pause + Exit Immersive)
-                                                    Row(
+                                                    // Auto-hiding top-right Exit button
+                                                    AnimatedVisibility(
+                                                        visible = immersiveControlsVisible,
+                                                        enter = fadeIn(tween(180)),
+                                                        exit = fadeOut(tween(220)),
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
+                                                            .statusBarsPadding()
                                                             .padding(horizontal = 16.dp, vertical = 14.dp),
-                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                        verticalAlignment = Alignment.CenterVertically,
                                                     ) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(38.dp)
-                                                                .clip(CircleShape)
-                                                                .background(Color.Black.copy(alpha = 0.54f))
-                                                                .clickable { onTogglePlayPause() },
-                                                            contentAlignment = Alignment.Center,
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                                                contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(20.dp),
-                                                            )
-                                                        }
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .size(38.dp)
-                                                                .clip(CircleShape)
-                                                                .background(Color.Black.copy(alpha = 0.54f))
-                                                                .clickable { isImmersiveSplit = false },
-                                                            contentAlignment = Alignment.Center,
+                                                        M3eMorphButton(
+                                                            onClick = { isImmersiveSplit = false },
+                                                            restCorner = 20.dp,
+                                                            pressedCorner = 12.dp,
+                                                            containerColor = Color.Black.copy(alpha = 0.54f),
+                                                            pressedContainerColor = Color.White.copy(alpha = 0.24f),
+                                                            modifier = Modifier.size(40.dp),
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Rounded.CloseFullscreen,
@@ -2036,6 +2514,115 @@ fun NowPlayingSheet(
                                                                 tint = Color.White,
                                                                 modifier = Modifier.size(20.dp),
                                                             )
+                                                        }
+                                                    }
+
+                                                    // Auto-hiding bottom Play/Pause + Seekbar overlay
+                                                    AnimatedVisibility(
+                                                        visible = immersiveControlsVisible,
+                                                        enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) { it / 2 },
+                                                        exit = fadeOut(tween(220)) + slideOutVertically(spring(dampingRatio = 0.90f, stiffness = 500f)) { it / 2 },
+                                                        modifier = Modifier
+                                                            .align(Alignment.BottomCenter)
+                                                            .fillMaxWidth(),
+                                                    ) {
+                                                        val immDurMs = videoPosState.durationMs.coerceAtLeast(current.durationMs).coerceAtLeast(1L)
+                                                        val immFrac = (videoPositionMs.toFloat() / immDurMs.toFloat()).coerceIn(0f, 1f)
+                                                        Column(
+                                                            modifier = Modifier
+                                                                .fillMaxWidth()
+                                                                .background(
+                                                                    Brush.verticalGradient(
+                                                                        0.0f to Color.Transparent,
+                                                                        0.35f to Color.Black.copy(alpha = 0.62f),
+                                                                        1.0f to Color.Black.copy(alpha = 0.88f),
+                                                                    ),
+                                                                )
+                                                                .navigationBarsPadding()
+                                                                .padding(horizontal = 22.dp, vertical = 14.dp),
+                                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                        ) {
+                                                            androidx.compose.material3.Slider(
+                                                                value = immFrac,
+                                                                onValueChange = { f ->
+                                                                    immersiveTouchTick++
+                                                                    onSeek(f.coerceIn(0f, 1f))
+                                                                },
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                colors = androidx.compose.material3.SliderDefaults.colors(
+                                                                    thumbColor = Color.White,
+                                                                    activeTrackColor = Color.White,
+                                                                    inactiveTrackColor = Color.White.copy(alpha = 0.26f),
+                                                                ),
+                                                            )
+                                                            Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                            ) {
+                                                                val elSec = (videoPositionMs / 1000L).coerceAtLeast(0L)
+                                                                val remSec = ((immDurMs - videoPositionMs) / 1000L).coerceAtLeast(0L)
+                                                                Text(
+                                                                    text = "%d:%02d".format(elSec / 60L, elSec % 60L),
+                                                                    fontSize = 11.5.sp,
+                                                                    color = Color.White.copy(alpha = 0.72f),
+                                                                )
+                                                                Row(
+                                                                    horizontalArrangement = Arrangement.spacedBy(18.dp),
+                                                                    verticalAlignment = Alignment.CenterVertically,
+                                                                ) {
+                                                                    M3eMorphButton(
+                                                                        onClick = {
+                                                                            immersiveTouchTick++
+                                                                            onSkipPrevious()
+                                                                        },
+                                                                        restCorner = 22.dp,
+                                                                        pressedCorner = 12.dp,
+                                                                        containerColor = Color.White.copy(alpha = 0.14f),
+                                                                        pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                                                                        modifier = Modifier.size(42.dp),
+                                                                    ) {
+                                                                        Icon(Icons.Rounded.FastRewind, "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
+                                                                    }
+                                                                    M3eMorphButton(
+                                                                        onClick = {
+                                                                            immersiveTouchTick++
+                                                                            onTogglePlayPause()
+                                                                        },
+                                                                        restCorner = 26.dp,
+                                                                        pressedCorner = 14.dp,
+                                                                        containerColor = Color.White.copy(alpha = 0.22f),
+                                                                        pressedContainerColor = Color.White.copy(alpha = 0.36f),
+                                                                        modifier = Modifier.size(52.dp),
+                                                                    ) {
+                                                                        Icon(
+                                                                            imageVector = if (uiState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                                                            contentDescription = if (uiState.isPlaying) "Pause" else "Play",
+                                                                            tint = Color.White,
+                                                                            modifier = Modifier.size(28.dp),
+                                                                        )
+                                                                    }
+                                                                    M3eMorphButton(
+                                                                        onClick = {
+                                                                            immersiveTouchTick++
+                                                                            onSkipNext()
+                                                                        },
+                                                                        restCorner = 22.dp,
+                                                                        pressedCorner = 12.dp,
+                                                                        containerColor = Color.White.copy(alpha = 0.14f),
+                                                                        pressedContainerColor = Color.White.copy(alpha = 0.28f),
+                                                                        modifier = Modifier.size(42.dp),
+                                                                    ) {
+                                                                        Icon(Icons.Rounded.FastForward, "Next", tint = Color.White, modifier = Modifier.size(22.dp))
+                                                                    }
+                                                                }
+                                                                Text(
+                                                                    text = "-%d:%02d".format(remSec / 60L, remSec % 60L),
+                                                                    fontSize = 11.5.sp,
+                                                                    color = Color.White.copy(alpha = 0.72f),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -2049,7 +2636,9 @@ fun NowPlayingSheet(
                     }
                 }
 
-                val showBottomDeck = !(mode == PanelMode.Lyrics && (lyricsFull || isCompactSidePane)) && !isLandscapeFullscreen
+                val activeVinylLayout by NowPlayingLayoutPrefs.layout.collectAsStateWithLifecycle()
+                val isLayaVinylPortrait = !isCompactSidePane && !isLandscapeFullscreen && mode == PanelMode.Artwork && activeVinylLayout == NowPlayingLayoutPrefs.LAYOUT_VINYL && current.motionPosterUrl.isNullOrBlank()
+                val showBottomDeck = !(mode == PanelMode.Lyrics && (lyricsFull || isCompactSidePane)) && !isLandscapeFullscreen && !isLayaVinylPortrait
                 if (isCompactSidePane && mode == PanelMode.Lyrics) {
                     Row(
                         modifier = Modifier

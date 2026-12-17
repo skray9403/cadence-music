@@ -750,7 +750,7 @@ fun CadenceRoot(
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
-                            userScrollEnabled = true,
+                            userScrollEnabled = false,
                         ) { page ->
                             when (page) {
                                 0 -> OpaqueRouteContainer(surfaceBg) {

@@ -301,9 +301,19 @@ fun M3eMorphButton(
         animationSpec = motion.fastSpatial(),
         label = "m3eScale",
     )
+    val washProgress by animateFloatAsState(
+        targetValue = if (pressed) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 460f),
+        label = "m3eWash",
+    )
+    val mutedPressedBg = androidx.compose.ui.graphics.lerp(
+        containerColor,
+        pressedContainerColor,
+        0.38f,
+    )
     val bg by animateColorAsState(
         targetValue = when {
-            pressed -> pressedContainerColor
+            pressed -> mutedPressedBg
             active -> activeContainerColor
             else -> containerColor
         },
@@ -337,8 +347,22 @@ fun M3eMorphButton(
                 )
             },
         contentAlignment = Alignment.Center,
-        content = content,
-    )
+    ) {
+        if (washProgress > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val s = 0.62f + 0.40f * washProgress
+                        scaleX = s
+                        scaleY = s
+                        alpha = washProgress * 0.14f
+                    }
+                    .background(Color.White),
+            )
+        }
+        content()
+    }
 }
 
 /**

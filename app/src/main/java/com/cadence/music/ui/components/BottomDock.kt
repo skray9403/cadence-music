@@ -336,7 +336,7 @@ fun CadenceBottomDock(
                             restCorner = 29.dp,
                             pressedCorner = 14.dp,
                             containerColor = lerp(navSurface, artTint, if (isLightMode) 0.10f else 0.14f),
-                            pressedContainerColor = lerp(navSurface, Color.White, 0.14f),
+                            pressedContainerColor = lerp(navSurface, onNavSurface, 0.10f),
                             modifier = Modifier
                                 .width(sideWidth)
                                 .height(BarHeight)
@@ -398,7 +398,7 @@ fun CadenceBottomDock(
                             restCorner = 29.dp,
                             pressedCorner = 14.dp,
                             containerColor = lerp(searchSurface, artTint, if (isLightMode) 0.12f else 0.16f),
-                            pressedContainerColor = lerp(searchSurface, Color.White, 0.16f),
+                            pressedContainerColor = lerp(searchSurface, onSearchSurface, 0.10f),
                             modifier = Modifier
                                 .width(sideWidth)
                                 .height(BarHeight)
