@@ -582,7 +582,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (shelves.isNotEmpty() || allSongs.isNotEmpty() || allCollections.isNotEmpty()) {
                 withContext(Dispatchers.IO) {
-                    HomeFeedDiskCache.save(appCtx, shelves, allSongs, allCollections)
+                    HomeFeedDiskCache.save(getApplication(), shelves, allSongs, allCollections)
                 }
             }
             enrichAppleArtInBackground(allSongs.take(48))

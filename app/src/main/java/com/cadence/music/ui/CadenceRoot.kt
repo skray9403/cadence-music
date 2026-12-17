@@ -1196,6 +1196,7 @@ fun CadenceRoot(
                                 alpha = (1f - (p / 0.35f)).coerceIn(0f, 1f)
                             },
                     )
+                    }
                 }
 
                 var isDraggingSheet by remember { mutableStateOf(false) }
@@ -1215,7 +1216,6 @@ fun CadenceRoot(
                             }
                             .background(Color.Black),
                     )
-                    }
                 }
 
                 // Layer 3: Apple Music shared-element container transform:

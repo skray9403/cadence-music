@@ -1,5 +1,7 @@
 package com.cadence.music.ui.screens
 
+import androidx.compose.material3.IconButton
+
 import com.cadence.music.data.NowPlayingLayoutPrefs
 
 import com.cadence.music.ui.theme.CadenceTokens
@@ -286,27 +288,17 @@ fun SettingsScreen(
     val settingsIsDark = settingsSurface.luminance() < 0.5f
     val settingsBlurEffect = remember(settingsDensity) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = with(settingsDensity) { (96.dp / 8f).toPx() }
-            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Clamp)
+            val r = with(settingsDensity) { (70.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
         } else null
     }
-    val settingsLuminosity = if (settingsIsDark) Color(0xFF282828) else Color(0xFFE4E4E4)
+    val settingsLuminosityTint = if (settingsIsDark) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
     val settingsSatFilter = remember(settingsIsDark) { ambientLightSaturationFilter(settingsIsDark) }
     val settingsStatusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val settingsContext = LocalContext.current
 
     val settingsCanvasBg = if (settingsIsDark) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
     val settingsCardBg = if (settingsIsDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
-
-    val settingsAmbientArt = uiState.currentTrack?.artUri
-    val settingsLuminosityTint = if (settingsIsDark) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
-    val settingsDensity = LocalDensity.current
-    val settingsBlurEffect = remember(settingsDensity) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = with(settingsDensity) { (70.dp / 8f).toPx() }
-            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
-        } else null
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
