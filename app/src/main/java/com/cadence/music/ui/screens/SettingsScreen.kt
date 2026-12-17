@@ -139,8 +139,7 @@ import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
 import kotlin.math.roundToInt
 
-private val SettingsCardBg = Color(0xFF16161A)
-private val ActiveGreen = Color(0xFF30D158)
+
 
 @Composable
 fun SettingsScreen(
@@ -1497,13 +1496,13 @@ fun SettingsScreen(
                         }
                         Surface(
                             shape = CircleShape,
-                            color = ActiveGreen.copy(alpha = 0.16f),
+                            color = MaterialTheme.colorScheme.tertiaryContainer,
                         ) {
                             Text(
                                 text = if (isOnWifi) "WI-FI · IN USE" else "MOBILE · IN USE",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = ActiveGreen,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
@@ -1552,7 +1551,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Usb,
                                 contentDescription = null,
-                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(Modifier.width(12.dp))
@@ -1565,7 +1564,7 @@ fun SettingsScreen(
                                 Text(
                                     text = statusLine,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }

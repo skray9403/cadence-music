@@ -126,9 +126,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val PearChromeBg = Color(0xFF1C1C1E)
-private val PearLensBg = Color(0xFF2E2E32)
-
 internal val LocalDockCollapsed = compositionLocalOf { false }
 
 private val BarHeight = 58.dp
@@ -713,9 +710,10 @@ private fun CadenceMiniPlayer(
         animationSpec = spring(dampingRatio = 0.62f, stiffness = 380f),
         label = "miniVolScale",
     )
+    val dockMotion = LocalCadenceMotion.current
     val touchGlowAlpha by animateFloatAsState(
         targetValue = if (isPillPressed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isPillPressed) 110 else 240),
+        animationSpec = dockMotion.fastEffects(),
         label = "miniTouchGlow",
     )
     val playbackPosState = playbackPositionFlow.collectAsStateWithLifecycle()
@@ -797,7 +795,7 @@ private fun CadenceMiniPlayer(
     ) {
         val volOverlayAlpha by animateFloatAsState(
             targetValue = if (isVolumeMode) 1f else 0f,
-            animationSpec = tween(140),
+            animationSpec = dockMotion.fastEffects(),
             label = "miniVolOverlayAlpha",
         )
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.CenterStart) {
@@ -943,13 +941,13 @@ private fun CadenceMiniPlayer(
                                                 when {
                                                     dx < -swipeThreshold || vx < -320f -> {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        swipe.animateTo(-size.width.toFloat() * 0.55f, tween(120))
+                                                        swipe.animateTo(-size.width.toFloat() * 0.55f, dockMotion.fastSpatial())
                                                         onSkipNext()
                                                         swipe.snapTo(size.width * 0.35f)
                                                     }
                                                     dx > swipeThreshold || vx > 320f -> {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        swipe.animateTo(size.width.toFloat() * 0.55f, tween(120))
+                                                        swipe.animateTo(size.width.toFloat() * 0.55f, dockMotion.fastSpatial())
                                                         onSkipPrevious()
                                                         swipe.snapTo(-size.width * 0.35f)
                                                     }

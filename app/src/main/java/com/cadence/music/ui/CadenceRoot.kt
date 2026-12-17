@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
+
 package com.cadence.music.ui
 
 import androidx.compose.animation.slideInVertically
@@ -64,8 +66,11 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -424,10 +429,13 @@ fun CadenceRoot(
         val isTrueExpanded = isExpandedWidth || widthSizeClass == WindowWidthSizeClass.EXPANDED
         if (isMediumOrWider) {
             val landscapeBgHiddenForA11y = isLandscapeExpanded && uiState.currentTrack != null
+            val railState = rememberWideNavigationRailState(
+                initialValue = if (isTrueExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black),
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
             ) {
                 Row(
                     modifier = Modifier
@@ -438,14 +446,19 @@ fun CadenceRoot(
                         .then(if (landscapeBgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+                    WideNavigationRail(
+                        state = railState,
+                        colors = WideNavigationRailDefaults.colors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ),
                         modifier = Modifier
                             .fillMaxHeight()
                             .clip(RoundedCornerShape(22.dp)),
                     ) {
                         CADENCE_TOP_LEVEL_DESTINATIONS.forEach { dest ->
-                            NavigationRailItem(
+                            WideNavigationRailItem(
+                                railExpanded = railExpanded,
                                 selected = navState.topLevelRoute == dest.route,
                                 onClick = { navigator.navigate(dest.route) },
                                 icon = { Icon(dest.icon, contentDescription = dest.label) },
@@ -484,7 +497,7 @@ fun CadenceRoot(
                                 .width(344.dp)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(22.dp))
-                                .background(Color(0xFF141418)),
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow),
                         ) {
                             NowPlayingSheet(
                                 uiState = uiState,

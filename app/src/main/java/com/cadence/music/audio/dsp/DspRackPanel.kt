@@ -77,7 +77,7 @@ fun DspRackCard(
     val cardBg = cs.surfaceContainerLow
     val onCard = cs.onSurface
     val muted = cs.onSurfaceVariant
-    val activeGreen = Color(0xFF34C759)
+    val activeGreen = cs.tertiary
 
     val autoBypassed = config.enabled && config.bypassOnBitPerfectUsb && isUsbBitPerfectActive
     val statusText = when {
