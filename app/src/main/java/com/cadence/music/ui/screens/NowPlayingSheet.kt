@@ -1158,7 +1158,7 @@ fun NowPlayingSheet(
                                                 M3eMorphButton(
                                                     onClick = {
                                                         vinylScope.launch {
-                                                            NowPlayingLayoutPrefs.set(context, NowPlayingLayoutPrefs.LAYOUT_DEFAULT)
+                                                            NowPlayingLayoutPrefs.setLayout(context, NowPlayingLayoutPrefs.LAYOUT_DEFAULT)
                                                         }
                                                     },
                                                     restCorner = 22.dp,
@@ -2491,7 +2491,7 @@ fun NowPlayingSheet(
                                                     }
 
                                                     // Auto-hiding top-right Exit button
-                                                    AnimatedVisibility(
+                                                    androidx.compose.animation.AnimatedVisibility(
                                                         visible = immersiveControlsVisible,
                                                         enter = fadeIn(tween(180)),
                                                         exit = fadeOut(tween(220)),
@@ -2518,7 +2518,7 @@ fun NowPlayingSheet(
                                                     }
 
                                                     // Auto-hiding bottom Play/Pause + Seekbar overlay
-                                                    AnimatedVisibility(
+                                                    androidx.compose.animation.AnimatedVisibility(
                                                         visible = immersiveControlsVisible,
                                                         enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) { it / 2 },
                                                         exit = fadeOut(tween(220)) + slideOutVertically(spring(dampingRatio = 0.90f, stiffness = 500f)) { it / 2 },

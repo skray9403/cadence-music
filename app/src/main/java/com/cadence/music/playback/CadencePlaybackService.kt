@@ -685,7 +685,29 @@ class CadencePlaybackService : MediaLibraryService() {
         var resolvedSampleRate = 0
         var resolvedProvider = PROVIDER_INNERTUBE
 
-        val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
+        AudioSourceModulePrefs.ensureLoaded(this)
+        val pluggableHit = if (preferredSource == null && meta != null) {
+            AudioSourceResolverRegistry.resolve(
+                AudioSourceRequest(
+                    cacheKey = videoId,
+                    title = meta.title,
+                    artist = meta.artist,
+                    album = meta.album,
+                    durationMs = meta.durationMs,
+                    qualityCeiling = qualityCeiling,
+                    failedProviderIds = failed,
+                ),
+            )
+        } else {
+            null
+        }
+
+        val stream = if (pluggableHit != null) {
+            resolvedBitDepth = pluggableHit.bitDepth
+            resolvedSampleRate = pluggableHit.sampleRateHz
+            resolvedProvider = pluggableHit.providerId
+            pluggableHit.stream
+        } else streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: run {
                 val lossless = if (allowLossless && !seamlessFastStart && meta != null) {
                     LosslessAudioResolver.resolve(
