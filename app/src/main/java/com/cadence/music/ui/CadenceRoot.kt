@@ -62,8 +62,8 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.WideNavigationRail
@@ -216,7 +216,7 @@ fun CadenceRoot(
     val scope = rememberCoroutineScope()
     val motion = LocalCadenceMotion.current
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 2 })
+    var activeHomePage by rememberSaveable { mutableIntStateOf(0) }
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
     var isLandscapeExpanded by rememberSaveable { mutableStateOf(false) }
     var isLandscapeSidePaneCollapsed by rememberSaveable { mutableStateOf(false) }
@@ -460,7 +460,10 @@ fun CadenceRoot(
                             WideNavigationRailItem(
                                 railExpanded = railExpanded,
                                 selected = navState.topLevelRoute == dest.route,
-                                onClick = { navigator.navigate(dest.route) },
+                                onClick = {
+                                    if (uiState.activeYtCollection != null) viewModel.closeYtCollection()
+                                    navigator.navigate(dest.route)
+                                },
                                 icon = { Icon(dest.icon, contentDescription = dest.label) },
                                 label = { Text(dest.label) },
                             )
@@ -485,6 +488,38 @@ fun CadenceRoot(
                                     (fadeOut(motion.fastEffects()) + slideOutHorizontally(motion.defaultSpatial()) { (it * 0.08f).toInt() })
                             },
                         )
+
+                        var renderedWideYtCollection by remember { mutableStateOf(uiState.activeYtCollection) }
+                        if (uiState.activeYtCollection != null) {
+                            renderedWideYtCollection = uiState.activeYtCollection
+                        }
+                        AnimatedVisibility(
+                            visible = uiState.activeYtCollection != null,
+                            enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()),
+                            exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
+                        ) {
+                            (uiState.activeYtCollection ?: renderedWideYtCollection)?.let { detail ->
+                                PredictiveBackContainer(
+                                    enabled = !showSettings && !isLandscapeExpanded,
+                                    onBack = viewModel::closeYtCollection,
+                                ) {
+                                    OpaqueRouteContainer(MaterialTheme.colorScheme.surface) {
+                                        YtCollectionDetailScreen(
+                                            detail = detail,
+                                            isLoading = uiState.isLoadingYtBrowse,
+                                            activeTrackId = uiState.currentTrack?.id,
+                                            bottomInsetPadding = if (!isTrueExpanded || isLandscapeSidePaneCollapsed) 92.dp else 24.dp,
+                                            onBack = viewModel::closeYtCollection,
+                                            onPlayTracks = viewModel::playFromYtCollection,
+                                            onOpenSubCollection = viewModel::openYtCollection,
+                                            onDownloadTrack = viewModel::downloadTrack,
+                                            isPinned = uiState.pinnedCollections.any { it.browseId == detail.browseId },
+                                            onTogglePin = viewModel::togglePinCollection,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                     // Spotify iPad-style 3-state expanding/contracting rounded right Now Playing card
                     AnimatedVisibility(
@@ -672,9 +707,7 @@ fun CadenceRoot(
             val isSheetInFlight by remember {
                 derivedStateOf { sheetProgress.value in 0.005f..0.995f }
             }
-            val activeDockPage by remember {
-                derivedStateOf { if (pagerState.currentPage + pagerState.currentPageOffsetFraction >= 0.5f) 1 else 0 }
-            }
+            val activeDockPage = activeHomePage
 
             val view = LocalView.current
             val density = LocalDensity.current
@@ -693,14 +726,14 @@ fun CadenceRoot(
             val libraryBackProgress = remember { Animatable(0f) }
             var libraryBackSwipeDir by remember { mutableFloatStateOf(1f) }
             PredictiveBackHandler(
-                enabled = pagerState.currentPage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && uiState.activeYtCollection == null && !isPlayerExpanded,
+                enabled = activeHomePage == 1 && !isSearchActive && !showSettings && activeAlbumDetailId == null && uiState.activeYtCollection == null && !isPlayerExpanded,
             ) { backFlow ->
                 try {
                     backFlow.collect { event ->
                         libraryBackSwipeDir = if (event.swipeEdge == 0) 1f else -1f
                         libraryBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
                     }
-                    pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial())
+                    activeHomePage = 0
                     libraryBackProgress.snapTo(0f)
                 } catch (_: CancellationException) {
                     libraryBackProgress.animateTo(0f, CadenceTokens.PredictiveBackCancelSpring)
@@ -752,7 +785,7 @@ fun CadenceRoot(
                         .then(if (bgHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier)
                         .graphicsLayer {
                             val p = libraryBackProgress.value
-                            if (p > 0.001f && pagerState.currentPage == 1) {
+                            if (p > 0.001f && activeHomePage == 1) {
                                 val s = 1f - p * 0.07f
                                 scaleX = s
                                 scaleY = s
@@ -776,10 +809,13 @@ fun CadenceRoot(
                         LocalUnifiedHomeAlbumsHeader provides true,
                         LocalHeaderScrimReporter provides reportHeaderScrim,
                     ) {
-                        HorizontalPager(
-                            state = pagerState,
+                        AnimatedContent(
+                            targetState = activeHomePage,
+                            transitionSpec = {
+                                fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects())
+                            },
                             modifier = Modifier.fillMaxSize(),
-                            userScrollEnabled = false,
+                            label = "homeAlbumsSwitch",
                         ) { page ->
                             when (page) {
                                 0 -> OpaqueRouteContainer(surfaceBg) {
@@ -792,7 +828,7 @@ fun CadenceRoot(
                                         onPlayTrack = viewModel::playTrack,
                                         onShuffleAll = viewModel::shuffleAll,
                                         onOpenAlbums = {
-                                            scope.launch { pagerState.animateScrollToPage(1, animationSpec = motion.defaultSpatial()) }
+                                            activeHomePage = 1
                                         },
                                         onOpenSettings = { showSettings = true },
                                         onRequestPermission = onRequestAudioPermission,
@@ -822,12 +858,12 @@ fun CadenceRoot(
                         }
                     }
 
-                    // Shared Home <-> Albums Exchanging Header Bar (1:1 driven by pagerProgress)
-                    val headerProgress by remember {
-                        derivedStateOf {
-                            (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
-                        }
-                    }
+                    // Shared Home <-> Albums Header Bar driven by retargetable spring (never freezes mid-flight)
+                    val headerProgress by animateFloatAsState(
+                        targetValue = activeHomePage.toFloat(),
+                        animationSpec = motion.fastSpatial(),
+                        label = "homeAlbumsHeaderProgress",
+                    )
                     val activeHeaderScrim = lerpFloat(homeHeaderScrim, albumsHeaderScrim, headerProgress).coerceIn(0f, 1f)
                     val isHeaderAutoHidden = isDockCollapsed && activeHeaderScrim > 0.05f
                     val headerHideP by animateFloatAsState(
@@ -871,8 +907,8 @@ fun CadenceRoot(
                                 .graphicsLayer { translationX = homeX.toPx() },
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            val titleAlpha = (1f - p * 1.45f).coerceIn(0f, 1f)
-                            val pillAlpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                            val titleAlpha = (1f - p / 0.40f).coerceIn(0f, 1f)
+                            val pillAlpha = ((p - 0.60f) / 0.40f).coerceIn(0f, 1f)
                             if (titleAlpha > 0.01f) {
                                 Box(
                                     modifier = Modifier
@@ -901,7 +937,7 @@ fun CadenceRoot(
                             if (pillAlpha > 0.01f) {
                                 M3eMorphButton(
                                     onClick = {
-                                        scope.launch { pagerState.animateScrollToPage(0, animationSpec = motion.defaultSpatial()) }
+                                        activeHomePage = 0
                                     },
                                     restCorner = 22.dp,
                                     pressedCorner = 12.dp,
@@ -948,12 +984,12 @@ fun CadenceRoot(
                                 .graphicsLayer { translationX = albumsX.toPx() },
                             contentAlignment = Alignment.CenterStart,
                         ) {
-                            val pillAlpha = (1f - p * 1.45f).coerceIn(0f, 1f)
-                            val titleAlpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                            val pillAlpha = (1f - p / 0.40f).coerceIn(0f, 1f)
+                            val titleAlpha = ((p - 0.60f) / 0.40f).coerceIn(0f, 1f)
                             if (pillAlpha > 0.01f) {
                                 M3eMorphButton(
                                     onClick = {
-                                        scope.launch { pagerState.animateScrollToPage(1, animationSpec = motion.defaultSpatial()) }
+                                        activeHomePage = 1
                                     },
                                     restCorner = 22.dp,
                                     pressedCorner = 12.dp,
@@ -1214,7 +1250,7 @@ fun CadenceRoot(
                             }
                             activeAlbumDetailId = null
                             isSearchActive = false
-                            scope.launch { pagerState.animateScrollToPage(idx, animationSpec = motion.defaultSpatial()) }
+                            activeHomePage = idx
                         },
                         onOpenSearch = {
                             isDockCollapsed = false

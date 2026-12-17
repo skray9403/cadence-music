@@ -747,9 +747,9 @@ private fun CadenceMiniPlayer(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        lerp(baseBg, if (palette.tint != Color.White) palette.tint else palette.top, if (baseBg.luminance() > 0.5f) 0.16f else 0.24f),
+                        lerp(baseBg, if (palette.tint != Color.White) palette.tint else palette.top, if (baseBg.luminance() > 0.5f) 0.11f else 0.22f),
                         baseBg,
-                        lerp(baseBg, palette.bottom, if (baseBg.luminance() > 0.5f) 0.08f else 0.18f),
+                        lerp(baseBg, palette.bottom, if (baseBg.luminance() > 0.5f) 0.06f else 0.16f),
                     ),
                 ),
             )
