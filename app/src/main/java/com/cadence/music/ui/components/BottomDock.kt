@@ -314,11 +314,12 @@ fun CadenceBottomDock(
                     animationSpec = motion.defaultSpatial(),
                     label = "dockCollapseP",
                 )
-                val sideWidth = BarHeight * (1f - collapseP).coerceIn(0f, 1f)
-                val sideAlpha = (1f - collapseP * 1.45f).coerceIn(0f, 1f)
-                val sideScale = 1f - 0.28f * collapseP
-                val dynamicGap = ChromeGap * (1f - collapseP).coerceIn(0f, 1f)
-                val compactHorizontalInset = (54.dp * collapseP)
+                val clampedP = collapseP.coerceIn(0f, 1f)
+                val sideWidth = (BarHeight * (1f - clampedP)).coerceAtLeast(0.dp)
+                val sideAlpha = (1f - clampedP * 1.45f).coerceIn(0f, 1f)
+                val sideScale = (1f - 0.28f * clampedP).coerceIn(0.65f, 1f)
+                val dynamicGap = (ChromeGap * (1f - clampedP)).coerceAtLeast(0.dp)
+                val compactHorizontalInset = (54.dp * clampedP).coerceAtLeast(0.dp)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -343,7 +344,7 @@ fun CadenceBottomDock(
                                     scaleY = sideScale
                                 }
                                 .shadow(
-                                    elevation = 10.dp * sideAlpha,
+                                    elevation = (10.dp * sideAlpha).coerceAtLeast(0.dp),
                                     shape = boxShape,
                                     ambientColor = Color.Black.copy(alpha = 0.32f),
                                     spotColor = Color.Black.copy(alpha = 0.40f),
@@ -400,7 +401,7 @@ fun CadenceBottomDock(
                                     scaleY = sideScale
                                 }
                                 .shadow(
-                                    elevation = 10.dp * sideAlpha,
+                                    elevation = (10.dp * sideAlpha).coerceAtLeast(0.dp),
                                     shape = boxShape,
                                     ambientColor = Color.Black.copy(alpha = 0.32f),
                                     spotColor = Color.Black.copy(alpha = 0.40f),

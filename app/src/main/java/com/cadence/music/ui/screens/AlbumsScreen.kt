@@ -86,6 +86,7 @@ import androidx.compose.material3.TextButton
 
 internal val LocalAlbumsAppleState = compositionLocalOf<Pair<PlayerUiState, (Track) -> Unit>?> { null }
 internal val LocalUnifiedHomeAlbumsHeader = compositionLocalOf { false }
+internal val LocalHeaderScrimReporter = compositionLocalOf<((Int, Float) -> Unit)?> { null }
 
 @Composable
 fun AlbumsScreen(
@@ -111,6 +112,17 @@ fun AlbumsScreen(
                 (1f - gridState.firstVisibleItemScrollOffset / 420f).coerceIn(0f, 1f)
             } else 0f
         }
+    }
+    val headerScrimReporter = LocalHeaderScrimReporter.current
+    val albumsHeaderScrim by remember(gridState) {
+        derivedStateOf {
+            if (gridState.firstVisibleItemIndex == 0) {
+                ((gridState.firstVisibleItemScrollOffset - 16f) / 140f).coerceIn(0f, 1f)
+            } else 1f
+        }
+    }
+    LaunchedEffect(albumsHeaderScrim, headerScrimReporter) {
+        headerScrimReporter?.invoke(1, albumsHeaderScrim)
     }
     val density = LocalDensity.current
     val surfaceColor = MaterialTheme.colorScheme.surface

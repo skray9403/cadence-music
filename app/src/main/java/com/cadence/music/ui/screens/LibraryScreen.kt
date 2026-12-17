@@ -202,6 +202,19 @@ fun LibraryScreen(
             }
         }
     }
+    val headerScrimReporter = LocalHeaderScrimReporter.current
+    val homeHeaderScrim by remember(listState) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex == 0) {
+                ((listState.firstVisibleItemScrollOffset - 16f) / 140f).coerceIn(0f, 1f)
+            } else {
+                1f
+            }
+        }
+    }
+    LaunchedEffect(homeHeaderScrim, headerScrimReporter) {
+        headerScrimReporter?.invoke(0, homeHeaderScrim)
+    }
     val density = LocalDensity.current
     val surfaceColor = MaterialTheme.colorScheme.surface
     val isDarkSurface = surfaceColor.luminance() < 0.5f

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.cadence.music.ui.theme.M3eMorphButton
+import com.cadence.music.ui.screens.LocalHeaderScrimReporter
 import com.cadence.music.ui.screens.LocalUnifiedHomeAlbumsHeader
 
 import com.cadence.music.ui.theme.CadenceTokens
@@ -733,7 +734,17 @@ fun CadenceRoot(
                             }
                         },
                 ) {
-                    CompositionLocalProvider(LocalUnifiedHomeAlbumsHeader provides true) {
+                    var homeHeaderScrim by remember { mutableFloatStateOf(0f) }
+                    var albumsHeaderScrim by remember { mutableFloatStateOf(0f) }
+                    val reportHeaderScrim = remember {
+                        { page: Int, alpha: Float ->
+                            if (page == 0) homeHeaderScrim = alpha else albumsHeaderScrim = alpha
+                        }
+                    }
+                    CompositionLocalProvider(
+                        LocalUnifiedHomeAlbumsHeader provides true,
+                        LocalHeaderScrimReporter provides reportHeaderScrim,
+                    ) {
                         HorizontalPager(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize(),
@@ -786,6 +797,7 @@ fun CadenceRoot(
                             (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
                         }
                     }
+                    val activeHeaderScrim = lerpFloat(homeHeaderScrim, albumsHeaderScrim, headerProgress).coerceIn(0f, 1f)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -794,7 +806,7 @@ fun CadenceRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(surfaceBg)
+                            .background(surfaceBg.copy(alpha = activeHeaderScrim))
                             .statusBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
                     ) {
@@ -960,20 +972,22 @@ fun CadenceRoot(
                         }
                     }
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(20.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.00f to surfaceBg,
-                                    0.25f to surfaceBg.copy(alpha = 0.84f),
-                                    0.55f to surfaceBg.copy(alpha = 0.42f),
-                                    0.82f to surfaceBg.copy(alpha = 0.12f),
-                                    1.00f to Color.Transparent,
+                    if (activeHeaderScrim > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(20.dp)
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.00f to surfaceBg.copy(alpha = activeHeaderScrim),
+                                        0.25f to surfaceBg.copy(alpha = 0.84f * activeHeaderScrim),
+                                        0.55f to surfaceBg.copy(alpha = 0.42f * activeHeaderScrim),
+                                        0.82f to surfaceBg.copy(alpha = 0.12f * activeHeaderScrim),
+                                        1.00f to Color.Transparent,
+                                    ),
                                 ),
-                            ),
-                    )
+                        )
+                    }
                     }
                 }
 
