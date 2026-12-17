@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.ui.unit.lerp as lerpDp
 import androidx.compose.ui.util.lerp as lerpFloat
 import com.cadence.music.ui.theme.M3eMorphButton
+import com.cadence.music.ui.screens.LocalAlbumSearchActiveReporter
 import com.cadence.music.ui.screens.LocalHeaderScrimReporter
 import com.cadence.music.ui.screens.LocalUnifiedHomeAlbumsHeader
 
@@ -33,6 +34,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.graphics.lerp
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.shrinkHorizontally
@@ -798,15 +800,26 @@ fun CadenceRoot(
                         }
                     }
                     val activeHeaderScrim = lerpFloat(homeHeaderScrim, albumsHeaderScrim, headerProgress).coerceIn(0f, 1f)
+                    val isHeaderAutoHidden = isDockCollapsed && activeHeaderScrim > 0.05f
+                    val headerHideP by animateFloatAsState(
+                        targetValue = if (isHeaderAutoHidden) 1f else 0f,
+                        animationSpec = motion.fastSpatial(),
+                        label = "headerAutoHideP",
+                    )
+                    val headerPillElevation = activeHeaderScrim > 0.08f
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .align(Alignment.TopCenter),
+                            .align(Alignment.TopCenter)
+                            .graphicsLayer {
+                                val hp = headerHideP.coerceIn(0f, 1f)
+                                translationY = -hp * 92.dp.toPx()
+                                alpha = (1f - hp * 1.35f).coerceIn(0f, 1f)
+                            },
                     ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(surfaceBg.copy(alpha = activeHeaderScrim))
                             .statusBarsPadding()
                             .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
                     ) {
@@ -832,17 +845,29 @@ fun CadenceRoot(
                             val titleAlpha = (1f - p * 1.45f).coerceIn(0f, 1f)
                             val pillAlpha = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
                             if (titleAlpha > 0.01f) {
-                                Text(
-                                    text = "Home",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.graphicsLayer {
-                                        alpha = titleAlpha
-                                        val s = lerpFloat(1f, 0.72f, p)
-                                        scaleX = s
-                                        scaleY = s
-                                    },
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            alpha = titleAlpha
+                                            val s = lerpFloat(1f, 0.72f, p)
+                                            scaleX = s
+                                            scaleY = s
+                                        }
+                                        .then(
+                                            if (headerPillElevation) {
+                                                Modifier
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+                                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                            } else Modifier
+                                        ),
+                                ) {
+                                    Text(
+                                        text = "Home",
+                                        style = if (headerPillElevation) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.displaySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                             if (pillAlpha > 0.01f) {
                                 M3eMorphButton(
@@ -937,17 +962,29 @@ fun CadenceRoot(
                                 }
                             }
                             if (titleAlpha > 0.01f) {
-                                Text(
-                                    text = "Albums",
-                                    style = MaterialTheme.typography.displaySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.graphicsLayer {
-                                        alpha = titleAlpha
-                                        val s = lerpFloat(0.72f, 1f, p)
-                                        scaleX = s
-                                        scaleY = s
-                                    },
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            alpha = titleAlpha
+                                            val s = lerpFloat(0.72f, 1f, p)
+                                            scaleX = s
+                                            scaleY = s
+                                        }
+                                        .then(
+                                            if (headerPillElevation) {
+                                                Modifier
+                                                    .clip(CircleShape)
+                                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f))
+                                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                            } else Modifier
+                                        ),
+                                ) {
+                                    Text(
+                                        text = "Albums",
+                                        style = if (headerPillElevation) MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold) else MaterialTheme.typography.displaySmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
                             }
                         }
 
@@ -972,22 +1009,7 @@ fun CadenceRoot(
                         }
                     }
                     }
-                    if (activeHeaderScrim > 0.005f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(20.dp)
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.00f to surfaceBg.copy(alpha = activeHeaderScrim),
-                                        0.25f to surfaceBg.copy(alpha = 0.84f * activeHeaderScrim),
-                                        0.55f to surfaceBg.copy(alpha = 0.42f * activeHeaderScrim),
-                                        0.82f to surfaceBg.copy(alpha = 0.12f * activeHeaderScrim),
-                                        1.00f to Color.Transparent,
-                                    ),
-                                ),
-                        )
-                    }
+
                     }
                 }
 
@@ -1017,6 +1039,7 @@ fun CadenceRoot(
                     }
                 }
 
+                var isAlbumListSearchActive by remember { mutableStateOf(false) }
                 var renderedYtCollection by remember { mutableStateOf(uiState.activeYtCollection) }
                 if (uiState.activeYtCollection != null) {
                     renderedYtCollection = uiState.activeYtCollection
@@ -1034,6 +1057,7 @@ fun CadenceRoot(
                             onBack = viewModel::closeYtCollection,
                         ) {
                             OpaqueRouteContainer(surfaceBg) {
+                                CompositionLocalProvider(LocalAlbumSearchActiveReporter provides { active -> isAlbumListSearchActive = active }) {
                                 YtCollectionDetailScreen(
                                     detail = detail,
                                     isLoading = uiState.isLoadingYtBrowse,
@@ -1046,6 +1070,7 @@ fun CadenceRoot(
                                     isPinned = uiState.pinnedCollections.any { it.browseId == detail.browseId },
                                     onTogglePin = viewModel::togglePinCollection,
                                 )
+                                }
                             }
                         }
                     }
@@ -1143,7 +1168,7 @@ fun CadenceRoot(
                 // Bottom vignette removed so Artist/Album/Settings/Search stay crisp without white fog
 
                 // Layer 2: Floating 2-Tab Dock + MiniPlayer (collapses to single centered pill on scroll)
-                if (!showSettings) {
+                if (!showSettings && !isAlbumListSearchActive) {
                     CompositionLocalProvider(LocalDockCollapsed provides (isDockCollapsed && !isSearchActive)) {
                     CadenceBottomDock(
                         pagerPosition = activeDockPage.toFloat(),

@@ -31,6 +31,7 @@ import android.provider.Settings
 import androidx.activity.compose.PredictiveBackHandler
 import kotlinx.coroutines.CancellationException
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -1423,6 +1424,7 @@ fun NowPlayingSheet(
                                         lyricsTouchTick++
                                     },
                                 )
+                                Spacer(Modifier.width(6.dp))
                                 CircleButton(
                                     icon = Icons.Rounded.Mic,
                                     description = "Sing vocal reduction",
@@ -1433,6 +1435,7 @@ fun NowPlayingSheet(
                                         if (showSingSlider && singAmount < 0.05f) onSetVocalReduction(0.65f)
                                     },
                                 )
+                                Spacer(Modifier.width(6.dp))
                                 Box {
                                     CircleButton(
                                         icon = Icons.Rounded.Tune,
@@ -1497,7 +1500,7 @@ fun NowPlayingSheet(
                                         }
                                     }
                                 }
-                                Spacer(Modifier.width(10.dp))
+                                Spacer(Modifier.width(6.dp))
                             }
 
                             if (showSingSlider) {
@@ -2475,26 +2478,6 @@ fun NowPlayingSheet(
                                 },
                             )
                             MoreSheetRow(
-                                icon = Icons.Rounded.Person,
-                                title = "Go to artist",
-                                subtitle = current.artist,
-                                shape = RoundedCornerShape(6.dp),
-                                onClick = {
-                                    showMoreMenu = false
-                                    onGoToArtist(current)
-                                },
-                            )
-                            MoreSheetRow(
-                                icon = Icons.Rounded.Album,
-                                title = "Go to album",
-                                subtitle = current.album.ifBlank { "Open album" },
-                                shape = RoundedCornerShape(6.dp),
-                                onClick = {
-                                    showMoreMenu = false
-                                    onGoToAlbum(current)
-                                },
-                            )
-                            MoreSheetRow(
                                 icon = Icons.Rounded.Bedtime,
                                 title = "Sleep timer & speed$moreSuffix",
                                 subtitle = "Playback speed ${"%.1fx".format(uiState.playbackSpeed)}",
@@ -2588,7 +2571,6 @@ fun NowPlayingSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(sheetGradientBrush)
-                        .animateContentSize(animationSpec = sheetMotion.defaultSpatial())
                         .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
                         .padding(horizontal = 22.dp, vertical = 6.dp)
@@ -2677,8 +2659,13 @@ fun NowPlayingSheet(
                         targetState = audioOutputTab,
                         transitionSpec = {
                             val dir = if (targetState > initialState) 1 else -1
-                            (slideInHorizontally(sheetMotion.defaultSpatial()) { (it / 8) * dir } + fadeIn(sheetMotion.fastEffects()))
-                                .togetherWith(slideOutHorizontally(sheetMotion.fastSpatial()) { -(it / 8) * dir } + fadeOut(sheetMotion.fastEffects()))
+                            ((slideInHorizontally(sheetMotion.fastSpatial()) { (it / 10) * dir } + fadeIn(sheetMotion.fastEffects()))
+                                .togetherWith(slideOutHorizontally(sheetMotion.fastSpatial()) { -(it / 10) * dir } + fadeOut(sheetMotion.fastEffects())))
+                                .using(
+                                    SizeTransform(clip = false) { _, _ ->
+                                        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 900f)
+                                    },
+                                )
                         },
                         label = "audioOutputTabMorph",
                     ) { activeTab ->
@@ -2936,6 +2923,28 @@ fun NowPlayingSheet(
                                     )
                                 }
                             }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Person,
+                                title = "Go to artist",
+                                subtitle = current.artist,
+                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                onClick = {
+                                    showTrackInfoSheet = false
+                                    onGoToArtist(current)
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Album,
+                                title = "Go to album",
+                                subtitle = current.album.ifBlank { "Open album" },
+                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                onClick = {
+                                    showTrackInfoSheet = false
+                                    onGoToAlbum(current)
+                                },
+                            )
                         }
                     }
                 }

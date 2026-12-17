@@ -75,6 +75,14 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -112,6 +120,8 @@ import com.cadence.music.model.YtCollectionDetail
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.theme.tactilePress
+
+internal val LocalAlbumSearchActiveReporter = compositionLocalOf<((Boolean) -> Unit)?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -175,6 +185,13 @@ fun YtCollectionDetailScreen(
     val playPillFg = if (useBlackInk) Color.White else ambientBg
     var savedToLibrary by remember(detail.browseId, isPinned) { mutableStateOf(isPinned) }
     var showListSearch by rememberSaveable(detail.browseId) { mutableStateOf(false) }
+    val albumSearchReporter = LocalAlbumSearchActiveReporter.current
+    LaunchedEffect(showListSearch, albumSearchReporter) {
+        albumSearchReporter?.invoke(showListSearch)
+    }
+    DisposableEffect(albumSearchReporter) {
+        onDispose { albumSearchReporter?.invoke(false) }
+    }
     var listFilter by rememberSaveable(detail.browseId) { mutableStateOf("") }
     var sortMode by rememberSaveable(detail.browseId) { mutableStateOf(0) } // 0 = Default, 1 = Title A-Z, 2 = Duration
     val displayTracks = remember(detail.tracks, listFilter, sortMode) {
@@ -833,23 +850,7 @@ fun YtCollectionDetailScreen(
                                 }
                             }
                         }
-                        if (showListSearch) {
-                            OutlinedTextField(
-                                value = listFilter,
-                                onValueChange = { listFilter = it },
-                                placeholder = { Text("Filter songs in this list…", color = tertiaryInk) },
-                                singleLine = true,
-                                shape = CircleShape,
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = primaryInk,
-                                    unfocusedTextColor = primaryInk,
-                                    focusedBorderColor = secondaryInk,
-                                    unfocusedBorderColor = actionCirclePressed,
-                                    cursorColor = primaryInk,
-                                ),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
+
                     }
                 }
             }
@@ -1256,6 +1257,119 @@ fun YtCollectionDetailScreen(
                                     color = Color.White,
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Album-tinted bottom fade behind the floating dock (zero hard clash with track rows)
+        if (!showListSearch) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color.Transparent,
+                            0.28f to ambientBg.copy(alpha = 0.24f),
+                            0.58f to ambientBg.copy(alpha = 0.68f),
+                            0.84f to ambientBg.copy(alpha = 0.92f),
+                            1.00f to ambientBg,
+                        ),
+                    )
+                    .navigationBarsPadding()
+                    .height(108.dp),
+            )
+        } else {
+            // Unified M3E floating in-album search bar anchored cleanly above the keyboard
+            val albumSearchFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) {
+                runCatching { albumSearchFocus.requestFocus() }
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to ambientBg.copy(alpha = 0.72f),
+                            1.0f to ambientBg.copy(alpha = 0.96f),
+                        ),
+                    )
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .shadow(12.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.35f), spotColor = Color.Black.copy(alpha = 0.45f))
+                        .clip(CircleShape)
+                        .background(lerp(ambientBg, primaryInk, 0.14f))
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    M3eMorphButton(
+                        onClick = {
+                            showListSearch = false
+                            listFilter = ""
+                        },
+                        restCorner = 20.dp,
+                        pressedCorner = 12.dp,
+                        containerColor = actionCircleBg,
+                        pressedContainerColor = actionCirclePressed,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Close search",
+                            tint = primaryInk,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        if (listFilter.isEmpty()) {
+                            Text(
+                                text = "Search in ${detail.title}…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = tertiaryInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = listFilter,
+                            onValueChange = { listFilter = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = primaryInk),
+                            cursorBrush = SolidColor(primaryInk),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(albumSearchFocus),
+                        )
+                    }
+                    if (listFilter.isNotEmpty()) {
+                        M3eMorphButton(
+                            onClick = { listFilter = "" },
+                            restCorner = 18.dp,
+                            pressedCorner = 10.dp,
+                            containerColor = actionCircleBg,
+                            pressedContainerColor = actionCirclePressed,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Clear",
+                                tint = primaryInk,
+                                modifier = Modifier.size(18.dp),
+                            )
                         }
                     }
                 }

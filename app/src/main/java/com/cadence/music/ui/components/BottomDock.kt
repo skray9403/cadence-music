@@ -88,6 +88,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -319,7 +320,8 @@ fun CadenceBottomDock(
                 val sideAlpha = (1f - clampedP * 1.45f).coerceIn(0f, 1f)
                 val sideScale = (1f - 0.28f * clampedP).coerceIn(0.65f, 1f)
                 val dynamicGap = (ChromeGap * (1f - clampedP)).coerceAtLeast(0.dp)
-                val compactHorizontalInset = (54.dp * clampedP).coerceAtLeast(0.dp)
+                val compactHorizontalInset = (80.dp * clampedP).coerceAtLeast(0.dp)
+                val compactPillScale = (1f - 0.08f * clampedP).coerceIn(0.90f, 1f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -381,7 +383,12 @@ fun CadenceBottomDock(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("mini_player")
-                            .graphicsLayer { alpha = miniAlpha },
+                            .graphicsLayer {
+                                alpha = miniAlpha
+                                scaleX = compactPillScale
+                                scaleY = compactPillScale
+                                transformOrigin = TransformOrigin(0.5f, 0.80f)
+                            },
                     )
 
                     if (sideWidth > 1.dp) {

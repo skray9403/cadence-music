@@ -298,7 +298,7 @@ fun LibraryScreen(
             .fillMaxSize()
             .testTag("playlist_tracks")
             .nestedScroll(scrollConnection)
-            .edgeToEdgeTopFade(listState, fadeHeight = statusBarTop + if (unifiedHeader) 80.dp else 22.dp)
+            .edgeToEdgeTopFade(listState, fadeHeight = statusBarTop + 14.dp)
             .edgeToEdgeBottomFade(listState),
         contentPadding = PaddingValues(
             top = statusBarTop + if (unifiedHeader) 72.dp else 12.dp,
