@@ -157,6 +157,7 @@ import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -1111,7 +1112,9 @@ fun NowPlayingSheet(
                                                     color = Color.White,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.basicMarquee(initialDelayMillis = 2000),
+                                                    modifier = Modifier
+                                                        .marqueeHorizontalFade()
+                                                        .basicMarquee(initialDelayMillis = 2000),
                                                 )
                                                 Text(
                                                     text = current.artist,
@@ -1920,13 +1923,20 @@ fun NowPlayingSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    ArtworkThumb(
-                                        artUri = current.artUri,
-                                        paletteKey = current.paletteKey,
-                                        contentDescription = current.title,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = headerArt.size(40.dp),
-                                    )
+                                    MaterialTheme(
+                                        colorScheme = MaterialTheme.colorScheme.copy(
+                                            surfaceContainer = Color(0xFF1A1D26),
+                                            onSurfaceVariant = Color.White,
+                                        ),
+                                    ) {
+                                        ArtworkThumb(
+                                            artUri = current.artUri,
+                                            paletteKey = current.paletteKey,
+                                            contentDescription = current.title,
+                                            shape = RoundedCornerShape(8.dp),
+                                            modifier = headerArt.size(40.dp),
+                                        )
+                                    }
                                     Column(Modifier.weight(1f)) {
                                         Text(
                                             text = current.title,
@@ -2497,6 +2507,11 @@ fun NowPlayingSheet(
                                                         },
                                                 ) {
                                                     val isLandscapeImmersive = maxWidth > maxHeight
+                                                    val immersiveLyricsBottomPad by animateDpAsState(
+                                                        targetValue = if (immersiveControlsVisible) 144.dp else 20.dp,
+                                                        animationSpec = LocalCadenceMotion.current.defaultSpatial(),
+                                                        label = "immersiveLyricsBottomPad",
+                                                    )
                                                     if (isLandscapeImmersive) {
                                                         // Landscape: clipped left video with horizontal feather into right lyrics
                                                         Box(
@@ -2542,7 +2557,8 @@ fun NowPlayingSheet(
                                                                 .align(Alignment.CenterEnd)
                                                                 .fillMaxHeight()
                                                                 .fillMaxWidth(CadenceTokens.ImmersiveLyricsWidthFraction)
-                                                                .padding(start = 14.dp, end = 24.dp, top = 52.dp, bottom = 20.dp),
+                                                                .navigationBarsPadding()
+                                                                .padding(start = 14.dp, end = 24.dp, top = 52.dp, bottom = immersiveLyricsBottomPad),
                                                         ) {
                                                             LyricsPanel(
                                                                 doc = uiState.lyricsDoc,
@@ -2608,8 +2624,9 @@ fun NowPlayingSheet(
                                                             modifier = Modifier
                                                                 .align(Alignment.BottomCenter)
                                                                 .fillMaxWidth()
-                                                                .fillMaxHeight(0.62f)
-                                                                .padding(horizontal = 24.dp, vertical = 18.dp),
+                                                                .fillMaxHeight(0.58f)
+                                                                .navigationBarsPadding()
+                                                                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = immersiveLyricsBottomPad),
                                                         ) {
                                                             LyricsPanel(
                                                                 doc = uiState.lyricsDoc,
@@ -2993,10 +3010,19 @@ fun NowPlayingSheet(
                 contentWindowInsets = { WindowInsets(0) },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
+                    val sheetDialogView = LocalView.current
+                    SideEffect {
+                        (sheetDialogView.parent as? DialogWindowProvider)?.window?.let { dialogWindow ->
+                            val controller = WindowCompat.getInsetsController(dialogWindow, sheetDialogView)
+                            controller.isAppearanceLightStatusBars = false
+                            controller.isAppearanceLightNavigationBars = false
+                        }
+                    }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(sheetGradientBrush)
+                        .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 24.dp),
@@ -3056,10 +3082,19 @@ fun NowPlayingSheet(
                     contentWindowInsets = { WindowInsets(0) },
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
+                    val sheetDialogView = LocalView.current
+                    SideEffect {
+                        (sheetDialogView.parent as? DialogWindowProvider)?.window?.let { dialogWindow ->
+                            val controller = WindowCompat.getInsetsController(dialogWindow, sheetDialogView)
+                            controller.isAppearanceLightStatusBars = false
+                            controller.isAppearanceLightNavigationBars = false
+                        }
+                    }
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(sheetGradientBrush)
+                            .verticalScroll(rememberScrollState())
                             .navigationBarsPadding()
                             .padding(horizontal = 18.dp)
                             .padding(bottom = 28.dp),
@@ -3300,6 +3335,14 @@ fun NowPlayingSheet(
                 contentWindowInsets = { WindowInsets(0) },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
+                    val sheetDialogView = LocalView.current
+                    SideEffect {
+                        (sheetDialogView.parent as? DialogWindowProvider)?.window?.let { dialogWindow ->
+                            val controller = WindowCompat.getInsetsController(dialogWindow, sheetDialogView)
+                            controller.isAppearanceLightStatusBars = false
+                            controller.isAppearanceLightNavigationBars = false
+                        }
+                    }
                 val onAlbumAccent = if (albumAccent.luminance() > 0.36f) Color(0xFF141418) else Color.White
                 val sheetMotion = LocalCadenceMotion.current
                 Column(
@@ -3572,6 +3615,14 @@ fun NowPlayingSheet(
                     contentWindowInsets = { WindowInsets(0) },
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
+                    val sheetDialogView = LocalView.current
+                    SideEffect {
+                        (sheetDialogView.parent as? DialogWindowProvider)?.window?.let { dialogWindow ->
+                            val controller = WindowCompat.getInsetsController(dialogWindow, sheetDialogView)
+                            controller.isAppearanceLightStatusBars = false
+                            controller.isAppearanceLightNavigationBars = false
+                        }
+                    }
                     val infoDurSec = (current.durationMs / 1000L).coerceAtLeast(0L)
                     val infoDurStr = "%d:%02d".format(infoDurSec / 60L, infoDurSec % 60L)
                     val infoFormat = listOfNotNull(
@@ -3587,6 +3638,7 @@ fun NowPlayingSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(sheetGradientBrush)
+                            .verticalScroll(rememberScrollState())
                             .navigationBarsPadding()
                             .padding(horizontal = 22.dp, vertical = 6.dp)
                             .padding(bottom = 24.dp),
@@ -3695,6 +3747,14 @@ fun NowPlayingSheet(
                     contentWindowInsets = { WindowInsets(0) },
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
+                    val sheetDialogView = LocalView.current
+                    SideEffect {
+                        (sheetDialogView.parent as? DialogWindowProvider)?.window?.let { dialogWindow ->
+                            val controller = WindowCompat.getInsetsController(dialogWindow, sheetDialogView)
+                            controller.isAppearanceLightStatusBars = false
+                            controller.isAppearanceLightNavigationBars = false
+                        }
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -4305,29 +4365,7 @@ private fun TitleRow(
                     color = Color.White,
                     maxLines = 1,
                     modifier = Modifier
-                        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            val edgePx = 12.dp.toPx().coerceAtMost(size.width * 0.15f)
-                            if (edgePx > 1f) {
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(Color.Transparent, Color.Black),
-                                        startX = 0f,
-                                        endX = edgePx,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        colors = listOf(Color.Black, Color.Transparent),
-                                        startX = size.width - edgePx,
-                                        endX = size.width,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                        }
+                        .marqueeHorizontalFade()
                         .basicMarquee(initialDelayMillis = 2500),
                 )
                 Text(
@@ -4420,13 +4458,20 @@ private fun CompactHeader(
             .padding(top = 16.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtworkThumb(
-            artUri = track.artUri,
-            paletteKey = track.paletteKey,
-            contentDescription = track.title,
-            shape = RoundedCornerShape(8.dp),
-            modifier = artModifier.size(48.dp),
-        )
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme.copy(
+                surfaceContainer = Color(0xFF1A1D26),
+                onSurfaceVariant = Color.White,
+            ),
+        ) {
+            ArtworkThumb(
+                artUri = track.artUri,
+                paletteKey = track.paletteKey,
+                contentDescription = track.title,
+                shape = RoundedCornerShape(8.dp),
+                modifier = artModifier.size(48.dp),
+            )
+        }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -4439,7 +4484,9 @@ private fun CompactHeader(
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
+                modifier = Modifier
+                    .marqueeHorizontalFade()
+                    .basicMarquee(initialDelayMillis = 2500),
             )
             Text(
                 track.artist,
@@ -4450,7 +4497,9 @@ private fun CompactHeader(
                 color = Dim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(initialDelayMillis = 2500),
+                modifier = Modifier
+                    .marqueeHorizontalFade()
+                    .basicMarquee(initialDelayMillis = 2500),
             )
         }
         Spacer(Modifier.width(6.dp))
@@ -5878,13 +5927,20 @@ private fun QueuePanel(
                                 .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ArtworkThumb(
-                                artUri = track.artUri,
-                                paletteKey = track.paletteKey,
-                                contentDescription = track.title,
-                                shape = RoundedCornerShape(7.dp),
-                                modifier = Modifier.size(46.dp),
-                            )
+                            MaterialTheme(
+                                colorScheme = MaterialTheme.colorScheme.copy(
+                                    surfaceContainer = Color(0xFF1A1D26),
+                                    onSurfaceVariant = Color.White,
+                                ),
+                            ) {
+                                ArtworkThumb(
+                                    artUri = track.artUri,
+                                    paletteKey = track.paletteKey,
+                                    contentDescription = track.title,
+                                    shape = RoundedCornerShape(7.dp),
+                                    modifier = Modifier.size(46.dp),
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
@@ -6028,6 +6084,31 @@ private fun Modifier.fadingEdges(): Modifier = this
             ),
             blendMode = BlendMode.DstIn,
         )
+    }
+
+private fun Modifier.marqueeHorizontalFade(edgeWidth: Dp = 12.dp): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val edgePx = edgeWidth.toPx().coerceAtMost(size.width * 0.15f)
+        if (edgePx > 1f) {
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color.Black),
+                    startX = 0f,
+                    endX = edgePx,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Black, Color.Transparent),
+                    startX = size.width - edgePx,
+                    endX = size.width,
+                ),
+                blendMode = BlendMode.DstIn,
+            )
+        }
     }
 
 private fun formatMs(ms: Long): String {

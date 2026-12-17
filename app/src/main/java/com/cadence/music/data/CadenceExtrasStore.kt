@@ -122,10 +122,15 @@ object CadenceExtrasStore {
 
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title").trim()
             val artist = o.optString("artist").trim().ifBlank { "Unknown Artist" }
             val rawAlbum = o.optString("album").trim()
-            val album = if (rawAlbum.isBlank() || rawAlbum.equals("YouTube Music", ignoreCase = true) || rawAlbum.equals("Unknown Album", ignoreCase = true)) {
-                "Single"
+            val isPlaceholderAlbum = rawAlbum.isBlank() ||
+                rawAlbum.equals("YouTube Music", ignoreCase = true) ||
+                rawAlbum.equals("Unknown Album", ignoreCase = true) ||
+                rawAlbum.equals("Single", ignoreCase = true)
+            val album = if (isPlaceholderAlbum) {
+                if (title.isNotBlank()) "$title (Single)" else "$artist · Single"
             } else rawAlbum
             val artUri = o.optString("artUri").takeIf { it.isNotBlank() }
             val dur = o.optLong("durationMs", 180_000L).coerceAtLeast(10_000L)
