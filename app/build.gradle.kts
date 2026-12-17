@@ -110,6 +110,10 @@ composeStabilityAnalyzer {
 }
 
 dependencies {
+    constraints {
+        implementation("androidx.concurrent:concurrent-futures:1.2.0")
+        implementation("com.google.errorprone:error_prone_annotations:2.30.0")
+    }
     implementation(project(":musickit"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
