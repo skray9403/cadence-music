@@ -245,19 +245,26 @@ fun CadenceBottomDock(
                     ),
             )
         } else if (showBottomFade) {
+            val bottomGlowColor = if (track != null) {
+                if (isLightMode) lerp(colorScheme.surface, artTint, 0.24f)
+                else lerp(colorScheme.surface, artTint, 0.28f)
+            } else {
+                colorScheme.surface
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .height(BarHeight + 56.dp)
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.55f to colorScheme.surface.copy(alpha = 0.68f),
-                            1.0f to colorScheme.surface.copy(alpha = 0.95f),
+                            0.35f to bottomGlowColor.copy(alpha = if (isLightMode) 0.28f else 0.34f),
+                            0.72f to lerp(bottomGlowColor, colorScheme.surface, 0.25f).copy(alpha = 0.78f),
+                            1.0f to colorScheme.surface.copy(alpha = 0.96f),
                         ),
-                    )
-                    .navigationBarsPadding()
-                    .height(BarHeight + 8.dp),
+                    ),
             )
         }
     Box(
@@ -307,7 +314,7 @@ fun CadenceBottomDock(
                         onClick = { onSelectPage(0) },
                         restCorner = 29.dp,
                         pressedCorner = 14.dp,
-                        containerColor = navSurface,
+                        containerColor = lerp(navSurface, artTint, if (isLightMode) 0.10f else 0.14f),
                         pressedContainerColor = lerp(navSurface, Color.White, 0.14f),
                         modifier = Modifier
                             .size(BarHeight)
@@ -356,7 +363,7 @@ fun CadenceBottomDock(
                         onClick = onOpenSearch,
                         restCorner = 29.dp,
                         pressedCorner = 14.dp,
-                        containerColor = searchSurface,
+                        containerColor = lerp(searchSurface, artTint, if (isLightMode) 0.12f else 0.16f),
                         pressedContainerColor = lerp(searchSurface, Color.White, 0.16f),
                         modifier = Modifier
                             .size(BarHeight)
@@ -394,7 +401,14 @@ fun CadenceBottomDock(
                                 spotColor = Color.Black.copy(alpha = 0.40f),
                             )
                             .clip(boxShape)
-                            .background(dockSurface)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        lerp(dockSurface, colorScheme.primaryContainer, if (isLightMode) 0.32f else 0.24f),
+                                        dockSurface,
+                                    ),
+                                ),
+                            )
                             .padding(4.dp),
                     ) {
                         val count = BAR_TABS.size
@@ -705,7 +719,15 @@ private fun CadenceMiniPlayer(
                 spotColor = Color.Black.copy(alpha = 0.42f),
             )
             .clip(miniShape)
-            .background(baseBg)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        lerp(baseBg, if (palette.tint != Color.White) palette.tint else palette.top, if (baseBg.luminance() > 0.5f) 0.16f else 0.24f),
+                        baseBg,
+                        lerp(baseBg, palette.bottom, if (baseBg.luminance() > 0.5f) 0.08f else 0.18f),
+                    ),
+                ),
+            )
             .drawBehind {
                 val fillFrac = if (isVolumeMode) volumeFraction else playbackPosState.value.progress.coerceIn(0f, 1f)
                 val twoShadeFill = if (baseBg.luminance() > 0.45f) {
