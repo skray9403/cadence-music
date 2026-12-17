@@ -491,6 +491,14 @@ class CadenceDspProcessor : BaseAudioProcessor() {
             r = reducedMid - side
         }
 
+        // Spatial audio stereo widening (mid-side expansion when enabled in Settings)
+        if (com.cadence.music.data.CadenceFeaturePrefs.spatialAudioEnabled.value) {
+            val mid = (l + r) * 0.5
+            val side = (l - r) * 0.5 * 1.42
+            l = (mid + side).coerceIn(-1.0, 1.0)
+            r = (mid - side).coerceIn(-1.0, 1.0)
+        }
+
         // BS2B 700 Hz crossfeed
         if (crossfeedActive) {
             cfLpL += (l - cfLpL) * crossfeedLpCoeff

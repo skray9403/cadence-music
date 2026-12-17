@@ -56,6 +56,13 @@ class MainActivity : ComponentActivity() {
         else Toast.makeText(this, "Microphone permission required to recognize songs", Toast.LENGTH_SHORT).show()
     }
 
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        val url = intent.dataString?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return
+        viewModel.importPlaylistFromUrl(url)
+        Toast.makeText(this, "Opening link in Cadence…", Toast.LENGTH_SHORT).show()
+    }
+
     private fun handleRecognizeIntent(intent: Intent?) {
         if (intent?.action != RecognitionTileService.ACTION_RECOGNIZE_SONG) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -81,6 +88,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleRecognizeIntent(intent)
+        handleDeepLinkIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -100,6 +108,7 @@ class MainActivity : ComponentActivity() {
             viewModel.seedBenchmarkCatalog()
         }
         handleRecognizeIntent(intent)
+        handleDeepLinkIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()

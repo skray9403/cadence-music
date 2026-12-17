@@ -1985,6 +1985,30 @@ fun SettingsScreen(
                             onCheckedChange = { com.cadence.music.playback.CadencePlaybackBridge.onSetStopOnTaskRemoved?.invoke(it) },
                         )
                     }
+                    val featCtx = LocalContext.current
+                    LaunchedEffect(featCtx) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(featCtx) }
+                    val spatialEnabled by com.cadence.music.data.CadenceFeaturePrefs.spatialAudioEnabled.collectAsStateWithLifecycle()
+                    val videoMiniEnabled by com.cadence.music.data.CadenceFeaturePrefs.videoInMiniPlayer.collectAsStateWithLifecycle()
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Spatial audio", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Widens stereo tracks for a more immersive feel", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = spatialEnabled,
+                            onCheckedChange = { com.cadence.music.data.CadenceFeaturePrefs.setSpatialAudio(featCtx, it) },
+                        )
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Video in mini player", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Play music video preview in the mini player at low quality to save data", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = videoMiniEnabled,
+                            onCheckedChange = { com.cadence.music.data.CadenceFeaturePrefs.setVideoInMiniPlayer(featCtx, it) },
+                        )
+                    }
                 }
             }
         }
@@ -2229,6 +2253,110 @@ fun SettingsScreen(
                                 Text("Import")
                             }
                         }
+                    }
+                }
+            }
+        }
+        }
+        if (activePage == SettingsSubPage.ACCOUNT || activePage == SettingsSubPage.HUB || matches("source", "youtube", "apple", "links", "open", "default", "spotify", "spatial", "video")) {
+        item(key = "sourcesGranularCard") {
+            val srcCtx = LocalContext.current
+            LaunchedEffect(srcCtx) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(srcCtx) }
+            val ytHome by com.cadence.music.data.CadenceFeaturePrefs.ytHomeEnabled.collectAsStateWithLifecycle()
+            val ytSearch by com.cadence.music.data.CadenceFeaturePrefs.ytSearchEnabled.collectAsStateWithLifecycle()
+            val ytRadio by com.cadence.music.data.CadenceFeaturePrefs.ytRadioEnabled.collectAsStateWithLifecycle()
+            val ytVideos by com.cadence.music.data.CadenceFeaturePrefs.ytMusicVideosEnabled.collectAsStateWithLifecycle()
+            val amHome by com.cadence.music.data.CadenceFeaturePrefs.appleHomeEnabled.collectAsStateWithLifecycle()
+            val amSearch by com.cadence.music.data.CadenceFeaturePrefs.appleSearchEnabled.collectAsStateWithLifecycle()
+            val amLyrics by com.cadence.music.data.CadenceFeaturePrefs.appleLyricsEnabled.collectAsStateWithLifecycle()
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SettingsHubGroupLabel("YouTube Music sources")
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        listOf(
+                            Triple("Home shelves & mixes", "Personalized rows and quick picks on Home", ytHome to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setYtHome(srcCtx, v) }),
+                            Triple("Search & suggestions", "Include YouTube Music tracks, albums and artists", ytSearch to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setYtSearch(srcCtx, v) }),
+                            Triple("Autoplay & radio", "Extend queue with related YouTube Music tracks", ytRadio to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setYtRadio(srcCtx, v) }),
+                            Triple("Music video playback", "Allow switching audio tracks to synced music videos", ytVideos to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setYtMusicVideos(srcCtx, v) }),
+                        ).forEach { (title, sub, pair) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = pair.first, onCheckedChange = pair.second)
+                            }
+                        }
+                    }
+                }
+                SettingsHubGroupLabel("Apple Music sources")
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        listOf(
+                            Triple("Home playlists & recommendations", "Show Apple Music shelves alongside YouTube", amHome to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setAppleHome(srcCtx, v) }),
+                            Triple("Search catalog results", "Blend Apple Music catalog matches into Search", amSearch to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setAppleSearch(srcCtx, v) }),
+                            Triple("Synced lyrics matching", "Fetch time-synced Apple Music lyrics when available", amLyrics to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setAppleLyrics(srcCtx, v) }),
+                            Triple("Cross-match library tracks", "Match local & YouTube songs to Apple metadata", prefs.appleMusicCrossMatch to onToggleAppleMusicCrossMatch),
+                        ).forEach { (title, sub, pair) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = pair.first, onCheckedChange = pair.second)
+                            }
+                        }
+                    }
+                }
+                SettingsHubGroupLabel("Links")
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(22.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .clickable {
+                            val pkgUri = android.net.Uri.parse("package:${srcCtx.packageName}")
+                            val intent = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                                android.content.Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, pkgUri)
+                            } else {
+                                android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+                            }
+                            runCatching { srcCtx.startActivity(intent) }
+                                .onFailure {
+                                    runCatching {
+                                        srcCtx.startActivity(android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri))
+                                    }
+                                }
+                        },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Open supported links", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Open YouTube Music, Spotify, and Apple Music links in Cadence", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

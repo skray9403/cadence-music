@@ -973,7 +973,12 @@ private fun CadenceMiniPlayer(
                             },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // Circular cover concentric with the floating pill dock boundary
+                        // Circular cover (or subtle low-power animated video indicator when Video in mini player is on)
+                        val miniCtx = LocalContext.current
+                        LaunchedEffect(miniCtx) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(miniCtx) }
+                        val videoInMini by com.cadence.music.data.CadenceFeaturePrefs.videoInMiniPlayer.collectAsStateWithLifecycle()
+                        val showMiniMotionArt = videoInMini && !track.motionPosterUrl.isNullOrBlank()
+                        Box(modifier = Modifier.size(42.dp)) {
                         ArtworkThumb(
                             artUri = track.artUri,
                             paletteKey = track.paletteKey,
@@ -985,8 +990,32 @@ private fun CadenceMiniPlayer(
                                     val r = coords.boundsInRoot()
                                     if (r.width > 0f && r.height > 0f) onArtBoundsChanged(r)
                                 }
-                                .graphicsLayer { alpha = if (hideArt) 0f else 1f },
+                                .graphicsLayer {
+                                    alpha = if (hideArt) 0f else 1f
+                                    if (showMiniMotionArt && isPlaying) {
+                                        scaleX = 1.08f
+                                        scaleY = 1.08f
+                                    }
+                                },
                         )
+                        if (showMiniMotionArt && !hideArt) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(12.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFE53935)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Video",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(8.dp),
+                                )
+                            }
+                        }
+                        }
                         Spacer(Modifier.width(10.dp))
                         AnimatedContent(
                             targetState = track,

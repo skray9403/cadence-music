@@ -196,7 +196,7 @@ object LocalHiResSourceResolver : AudioSourceResolver {
     private var localLosslessTracks: List<Track> = emptyList()
 
     fun updateIndex(tracks: List<Track>) {
-        localLosslessTracks = tracks.filter { it.isLossless && it.ytVideoId == null && it.contentUri.isNotBlank() }
+        localLosslessTracks = tracks.filter { it.isLossless && it.ytVideoId == null && it.contentUri.orEmpty().isNotBlank() }
     }
 
     override fun isEnabled(): Boolean =
@@ -231,7 +231,7 @@ object LocalHiResSourceResolver : AudioSourceResolver {
         return ResolvedAudioSource(
             providerId = id,
             stream = StreamInfo(
-                url = match.contentUri,
+                url = match.contentUri.orEmpty(),
                 mimeType = mime,
                 bitrate = if (bitDepth >= 24) 2_304_000 else 1_411_000,
                 userAgent = "CadenceLocal/1.0",
