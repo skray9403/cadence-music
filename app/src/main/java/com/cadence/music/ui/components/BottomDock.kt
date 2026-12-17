@@ -1,5 +1,7 @@
 package com.cadence.music.ui.components
 
+import androidx.compose.runtime.compositionLocalOf
+
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.Spring
@@ -124,6 +126,8 @@ import kotlin.math.roundToInt
 
 private val PearChromeBg = Color(0xFF1C1C1E)
 private val PearLensBg = Color(0xFF2E2E32)
+
+internal val LocalDockCollapsed = compositionLocalOf { false }
 
 private val BarHeight = 58.dp
 private val ChromeGap = 10.dp
@@ -304,36 +308,57 @@ fun CadenceBottomDock(
                     onClose = onCloseSearch,
                 )
             } else if (track != null) {
+                val dockCollapsed = LocalDockCollapsed.current
+                val collapseP by animateFloatAsState(
+                    targetValue = if (dockCollapsed) 1f else 0f,
+                    animationSpec = motion.defaultSpatial(),
+                    label = "dockCollapseP",
+                )
+                val sideWidth = BarHeight * (1f - collapseP).coerceIn(0f, 1f)
+                val sideAlpha = (1f - collapseP * 1.45f).coerceIn(0f, 1f)
+                val sideScale = 1f - 0.28f * collapseP
+                val dynamicGap = ChromeGap * (1f - collapseP).coerceIn(0f, 1f)
+                val compactHorizontalInset = (54.dp * collapseP)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(ChromeGap),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = compactHorizontalInset),
+                    horizontalArrangement = Arrangement.spacedBy(dynamicGap, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    // Left: Home button — returns straight to Home from any Artist/Album/Library/Detail page
-                    M3eMorphButton(
-                        onClick = { onSelectPage(0) },
-                        restCorner = 29.dp,
-                        pressedCorner = 14.dp,
-                        containerColor = lerp(navSurface, artTint, if (isLightMode) 0.10f else 0.14f),
-                        pressedContainerColor = lerp(navSurface, Color.White, 0.14f),
-                        modifier = Modifier
-                            .size(BarHeight)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = boxShape,
-                                ambientColor = Color.Black.copy(alpha = 0.32f),
-                                spotColor = Color.Black.copy(alpha = 0.40f),
-                            ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Home,
-                            contentDescription = "Home",
-                            tint = onNavSurface,
-                            modifier = Modifier.size(24.dp),
-                        )
+                    if (sideWidth > 1.dp) {
+                        // Left: Home button — collapses away on downward scroll, reappears on upward scroll
+                        M3eMorphButton(
+                            onClick = { onSelectPage(0) },
+                            restCorner = 29.dp,
+                            pressedCorner = 14.dp,
+                            containerColor = lerp(navSurface, artTint, if (isLightMode) 0.10f else 0.14f),
+                            pressedContainerColor = lerp(navSurface, Color.White, 0.14f),
+                            modifier = Modifier
+                                .width(sideWidth)
+                                .height(BarHeight)
+                                .graphicsLayer {
+                                    alpha = sideAlpha
+                                    scaleX = sideScale
+                                    scaleY = sideScale
+                                }
+                                .shadow(
+                                    elevation = 10.dp * sideAlpha,
+                                    shape = boxShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.32f),
+                                    spotColor = Color.Black.copy(alpha = 0.40f),
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Home,
+                                contentDescription = "Home",
+                                tint = onNavSurface,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
 
-                    // Center: Opaque M3E MiniPlayer box with progress tint + hold-to-volume + swipe-to-skip
+                    // Center: Opaque M3E MiniPlayer pill (morphs into sleek single floating pill on scroll)
                     CadenceMiniPlayer(
                         track = track,
                         isPlaying = isPlaying,
@@ -358,28 +383,36 @@ fun CadenceBottomDock(
                             .graphicsLayer { alpha = miniAlpha },
                     )
 
-                    // Right: Content-tinted M3E Search Circle
-                    M3eMorphButton(
-                        onClick = onOpenSearch,
-                        restCorner = 29.dp,
-                        pressedCorner = 14.dp,
-                        containerColor = lerp(searchSurface, artTint, if (isLightMode) 0.12f else 0.16f),
-                        pressedContainerColor = lerp(searchSurface, Color.White, 0.16f),
-                        modifier = Modifier
-                            .size(BarHeight)
-                            .shadow(
-                                elevation = 10.dp,
-                                shape = boxShape,
-                                ambientColor = Color.Black.copy(alpha = 0.32f),
-                                spotColor = Color.Black.copy(alpha = 0.40f),
-                            ),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = "Search",
-                            tint = onSearchSurface,
-                            modifier = Modifier.size(24.dp),
-                        )
+                    if (sideWidth > 1.dp) {
+                        // Right: Content-tinted M3E Search Circle — collapses on downward scroll
+                        M3eMorphButton(
+                            onClick = onOpenSearch,
+                            restCorner = 29.dp,
+                            pressedCorner = 14.dp,
+                            containerColor = lerp(searchSurface, artTint, if (isLightMode) 0.12f else 0.16f),
+                            pressedContainerColor = lerp(searchSurface, Color.White, 0.16f),
+                            modifier = Modifier
+                                .width(sideWidth)
+                                .height(BarHeight)
+                                .graphicsLayer {
+                                    alpha = sideAlpha
+                                    scaleX = sideScale
+                                    scaleY = sideScale
+                                }
+                                .shadow(
+                                    elevation = 10.dp * sideAlpha,
+                                    shape = boxShape,
+                                    ambientColor = Color.Black.copy(alpha = 0.32f),
+                                    spotColor = Color.Black.copy(alpha = 0.40f),
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search",
+                                tint = onSearchSurface,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
                     }
                 }
             } else {
@@ -521,53 +554,38 @@ private fun BottomHazySearchBar(
         horizontalArrangement = Arrangement.spacedBy(ChromeGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Detached circular M3E Back button matching the 3-pill dock silhouette
-        M3eMorphButton(
-            onClick = onClose,
-            restCorner = 29.dp,
-            pressedCorner = 14.dp,
-            containerColor = backContainerColor,
-            pressedContainerColor = lerp(backContainerColor, accentColor, 0.22f),
-            modifier = Modifier
-                .size(BarHeight)
-                .shadow(
-                    elevation = 10.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.32f),
-                    spotColor = Color.Black.copy(alpha = 0.40f),
-                ),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.ArrowBack,
-                contentDescription = "Close search",
-                tint = onBackContainerColor,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-
-        // M3E tonal Search pill with leading Search icon, primary focus ring, and expressive loader
+        // Single unified M3E Search pill (merged Back + Input + Clear — zero split chrome)
         Row(
             modifier = Modifier
-                .weight(1f)
+                .fillMaxWidth()
                 .height(BarHeight)
                 .shadow(
-                    elevation = 10.dp,
+                    elevation = 12.dp,
                     shape = searchShape,
-                    ambientColor = Color.Black.copy(alpha = 0.32f),
-                    spotColor = Color.Black.copy(alpha = 0.42f),
+                    ambientColor = Color.Black.copy(alpha = 0.30f),
+                    spotColor = Color.Black.copy(alpha = 0.40f),
                 )
                 .clip(searchShape)
                 .background(backgroundColor)
-                .padding(horizontal = 18.dp),
+                .padding(start = 8.dp, end = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Search,
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
+            M3eMorphButton(
+                onClick = onClose,
+                restCorner = 20.dp,
+                pressedCorner = 10.dp,
+                containerColor = Color.Transparent,
+                pressedContainerColor = accentColor.copy(alpha = 0.16f),
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ArrowBack,
+                    contentDescription = "Close search",
+                    tint = if (backgroundColor.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                    modifier = Modifier.size(21.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                 val searchInk = if (backgroundColor.luminance() > 0.38f) Color(0xFF141418) else Color.White
                 if (query.isEmpty()) {

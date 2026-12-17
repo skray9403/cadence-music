@@ -1,5 +1,10 @@
 package com.cadence.music.ui
 
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+
+import com.cadence.music.ui.components.LocalDockCollapsed
+
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -268,9 +273,27 @@ fun CadenceRoot(
 
     val imeVisible = WindowInsets.isImeVisible
 
+    var isDockCollapsed by remember { mutableStateOf(false) }
     val scrollConnection = remember {
         object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
+            private var scrollAccum = 0f
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val dy = available.y
+                if (dy < -1f) {
+                    scrollAccum = if (scrollAccum > 0f) dy else scrollAccum + dy
+                    if (scrollAccum < -42f && !isDockCollapsed) {
+                        isDockCollapsed = true
+                        scrollAccum = 0f
+                    }
+                } else if (dy > 1f) {
+                    scrollAccum = if (scrollAccum < 0f) dy else scrollAccum + dy
+                    if (scrollAccum > 32f && isDockCollapsed) {
+                        isDockCollapsed = false
+                        scrollAccum = 0f
+                    }
+                }
+                return Offset.Zero
+            }
         }
     }
 
@@ -763,19 +786,17 @@ fun CadenceRoot(
                             (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
                         }
                     }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter),
+                    ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.0f to surfaceBg.copy(alpha = 0.96f),
-                                    0.72f to surfaceBg.copy(alpha = 0.88f),
-                                    1.0f to Color.Transparent,
-                                ),
-                            )
+                            .background(surfaceBg)
                             .statusBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                            .padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 10.dp),
                     ) {
                     BoxWithConstraints(
                         modifier = Modifier
@@ -939,6 +960,21 @@ fun CadenceRoot(
                         }
                     }
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(20.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to surfaceBg,
+                                    0.25f to surfaceBg.copy(alpha = 0.84f),
+                                    0.55f to surfaceBg.copy(alpha = 0.42f),
+                                    0.82f to surfaceBg.copy(alpha = 0.12f),
+                                    1.00f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                    }
                 }
 
                 // Layer 1: Detail overlays with snappy M3E spatial transitions + 1:1 Predictive Back peel
@@ -1006,8 +1042,12 @@ fun CadenceRoot(
                 AnimatedVisibility(
                     visible = isSearchActive,
                     modifier = if (searchHiddenForA11y) Modifier.semantics { invisibleToUser() } else Modifier,
-                    enter = fadeIn(motion.fastEffects()) + scaleIn(initialScale = 0.96f, animationSpec = motion.fastSpatial()),
-                    exit = fadeOut(motion.fastEffects()) + scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
+                    enter = fadeIn(motion.fastEffects()) +
+                        slideInVertically(animationSpec = motion.defaultSpatial()) { it / 10 } +
+                        scaleIn(initialScale = 0.96f, animationSpec = motion.defaultSpatial()),
+                    exit = fadeOut(motion.fastEffects()) +
+                        slideOutVertically(animationSpec = motion.fastSpatial()) { it / 12 } +
+                        scaleOut(targetScale = 0.97f, animationSpec = motion.fastSpatial()),
                 ) {
                     PredictiveBackContainer(
                         enabled = !showSettings && !isPlayerExpanded,
@@ -1088,8 +1128,9 @@ fun CadenceRoot(
                 }
                 // Bottom vignette removed so Artist/Album/Settings/Search stay crisp without white fog
 
-                // Layer 2: Floating 2-Tab Dock + MiniPlayer (stays mounted at destination, cross-dissolves cleanly in draw phase)
+                // Layer 2: Floating 2-Tab Dock + MiniPlayer (collapses to single centered pill on scroll)
                 if (!showSettings) {
+                    CompositionLocalProvider(LocalDockCollapsed provides (isDockCollapsed && !isSearchActive)) {
                     CadenceBottomDock(
                         pagerPosition = activeDockPage.toFloat(),
                         track = uiState.currentTrack,
@@ -1108,6 +1149,7 @@ fun CadenceRoot(
                             scope.launch { pagerState.animateScrollToPage(idx, animationSpec = motion.defaultSpatial()) }
                         },
                         onOpenSearch = {
+                            isDockCollapsed = false
                             if (uiState.activeYtCollection != null) {
                                 viewModel.closeYtCollection()
                             }
@@ -1173,6 +1215,7 @@ fun CadenceRoot(
                             }
                             .background(Color.Black),
                     )
+                    }
                 }
 
                 // Layer 3: Apple Music shared-element container transform:

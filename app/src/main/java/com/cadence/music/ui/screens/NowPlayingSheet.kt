@@ -1,5 +1,11 @@
 package com.cadence.music.ui.screens
 
+import androidx.compose.foundation.layout.WindowInsets
+
+import androidx.compose.material.icons.rounded.Info
+
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
@@ -389,6 +395,7 @@ fun NowPlayingSheet(
     var showNectarLinkSheet by rememberSaveable { mutableStateOf(false) }
     var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showTrackInfoSheet by rememberSaveable { mutableStateOf(false) }
     var showDownloadQualitySheet by rememberSaveable { mutableStateOf(false) }
     var confirmDeleteDownload by rememberSaveable { mutableStateOf(false) }
     var showSleepSpeedDialog by rememberSaveable { mutableStateOf(false) }
@@ -2195,12 +2202,12 @@ fun NowPlayingSheet(
                             val queueActive = showQueueSheet
 
                             ToggleIcon(
-                                icon = Icons.Rounded.FormatQuote,
-                                description = if (lyricsActive) "Back to player" else "Lyrics",
-                                active = lyricsActive,
+                                icon = Icons.Rounded.Info,
+                                description = "Track info",
+                                active = showTrackInfoSheet,
                                 accentColor = albumAccent,
                             ) {
-                                mode = if (mode == PanelMode.Lyrics) PanelMode.Artwork else PanelMode.Lyrics
+                                showTrackInfoSheet = true
                             }
                             ToggleIcon(
                                 icon = Icons.Rounded.MoreHoriz,
@@ -2245,6 +2252,7 @@ fun NowPlayingSheet(
                 onDismissRequest = { showDownloadQualitySheet = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = sheetTopContainer,
+                contentWindowInsets = { WindowInsets(0) },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
                 Column(
@@ -2307,6 +2315,7 @@ fun NowPlayingSheet(
                     onDismissRequest = { showMoreMenu = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     containerColor = sheetTopContainer,
+                    contentWindowInsets = { WindowInsets(0) },
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
                     Column(
@@ -2570,17 +2579,20 @@ fun NowPlayingSheet(
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                 containerColor = sheetTopContainer,
                 contentColor = Color.White,
+                contentWindowInsets = { WindowInsets(0) },
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
                 val onAlbumAccent = if (albumAccent.luminance() > 0.36f) Color(0xFF141418) else Color.White
+                val sheetMotion = LocalCadenceMotion.current
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(sheetGradientBrush)
+                        .animateContentSize(animationSpec = sheetMotion.defaultSpatial())
                         .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
                         .padding(horizontal = 22.dp, vertical = 6.dp)
-                        .padding(bottom = 18.dp),
+                        .padding(bottom = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(
@@ -2661,7 +2673,17 @@ fun NowPlayingSheet(
                         }
                     }
 
-                    if (audioOutputTab == 0) {
+                    AnimatedContent(
+                        targetState = audioOutputTab,
+                        transitionSpec = {
+                            val dir = if (targetState > initialState) 1 else -1
+                            (slideInHorizontally(sheetMotion.defaultSpatial()) { (it / 8) * dir } + fadeIn(sheetMotion.fastEffects()))
+                                .togetherWith(slideOutHorizontally(sheetMotion.fastSpatial()) { -(it / 8) * dir } + fadeOut(sheetMotion.fastEffects()))
+                        },
+                        label = "audioOutputTabMorph",
+                    ) { activeTab ->
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (activeTab == 0) {
                         NectarLinkInlinePanel(
                             state = uiState.nectarLink,
                             onSelectPeer = {
@@ -2812,11 +2834,112 @@ fun NowPlayingSheet(
                             }
                         }
                     }
-
-
+                    }
+                    }
                 }
             }
         }
+
+            if (showTrackInfoSheet) {
+                @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+                ModalBottomSheet(
+                    onDismissRequest = { showTrackInfoSheet = false },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = sheetTopContainer,
+                    contentColor = Color.White,
+                    contentWindowInsets = { WindowInsets(0) },
+                    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                ) {
+                    val infoDurSec = (current.durationMs / 1000L).coerceAtLeast(0L)
+                    val infoDurStr = "%d:%02d".format(infoDurSec / 60L, infoDurSec % 60L)
+                    val infoFormat = listOfNotNull(
+                        liveStats.codec.takeIf { it.isNotBlank() && it != "—" },
+                        liveStats.bitDepth.takeIf { it > 0 }?.let { "${it}-bit" },
+                        liveStats.sampleRateHz.takeIf { it > 0 }?.let { "${"%.1f".format(it / 1000.0)} kHz" },
+                        liveStats.bitrateKbps.takeIf { it > 0 }?.let { "${it} kbps" },
+                    ).joinToString(" · ").ifBlank { current.codecLabel.ifBlank { "Stream" } }
+                    val infoSource = liveStats.sourceLabel.takeIf { it.isNotBlank() && it != "Idle" }
+                        ?: if (current.ytVideoId != null && current.ytVideoId in uiState.downloadedVideoIds) "Offline download" else "Streaming"
+                    val infoArt: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(sheetGradientBrush)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 22.dp, vertical = 6.dp)
+                            .padding(bottom = 24.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            AsyncImage(
+                                model = infoArt,
+                                contentDescription = current.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = current.title,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = current.artist,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.74f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                "Album" to current.album.ifBlank { "Single" },
+                                "Artist" to current.artist,
+                                "Duration" to infoDurStr,
+                                "Source" to infoSource,
+                                "Format" to infoFormat,
+                                "Offline" to if (current.ytVideoId != null && current.ytVideoId in uiState.downloadedVideoIds) "Saved on device" else "Streaming",
+                            ).forEach { (k, v) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top,
+                                ) {
+                                    Text(
+                                        text = k,
+                                        fontSize = 13.sp,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        modifier = Modifier.width(84.dp),
+                                    )
+                                    Text(
+                                        text = v,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = Color.White,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (showQueueSheet) {
                 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -2825,6 +2948,7 @@ fun NowPlayingSheet(
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
                     containerColor = sheetTopContainer,
                     contentColor = Color.White,
+                    contentWindowInsets = { WindowInsets(0) },
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
                     Box(

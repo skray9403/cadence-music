@@ -1,5 +1,7 @@
 package com.cadence.music.playback
 
+import com.cadence.music.data.HomeFeedDiskCache
+
 import com.cadence.music.audio.OutputMediumAnalyzer
 import com.cadence.music.audio.OutputMediumKind
 import kotlinx.coroutines.async
@@ -123,9 +125,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     CadenceExtrasStore.loadStats(appCtx),
                 )
             }
+            val cachedHome = withContext(Dispatchers.IO) { HomeFeedDiskCache.load(appCtx) }
             _uiState.update { st ->
-                val combined = if (st.tracks.isEmpty()) downloaded else (st.tracks + downloaded).distinctBy { t -> t.ytVideoId ?: t.id }
-                val cur = st.currentTrack ?: downloaded.firstOrNull()
+                val cachedSongs = cachedHome?.tracks.orEmpty()
+                val baseTracks = (downloaded + cachedSongs).distinctBy { t -> t.ytVideoId ?: t.id }
+                val combined = if (st.tracks.isEmpty()) baseTracks else (st.tracks + baseTracks).distinctBy { t -> t.ytVideoId ?: t.id }
+                val cur = st.currentTrack ?: downloaded.firstOrNull() ?: cachedSongs.firstOrNull()
                 st.copy(
                     tracks = combined,
                     albums = if (st.tracks.isEmpty()) buildAlbums(combined) else st.albums,
@@ -134,6 +139,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     downloadedTracks = downloaded,
                     pinnedCollections = pins,
                     listeningStats = stats,
+                    ytHomeTracks = if (st.ytHomeTracks.isEmpty() && cachedSongs.isNotEmpty()) cachedSongs.take(24) else st.ytHomeTracks,
+                    ytHomeShelves = if (st.ytHomeShelves.isEmpty() && cachedHome != null) cachedHome.shelves else st.ytHomeShelves,
+                    ytRecommendedTracks = if (st.ytRecommendedTracks.isEmpty() && cachedSongs.isNotEmpty()) cachedSongs.take(18) else st.ytRecommendedTracks,
+                    ytAlbums = if (st.ytAlbums.isEmpty() && cachedHome != null) cachedHome.collections else st.ytAlbums,
+                    isLoadingYtHome = if (cachedHome != null && cachedHome.shelves.isNotEmpty()) false else st.isLoadingYtHome,
                 )
             }
             val first = _uiState.value.currentTrack
@@ -569,6 +579,11 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                     ytAlbums = allCollections,
                     isLoadingYtHome = false,
                 )
+            }
+            if (shelves.isNotEmpty() || allSongs.isNotEmpty() || allCollections.isNotEmpty()) {
+                withContext(Dispatchers.IO) {
+                    HomeFeedDiskCache.save(appCtx, shelves, allSongs, allCollections)
+                }
             }
             enrichAppleArtInBackground(allSongs.take(48))
             enrichCollectionsAppleArtInBackground(allCollections.take(32))

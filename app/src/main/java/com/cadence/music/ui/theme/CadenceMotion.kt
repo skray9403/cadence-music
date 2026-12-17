@@ -98,16 +98,22 @@ import kotlinx.coroutines.CancellationException
 data class CadenceMotionTokens(
     val reducedMotion: Boolean,
 ) : MotionScheme {
+    fun <T> expressiveSpatial(): SpringSpec<T> = if (reducedMotion) {
+        spring(dampingRatio = 1.0f, stiffness = 3400f)
+    } else {
+        spring(dampingRatio = 0.68f, stiffness = 380f)
+    }
+
     fun <T> fastSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 4000f)
     } else {
-        spring(dampingRatio = 0.85f, stiffness = 800f)
+        spring(dampingRatio = 0.78f, stiffness = 560f)
     }
 
     fun <T> defaultSpatial(): SpringSpec<T> = if (reducedMotion) {
         spring(dampingRatio = 1.0f, stiffness = 3200f)
     } else {
-        spring(dampingRatio = 0.90f, stiffness = 420f)
+        spring(dampingRatio = 0.80f, stiffness = 360f)
     }
 
     fun <T> slowSpatial(): SpringSpec<T> = if (reducedMotion) {
@@ -455,12 +461,14 @@ fun Modifier.edgeToEdgeTopFade(
         if (scrollableState.canScrollBackward && size.height > 0f) {
             val fadePx = fadeHeight.toPx().coerceAtMost(size.height * 0.35f).coerceAtLeast(1f)
             drawRect(
-                brush = smoothVerticalFade(
-                    color = Color.Black,
+                brush = Brush.verticalGradient(
+                    0.00f to Color.Transparent,
+                    0.22f to Color.Black.copy(alpha = 0.14f),
+                    0.50f to Color.Black.copy(alpha = 0.50f),
+                    0.78f to Color.Black.copy(alpha = 0.86f),
+                    1.00f to Color.Black,
                     startY = 0f,
                     endY = fadePx,
-                    solidFraction = 0.28f,
-                    reversed = true,
                 ),
                 topLeft = Offset.Zero,
                 size = Size(size.width, fadePx),
@@ -482,7 +490,7 @@ fun Modifier.cadenceAmbientBackdrop(
 ): Modifier = this
     .graphicsLayer {
         val isDark = surfaceColor.luminance() < 0.5f
-        val effectiveMax = if (isDark) minOf(maxAlpha, 0.36f) else maxAlpha
+        val effectiveMax = if (isDark) minOf(maxAlpha, 0.44f) else maxOf(maxAlpha, 0.58f)
         alpha = (scrollAlpha * effectiveMax).coerceIn(0f, 1f)
     }
     .layout { measurable, constraints ->
@@ -529,7 +537,7 @@ fun Modifier.cadenceAmbientBackdrop(
 fun ambientLightSaturationFilter(isDarkTheme: Boolean): ColorFilter =
     ColorFilter.colorMatrix(
         ColorMatrix().apply {
-            setToSaturation(if (isDarkTheme) 0.74f else 1.04f)
+            setToSaturation(if (isDarkTheme) 1.0f else 1.1f)
         }
     )
 

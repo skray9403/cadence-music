@@ -298,43 +298,127 @@ fun SettingsScreen(
     val settingsCanvasBg = if (settingsIsDark) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer
     val settingsCardBg = if (settingsIsDark) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLowest
 
-    Column(
+    val settingsAmbientArt = uiState.currentTrack?.artUri
+    val settingsLuminosityTint = if (settingsIsDark) Color(0xFF5E5E5E) else Color(0xFFC6C6C6)
+    val settingsDensity = LocalDensity.current
+    val settingsBlurEffect = remember(settingsDensity) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(settingsDensity) { (70.dp / 8f).toPx() }
+            BlurEffect(radiusX = r, radiusY = r, edgeTreatment = TileMode.Decal)
+        } else null
+    }
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(settingsCanvasBg),
     ) {
-        // Pinned Android 16 M3 Expressive Top App Bar (never collides with status bar)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            FilledTonalIconButton(
-                onClick = {
-                    if (activePage != SettingsSubPage.HUB) {
-                        activePageName = SettingsSubPage.HUB.name
-                    } else {
-                        onBack()
-                    }
-                },
-                colors = IconButtonDefaults.filledTonalIconButtonColors(
-                    containerColor = if (settingsIsDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ),
+        if (!settingsAmbientArt.isNullOrBlank()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(settingsStatusBarTop + 260.dp)
+                    .cadenceAmbientBackdrop(
+                        surfaceColor = settingsCanvasBg,
+                        luminosityTint = settingsLuminosityTint,
+                        blurEffect = settingsBlurEffect,
+                        scrollAlpha = 1f,
+                        maxAlpha = if (settingsIsDark) 0.34f else 0.44f,
+                    ),
             ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                AsyncImage(
+                    model = ImageRequest.Builder(settingsContext)
+                        .data(settingsAmbientArt)
+                        .size(100)
+                        .crossfade(320)
+                        .build(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = settingsSatFilter,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
-            Text(
-                text = activePage.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
-                fontWeight = FontWeight.Normal,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        }
+    Column(
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        // Pinned Android 16 M3 Expressive Top App Bar (merged unified search pill on HUB)
+        if (activePage == SettingsSubPage.HUB) {
+            Surface(
+                shape = CircleShape,
+                color = settingsCardBg.copy(alpha = 0.92f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .height(52.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 6.dp, end = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                "Search settings",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                        }
+                    } else {
+                        Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FilledTonalIconButton(
+                    onClick = { activePageName = SettingsSubPage.HUB.name },
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = if (settingsIsDark) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.7f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                }
+                Text(
+                    text = activePage.title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
+                    fontWeight = FontWeight.Normal,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
     LazyColumn(
@@ -342,7 +426,7 @@ fun SettingsScreen(
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
-            .edgeToEdgeTopFade(settingsListState, fadeHeight = 22.dp)
+            .edgeToEdgeTopFade(settingsListState, fadeHeight = 18.dp)
             .edgeToEdgeBottomFade(settingsListState),
         contentPadding = PaddingValues(
             top = 4.dp,
@@ -352,8 +436,8 @@ fun SettingsScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        // Android 16 Settings pill SearchBar
-        if (activePage == SettingsSubPage.HUB) {
+        // Merged into unified top pill bar on HUB
+        if (false && activePage == SettingsSubPage.HUB) {
             item(key = "settingsSearch") {
                 Surface(
                     shape = CircleShape,
@@ -2158,6 +2242,7 @@ fun SettingsScreen(
             }
         }
         }
+    }
     }
     }
     }
