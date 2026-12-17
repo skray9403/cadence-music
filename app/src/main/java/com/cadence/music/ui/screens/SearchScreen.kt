@@ -401,7 +401,7 @@ fun SearchScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(quickQueries) { chip ->
+                    items(quickQueries, key = { it }, contentType = { "quick_query" }) { chip ->
                         SuggestionChip(
                             onClick = { onQueryChange(chip) },
                             label = {
@@ -555,7 +555,7 @@ fun SearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val cats = listOf("All", "Artists", "Albums", "Playlists", "Songs")
-                            itemsIndexed(cats) { idx, label ->
+                            itemsIndexed(cats, key = { idx, _ -> idx }, contentType = { _, _ -> "category_chip" }) { idx, label ->
                                 val selected = searchCategory == idx
                                 Box(
                                     modifier = Modifier
@@ -716,7 +716,7 @@ fun SearchScreen(
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp),
                     )
                 }
-                items(mergedCatalogSongs.take(5), key = { "top-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }) { track ->
+                items(mergedCatalogSongs.take(5), key = { "top-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }, contentType = { "top_song" }) { track ->
                     val isApple = track.isAppleMusicTrack
                     SearchTrackRow(
                         track = track,
@@ -753,7 +753,7 @@ fun SearchScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(mergedArtists, key = { "artist-${it.browseId}" }) { artist ->
+                        items(mergedArtists, key = { "artist-${it.browseId}" }, contentType = { "artist_card" }) { artist ->
                             SearchArtistCard(
                                 artist = artist,
                                 onClick = { onOpenYtCollection(artist.browseId) },
@@ -782,7 +782,7 @@ fun SearchScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(mergedPlaylists, key = { "pl-${it.browseId}" }) { pl ->
+                        items(mergedPlaylists, key = { "pl-${it.browseId}" }, contentType = { "playlist_card" }) { pl ->
                             SearchAlbumCard(
                                 title = pl.title,
                                 subtitle = pl.subtitle,
@@ -814,7 +814,7 @@ fun SearchScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        if (searchScope == 0) items(mergedCatalogAlbums, key = { "cat-alb-${it.browseId}" }) { album ->
+                        if (searchScope == 0) items(mergedCatalogAlbums, key = { "cat-alb-${it.browseId}" }, contentType = { "catalog_album" }) { album ->
                             SearchAlbumCard(
                                 title = album.title,
                                 subtitle = album.subtitle,
@@ -823,7 +823,7 @@ fun SearchScreen(
                                 onClick = { onOpenYtCollection(album.browseId) },
                             )
                         }
-                        items(localAlbums, key = { "loc-alb-${it.id}" }) { album ->
+                        items(localAlbums, key = { "loc-alb-${it.id}" }, contentType = { "local_album" }) { album ->
                             SearchAlbumCard(
                                 title = album.title,
                                 subtitle = album.artist,
@@ -851,7 +851,7 @@ fun SearchScreen(
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
-                items(remainingSongs, key = { "merged-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }) { track ->
+                items(remainingSongs, key = { "merged-song-" + (it.appleMusicCatalogId ?: it.ytVideoId ?: it.id.toString()) }, contentType = { "song_row" }) { track ->
                     val isApple = track.isAppleMusicTrack
                     SearchTrackRow(
                         track = track,
@@ -912,7 +912,7 @@ fun SearchScreen(
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
                 }
-                items(localResults, key = { "local-${it.id}" }) { track ->
+                items(localResults, key = { "local-${it.id}" }, contentType = { "local_song_row" }) { track ->
                     SearchTrackRow(
                         track = track,
                         isActive = uiState.currentTrack?.id == track.id,

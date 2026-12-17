@@ -564,7 +564,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        items(periods, key = { it }) { period ->
+                        items(periods, key = { it }, contentType = { "period_pill" }) { period ->
                             val isSelected = selectedPeriod == period
                             Surface(
                                 shape = CircleShape,

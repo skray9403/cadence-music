@@ -858,6 +858,7 @@ fun YtCollectionDetailScreen(
             itemsIndexed(
                 items = displayTracks,
                 key = { idx, t -> "${t.id}_$idx" },
+                contentType = { _, _ -> "collection_track" },
             ) { index, track ->
                 val isActive = track.id == activeTrackId
                 val rowShape = m3eSegmentedItemShape(index = index, count = displayTracks.size)
@@ -977,7 +978,7 @@ fun YtCollectionDetailScreen(
                         contentPadding = PaddingValues(horizontal = 20.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(detail.albums, key = { it.browseId }) { album ->
+                        items(detail.albums, key = { it.browseId }, contentType = { "sub_album_card" }) { album ->
                             CompositionLocalProvider(LocalContentColor provides primaryInk) {
                                 SubCollectionCard(
                                     item = album,

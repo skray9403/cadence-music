@@ -79,7 +79,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
@@ -88,6 +89,7 @@ internal val LocalAlbumsAppleState = compositionLocalOf<Pair<PlayerUiState, (Tra
 internal val LocalUnifiedHomeAlbumsHeader = compositionLocalOf { false }
 internal val LocalHeaderScrimReporter = compositionLocalOf<((Int, Float) -> Unit)?> { null }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun AlbumsScreen(
     albums: List<Album>,
@@ -282,7 +284,7 @@ fun AlbumsScreen(
                         Text("Your library playlists", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (uiState.isLoadingAppleMusicLibrary) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                        LoadingIndicator(modifier = Modifier.size(24.dp))
                     } else {
                         IconButton(onClick = { appleDirect?.onRefreshLibrary?.invoke() }) {
                             Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Apple Music library", tint = MaterialTheme.colorScheme.primary)

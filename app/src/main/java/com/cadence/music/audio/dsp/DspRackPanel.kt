@@ -8,6 +8,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -808,7 +810,14 @@ private fun TonePadSection(
                     }
                 },
         ) {
-            Canvas(modifier = Modifier.fillMaxWidth().height(210.dp)) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(210.dp)
+                    .semantics {
+                        contentDescription = "2D tone pad. Drag left for warmer sound, right for brighter, down to scoop mids."
+                    },
+            ) {
                 val cols = 9
                 val rows = 7
                 val padX = 22.dp.toPx()

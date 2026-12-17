@@ -987,7 +987,7 @@ private fun CadenceMiniPlayer(
                             shape = CircleShape,
                             modifier = Modifier
                                 .size(42.dp)
-                                .onGloballyPositioned { coords ->
+                                .onPlaced { coords ->
                                     val r = coords.boundsInRoot()
                                     if (r.width > 0f && r.height > 0f) onArtBoundsChanged(r)
                                 }

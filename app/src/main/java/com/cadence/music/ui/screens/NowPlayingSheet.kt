@@ -5185,7 +5185,7 @@ private fun LyricsPanel(
             ),
         contentPadding = PaddingValues(top = 24.dp, bottom = 320.dp),
     ) {
-        itemsIndexed(resolvedLines, key = { i, l -> "$i-${l.startMs}" }) { i, line ->
+        itemsIndexed(resolvedLines, key = { i, l -> "$i-${l.startMs}" }, contentType = { _, _ -> "lyric_line" }) { i, line ->
             val isActive = i == active
             val distance = abs(i - active)
             val isManualScrolling = dragged || userPausedFollow
@@ -5797,7 +5797,7 @@ private fun QueuePanel(
                 .fadingEdges(),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            itemsIndexed(upNext, key = { i, _ -> queueItemKeys[i] }) { idx, track ->
+            itemsIndexed(upNext, key = { i, _ -> queueItemKeys[i] }, contentType = { _, _ -> "queue_track" }) { idx, track ->
                 val itemKey = queueItemKeys[idx]
                 val latestIdx by rememberUpdatedState(idx)
                 val latestLastIdx by rememberUpdatedState(upNext.lastIndex)

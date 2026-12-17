@@ -1335,7 +1335,7 @@ fun CadenceRoot(
                                 viewModel.openAlbumForTrack(track)
                             },
                             artModifier = Modifier
-                                .onGloballyPositioned { coords ->
+                                .onPlaced { coords ->
                                     if (sheetProgress.value >= 0.98f) {
                                         val r = coords.boundsInRoot()
                                         if (r.width > 0f && r.height > 0f) expandedArtBounds = r
@@ -1420,22 +1420,22 @@ fun CadenceRoot(
                 // Top Capsule Toast Pill (Apple Music style)
                 androidx.compose.animation.AnimatedVisibility(
                     visible = !uiState.toastMessage.isNullOrBlank(),
-                    enter = androidx.compose.animation.fadeIn(tween(180)) + androidx.compose.animation.slideInVertically { -it },
-                    exit = androidx.compose.animation.fadeOut(tween(180)) + androidx.compose.animation.slideOutVertically { -it },
+                    enter = androidx.compose.animation.fadeIn(motion.fastEffects()) + androidx.compose.animation.slideInVertically(motion.fastSpatial()) { -it },
+                    exit = androidx.compose.animation.fadeOut(motion.fastEffects()) + androidx.compose.animation.slideOutVertically(motion.fastSpatial()) { -it },
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .statusBarsPadding()
                         .padding(top = 10.dp),
                 ) {
                     androidx.compose.material3.Surface(
-                        color = Color(0xFF1E1E24).copy(alpha = 0.94f),
+                        color = MaterialTheme.colorScheme.inverseSurface,
                         shape = CircleShape,
                         shadowElevation = 10.dp,
                     ) {
                         androidx.compose.material3.Text(
                             text = uiState.toastMessage.orEmpty(),
                             style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                            color = Color.White,
+                            color = MaterialTheme.colorScheme.inverseOnSurface,
                             maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),

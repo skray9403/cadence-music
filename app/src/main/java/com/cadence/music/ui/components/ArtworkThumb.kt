@@ -47,7 +47,7 @@ fun ArtworkThumb(
     shape: Shape = RoundedCornerShape(14.dp),
     showHairlineBorder: Boolean = false
 ) {
-    val neutralSurface = Color(0xFF1D1D22)
+    val neutralSurface = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer
     val borderMod = Modifier
 
     Box(
