@@ -229,10 +229,7 @@ fun CadenceRoot(
         }
     }
     LaunchedEffect(isExpandedWidth) {
-        val adaptiveWidthDp = LocalConfiguration.current.screenWidthDp
-        val isMediumOrWider = isExpandedWidth || adaptiveWidthDp >= 600
-        val isTrueExpanded = isExpandedWidth || adaptiveWidthDp >= 840
-        if (isMediumOrWider) {
+        if (isExpandedWidth) {
             isLandscapeExpanded = wasExpandedInPortrait && uiState.currentTrack != null
         } else {
             if (isLandscapeExpanded && uiState.currentTrack != null) {
@@ -419,7 +416,10 @@ fun CadenceRoot(
             .semantics { testTagsAsResourceId = true },
         color = MaterialTheme.colorScheme.surface,
     ) {
-        if (isExpandedWidth) {
+        val adaptiveWidthDp = LocalConfiguration.current.screenWidthDp
+        val isMediumOrWider = isExpandedWidth || adaptiveWidthDp >= 600
+        val isTrueExpanded = isExpandedWidth || adaptiveWidthDp >= 840
+        if (isMediumOrWider) {
             val landscapeBgHiddenForA11y = isLandscapeExpanded && uiState.currentTrack != null
             Box(modifier = Modifier.fillMaxSize()) {
                 Row(
