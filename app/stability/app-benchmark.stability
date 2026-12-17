@@ -443,7 +443,7 @@ public fun com.cadence.music.ui.screens.LibraryScreen(uiState: com.cadence.music
     - onImportPlaylistUrl: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.LyricsLineEditorDialog(line: com.cadence.music.lyrics.SyncedLyricLine, onDismiss: kotlin.Function0<kotlin.Unit>, onSave: kotlin.Function3<kotlin.String, kotlin.Long, kotlin.Boolean, kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.LyricsLineEditorDialog(line: com.cadence.music.lyrics.SyncedLyricLine, onDismiss: kotlin.Function0<kotlin.Unit>, onSave: kotlin.Function3<kotlin.String, kotlin.Long, kotlin.Boolean, kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:
@@ -469,7 +469,7 @@ internal fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyr
     - onLongPressLine: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.LyricsSourcePillRow(doc: com.cadence.music.lyrics.LyricsDocument, expanded: kotlin.Boolean, onToggleExpand: kotlin.Function0<kotlin.Unit>, onNudgeOffset: kotlin.Function1<kotlin.Long, kotlin.Unit>, onExport: kotlin.Function0<kotlin.Unit>, onReset: kotlin.Function0<kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.LyricsSourcePillRow(doc: com.cadence.music.lyrics.LyricsDocument, expanded: kotlin.Boolean, onToggleExpand: kotlin.Function0<kotlin.Unit>, onNudgeOffset: kotlin.Function1<kotlin.Long, kotlin.Unit>, onExport: kotlin.Function0<kotlin.Unit>, onReset: kotlin.Function0<kotlin.Unit>): kotlin.Unit
   skippable: true
   restartable: true
   params:

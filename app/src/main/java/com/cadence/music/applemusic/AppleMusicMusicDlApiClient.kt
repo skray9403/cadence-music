@@ -168,6 +168,32 @@ class AppleMusicMusicDlApiClient(
                 shelves += YtShelf(title = "Top Songs", tracks = topSongs)
             }
         }
+        // 3. New Music editorial playlists
+        runCatching {
+            val newJson = getJson(
+                "/v1/catalog/$storefront/search",
+                userToken,
+                mapOf("term" to "New Music Daily", "types" to "playlists", "limit" to "10"),
+            )
+            val newPlaylists = newJson["results"]?.jsonObject?.get("playlists")?.jsonObject
+                ?.get("data")?.jsonArray?.mapNotNull { parseCatalogCollection(it, "PLAYLIST") }.orEmpty()
+            if (newPlaylists.isNotEmpty()) {
+                shelves += YtShelf(title = "New", collections = newPlaylists)
+            }
+        }
+        // 4. Apple Music Radio / curated stations playlists
+        runCatching {
+            val radioJson = getJson(
+                "/v1/catalog/$storefront/search",
+                userToken,
+                mapOf("term" to "Apple Music Radio", "types" to "playlists", "limit" to "10"),
+            )
+            val radioPlaylists = radioJson["results"]?.jsonObject?.get("playlists")?.jsonObject
+                ?.get("data")?.jsonArray?.mapNotNull { parseCatalogCollection(it, "PLAYLIST") }.orEmpty()
+            if (radioPlaylists.isNotEmpty()) {
+                shelves += YtShelf(title = "Radio", collections = radioPlaylists)
+            }
+        }
         return shelves
     }
 

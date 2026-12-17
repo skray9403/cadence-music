@@ -1339,11 +1339,12 @@ fun CadenceRoot(
                             .graphicsLayer {
                                 val p = (if (isDraggingSheet) dragProgress else sheetProgress.value).coerceIn(0f, 1f)
                                 val settled = !isDraggingSheet && p >= 0.995f
-                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                                transformOrigin = TransformOrigin(0.5f, 0.92f)
                                 translationX = 0f
-                                translationY = if (settled) 0f else (1f - p) * size.height
-                                scaleX = 1f
-                                scaleY = 1f
+                                translationY = if (settled) 0f else (1f - p) * size.height * 0.48f
+                                val morphScale = if (settled) 1f else (0.90f + 0.10f * p)
+                                scaleX = morphScale
+                                scaleY = morphScale
                                 val corner = if (settled) 0f else ((1f - p) * 36.dp.toPx()).coerceAtMost(28.dp.toPx())
                                 shape = RoundedCornerShape(corner)
                                 clip = corner > 0.5f

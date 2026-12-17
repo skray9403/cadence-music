@@ -585,6 +585,20 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             enrichCollectionsAppleArtInBackground(allCollections.take(32))
             val amToken = _uiState.value.preferences.appleMusicToken
             if (amToken.isNotBlank()) syncAppleMusicLibrary(amToken)
+            if (com.cadence.music.data.CadenceFeaturePrefs.appleHomeEnabled.value && _uiState.value.appleHomeShelves.isEmpty()) {
+                loadPublicAppleEditorialShelves()
+            }
+        }
+    }
+
+    private fun loadPublicAppleEditorialShelves() {
+        viewModelScope.launch {
+            val editorial = runCatching { AppleMusicMatcher.fetchPublicEditorialShelves() }.getOrDefault(emptyList())
+            if (editorial.isNotEmpty()) {
+                _uiState.update { st ->
+                    if (st.appleHomeShelves.isEmpty()) st.copy(appleHomeShelves = editorial) else st
+                }
+            }
         }
     }
 
@@ -729,7 +743,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
         if (browseId.startsWith("APPLE_PL:")) {
             val appleUrl = browseId.removePrefix("APPLE_PL:")
-            val cachedCard = _uiState.value.appleSearchPlaylists.firstOrNull { it.browseId == browseId }
+            val cachedCard = (_uiState.value.appleHomeShelves.flatMap { it.collections } + _uiState.value.appleSearchPlaylists).firstOrNull { it.browseId == browseId }
             viewModelScope.launch {
                 _uiState.update {
                     it.copy(

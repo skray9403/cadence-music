@@ -329,12 +329,7 @@ fun SearchScreen(
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             recentItems.forEachIndexed { idx, entry ->
-                                val rowShape = when {
-                                    recentItems.size <= 1 -> RoundedCornerShape(18.dp)
-                                    idx == 0 -> RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                                    idx == recentItems.lastIndex -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
-                                    else -> RoundedCornerShape(6.dp)
-                                }
+                                val rowShape = m3eSegmentedItemShape(index = idx, count = recentItems.size)
                                 Surface(
                                     shape = rowShape,
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -363,7 +358,7 @@ fun SearchScreen(
                                                 contentScale = ContentScale.Crop,
                                                 modifier = Modifier
                                                     .size(38.dp)
-                                                    .clip(if (rType == "artist") CircleShape else RoundedCornerShape(8.dp)),
+                                                    .clip(if (rType == "artist") CircleShape else MaterialTheme.shapes.small),
                                             )
                                         } else {
                                             Icon(
@@ -464,7 +459,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .width(84.dp)
                                 .height(20.dp)
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(MaterialTheme.shapes.small)
                                 .background(shimmerBrush),
                         )
                         listOf(0.72f, 0.58f, 0.80f, 0.64f, 0.52f, 0.70f).forEach { frac ->
@@ -721,11 +716,7 @@ fun SearchScreen(
                 item(key = "top-songs-header") {
                     Text(
                         "Top Results",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 6.dp)
@@ -755,11 +746,7 @@ fun SearchScreen(
                 item(key = "artists-header") {
                     Text(
                         "Artists",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
                     )
@@ -784,11 +771,7 @@ fun SearchScreen(
                 item(key = "playlists-header") {
                     Text(
                         "Playlists",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
                     )
@@ -816,11 +799,7 @@ fun SearchScreen(
                 item(key = "albums-header") {
                     Text(
                         "Albums",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
                     )
@@ -858,11 +837,7 @@ fun SearchScreen(
                 item(key = "yt-results-header") {
                     Text(
                         if (leadWithSongs) "More Songs" else "Songs",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
@@ -919,11 +894,7 @@ fun SearchScreen(
                 item(key = "local-results-header") {
                     Text(
                         "Library",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 19.sp,
-                            letterSpacing = (-0.35).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 6.dp),
                     )
@@ -1052,7 +1023,7 @@ private fun SearchTrackRow(
                 artUri = track.artUri,
                 paletteKey = track.paletteKey,
                 contentDescription = null,
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
                 modifier = Modifier.size(50.dp),
             )
             Spacer(Modifier.width(12.dp))

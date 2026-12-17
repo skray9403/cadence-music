@@ -9,6 +9,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import com.cadence.music.model.YtCollection
+import com.cadence.music.model.YtShelf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
@@ -681,6 +684,51 @@ object AppleMusicMatcher {
                 }
             }
         }.getOrDefault(emptyList())
+    }
+
+    suspend fun fetchPublicEditorialShelves(country: String = "in"): List<YtShelf> = withContext(Dispatchers.IO) {
+        coroutineScope {
+            val chartsDef = async {
+                val body = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/$country/charts?types=playlists&limit=10")
+                    ?: return@async emptyList<YtCollection>()
+                runCatching {
+                    val data = JSONObject(body)
+                        .optJSONObject("results")
+                        ?.optJSONArray("playlists")
+                        ?.optJSONObject(0)
+                        ?.optJSONArray("data")
+                        ?: return@runCatching emptyList()
+                    val seen = HashSet<String>()
+                    buildList {
+                        for (i in 0 until data.length()) {
+                            val item = data.optJSONObject(i) ?: continue
+                            val id = item.optString("id").takeIf { it.isNotBlank() && seen.add(it) } ?: continue
+                            val attrs = item.optJSONObject("attributes") ?: continue
+                            val name = attrs.optString("name").takeIf { it.isNotBlank() } ?: continue
+                            val curator = attrs.optString("curatorName").takeIf { it.isNotBlank() } ?: "Apple Music Charts"
+                            val artUrl = attrs.optJSONObject("artwork")?.optString("url")
+                                ?.replace("{w}", "600")?.replace("{h}", "600")?.replace("{f}", "jpg")
+                                ?.takeIf { it.startsWith("http") }
+                            add(YtCollection(browseId = "APPLE_PL:$id", title = name, subtitle = curator, artUri = artUrl, type = "PLAYLIST"))
+                        }
+                    }
+                }.getOrDefault(emptyList())
+            }
+            val topPicksDef = async { runCatching { searchEditorialPlaylists("Apple Music Top Picks") }.getOrDefault(emptyList()) }
+            val newMusicDef = async { runCatching { searchEditorialPlaylists("New Music Daily") }.getOrDefault(emptyList()) }
+            val radioDef = async { runCatching { searchEditorialPlaylists("Apple Music Radio") }.getOrDefault(emptyList()) }
+
+            buildList {
+                val topPicks = topPicksDef.await().take(10)
+                if (topPicks.isNotEmpty()) add(YtShelf(title = "Top Picks", collections = topPicks))
+                val newMusic = newMusicDef.await().take(10)
+                if (newMusic.isNotEmpty()) add(YtShelf(title = "New", collections = newMusic))
+                val charts = chartsDef.await().take(10)
+                if (charts.isNotEmpty()) add(YtShelf(title = "Charts", collections = charts))
+                val radio = radioDef.await().take(10)
+                if (radio.isNotEmpty()) add(YtShelf(title = "Radio", collections = radio))
+            }
+        }
     }
 
     suspend fun fetchCatalogPlaylistMotionVideo(playlistIdOrUrl: String): String? = withContext(Dispatchers.IO) {

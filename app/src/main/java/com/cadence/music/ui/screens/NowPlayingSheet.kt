@@ -278,6 +278,7 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import com.cadence.music.ui.theme.tactilePress
 import com.cadence.music.ui.theme.LocalCadenceMotion
 import com.cadence.music.ui.theme.M3eMorphButton
+import com.cadence.music.ui.theme.m3eSegmentedItemShape
 import com.cadence.music.R
 import com.enes.innertube.InnerTube
 import android.view.LayoutInflater
@@ -3044,7 +3045,7 @@ fun NowPlayingSheet(
                         icon = Icons.Rounded.GraphicEq,
                         title = "Lossless (FLAC)",
                         subtitle = "Tidal / Qobuz Hi-Res FLAC · falls back to 320 kbps",
-                        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                        shape = m3eSegmentedItemShape(index = 0, count = 3),
                         onClick = {
                             showDownloadQualitySheet = false
                             com.cadence.music.playback.CadencePlaybackBridge.onDownloadTrackWithQuality?.invoke(current, "LOSSLESS")
@@ -3054,7 +3055,7 @@ fun NowPlayingSheet(
                         icon = Icons.Rounded.Download,
                         title = "High (320 kbps)",
                         subtitle = "Best lossy audio · balanced file size",
-                        shape = RoundedCornerShape(6.dp),
+                        shape = m3eSegmentedItemShape(index = 1, count = 3),
                         onClick = {
                             showDownloadQualitySheet = false
                             com.cadence.music.playback.CadencePlaybackBridge.onDownloadTrackWithQuality?.invoke(current, "HIGH")
@@ -3064,7 +3065,7 @@ fun NowPlayingSheet(
                         icon = Icons.Rounded.DownloadDone,
                         title = "Standard (~128 kbps)",
                         subtitle = "Smallest storage footprint · fast download",
-                        shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                        shape = m3eSegmentedItemShape(index = 2, count = 3),
                         onClick = {
                             showDownloadQualitySheet = false
                             com.cadence.music.playback.CadencePlaybackBridge.onDownloadTrackWithQuality?.invoke(current, "STANDARD")
@@ -3912,188 +3913,6 @@ fun NowPlayingSheet(
             }
         }
     }
-}
-
-@Composable
-private fun LyricsSourcePillRow(
-    doc: LyricsDocument,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onNudgeOffset: (Long) -> Unit,
-    onExport: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val offsetSec = doc.offsetMs / 1000f
-    val offsetTag = if (doc.offsetMs == 0L) "" else " · %+.1fs".format(offsetSec)
-    val wordTag = if (doc.isWordSynced) " · Word" else ""
-
-    Column(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Box(
-                Modifier
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.14f))
-                    .clickable(onClick = onToggleExpand)
-                    .padding(horizontal = 12.dp, vertical = 5.dp),
-            ) {
-                Text(
-                    "${doc.source}$wordTag$offsetTag",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = Color.White.copy(alpha = 0.9f),
-                )
-            }
-            Text(
-                "Hold line to edit",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = Dim,
-            )
-        }
-
-        AnimatedVisibility(visible = expanded) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val nudges = listOf(-500L to "-0.5s", -100L to "-0.1s", 100L to "+0.1s", 500L to "+0.5s")
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    nudges.forEachIndexed { idx, (d, lbl) ->
-                        val shape = RoundedCornerShape(
-                            topStart = if (idx == 0) 20.dp else 6.dp,
-                            bottomStart = if (idx == 0) 20.dp else 6.dp,
-                            topEnd = if (idx == nudges.lastIndex) 20.dp else 6.dp,
-                            bottomEnd = if (idx == nudges.lastIndex) 20.dp else 6.dp,
-                        )
-                        Box(
-                            Modifier
-                                .tactilePress(0.94f)
-                                .clip(shape)
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .clickable { onNudgeOffset(d) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) {
-                            Text(lbl, style = MaterialTheme.typography.labelSmall, color = Color.White)
-                        }
-                    }
-                }
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.18f))
-                        .clickable(onClick = onExport)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                ) {
-                    Text(".LRC", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = Color.White)
-                }
-                if (doc.source.contains("Edited")) {
-                    Box(
-                        Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFFFF453A).copy(alpha = 0.3f))
-                            .clickable(onClick = onReset)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                    ) {
-                        Text("Reset", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun LyricsLineEditorDialog(
-    line: SyncedLyricLine,
-    onDismiss: () -> Unit,
-    onSave: (String, Long, Boolean) -> Unit,
-) {
-    var text by remember(line) { mutableStateOf(line.text) }
-    var deltaMs by remember(line) { mutableLongStateOf(0L) }
-    var addInterlude by remember(line) { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1C1C1E),
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
-        title = { Text("Edit Lyric Line", fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF2C2C2E))
-                        .padding(12.dp),
-                ) {
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        "Time: ${formatMs((line.startMs + deltaMs).coerceAtLeast(0L))}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.75f),
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFF2C2C2E))
-                                .clickable { deltaMs -= 250L }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("-250ms", style = MaterialTheme.typography.labelSmall, color = Color.White) }
-                        Box(
-                            Modifier
-                                .clip(CircleShape)
-                                .background(Color(0xFF2C2C2E))
-                                .clickable { deltaMs += 250L }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("+250ms", style = MaterialTheme.typography.labelSmall, color = Color.White) }
-                    }
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { addInterlude = !addInterlude },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Checkbox(checked = addInterlude, onCheckedChange = { addInterlude = it })
-                    Spacer(Modifier.width(6.dp))
-                    Text("Insert • • • interlude after line", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(text, deltaMs, addInterlude) }) {
-                Text("Save", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.White.copy(alpha = 0.7f))
-            }
-        },
-    )
 }
 
 @Composable
