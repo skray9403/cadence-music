@@ -301,8 +301,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-private val LocalTint = compositionLocalOf { Color.White }
-private val LocalLyricsStyle = compositionLocalOf { "RISE_GLOW" }
+internal val LocalTint = compositionLocalOf { Color.White }
+internal val LocalLyricsStyle = compositionLocalOf { "RISE_GLOW" }
 
 private val Dim: Color
     @Composable get() = LocalTint.current.copy(alpha = 0.62f)
@@ -513,7 +513,7 @@ fun NowPlayingSheet(
                 } else {
                     0f
                 },
-                animationSpec = tween(260),
+                animationSpec = LocalCadenceMotion.current.defaultEffects(),
                 label = "lyrics_contrast_scrim",
             )
             Box(Modifier.fillMaxSize().clipToBounds()) {
@@ -570,9 +570,10 @@ fun NowPlayingSheet(
                 }
                 Spacer(Modifier.height(6.dp))
 
+                val panelMotion = LocalCadenceMotion.current
                 AnimatedContent(
                     targetState = mode,
-                    transitionSpec = { fadeIn(tween(240)) togetherWith fadeOut(tween(160)) },
+                    transitionSpec = { fadeIn(panelMotion.defaultEffects()) togetherWith fadeOut(panelMotion.fastEffects()) },
                     modifier = Modifier.weight(1f),
                     label = "pearPanel",
                 ) { panel ->
@@ -1220,7 +1221,7 @@ fun NowPlayingSheet(
                                                     pressedContainerColor = vBtnPressed,
                                                     modifier = Modifier.size(44.dp),
                                                 ) {
-                                                    Icon(Icons.Rounded.FastRewind, "Previous", tint = Color.White, modifier = Modifier.size(21.dp))
+                                                    Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(21.dp))
                                                 }
                                                 M3eMorphButton(
                                                     onClick = onTogglePlayPause,
@@ -1245,7 +1246,7 @@ fun NowPlayingSheet(
                                                     pressedContainerColor = vBtnPressed,
                                                     modifier = Modifier.size(44.dp),
                                                 ) {
-                                                    Icon(Icons.Rounded.FastForward, "Next", tint = Color.White, modifier = Modifier.size(21.dp))
+                                                    Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(21.dp))
                                                 }
                                             }
                                         }
@@ -1728,7 +1729,7 @@ fun NowPlayingSheet(
                                             onClick = onToggleShuffle,
                                         )
                                         CircleButton(
-                                            icon = Icons.Rounded.FastRewind,
+                                            icon = Icons.Rounded.SkipPrevious,
                                             description = "Previous",
                                             modifier = Modifier.size(44.dp),
                                             onClick = onSkipPrevious,
@@ -1740,7 +1741,7 @@ fun NowPlayingSheet(
                                             onClick = onTogglePlayPause,
                                         )
                                         CircleButton(
-                                            icon = Icons.Rounded.FastForward,
+                                            icon = Icons.Rounded.SkipNext,
                                             description = "Next",
                                             modifier = Modifier.size(44.dp),
                                             onClick = onSkipNext,
@@ -2252,7 +2253,7 @@ fun NowPlayingSheet(
                                         var isImmersiveSplit by SharedNowPlayingPanelHolder.isImmersiveSplitState
                                         val isHorizontal = isLandscapeFullscreen ||
                                             LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                                        val mvAlpha by animateFloatAsState(if (mvReady) 1f else 0f, tween(280), label = "mvAlpha")
+                                        val mvAlpha by animateFloatAsState(if (mvReady) 1f else 0f, LocalCadenceMotion.current.defaultEffects(), label = "mvAlpha")
                                         val videoPlayer = remember(videoUrl) {
                                             val factory = DefaultHttpDataSource.Factory()
                                                 .setUserAgent(ua)
@@ -2653,8 +2654,8 @@ fun NowPlayingSheet(
                                                     // Auto-hiding top-right Exit button
                                                     androidx.compose.animation.AnimatedVisibility(
                                                         visible = immersiveControlsVisible,
-                                                        enter = fadeIn(tween(180)),
-                                                        exit = fadeOut(tween(220)),
+                                                        enter = fadeIn(LocalCadenceMotion.current.fastEffects()),
+                                                        exit = fadeOut(LocalCadenceMotion.current.fastEffects()),
                                                         modifier = Modifier
                                                             .align(Alignment.TopEnd)
                                                             .statusBarsPadding()
@@ -2680,8 +2681,8 @@ fun NowPlayingSheet(
                                                     // Auto-hiding bottom Play/Pause + Seekbar overlay
                                                     androidx.compose.animation.AnimatedVisibility(
                                                         visible = immersiveControlsVisible,
-                                                        enter = fadeIn(tween(200)) + slideInVertically(spring(dampingRatio = 0.85f, stiffness = 500f)) { it / 2 },
-                                                        exit = fadeOut(tween(220)) + slideOutVertically(spring(dampingRatio = 0.90f, stiffness = 500f)) { it / 2 },
+                                                        enter = fadeIn(LocalCadenceMotion.current.fastEffects()) + slideInVertically(LocalCadenceMotion.current.fastSpatial()) { it / 2 },
+                                                        exit = fadeOut(LocalCadenceMotion.current.fastEffects()) + slideOutVertically(LocalCadenceMotion.current.fastSpatial()) { it / 2 },
                                                         modifier = Modifier
                                                             .align(Alignment.BottomCenter)
                                                             .fillMaxWidth(),
@@ -2745,7 +2746,7 @@ fun NowPlayingSheet(
                                                                         pressedContainerColor = Color.White.copy(alpha = 0.28f),
                                                                         modifier = Modifier.size(42.dp),
                                                                     ) {
-                                                                        Icon(Icons.Rounded.FastRewind, "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
+                                                                        Icon(Icons.Rounded.SkipPrevious, "Previous", tint = Color.White, modifier = Modifier.size(22.dp))
                                                                     }
                                                                     M3eMorphButton(
                                                                         onClick = {
@@ -2776,7 +2777,7 @@ fun NowPlayingSheet(
                                                                         pressedContainerColor = Color.White.copy(alpha = 0.28f),
                                                                         modifier = Modifier.size(42.dp),
                                                                     ) {
-                                                                        Icon(Icons.Rounded.FastForward, "Next", tint = Color.White, modifier = Modifier.size(22.dp))
+                                                                        Icon(Icons.Rounded.SkipNext, "Next", tint = Color.White, modifier = Modifier.size(22.dp))
                                                                     }
                                                                 }
                                                                 Text(
@@ -2851,8 +2852,8 @@ fun NowPlayingSheet(
                 }
                 AnimatedVisibility(
                     visible = showBottomDeck,
-                    enter = expandVertically(spring(dampingRatio = 0.85f, stiffness = 360f)) + fadeIn(tween(220)),
-                    exit = shrinkVertically(spring(dampingRatio = 0.9f, stiffness = 340f)) + fadeOut(tween(200)),
+                    enter = expandVertically(LocalCadenceMotion.current.defaultSpatial()) + fadeIn(LocalCadenceMotion.current.fastEffects()),
+                    exit = shrinkVertically(LocalCadenceMotion.current.fastSpatial()) + fadeOut(LocalCadenceMotion.current.fastEffects()),
                 ) {
                     Column {
                         Spacer(Modifier.height(18.dp))
@@ -4102,7 +4103,7 @@ private fun FullBleedArtwork(
     breathingBackdropEnabled: Boolean,
     artModifier: Modifier,
 ) {
-    val sharpAlpha by animateFloatAsState(if (sharp) 1f else 0f, tween(420), label = "sharp")
+    val sharpAlpha by animateFloatAsState(if (sharp) 1f else 0f, LocalCadenceMotion.current.defaultEffects(), label = "sharp")
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
     val effectiveBackdropBlur = 0.068f
@@ -4338,16 +4339,17 @@ private fun TitleRow(
         ManualSkipTracker.direction.intValue = 0
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val titleMotion = LocalCadenceMotion.current
         AnimatedContent(
             targetState = track,
             contentKey = { it.id },
             transitionSpec = {
                 val dir = ManualSkipTracker.direction.intValue
                 if (dir != 0) {
-                    (slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 360f)) { (it / 3) * dir } + fadeIn(tween(180)))
-                        .togetherWith(slideOutHorizontally(tween(150)) { -(it / 3) * dir } + fadeOut(tween(130)))
+                    (slideInHorizontally(titleMotion.defaultSpatial()) { (it / 3) * dir } + fadeIn(titleMotion.fastEffects()))
+                        .togetherWith(slideOutHorizontally(titleMotion.fastSpatial()) { -(it / 3) * dir } + fadeOut(titleMotion.fastEffects()))
                 } else {
-                    fadeIn(tween(240)).togetherWith(fadeOut(tween(180)))
+                    fadeIn(titleMotion.defaultEffects()).togetherWith(fadeOut(titleMotion.fastEffects()))
                 }
             },
             modifier = Modifier.weight(1f),
@@ -4914,16 +4916,14 @@ private fun MorphTransportButton(
     }
     // Capped-cycle directional Skip bounce
     var skipPulse by remember { mutableIntStateOf(0) }
+    val skipMotion = LocalCadenceMotion.current
     val skipOffsetX = remember { Animatable(0f) }
     LaunchedEffect(skipPulse) {
         if (skipPulse > 0 && !isPrimary) {
             val dir = if (description.equals("Next", ignoreCase = true)) 1f else -1f
             skipOffsetX.snapTo(0f)
-            skipOffsetX.animateTo(dir * 7.5f, tween(durationMillis = 85))
-            skipOffsetX.animateTo(
-                0f,
-                spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMedium),
-            )
+            skipOffsetX.animateTo(dir * 7.5f, skipMotion.fastSpatial())
+            skipOffsetX.animateTo(0f, skipMotion.defaultSpatial())
         }
     }
     val triggerClick: () -> Unit = {
@@ -5048,1030 +5048,7 @@ private fun ToggleIcon(
     }
 }
 
-private val LyricStyle = TextStyle(
-    fontWeight = FontWeight.Bold,
-    fontSize = 32.sp,
-    lineHeight = 38.sp,
-    letterSpacing = (-0.65).sp,
-)
-
-private val RomanizationStyle = TextStyle(
-    fontWeight = FontWeight.SemiBold,
-    fontSize = 16.sp,
-    lineHeight = 22.sp,
-    letterSpacing = (-0.2).sp,
-)
-
-@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
-@Composable
-private fun LyricsPanel(
-    doc: LyricsDocument?,
-    isLoading: Boolean,
-    fallbackLines: List<String>,
-    fallbackSynced: List<Pair<Long, String>>,
-    showPronunciation: Boolean,
-    playbackPositionFlow: StateFlow<PlaybackPosition>,
-    durationMs: Long,
-    isPlaying: Boolean,
-    onSeek: (Float) -> Unit,
-    onTapBackground: () -> Unit = {},
-    onLongPressLine: (Int) -> Unit,
-) {
-    val haptic = LocalHapticFeedback.current
-    val playbackPosState = playbackPositionFlow.collectAsStateWithLifecycle()
-    val safeDuration by remember(durationMs) {
-        derivedStateOf { playbackPosState.value.durationMs.coerceAtLeast(durationMs).coerceAtLeast(1L) }
-    }
-
-    val resolvedLines = remember(doc, fallbackLines, fallbackSynced, safeDuration) {
-        when {
-            doc != null && doc.lines.isNotEmpty() -> doc.lines
-            fallbackSynced.isNotEmpty() -> fallbackSynced.mapIndexed { idx, (ms, txt) ->
-                val end = fallbackSynced.getOrNull(idx + 1)?.first ?: (ms + 4500L)
-                SyncedLyricLine(startMs = ms, endMs = end, text = txt)
-            }
-            fallbackLines.isNotEmpty() -> {
-                val step = (safeDuration / fallbackLines.size.coerceAtLeast(1)).coerceAtLeast(1000L)
-                fallbackLines.mapIndexed { idx, txt ->
-                    SyncedLyricLine(startMs = idx * step, endMs = (idx + 1) * step, text = txt)
-                }
-            }
-            else -> emptyList()
-        }
-    }
-
-    if (isLoading && resolvedLines.isEmpty()) {
-        val shimmerTransition = rememberInfiniteTransition(label = "lyricsSkeleton")
-        val shimmerShift by shimmerTransition.animateFloat(
-            initialValue = -280f,
-            targetValue = 920f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1250, easing = LinearEasing),
-                repeatMode = androidx.compose.animation.core.RepeatMode.Restart,
-            ),
-            label = "lyricsSkeletonShift",
-        )
-        val shimmerBrush = Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.08f),
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.08f),
-            ),
-            start = Offset(shimmerShift, 0f),
-            end = Offset(shimmerShift + 280f, 80f),
-        )
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 40.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(26.dp),
-        ) {
-            listOf(0.84f, 0.62f, 0.90f, 0.54f, 0.78f, 0.46f).forEach { frac ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(frac)
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(shimmerBrush),
-                )
-            }
-        }
-        return
-    }
-
-    if (resolvedLines.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                "Lyrics aren't available for this song.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = Dim,
-            )
-        }
-        return
-    }
-
-    val offsetMs = doc?.offsetMs ?: 0L
-    // Continuous 60-120fps monotonic drift-corrected clock (eliminates 1-second MusicKit stutter/freezes)
-    val smoothPosMs = remember(resolvedLines) { mutableLongStateOf(playbackPosState.value.positionMs) }
-    LaunchedEffect(isPlaying, resolvedLines) {
-        var anchorPos = playbackPosState.value.positionMs
-        var anchorUptime = android.os.SystemClock.uptimeMillis()
-        var lastRawPos = anchorPos
-        smoothPosMs.longValue = anchorPos
-        if (!isPlaying) return@LaunchedEffect
-        while (true) {
-            withFrameMillis {
-                val now = android.os.SystemClock.uptimeMillis()
-                val rawPos = playbackPosState.value.positionMs
-                val elapsed = (now - anchorUptime).coerceAtLeast(0L)
-                val est = anchorPos + elapsed
-                if (rawPos != lastRawPos) {
-                    lastRawPos = rawPos
-                    val drift = rawPos - est
-                    anchorPos = if (kotlin.math.abs(drift) > 350L) {
-                        rawPos
-                    } else {
-                        est + (drift * 0.50f).toLong()
-                    }
-                    anchorUptime = now
-                }
-                val nextPos = (anchorPos + (now - anchorUptime).coerceAtLeast(0L)).coerceAtLeast(0L)
-                smoothPosMs.longValue = if (kotlin.math.abs(nextPos - smoothPosMs.longValue) > 450L) {
-                    nextPos
-                } else {
-                    maxOf(smoothPosMs.longValue, nextPos)
-                }
-            }
-        }
-    }
-    LaunchedEffect(playbackPosState.value.positionMs, isPlaying) {
-        if (!isPlaying) {
-            smoothPosMs.longValue = playbackPosState.value.positionMs
-        }
-    }
-
-    val active by remember(resolvedLines, offsetMs) {
-        derivedStateOf {
-            val adj = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
-            resolvedLines.indexOfLast { it.startMs <= adj + 180L }.coerceAtLeast(0)
-        }
-    }
-    val listState = rememberLazyListState()
-    val dragged by listState.interactionSource.collectIsDraggedAsState()
-    var lastUserScroll by remember { mutableLongStateOf(0L) }
-    var userPausedFollow by remember { mutableStateOf(false) }
-    LaunchedEffect(dragged) {
-        if (dragged) {
-            lastUserScroll = System.currentTimeMillis()
-            userPausedFollow = true
-        }
-    }
-    LaunchedEffect(lastUserScroll) {
-        if (userPausedFollow) {
-            delay(4000)
-            userPausedFollow = false
-        }
-    }
-
-    val viewportHeight by remember {
-        derivedStateOf { listState.layoutInfo.viewportSize.height }
-    }
-    LaunchedEffect(active, userPausedFollow, viewportHeight) {
-        if (!userPausedFollow && viewportHeight > 0 && System.currentTimeMillis() - lastUserScroll > 3500) {
-            // Apple Music top-anchored reading slot (~16% below header) so the previous line fades cleanly
-            listState.animateScrollToItem(active, scrollOffset = -(viewportHeight * 0.16f).toInt())
-        }
-    }
-
-    LazyColumn(
-        state = listState,
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("lyrics_list")
-            .fadingEdges()
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onTapBackground,
-            ),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 320.dp),
-    ) {
-        itemsIndexed(resolvedLines, key = { i, l -> "$i-${l.startMs}" }, contentType = { _, _ -> "lyric_line" }) { i, line ->
-            val isActive = i == active
-            val distance = abs(i - active)
-            val isManualScrolling = dragged || userPausedFollow
-            val alphaState = animateFloatAsState(
-                when {
-                    isActive -> 1f
-                    isManualScrolling -> 0.76f
-                    i < active -> 0.28f
-                    distance == 1 -> 0.40f
-                    distance == 2 -> 0.30f
-                    else -> 0.22f
-                },
-                spring(dampingRatio = 0.88f, stiffness = 260f),
-                label = "la",
-            )
-            val lyricStyleMode = LocalLyricsStyle.current
-            val accentTint = LocalTint.current
-            val lyricDensity = LocalDensity.current
-            val waveStiffness = (240f - distance.coerceAtMost(4) * 24f).coerceAtLeast(130f)
-            // Never scale active line above 1.0f so wrapped full-width text never clips on the right edge
-            val targetScale = when (lyricStyleMode) {
-                "PLAIN_SWEEP" -> if (isActive) 1.0f else 0.97f
-                "SHIMMER_SWEEP" -> if (isActive) 1.0f else 0.92f
-                "WORD_LIFT" -> if (isActive) 1.0f else 0.88f
-                else -> if (isActive) 1.0f else 0.91f
-            }
-            val targetLiftY = 0f
-            val scaleDamping = if (lyricStyleMode == "WORD_LIFT") 0.68f else 0.78f
-            val scaleStiffness = if (lyricStyleMode == "WORD_LIFT") 280f else waveStiffness
-            val scaleState = animateFloatAsState(
-                targetScale,
-                spring(dampingRatio = scaleDamping, stiffness = scaleStiffness),
-                label = "ls",
-            )
-            val liftYState = animateFloatAsState(
-                targetLiftY,
-                spring(dampingRatio = scaleDamping, stiffness = scaleStiffness),
-                label = "ly",
-            )
-            val blurDpState = animateDpAsState(
-                targetValue = when {
-                    lyricStyleMode != "RISE_GLOW" || isActive || isManualScrolling -> 0.dp
-                    distance == 1 -> 1.8.dp
-                    distance == 2 -> 3.2.dp
-                    else -> 4.8.dp
-                },
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 240f),
-                label = "lblur",
-            )
-
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("lyric_line_$i")
-                    .tactilePress(0.98f)
-                    .graphicsLayer {
-                        this.alpha = alphaState.value
-                        scaleX = scaleState.value
-                        scaleY = scaleState.value
-                        translationY = liftYState.value
-                        transformOrigin = TransformOrigin(0f, 0.5f)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            val bPx = blurDpState.value.toPx()
-                            renderEffect = if (bPx > 0.5f) {
-                                BlurEffect(bPx, bPx, TileMode.Decal)
-                            } else null
-                        }
-                    }
-                    .combinedClickable(
-                        onClick = {
-                            val targetMs = (line.startMs + offsetMs).coerceAtLeast(0L)
-                            onSeek((targetMs.toFloat() / safeDuration.toFloat()).coerceIn(0f, 1f))
-                        },
-                        onLongClick = {
-                            if (doc != null) {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onLongPressLine(i)
-                            }
-                        },
-                    )
-                    .padding(vertical = 14.dp),
-            ) {
-                val activeShadow = if (isActive) {
-                    when (lyricStyleMode) {
-                        "RISE_GLOW" -> Shadow(color = Color.White.copy(alpha = 0.52f), blurRadius = 22f)
-                        "SHIMMER_SWEEP" -> Shadow(color = accentTint.copy(alpha = 0.65f), blurRadius = 20f)
-                        else -> null
-                    }
-                } else null
-                val baseLyricStyle = if (line.isBackgroundVocal) {
-                    LyricStyle.copy(fontSize = 20.sp, lineHeight = 28.sp, shadow = activeShadow)
-                } else {
-                    LyricStyle.copy(shadow = activeShadow)
-                }
-                val dimWhite = Color.White.copy(alpha = 0.36f)
-
-                if (isActive && line.words.isNotEmpty() && lyricStyleMode != "PLAIN_SWEEP") {
-                    // Draw-Phase SweptLyricLine Engine: single-Text TextLayoutResult horizontal sweep
-                    // mapped to exact character spans on one GPU Offscreen layer (zero FlowRow/recomposition overhead)
-                    val wordSweepData = remember(line.words) {
-                        val sb = StringBuilder()
-                        val spans = ArrayList<Triple<Int, Int, com.cadence.music.lyrics.WordTiming>>(line.words.size)
-                        for (w in line.words) {
-                            val start = sb.length
-                            sb.append(w.text)
-                            val end = sb.length
-                            if (end > start) {
-                                spans.add(Triple(start, end, w))
-                            }
-                        }
-                        sb.toString() to spans
-                    }
-                    val sweptText = wordSweepData.first
-                    val wordSpans = wordSweepData.second
-                    var sweptLayout by remember(sweptText) { mutableStateOf<TextLayoutResult?>(null) }
-                    val maxLiftDp = when (lyricStyleMode) {
-                        "WORD_LIFT" -> 3.6.dp
-                        "SHIMMER_SWEEP" -> 2.4.dp
-                        else -> 2.6.dp
-                    }
-                    val maxScaleBoost = when (lyricStyleMode) {
-                        "WORD_LIFT" -> 0.022f
-                        "SHIMMER_SWEEP" -> 0.014f
-                        else -> 0.012f
-                    }
-                    val sweptFilledColor = if (lyricStyleMode == "WORD_LIFT") accentTint else Color.White
-                    val sweptGradientColors = when (lyricStyleMode) {
-                        "SHIMMER_SWEEP" -> listOf(
-                            accentTint,
-                            Color.White,
-                            accentTint.copy(alpha = 0.85f),
-                            dimWhite,
-                        )
-                        "WORD_LIFT" -> listOf(
-                            accentTint,
-                            Color.White,
-                            dimWhite,
-                        )
-                        else -> listOf(Color.White, dimWhite)
-                    }
-                    Text(
-                        text = sweptText,
-                        style = baseLyricStyle,
-                        color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
-                        onTextLayout = { sweptLayout = it },
-                        modifier = (if (line.isBackgroundVocal) {
-                            Modifier.fillMaxWidth().padding(start = 16.dp)
-                        } else {
-                            Modifier.fillMaxWidth()
-                        })
-                            .graphicsLayer {
-                                compositingStrategy = CompositingStrategy.Offscreen
-                                scaleX = 1.02f
-                                scaleY = 1.02f
-                                transformOrigin = TransformOrigin(0f, 0.5f)
-                            }
-                            .drawWithContent {
-                                drawContent()
-                                val layout = sweptLayout ?: return@drawWithContent
-                                val adjPos = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
-                                // Tint entire single-layout text to dimWhite first on the Offscreen layer
-                                drawRect(dimWhite, blendMode = BlendMode.SrcIn)
-                                val textLen = sweptText.length
-                                if (textLen == 0) return@drawWithContent
-                                for (lineIdx in 0 until layout.lineCount) {
-                                    val lineStart = layout.getLineStart(lineIdx)
-                                    val lineEnd = layout.getLineEnd(lineIdx, visibleEnd = true)
-                                    if (lineEnd <= lineStart) continue
-                                    val top = layout.getLineTop(lineIdx)
-                                    val bottom = layout.getLineBottom(lineIdx)
-                                    val hPx = (bottom - top).coerceAtLeast(1f)
-                                    for (spanIdx in wordSpans.indices) {
-                                        val (wStart, wEnd, w) = wordSpans[spanIdx]
-                                        if (wEnd <= lineStart || wStart >= lineEnd) continue
-                                        if (adjPos < w.startMs) continue
-                                        val segStart = maxOf(wStart, lineStart).coerceIn(0, textLen)
-                                        val segEnd = minOf(wEnd, lineEnd).coerceIn(0, textLen)
-                                        if (segEnd <= segStart) continue
-                                        val lineLeft = layout.getLineLeft(lineIdx)
-                                        val lineRight = layout.getLineRight(lineIdx)
-                                        val startBox = layout.getBoundingBox(segStart)
-                                        val endBox = layout.getBoundingBox((segEnd - 1).coerceAtLeast(segStart))
-                                        val left = minOf(startBox.left, endBox.left).coerceIn(lineLeft, lineRight)
-                                        val right = maxOf(startBox.right, endBox.right).coerceIn(left, lineRight)
-                                        val wPx = right - left
-                                        if (wPx < 0.5f) continue
-                                        val wDur = (w.endMs - w.startMs).coerceAtLeast(120L).toFloat()
-                                        val rawWf = ((adjPos - w.startMs) / wDur).coerceIn(0f, 1f)
-                                        val wf = rawWf * rawWf * (3f - 2f * rawWf)
-                                        if (rawWf >= 1f) {
-                                            drawRect(
-                                                color = sweptFilledColor,
-                                                topLeft = Offset(left, top),
-                                                size = Size(wPx, hPx),
-                                                blendMode = BlendMode.SrcIn,
-                                            )
-                                        } else {
-                                            val f = (wPx * 0.55f).coerceIn(18.dp.toPx(), 48.dp.toPx())
-                                            val edge = left - f * 0.5f + (wPx + f) * wf
-                                            drawRect(
-                                                brush = Brush.horizontalGradient(
-                                                    0.00f to sweptFilledColor,
-                                                    0.38f to sweptFilledColor.copy(alpha = 0.94f),
-                                                    0.66f to sweptFilledColor.copy(alpha = 0.68f),
-                                                    0.86f to dimWhite.copy(alpha = 0.46f),
-                                                    1.00f to dimWhite,
-                                                    startX = edge - f,
-                                                    endX = edge + f,
-                                                ),
-                                                topLeft = Offset(left, top),
-                                                size = Size(wPx, hPx),
-                                                blendMode = BlendMode.SrcIn,
-                                            )
-                                            if (lyricStyleMode == "RISE_GLOW" || lyricStyleMode == "SHIMMER_SWEEP") {
-                                                val glowR = (hPx * if (lyricStyleMode == "SHIMMER_SWEEP") 1.2f else 0.9f).coerceAtLeast(18f)
-                                                drawRect(
-                                                    brush = Brush.radialGradient(
-                                                        colors = listOf(
-                                                            Color.White.copy(alpha = if (lyricStyleMode == "SHIMMER_SWEEP") 0.34f else 0.22f),
-                                                            Color.Transparent,
-                                                        ),
-                                                        center = Offset(edge.coerceIn(left, right), top + hPx * 0.5f),
-                                                        radius = glowR,
-                                                    ),
-                                                    topLeft = Offset(left, top),
-                                                    size = Size(wPx, hPx),
-                                                    blendMode = BlendMode.SrcAtop,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            },
-                    )
-                } else {
-                    var layoutResult by remember(line.text) { mutableStateOf<TextLayoutResult?>(null) }
-                    val sweepModifier = if (isActive && line.text.isNotBlank() && lyricStyleMode != "PLAIN_SWEEP") {
-                        Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                            .drawWithContent {
-                                drawContent()
-                                val adjPos = (smoothPosMs.longValue - offsetMs).coerceAtLeast(0L)
-                                val layout = layoutResult
-                                if (layout != null && layout.lineCount > 0) {
-                                    val featherPx = when (lyricStyleMode) {
-                                        "SHIMMER_SWEEP" -> 42.dp.toPx()
-                                        "WORD_LIFT" -> 20.dp.toPx()
-                                        else -> 32.dp.toPx()
-                                    }
-                                    val singMs = ((line.endMs - line.startMs) * 0.90f).coerceIn(600f, 9000f)
-                                    val frac = ((adjPos - line.startMs) / singMs).coerceIn(0f, 1f)
-                                    var totalW = 0f
-                                    for (r in 0 until layout.lineCount) {
-                                        totalW += (layout.getLineRight(r) - layout.getLineLeft(r)).coerceAtLeast(1f)
-                                    }
-                                    val sweptPx = -featherPx + (totalW + 2f * featherPx) * frac
-                                    var cumW = 0f
-                                    for (r in 0 until layout.lineCount) {
-                                        val l = layout.getLineLeft(r)
-                                        val rt = layout.getLineRight(r)
-                                        val t = layout.getLineTop(r)
-                                        val b = layout.getLineBottom(r)
-                                        val rowW = (rt - l).coerceAtLeast(1f)
-                                        val rowH = (b - t).coerceAtLeast(1f)
-                                        val localX = sweptPx - cumW
-                                        when {
-                                            localX >= rowW + featherPx -> {
-                                                drawRect(if (lyricStyleMode == "WORD_LIFT") accentTint else Color.White, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
-                                            }
-                                            localX <= -featherPx -> {
-                                                drawRect(dimWhite, Offset(l, t), Size(rowW, rowH), blendMode = BlendMode.SrcIn)
-                                            }
-                                            else -> {
-                                                val lineColors = when (lyricStyleMode) {
-                                                    "SHIMMER_SWEEP" -> listOf(
-                                                        accentTint,
-                                                        Color.White,
-                                                        accentTint.copy(alpha = 0.85f),
-                                                        dimWhite,
-                                                    )
-                                                    "WORD_LIFT" -> listOf(accentTint, Color.White, dimWhite)
-                                                    else -> listOf(Color.White, dimWhite)
-                                                }
-                                                drawRect(
-                                                    brush = Brush.horizontalGradient(
-                                                        colors = lineColors,
-                                                        startX = l + localX - featherPx,
-                                                        endX = l + localX + featherPx,
-                                                    ),
-                                                    topLeft = Offset(l, t),
-                                                    size = Size(rowW, rowH),
-                                                    blendMode = BlendMode.SrcIn,
-                                                )
-                                                if (lyricStyleMode == "RISE_GLOW" || lyricStyleMode == "SHIMMER_SWEEP") {
-                                                    val glowR = (rowH * if (lyricStyleMode == "SHIMMER_SWEEP") 1.25f else 0.90f).coerceAtLeast(20f)
-                                                    drawRect(
-                                                        brush = Brush.radialGradient(
-                                                            colors = listOf(
-                                                                Color.White.copy(alpha = if (lyricStyleMode == "SHIMMER_SWEEP") 0.34f else 0.22f),
-                                                                Color.Transparent,
-                                                            ),
-                                                            center = Offset(l + localX.coerceIn(0f, rowW), t + rowH * 0.5f),
-                                                            radius = glowR,
-                                                        ),
-                                                        topLeft = Offset(l, t),
-                                                        size = Size(rowW, rowH),
-                                                        blendMode = BlendMode.SrcAtop,
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        cumW += rowW
-                                    }
-                                }
-                            }
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-                    Text(
-                        text = line.text.ifBlank { "• • •" },
-                        style = baseLyricStyle,
-                        color = if (line.isBackgroundVocal) Color.White.copy(alpha = 0.72f) else Color.White,
-                        onTextLayout = { layoutResult = it },
-                        modifier = if (line.isBackgroundVocal) {
-                            sweepModifier.padding(start = 16.dp)
-                        } else {
-                            sweepModifier
-                        },
-                    )
-                }
-
-                if (showPronunciation && !line.romanization.isNullOrBlank()) {
-                    Text(
-                        text = line.romanization,
-                        style = RomanizationStyle,
-                        color = Color.White.copy(alpha = 0.65f),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 4.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-private fun karaokeWithWords(line: SyncedLyricLine, pos: Long): AnnotatedString = buildAnnotatedString {
-    for (w in line.words) {
-        val dur = (w.endMs - w.startMs).coerceAtLeast(80L).toFloat()
-        val f = ((pos - w.startMs) / dur).coerceIn(0f, 1f)
-        val alpha = 0.42f + 0.58f * f
-        pushStyle(SpanStyle(color = Color.White.copy(alpha = alpha)))
-        append(w.text)
-        pop()
-    }
-}
-
-private fun karaoke(text: String, start: Long, end: Long, pos: Long): AnnotatedString {
-    val words = Regex("""\S+\s*""").findAll(text).map { it.value }.toList()
-    val total = words.sumOf { it.trim().length.coerceAtLeast(1) }.coerceAtLeast(1)
-    val singMs = ((end - start) * 0.85f).coerceIn(600f, 9000f)
-    val t = ((pos - start) / singMs).coerceIn(0f, 1f) * total
-    return buildAnnotatedString {
-        var acc = 0f
-        for (w in words) {
-            val len = w.trim().length.coerceAtLeast(1)
-            val f = ((t - acc) / len).coerceIn(0f, 1f)
-            acc += len
-            val alpha = 0.42f + 0.58f * f
-            pushStyle(SpanStyle(color = Color.White.copy(alpha = alpha)))
-            append(w)
-            pop()
-        }
-    }
-}
-
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-@Composable
-private fun QueuePanel(
-    upNext: List<Track>,
-    shuffle: Boolean,
-    repeatMode: RepeatMode,
-    autoplayInfinity: Boolean,
-    accent: Color,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleAutoplay: () -> Unit,
-    onMoveItem: (Int, Int) -> Unit,
-    onRemoveItem: (Track) -> Unit,
-    onPlayTrack: (Track) -> Unit,
-) {
-    Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 14.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            QueueToggle(
-                icon = Icons.Rounded.Shuffle,
-                label = "Shuffle",
-                active = shuffle,
-                accent = accent,
-                modifier = Modifier.weight(1f),
-                onClick = onToggleShuffle,
-            )
-            QueueToggle(
-                icon = if (repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                label = "Repeat",
-                active = repeatMode != RepeatMode.OFF,
-                accent = accent,
-                modifier = Modifier.weight(1f),
-                onClick = onCycleRepeat,
-            )
-            QueueToggle(
-                icon = Icons.Rounded.AllInclusive,
-                label = "Autoplay",
-                active = autoplayInfinity,
-                accent = accent,
-                modifier = Modifier.weight(1f),
-                onClick = onToggleAutoplay,
-            )
-        }
-        var selectMode by remember { mutableStateOf(false) }
-        var selectedKeys by remember { mutableStateOf(setOf<Long>()) }
-        val historyTracks = if (com.cadence.music.playback.CadencePlaybackBridge.showQueueHistory) {
-            com.cadence.music.playback.CadencePlaybackBridge.queueHistorySnapshot
-        } else {
-            emptyList()
-        }
-        var showHistoryExpanded by remember { mutableStateOf(false) }
-        if (historyTracks.isNotEmpty()) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = Color.White.copy(alpha = 0.08f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 10.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showHistoryExpanded = !showHistoryExpanded },
-            ) {
-                Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "Previously Played (${historyTracks.size})",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White.copy(alpha = 0.88f),
-                        )
-                        Text(
-                            text = if (showHistoryExpanded) "Hide" else "Show",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = accent,
-                        )
-                    }
-                    if (showHistoryExpanded) {
-                        Spacer(Modifier.height(6.dp))
-                        historyTracks.take(8).forEach { hist ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onPlayTrack(hist) }
-                                    .padding(vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                AsyncImage(
-                                    model = hist.artUri,
-                                    contentDescription = hist.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(Color.White.copy(alpha = 0.1f)),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        text = hist.title,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = hist.artist,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Dim,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Playing Next",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
-                    color = Color.White,
-                )
-                Text(
-                    when (upNext.size) { 0 -> "Nothing queued"; 1 -> "1 song"; else -> "${upNext.size} songs" },
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                    color = Dim,
-                )
-            }
-            if (upNext.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (selectMode && selectedKeys.isNotEmpty()) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xFFFF453A).copy(alpha = 0.22f),
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable {
-                                    upNext.filter { it.id in selectedKeys }.forEach { onRemoveItem(it) }
-                                    selectedKeys = emptySet()
-                                    selectMode = false
-                                },
-                        ) {
-                            Text(
-                                text = "Remove (${selectedKeys.size})",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFFF6961),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = if (selectMode) Color.White.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.12f),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable {
-                                selectMode = !selectMode
-                                if (!selectMode) selectedKeys = emptySet()
-                            },
-                    ) {
-                        Text(
-                            text = if (selectMode) "Done" else "Select",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(Modifier.height(8.dp))
-        val queueListState = rememberLazyListState()
-        val queueScope = rememberCoroutineScope()
-        val queueHaptic = LocalHapticFeedback.current
-        val queueDensity = LocalDensity.current
-        val rowHeightPx = with(queueDensity) { 62.dp.toPx() }
-        var draggingKey by remember { mutableStateOf<String?>(null) }
-        val dragOffsetY = remember { Animatable(0f) }
-        val queueItemKeys = remember(upNext) {
-            val counts = HashMap<String, Int>(upNext.size)
-            upNext.map { t ->
-                val base = "${t.id}-${t.ytVideoId.orEmpty()}"
-                val seen = (counts[base] ?: 0) + 1
-                counts[base] = seen
-                "$base#$seen"
-            }
-        }
-        val queueSheetGuard = remember {
-            object : NestedScrollConnection {
-                override fun onPostScroll(
-                    consumed: Offset,
-                    available: Offset,
-                    source: NestedScrollSource,
-                ): Offset = if (draggingKey != null || available.y > 0f) {
-                    Offset(0f, available.y)
-                } else {
-                    Offset.Zero
-                }
-
-                override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
-                    if (draggingKey != null || available.y > 0f) {
-                        Velocity(0f, available.y)
-                    } else {
-                        Velocity.Zero
-                    }
-            }
-        }
-        LazyColumn(
-            state = queueListState,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 360.dp)
-                .nestedScroll(queueSheetGuard)
-                .fadingEdges(),
-            contentPadding = PaddingValues(bottom = 12.dp),
-        ) {
-            itemsIndexed(upNext, key = { i, _ -> queueItemKeys[i] }, contentType = { _, _ -> "queue_track" }) { idx, track ->
-                val itemKey = queueItemKeys[idx]
-                val latestIdx by rememberUpdatedState(idx)
-                val latestLastIdx by rememberUpdatedState(upNext.lastIndex)
-                val isDragging = draggingKey == itemKey
-                val dragScale by animateFloatAsState(
-                    targetValue = if (isDragging) 1.025f else 1f,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioNoBouncy,
-                        stiffness = Spring.StiffnessMediumLow,
-                    ),
-                    label = "queue_drag_scale",
-                )
-                val dismissState = rememberSwipeToDismissBoxState(
-                    confirmValueChange = { value ->
-                        if (!isDragging && value == SwipeToDismissBoxValue.EndToStart) {
-                            queueHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onRemoveItem(track)
-                            true
-                        } else false
-                    },
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .zIndex(if (isDragging) 2f else 0f)
-                        .then(
-                            if (!isDragging) {
-                                Modifier.animateItem(
-                                    placementSpec = spring(
-                                        dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow,
-                                    ),
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .graphicsLayer {
-                            translationY = if (isDragging) dragOffsetY.value else 0f
-                            scaleX = dragScale
-                            scaleY = dragScale
-                        },
-                ) {
-                    SwipeToDismissBox(
-                        state = dismissState,
-                        enableDismissFromStartToEnd = false,
-                        gesturesEnabled = draggingKey == null,
-                        backgroundContent = {
-                            val isSwiping = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSwiping) Color(0xFFD93848).copy(alpha = 0.85f) else Color.Transparent)
-                                    .padding(horizontal = 20.dp),
-                                contentAlignment = Alignment.CenterEnd,
-                            ) {
-                                if (isSwiping) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Delete,
-                                        contentDescription = "Remove from queue",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                        },
-                    ) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(62.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDragging) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-                                .clickable { onPlayTrack(track) }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            MaterialTheme(
-                                colorScheme = MaterialTheme.colorScheme.copy(
-                                    surfaceContainer = Color(0xFF1A1D26),
-                                    onSurfaceVariant = Color.White,
-                                ),
-                            ) {
-                                ArtworkThumb(
-                                    artUri = track.artUri,
-                                    paletteKey = track.paletteKey,
-                                    contentDescription = track.title,
-                                    shape = RoundedCornerShape(7.dp),
-                                    modifier = Modifier.size(46.dp),
-                                )
-                            }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    track.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, fontSize = 15.sp),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    track.artist,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-                                    color = Dim,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Box(
-                                Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .pointerInput(itemKey) {
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                draggingKey = itemKey
-                                                queueScope.launch { dragOffsetY.snapTo(0f) }
-                                                queueHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onDragEnd = {
-                                                queueScope.launch {
-                                                    dragOffsetY.animateTo(
-                                                        0f,
-                                                        spring(
-                                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                                            stiffness = Spring.StiffnessMediumLow,
-                                                        ),
-                                                    )
-                                                    if (draggingKey == itemKey) draggingKey = null
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                queueScope.launch {
-                                                    dragOffsetY.animateTo(
-                                                        0f,
-                                                        spring(
-                                                            dampingRatio = Spring.DampingRatioNoBouncy,
-                                                            stiffness = Spring.StiffnessMediumLow,
-                                                        ),
-                                                    )
-                                                    if (draggingKey == itemKey) draggingKey = null
-                                                }
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                var nextOffset = dragOffsetY.value + dragAmount.y
-                                                var curIdx = latestIdx
-                                                val curLast = latestLastIdx
-                                                val swapThreshold = rowHeightPx * 0.5f
-                                                if (nextOffset <= -swapThreshold && curIdx > 0) {
-                                                    nextOffset += rowHeightPx
-                                                    queueHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onMoveItem(curIdx, curIdx - 1)
-                                                    if (curIdx - 1 <= queueListState.firstVisibleItemIndex) {
-                                                        queueScope.launch {
-                                                            queueListState.animateScrollToItem((curIdx - 1).coerceAtLeast(0))
-                                                        }
-                                                    }
-                                                } else if (nextOffset >= swapThreshold && curIdx < curLast) {
-                                                    nextOffset -= rowHeightPx
-                                                    queueHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onMoveItem(curIdx, curIdx + 1)
-                                                    val lastVis = queueListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: curLast
-                                                    if (curIdx + 1 >= lastVis) {
-                                                        queueScope.launch {
-                                                            queueListState.animateScrollToItem((curIdx + 1 - 3).coerceAtLeast(0))
-                                                        }
-                                                    }
-                                                }
-                                                queueScope.launch { dragOffsetY.snapTo(nextOffset) }
-                                            },
-                                        )
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DragHandle,
-                                    contentDescription = "Drag to reorder",
-                                    tint = if (isDragging) Color.White else Dim,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun QueueToggle(
-    icon: ImageVector,
-    label: String,
-    active: Boolean,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    val onAccent = if (accent.luminance() > 0.36f) Color(0xFF141418) else Color.White
-    val fg by animateColorAsState(
-        if (active) onAccent else Color.White,
-        LocalCadenceMotion.current.fastEffects(),
-        label = "qfg",
-    )
-    M3eMorphButton(
-        onClick = onClick,
-        active = active,
-        restCorner = 22.dp,
-        pressedCorner = 10.dp,
-        activeCorner = 12.dp,
-        containerColor = Color.White.copy(alpha = 0.14f),
-        pressedContainerColor = Color.White.copy(alpha = 0.28f),
-        activeContainerColor = accent,
-        pressedScale = 0.94f,
-        modifier = modifier.height(44.dp),
-    ) {
-        Icon(icon, label, tint = fg, modifier = Modifier.size(22.dp))
-    }
-}
-
-private fun Modifier.fadingEdges(): Modifier = this
+internal fun Modifier.fadingEdges(): Modifier = this
     .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
     .drawWithContent {
         drawContent()
@@ -6143,7 +5120,7 @@ internal fun MotionPosterLayer(
 ) {
     val context = LocalContext.current
     var videoReady by remember(url) { mutableStateOf(false) }
-    val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, tween(340), label = "motionAlpha")
+    val videoAlpha by animateFloatAsState(if (videoReady) 1f else 0f, LocalCadenceMotion.current.defaultEffects(), label = "motionAlpha")
 
     val exoPlayer = remember(url) {
         val trackSelector = DefaultTrackSelector(context).apply {

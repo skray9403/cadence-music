@@ -452,7 +452,7 @@ private fun com.cadence.music.ui.screens.LyricsLineEditorDialog(line: com.cadenc
     - onSave: STABLE (function type)
 
 @Composable
-private fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyrics.LyricsDocument?, isLoading: kotlin.Boolean, fallbackLines: kotlin.collections.List<kotlin.String>, fallbackSynced: kotlin.collections.List<kotlin.Pair<kotlin.Long, kotlin.String>>, showPronunciation: kotlin.Boolean, playbackPositionFlow: kotlinx.coroutines.flow.StateFlow<com.cadence.music.model.PlaybackPosition>, durationMs: kotlin.Long, isPlaying: kotlin.Boolean, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, onTapBackground: kotlin.Function0<kotlin.Unit>, onLongPressLine: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.LyricsPanel(doc: com.cadence.music.lyrics.LyricsDocument?, isLoading: kotlin.Boolean, fallbackLines: kotlin.collections.List<kotlin.String>, fallbackSynced: kotlin.collections.List<kotlin.Pair<kotlin.Long, kotlin.String>>, showPronunciation: kotlin.Boolean, playbackPositionFlow: kotlinx.coroutines.flow.StateFlow<com.cadence.music.model.PlaybackPosition>, durationMs: kotlin.Long, isPlaying: kotlin.Boolean, onSeek: kotlin.Function1<kotlin.Float, kotlin.Unit>, onTapBackground: kotlin.Function0<kotlin.Unit>, onLongPressLine: kotlin.Function1<kotlin.Int, kotlin.Unit>): kotlin.Unit
   skippable: false
   restartable: true
   params:
@@ -609,7 +609,7 @@ private fun com.cadence.music.ui.screens.PillSlider(value: kotlin.Float, onValue
     - modifier: STABLE (marked @Stable or @Immutable)
 
 @Composable
-private fun com.cadence.music.ui.screens.QueuePanel(upNext: kotlin.collections.List<com.cadence.music.model.Track>, shuffle: kotlin.Boolean, repeatMode: com.cadence.music.model.RepeatMode, autoplayInfinity: kotlin.Boolean, accent: androidx.compose.ui.graphics.Color, onToggleShuffle: kotlin.Function0<kotlin.Unit>, onCycleRepeat: kotlin.Function0<kotlin.Unit>, onToggleAutoplay: kotlin.Function0<kotlin.Unit>, onMoveItem: kotlin.Function2<kotlin.Int, kotlin.Int, kotlin.Unit>, onRemoveItem: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>): kotlin.Unit
+internal fun com.cadence.music.ui.screens.QueuePanel(upNext: kotlin.collections.List<com.cadence.music.model.Track>, shuffle: kotlin.Boolean, repeatMode: com.cadence.music.model.RepeatMode, autoplayInfinity: kotlin.Boolean, accent: androidx.compose.ui.graphics.Color, onToggleShuffle: kotlin.Function0<kotlin.Unit>, onCycleRepeat: kotlin.Function0<kotlin.Unit>, onToggleAutoplay: kotlin.Function0<kotlin.Unit>, onMoveItem: kotlin.Function2<kotlin.Int, kotlin.Int, kotlin.Unit>, onRemoveItem: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>, onPlayTrack: kotlin.Function1<com.cadence.music.model.Track, kotlin.Unit>): kotlin.Unit
   skippable: false
   restartable: true
   params:
