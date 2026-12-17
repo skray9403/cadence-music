@@ -97,6 +97,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -379,12 +380,7 @@ fun NowPlayingSheet(
                 "$tag ${liveStats.bitDepth}-bit/$sr"
             }
             liveStats.codec.isNotBlank() && liveStats.bitrateKbps > 0 -> {
-                val niceCodec = when (liveStats.codec.uppercase()) {
-                    "OPUS", "WEBM" -> "Opus"
-                    "MP4A-LATM", "MP4", "MP4A.40.2", "AAC" -> "AAC"
-                    else -> liveStats.codec
-                }
-                "$niceCodec ${liveStats.bitrateKbps}k"
+                "${formatCodecName(liveStats.codec)} ${liveStats.bitrateKbps} kbps"
             }
             current.ytVideoId != null -> "Stream"
             else -> current.codecLabel.ifBlank { "AAC" }
@@ -1994,14 +1990,17 @@ fun NowPlayingSheet(
                                             if (doc != null) {
                                                 DropdownMenuItem(
                                                     text = { Text("Sync earlier (−0.25s)", color = Color.White) },
+                                                    leadingIcon = { Icon(Icons.Rounded.FastRewind, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                     onClick = { onNudgeLyricsOffset(-250L) },
                                                 )
                                                 DropdownMenuItem(
                                                     text = { Text("Sync later (+0.25s)", color = Color.White) },
+                                                    leadingIcon = { Icon(Icons.Rounded.FastForward, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                     onClick = { onNudgeLyricsOffset(250L) },
                                                 )
                                                 DropdownMenuItem(
                                                     text = { Text("Export lyrics (.lrc)", color = Color.White) },
+                                                    leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                     onClick = {
                                                         onExportLyrics()
                                                         showLyricsMenu = false
@@ -2009,6 +2008,7 @@ fun NowPlayingSheet(
                                                 )
                                                 DropdownMenuItem(
                                                     text = { Text("Reset timing", color = Color.White) },
+                                                    leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                     onClick = {
                                                         onResetLyricsEdits()
                                                         showLyricsMenu = false
@@ -2073,14 +2073,17 @@ fun NowPlayingSheet(
                                         if (doc != null) {
                                             DropdownMenuItem(
                                                 text = { Text("Sync earlier (−0.25s)", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.FastRewind, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                 onClick = { onNudgeLyricsOffset(-250L) },
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Sync later (+0.25s)", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.FastForward, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                 onClick = { onNudgeLyricsOffset(250L) },
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Export lyrics (.lrc)", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.DownloadForOffline, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                 onClick = {
                                                     onExportLyrics()
                                                     showLyricsMenu = false
@@ -2101,6 +2104,7 @@ fun NowPlayingSheet(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Reset timing", color = Color.White) },
+                                                leadingIcon = { Icon(Icons.Rounded.Refresh, null, tint = Color.White.copy(alpha = 0.85f)) },
                                                 onClick = {
                                                     onResetLyricsEdits()
                                                     showLyricsMenu = false
@@ -3286,7 +3290,7 @@ fun NowPlayingSheet(
             val dspState = CadenceDspStore.current()
             val sourceCodec = when {
                 liveStats.sourceLabel != "Idle" -> liveStats.sourceLabel
-                liveStats.bitrateKbps > 0 -> "${liveStats.codec} ${liveStats.bitrateKbps} kbps"
+                liveStats.bitrateKbps > 0 -> "${formatCodecName(liveStats.codec)} ${liveStats.bitrateKbps} kbps"
                 current.isLossless -> current.codecLabel.ifBlank { "FLAC / Lossless" }
                 current.ytVideoId != null -> current.codecLabel.ifBlank { "YouTube Audio" }
                 else -> current.codecLabel.ifBlank { "AAC 256 kbps" }
@@ -3477,7 +3481,7 @@ fun NowPlayingSheet(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text("Source · $sourceCodec", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-                            Text("Codec · ${liveStats.codec} (${liveStats.mimeType})", fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
+                            Text("Codec · ${formatCodecName(liveStats.codec)}", fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
                             Text("Format · " + listOfNotNull(liveStats.bitDepth.takeIf { it > 0 }?.let { "${it}-bit" }, srStr.takeIf { it != "—" }, brStr.takeIf { it != "—" }, chStr.takeIf { it != "—" }).joinToString(" · ").ifBlank { "—" }, fontSize = 13.sp, color = Color.White.copy(alpha = 0.86f))
                             Text("Network · ${liveStats.networkLabel} (ceiling: ${liveStats.qualityCeiling})", fontSize = 13.sp, color = Color.White.copy(alpha = 0.82f))
                             Text(
@@ -3627,7 +3631,7 @@ fun NowPlayingSheet(
                     val infoDurSec = (current.durationMs / 1000L).coerceAtLeast(0L)
                     val infoDurStr = "%d:%02d".format(infoDurSec / 60L, infoDurSec % 60L)
                     val infoFormat = listOfNotNull(
-                        liveStats.codec.takeIf { it.isNotBlank() && it != "—" },
+                        liveStats.codec.takeIf { it.isNotBlank() && it != "—" }?.let(::formatCodecName),
                         liveStats.bitDepth.takeIf { it > 0 }?.let { "${it}-bit" },
                         liveStats.sampleRateHz.takeIf { it > 0 }?.let { "${"%.1f".format(it / 1000.0)} kHz" },
                         liveStats.bitrateKbps.takeIf { it > 0 }?.let { "${it} kbps" },
@@ -5087,6 +5091,15 @@ private fun Modifier.marqueeHorizontalFade(edgeWidth: Dp = 12.dp): Modifier = th
             )
         }
     }
+
+private fun formatCodecName(raw: String): String = when (raw.trim().uppercase()) {
+    "OPUS", "WEBM" -> "Opus"
+    "MP4A.40.2", "MP4A-LATM", "MP4", "AAC" -> "AAC-LC"
+    "MP4A.40.5" -> "HE-AAC"
+    "ALAC" -> "ALAC"
+    "FLAC" -> "FLAC"
+    else -> raw.trim()
+}
 
 private fun formatMs(ms: Long): String {
     val totalSeconds = (ms / 1000L).coerceAtLeast(0L)

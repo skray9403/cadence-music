@@ -62,20 +62,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.cadence.music.ui.theme.m3eSegmentedItemShape
 
 private val SegmentSurface = Color.White.copy(alpha = 0.10f)
 private val ActiveSegmentSurface = Color.White.copy(alpha = 0.22f)
 
-private fun segmentShape(index: Int, total: Int): RoundedCornerShape {
-    val outer = 20.dp
-    val inner = 6.dp
-    return when {
-        total <= 1 -> RoundedCornerShape(outer)
-        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
-        index == total - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
-        else -> RoundedCornerShape(inner)
-    }
-}
+private fun segmentShape(index: Int, total: Int): RoundedCornerShape =
+    m3eSegmentedItemShape(index = index, count = total)
 
 @Composable
 fun NectarLinkInlinePanel(
@@ -132,16 +125,9 @@ fun NectarLinkInlinePanel(
                     }
                     val sdkTag = buildString {
                         if (state.deviceName.isNotBlank()) append(state.deviceName)
-                        if (state.localEndpoint.isNotBlank()) {
-                            if (isNotEmpty()) append(" · ")
-                            append(state.localEndpoint)
-                        }
-                        if (state.isNativeSdkLoaded) {
-                            append(" · NectarCast v2")
-                            state.ed25519ShortId?.let { append(" ($it)") }
-                        }
                         state.clockRttMs?.let { rtt ->
-                            append(" · ${rtt}ms RTT")
+                            if (isNotEmpty()) append(" · ")
+                            append("${rtt}ms RTT")
                         }
                     }
                     if (sdkTag.isNotBlank()) {

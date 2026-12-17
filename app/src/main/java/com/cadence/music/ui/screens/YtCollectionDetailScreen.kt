@@ -790,11 +790,15 @@ fun YtCollectionDetailScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = "${displayTracks.size} tracks",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = secondaryInk,
-                            )
+                            if (listFilter.isNotBlank()) {
+                                Text(
+                                    text = "${displayTracks.size} matching",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = secondaryInk,
+                                )
+                            } else {
+                                Spacer(Modifier.width(1.dp))
+                            }
                             Surface(
                                 shape = CircleShape,
                                 color = actionCircleBg,

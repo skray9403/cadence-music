@@ -131,6 +131,8 @@ import com.cadence.music.auth.clearSpotifyWebSession
 import com.cadence.music.catalog.LosslessProvider
 import com.cadence.music.catalog.SpotifySyncManager
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedButton
@@ -2287,12 +2289,19 @@ fun SettingsScreen(
                             Triple("Autoplay & radio", "Extend queue with related YouTube Music tracks", ytRadio to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setYtRadio(srcCtx, v) }),
                             Triple("Music video playback", "Allow switching audio tracks to synced music videos", ytVideos to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setYtMusicVideos(srcCtx, v) }),
                         ).forEach { (title, sub, pair) ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .toggleable(value = pair.first, role = Role.Switch, onValueChange = pair.second)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Switch(checked = pair.first, onCheckedChange = pair.second)
+                                Switch(checked = pair.first, onCheckedChange = null)
                             }
                         }
                     }
@@ -2313,12 +2322,19 @@ fun SettingsScreen(
                             Triple("Synced lyrics matching", "Fetch time-synced Apple Music lyrics when available", amLyrics to { v: Boolean -> com.cadence.music.data.CadenceFeaturePrefs.setAppleLyrics(srcCtx, v) }),
                             Triple("Cross-match library tracks", "Match local & YouTube songs to Apple metadata", prefs.appleMusicCrossMatch to onToggleAppleMusicCrossMatch),
                         ).forEach { (title, sub, pair) ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .toggleable(value = pair.first, role = Role.Switch, onValueChange = pair.second)
+                                    .padding(vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Column(Modifier.weight(1f)) {
                                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Switch(checked = pair.first, onCheckedChange = pair.second)
+                                Switch(checked = pair.first, onCheckedChange = null)
                             }
                         }
                     }
