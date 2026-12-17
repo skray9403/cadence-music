@@ -234,6 +234,7 @@ fun LibraryScreen(
             .background(surfaceColor),
     ) {
         val isSplitLandscapePane = maxWidth in 420.dp..660.dp
+        val isCompactLibWidth = maxWidth < 600.dp
         val sectionHorizontalPad = if (isSplitLandscapePane) 16.dp else 20.dp
         val quickPickColWidth = if (isSplitLandscapePane) {
             ((maxWidth - sectionHorizontalPad * 2 - 12.dp) / 2f).coerceIn(190.dp, 240.dp)
@@ -323,7 +324,7 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (!isSplitLandscapePane && maxWidth < 600.dp) M3eMorphButton(
+                    if (!isSplitLandscapePane && isCompactLibWidth) M3eMorphButton(
                         onClick = onOpenAlbums,
                         restCorner = 22.dp,
                         pressedCorner = 12.dp,
