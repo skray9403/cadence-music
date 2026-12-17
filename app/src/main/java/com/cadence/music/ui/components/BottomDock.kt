@@ -255,16 +255,16 @@ fun CadenceBottomDock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .height(BarHeight + 56.dp)
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.35f to bottomGlowColor.copy(alpha = if (isLightMode) 0.28f else 0.34f),
-                            0.72f to lerp(bottomGlowColor, colorScheme.surface, 0.25f).copy(alpha = 0.78f),
-                            1.0f to colorScheme.surface.copy(alpha = 0.96f),
+                            0.38f to bottomGlowColor.copy(alpha = if (isLightMode) 0.30f else 0.36f),
+                            0.74f to lerp(bottomGlowColor, colorScheme.surface, 0.30f).copy(alpha = 0.86f),
+                            1.0f to colorScheme.surface,
                         ),
-                    ),
+                    )
+                    .navigationBarsPadding()
+                    .height(BarHeight + 48.dp),
             )
         }
     Box(

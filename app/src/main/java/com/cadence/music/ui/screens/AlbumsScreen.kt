@@ -158,7 +158,7 @@ fun AlbumsScreen(
         modifier = Modifier
             .fillMaxSize()
             .nestedScroll(scrollConnection)
-            .edgeToEdgeTopFade(gridState, fadeHeight = statusBarTop + 22.dp)
+            .edgeToEdgeTopFade(gridState, fadeHeight = statusBarTop + if (LocalUnifiedHomeAlbumsHeader.current) 80.dp else 22.dp)
             .edgeToEdgeBottomFade(gridState),
         contentPadding = PaddingValues(
             top = statusBarTop + if (LocalUnifiedHomeAlbumsHeader.current) 68.dp else 12.dp,

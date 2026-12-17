@@ -763,13 +763,24 @@ fun CadenceRoot(
                             (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 1f)
                         }
                     }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to surfaceBg.copy(alpha = 0.96f),
+                                    0.72f to surfaceBg.copy(alpha = 0.88f),
+                                    1.0f to Color.Transparent,
+                                ),
+                            )
+                            .statusBarsPadding()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                    ) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 20.dp, vertical = 14.dp)
-                            .height(48.dp)
-                            .align(Alignment.TopCenter),
+                            .height(48.dp),
                     ) {
                         val settingsReserved = 52.dp
                         val trackW = (maxWidth - settingsReserved).coerceAtLeast(160.dp)
@@ -926,6 +937,7 @@ fun CadenceRoot(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
+                    }
                     }
                 }
 

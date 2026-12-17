@@ -342,6 +342,7 @@ fun SettingsScreen(
         modifier = Modifier
             .weight(1f)
             .fillMaxWidth()
+            .edgeToEdgeTopFade(settingsListState, fadeHeight = 22.dp)
             .edgeToEdgeBottomFade(settingsListState),
         contentPadding = PaddingValues(
             top = 4.dp,
