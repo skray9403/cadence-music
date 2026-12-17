@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
     <exclude domain="sharedpref" path="apple_music_direct_credentials.xml" />
+    <exclude domain="sharedpref" path="apple_music_media_session.xml" />
+    <exclude domain="sharedpref" path="cadence_lossless_sessions.xml" />
+    <exclude domain="file" path="datastore/cadence_prefs.preferences_pb" />
 </full-backup-content>

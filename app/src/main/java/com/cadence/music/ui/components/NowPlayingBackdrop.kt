@@ -9,14 +9,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -116,13 +114,12 @@ fun AgslFluidNowPlayingBackdrop(
     val lobe3 = remember(bottomColor) { gradeForAppleNowPlaying(bottomColor, targetMaxLum = 0.17f) }
     val baseColor = remember(lobe1, lobe3) { lerp(lobe3, lobe1, 0.25f) }
 
-    val c1 by animateColorAsState(lobe1, motion.defaultEffects(), label = "agslC1")
-    val c2 by animateColorAsState(lobe2, motion.defaultEffects(), label = "agslC2")
-    val c3 by animateColorAsState(lobe3, motion.defaultEffects(), label = "agslC3")
-    val base by animateColorAsState(baseColor, motion.defaultEffects(), label = "agslBase")
+    val c1State = animateColorAsState(lobe1, motion.defaultEffects(), label = "agslC1")
+    val c2State = animateColorAsState(lobe2, motion.defaultEffects(), label = "agslC2")
+    val c3State = animateColorAsState(lobe3, motion.defaultEffects(), label = "agslC3")
+    val baseState = animateColorAsState(baseColor, motion.defaultEffects(), label = "agslBase")
 
-    // Apple Music drives the Now Playing shader off continuous wall-clock time (never freezes or dims on pause)
-    val time = if (animateMotion && !motion.reducedMotion) {
+    val timeState = if (animateMotion && !motion.reducedMotion) {
         val infinite = rememberInfiniteTransition(label = "agslTime")
         infinite.animateFloat(
             initialValue = 0f,
@@ -132,9 +129,9 @@ fun AgslFluidNowPlayingBackdrop(
                 repeatMode = RepeatMode.Restart,
             ),
             label = "uTime",
-        ).value
+        )
     } else {
-        0.85f
+        null
     }
 
     val shader = remember {
@@ -147,31 +144,45 @@ fun AgslFluidNowPlayingBackdrop(
 
     if (shader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val brush = remember(shader) { ShaderBrush(shader) }
-        Canvas(modifier = modifier.fillMaxSize()) {
-            val ok = runCatching {
-                shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
-                shader.setFloatUniform("uTime", time)
-                shader.setColorUniform("uColor1", android.graphics.Color.valueOf(c1.red, c1.green, c1.blue, 1f))
-                shader.setColorUniform("uColor2", android.graphics.Color.valueOf(c2.red, c2.green, c2.blue, 1f))
-                shader.setColorUniform("uColor3", android.graphics.Color.valueOf(c3.red, c3.green, c3.blue, 1f))
-                shader.setColorUniform("uBase", android.graphics.Color.valueOf(base.red, base.green, base.blue, 1f))
-                drawRect(brush = brush)
-            }.isSuccess
-            if (!ok) {
-                drawRect(brush = Brush.verticalGradient(listOf(c1, c2, base)))
-            }
-        }
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    shader.setFloatUniform("uResolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
+                    onDrawBehind {
+                        val c1 = c1State.value
+                        val c2 = c2State.value
+                        val c3 = c3State.value
+                        val base = baseState.value
+                        val ok = runCatching {
+                            shader.setFloatUniform("uTime", timeState?.value ?: 0.85f)
+                            shader.setColorUniform("uColor1", android.graphics.Color.valueOf(c1.red, c1.green, c1.blue, 1f))
+                            shader.setColorUniform("uColor2", android.graphics.Color.valueOf(c2.red, c2.green, c2.blue, 1f))
+                            shader.setColorUniform("uColor3", android.graphics.Color.valueOf(c3.red, c3.green, c3.blue, 1f))
+                            shader.setColorUniform("uBase", android.graphics.Color.valueOf(base.red, base.green, base.blue, 1f))
+                            drawRect(brush = brush)
+                        }.isSuccess
+                        if (!ok) {
+                            drawRect(brush = Brush.verticalGradient(listOf(c1, c2, base)))
+                        }
+                    }
+                },
+        )
     } else {
         Box(
             modifier = modifier
                 .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(c1, c2, base),
-                        center = Offset(260f, 320f),
-                        radius = 1280f,
-                    ),
-                ),
+                .drawWithCache {
+                    onDrawBehind {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(c1State.value, c2State.value, baseState.value),
+                                center = Offset(260f, 320f),
+                                radius = 1280f,
+                            ),
+                        )
+                    }
+                },
         )
     }
 }

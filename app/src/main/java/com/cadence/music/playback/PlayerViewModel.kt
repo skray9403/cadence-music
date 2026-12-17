@@ -2472,7 +2472,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             _uiState.update { it.copy(importStatusMessage = "Parsing playlist link…") }
             val parsed = PlaylistImporter.parseUrl(rawUrl)
             if (parsed == null) {
-                _uiState.update { it.copy(importStatusMessage = "Invalid or unreachable URL") }
+                _uiState.update { it.copy(importStatusMessage = "Couldn't open that link. Check the URL and try again.") }
                 return@launch
             }
             if (!parsed.ytBrowseId.isNullOrBlank()) {

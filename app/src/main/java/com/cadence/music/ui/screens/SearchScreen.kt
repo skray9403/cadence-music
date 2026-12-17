@@ -76,7 +76,8 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.foundation.text.BasicTextField
 import com.cadence.music.MainActivity
@@ -222,7 +223,7 @@ fun SearchScreen(
                         }
                     }
                 }
-                if (LocalConfiguration.current.screenWidthDp >= 600) {
+                if (currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass != WindowWidthSizeClass.COMPACT) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

@@ -55,7 +55,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
@@ -102,7 +102,7 @@ fun AlbumsScreen(
     val onPlayTrack: (Track) -> Unit = appleStatePair?.second ?: {}
     val appleDirect = LocalAppleMusicDirect.current
     val gridState = rememberLazyGridState()
-    val liveSnap by CadencePlaybackBridge.snapshot.collectAsState()
+    val liveSnap by CadencePlaybackBridge.snapshot.collectAsStateWithLifecycle()
     val ambientArtUri = liveSnap.track?.artUri
         ?: ytAlbums.firstOrNull()?.artUri
         ?: albums.firstOrNull()?.artUri

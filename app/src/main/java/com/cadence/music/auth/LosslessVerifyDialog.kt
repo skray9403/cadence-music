@@ -2,6 +2,7 @@ package com.cadence.music.auth
 
 import android.annotation.SuppressLint
 import android.graphics.Bitmap
+import android.net.Uri
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -14,7 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +43,7 @@ import kotlinx.coroutines.launch
  * One-time broker verification dialog for [provider] (Tidal or Qobuz).
  * Intercepts the `mornye://session-grant` callback and exchanges the grant for a signed session.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun LosslessVerifyDialog(
@@ -53,8 +56,17 @@ fun LosslessVerifyDialog(
     var finishing by remember { mutableStateOf(false) }
 
     fun fail(message: String?) {
-        Toast.makeText(context, "${provider.label}: ${message ?: "Verification failed"}", Toast.LENGTH_LONG).show()
+        Toast.makeText(context, "Couldn't verify ${provider.label}. Try again.", Toast.LENGTH_LONG).show()
         onDone()
+    }
+
+    fun isAllowedVerificationHost(candidateUrl: String?, expectedHost: String?): Boolean {
+        if (candidateUrl.isNullOrBlank() || expectedHost.isNullOrBlank()) return false
+        val parsed = Uri.parse(candidateUrl)
+        if (!parsed.scheme.equals("https", ignoreCase = true)) return false
+        val host = parsed.host?.lowercase() ?: return false
+        val base = expectedHost.lowercase()
+        return host == base || host.endsWith(".$base")
     }
 
     LaunchedEffect(provider) {
@@ -63,8 +75,13 @@ fun LosslessVerifyDialog(
             .onFailure { fail(it.message) }
     }
 
-    fun intercept(target: String): Boolean {
-        if (target.startsWith("http://") || target.startsWith("https://")) return false
+    fun intercept(target: String, expectedHost: String?): Boolean {
+        if (target.startsWith("https://", ignoreCase = true)) {
+            return !isAllowedVerificationHost(target, expectedHost)
+        }
+        if (target.startsWith("http://", ignoreCase = true)) {
+            return true
+        }
         val grant = ZarzSession.grantFrom(target) ?: target.takeIf { it.startsWith("gr_") }
         if (grant != null && !finishing) {
             finishing = true
@@ -94,9 +111,10 @@ fun LosslessVerifyDialog(
                     }
                 }
                 val current = url
+                val expectedHost = remember(current) { current?.let { Uri.parse(it).host } }
                 if (current == null || finishing) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        LoadingIndicator()
                     }
                 } else {
                     AndroidView(
@@ -116,17 +134,21 @@ fun LosslessVerifyDialog(
                                     object {
                                         @JavascriptInterface
                                         fun postMessage(message: String) {
-                                            post { intercept(message) }
+                                            post {
+                                                if (isAllowedVerificationHost(this@apply.url, expectedHost)) {
+                                                    intercept(message, expectedHost)
+                                                }
+                                            }
                                         }
                                     },
                                     "MornyeGrant",
                                 )
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                        intercept(request.url.toString())
+                                        intercept(request.url.toString(), expectedHost)
 
                                     override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                                        if (intercept(url)) view.stopLoading()
+                                        if (intercept(url, expectedHost)) view.stopLoading()
                                     }
                                 }
                                 loadUrl(current)

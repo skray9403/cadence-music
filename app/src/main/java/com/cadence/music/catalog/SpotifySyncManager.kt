@@ -214,7 +214,7 @@ object SpotifySyncManager {
     }
 
     private suspend fun authHeaders(): Map<String, String> {
-        val bearer = getAccessToken() ?: throw IllegalStateException("Spotify sign-in expired — please reconnect")
+        val bearer = getAccessToken() ?: throw IllegalStateException("Spotify session expired. Reconnect in Settings.")
         val clientTok = getClientToken()
         return buildMap {
             put("Authorization", "Bearer $bearer")

@@ -17,6 +17,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioMixerAttributes
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.Immutable
@@ -108,12 +109,12 @@ class UsbAudioController(private val context: Context) {
                 addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
             }
             runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    appContext.registerReceiver(usbReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-                } else {
-                    @Suppress("UnspecifiedRegisterReceiverFlag")
-                    appContext.registerReceiver(usbReceiver, filter)
-                }
+                ContextCompat.registerReceiver(
+                    appContext,
+                    usbReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED,
+                )
                 receiverRegistered = true
             }
         }

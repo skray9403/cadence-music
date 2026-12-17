@@ -209,9 +209,9 @@ fun SettingsScreen(
     var verifyLosslessProvider by remember { mutableStateOf<LosslessProvider?>(null) }
     var showSpotifyLogin by remember { mutableStateOf(false) }
     val settingsScope = rememberCoroutineScope()
-    val qobuzVerified by LosslessProvider.Qobuz.session.verified.collectAsState()
-    val tidalVerified by LosslessProvider.Tidal.session.verified.collectAsState()
-    val spotifyState by SpotifySyncManager.state.collectAsState()
+    val qobuzVerified by LosslessProvider.Qobuz.session.verified.collectAsStateWithLifecycle()
+    val tidalVerified by LosslessProvider.Tidal.session.verified.collectAsStateWithLifecycle()
+    val spotifyState by SpotifySyncManager.state.collectAsStateWithLifecycle()
 
     if (showLoginDialog) {
         YouTubeLoginDialog(
@@ -1233,7 +1233,7 @@ fun SettingsScreen(
             ) {
                 val settingsContext = LocalContext.current
                 LaunchedEffect(settingsContext) { NowPlayingLayoutPrefs.ensureLoaded(settingsContext) }
-                val activeLayout by NowPlayingLayoutPrefs.layout.collectAsState()
+                val activeLayout by NowPlayingLayoutPrefs.layout.collectAsStateWithLifecycle()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

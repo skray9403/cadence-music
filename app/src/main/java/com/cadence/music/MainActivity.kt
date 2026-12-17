@@ -58,8 +58,11 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLinkIntent(intent: Intent?) {
         if (intent?.action != Intent.ACTION_VIEW) return
-        val url = intent.dataString?.takeIf { it.startsWith("http", ignoreCase = true) } ?: return
-        viewModel.importPlaylistFromUrl(url)
+        val uri = intent.data ?: return
+        if (!uri.scheme.equals("https", ignoreCase = true)) return
+        val host = uri.host?.lowercase() ?: return
+        if (host !in ALLOWED_DEEP_LINK_HOSTS) return
+        viewModel.importPlaylistFromUrl(uri.toString())
         Toast.makeText(this, "Opening link in Cadence…", Toast.LENGTH_SHORT).show()
     }
 
@@ -87,8 +90,20 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         handleRecognizeIntent(intent)
         handleDeepLinkIntent(intent)
+    }
+
+    private companion object {
+        val ALLOWED_DEEP_LINK_HOSTS = setOf(
+            "music.youtube.com",
+            "www.youtube.com",
+            "youtube.com",
+            "youtu.be",
+            "open.spotify.com",
+            "music.apple.com",
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {

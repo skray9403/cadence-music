@@ -22,6 +22,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
 import com.cadence.music.ui.theme.LocalCadenceMotion
 import kotlin.math.PI
@@ -39,18 +44,23 @@ fun WavyScrubber(
     val trackBg = MaterialTheme.colorScheme.surfaceVariant
     val wavePath = remember { Path() }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "wavePhase")
-    val phaseState = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
+    val shouldAnimateWave = isPlaying && !motion.reducedMotion
+    val phaseState = if (shouldAnimateWave) {
+        val infiniteTransition = rememberInfiniteTransition(label = "wavePhase")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2.0 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "phase"
+        )
+    } else {
+        null
+    }
     val amplitudeState = animateFloatAsState(
-        targetValue = if (isPlaying && !motion.reducedMotion) 1f else 0f,
+        targetValue = if (shouldAnimateWave) 1f else 0f,
         animationSpec = motion.defaultSpatial(),
         label = "waveAmp"
     )
@@ -58,7 +68,15 @@ fun WavyScrubber(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(48.dp)
+            .semantics {
+                contentDescription = "Playback position"
+                progressBarRangeInfo = ProgressBarRangeInfo(progressProvider().coerceIn(0f, 1f), 0f..1f)
+                setProgress { target ->
+                    onSeek(target.coerceIn(0f, 1f))
+                    true
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
                     onSeek((offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
@@ -86,7 +104,7 @@ fun WavyScrubber(
 
         wavePath.rewind()
         val maxAmp = 5.5.dp.toPx() * amplitudeState.value
-        val phase = phaseState.value
+        val phase = phaseState?.value ?: 0f
         val wavelength = 24.dp.toPx()
         var x = 0f
         var first = true

@@ -100,6 +100,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -727,7 +728,7 @@ private fun CadenceMiniPlayer(
     Box(
         modifier = modifier
             .height(pillHeight)
-            .onGloballyPositioned { coords ->
+            .onPlaced { coords ->
                 onBoundsChanged(coords.boundsInRoot())
             }
             .graphicsLayer {

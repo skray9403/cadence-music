@@ -2,8 +2,15 @@ package com.cadence.music.catalog
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import com.enes.innertube.models.StreamInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,12 +62,67 @@ object LosslessStore {
         LosslessProvider.all.forEach { it.session.reload() }
     }
 
-    fun read(key: String): String? = prefs?.getString(key, null)
+    private const val ENC_PREFIX = "enc_v1:"
+    private const val KEY_ALIAS = "cadence.lossless.sessions.v1"
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val IV_BYTES = 12
+    private const val TAG_BITS = 128
 
+    private fun encryptionKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    @Synchronized
+    fun read(key: String): String? {
+        val raw = prefs?.getString(key, null) ?: return null
+        if (!raw.startsWith(ENC_PREFIX)) {
+            runCatching { write(key, raw) }
+            return raw
+        }
+        return runCatching {
+            val packed = Base64.decode(raw.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
+            if (packed.size <= IV_BYTES) return null
+            val iv = packed.copyOfRange(0, IV_BYTES)
+            val ciphertext = packed.copyOfRange(IV_BYTES, packed.size)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, encryptionKey(), GCMParameterSpec(TAG_BITS, iv))
+            String(cipher.doFinal(ciphertext), Charsets.UTF_8)
+        }.getOrNull()
+    }
+
+    @Synchronized
     fun write(key: String, value: String?) {
         val editor = prefs?.edit() ?: return
-        if (value == null) editor.remove(key) else editor.putString(key, value)
-        editor.apply()
+        if (value == null) {
+            editor.remove(key).apply()
+            return
+        }
+        runCatching {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, encryptionKey())
+            val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+            val packed = ByteArray(cipher.iv.size + encrypted.size)
+            cipher.iv.copyInto(packed, 0)
+            encrypted.copyInto(packed, cipher.iv.size)
+            editor.putString(key, ENC_PREFIX + Base64.encodeToString(packed, Base64.NO_WRAP)).apply()
+        }.onFailure { err ->
+            Log.e("LosslessStore", "Failed to encrypt lossless session", err)
+        }
     }
 
     fun saveManifestFile(name: String, mpd: String): String? {

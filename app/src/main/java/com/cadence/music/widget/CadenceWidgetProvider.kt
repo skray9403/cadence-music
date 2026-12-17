@@ -20,14 +20,7 @@ class CadenceWidgetProvider : AppWidgetProvider() {
         }
     }
 
-    override fun onReceive(context: Context, intent: Intent) {
-        super.onReceive(context, intent)
-        when (intent.action) {
-            ACTION_PLAY_PAUSE -> CadencePlaybackBridge.onTogglePlayPause?.invoke()
-            ACTION_NEXT -> CadencePlaybackBridge.onSkipNext?.invoke()
-            ACTION_PREV -> CadencePlaybackBridge.onSkipPrevious?.invoke()
-        }
-    }
+    // Transport actions are handled by non-exported CadenceWidgetActionReceiver to prevent broadcast spoofing.
 
     companion object {
         const val ACTION_PLAY_PAUSE = "com.cadence.music.widget.ACTION_PLAY_PAUSE"
@@ -65,11 +58,21 @@ class CadenceWidgetProvider : AppWidgetProvider() {
         }
 
         private fun actionPi(context: Context, action: String, reqCode: Int): PendingIntent {
-            val intent = Intent(context, CadenceWidgetProvider::class.java).apply { this.action = action }
+            val intent = Intent(context, CadenceWidgetActionReceiver::class.java).apply { this.action = action }
             return PendingIntent.getBroadcast(
                 context, reqCode, intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
+        }
+    }
+}
+
+class CadenceWidgetActionReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            CadenceWidgetProvider.ACTION_PLAY_PAUSE -> CadencePlaybackBridge.onTogglePlayPause?.invoke()
+            CadenceWidgetProvider.ACTION_NEXT -> CadencePlaybackBridge.onSkipNext?.invoke()
+            CadenceWidgetProvider.ACTION_PREV -> CadencePlaybackBridge.onSkipPrevious?.invoke()
         }
     }
 }

@@ -2,7 +2,7 @@ package com.cadence.music.applemusic
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -24,7 +24,7 @@ fun AppleMusicConnectPanel(
     onConnectionChanged: (Boolean) -> Unit = {},
 ) {
     val actions = LocalAppleMusicDirect.current ?: return
-    val state by actions.manager.state.collectAsState()
+    val state by actions.manager.state.collectAsStateWithLifecycle()
     LaunchedEffect(state) {
         onConnectionChanged(state is AppleMusicDirectState.Connected)
     }

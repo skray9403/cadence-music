@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -38,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,9 +58,9 @@ internal fun AppleMusicDirectConnectPanel(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val state by manager.state.collectAsState()
-    val playbackError by manager.playbackError.collectAsState()
-    val widevineReport by manager.widevineReport.collectAsState()
+    val state by manager.state.collectAsStateWithLifecycle()
+    val playbackError by manager.playbackError.collectAsStateWithLifecycle()
+    val widevineReport by manager.widevineReport.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showLogin by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
@@ -260,11 +261,23 @@ private fun AppleMusicCookieLoginDialog(
                             webView = this
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
                             settings.loadsImagesAutomatically = true
                             CookieManager.getInstance().setAcceptCookie(true)
                             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
                             webChromeClient = WebChromeClient()
                             webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                    val uri = request.url ?: return true
+                                    if (!uri.scheme.equals("https", ignoreCase = true)) return true
+                                    val host = uri.host?.lowercase() ?: return true
+                                    val allowed = host == "apple.com" || host.endsWith(".apple.com") ||
+                                        host == "icloud.com" || host.endsWith(".icloud.com") ||
+                                        host.endsWith(".mzstatic.com")
+                                    return !allowed
+                                }
+
                                 override fun onPageFinished(view: WebView, url: String) {
                                     CookieManager.getInstance().flush()
                                     detectedCookie = readToken()
@@ -279,7 +292,7 @@ private fun AppleMusicCookieLoginDialog(
                     if (detectedCookie != null) {
                         "Apple Music session cookie detected."
                     } else {
-                        "Waiting for media-user-token cookie…"
+                        "Waiting for Apple Music sign-in…"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = if (detectedCookie != null) MaterialTheme.colorScheme.primary
@@ -289,7 +302,7 @@ private fun AppleMusicCookieLoginDialog(
                     value = pastedToken,
                     onValueChange = { pastedToken = it; error = null },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Paste media-user-token (optional)") },
+                    label = { Text("Paste session token (optional)") },
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
                 )

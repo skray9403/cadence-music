@@ -361,7 +361,7 @@ fun NowPlayingSheet(
     onExpandFromSidePane: (() -> Unit)? = null,
 ) {
     val current = uiState.currentTrack ?: return
-    val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsState()
+    val liveStats by com.cadence.music.playback.CadencePlaybackBridge.audioStats.collectAsStateWithLifecycle()
     val resolvedCodecBadge = remember(current.id, current.isLossless, current.codecLabel, current.ytVideoId, liveStats) {
         when {
             current.isLossless -> current.codecLabel.ifBlank { "Lossless" }
@@ -1618,7 +1618,7 @@ fun NowPlayingSheet(
                             var showLyricsMenu by remember { mutableStateOf(false) }
                             val doc = uiState.lyricsDoc
                             var showSingSlider by remember { mutableStateOf(false) }
-                            val dspLive by CadenceDspStore.config.collectAsState()
+                            val dspLive by CadenceDspStore.config.collectAsStateWithLifecycle()
                             val singAmount = dspLive.vocalReductionAmount
                             val artData: Any = current.artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(current.paletteKey)
                             val outputDeviceLabel = when {
@@ -1906,7 +1906,7 @@ fun NowPlayingSheet(
                             var showLyricsMenu by remember { mutableStateOf(false) }
                             val doc = uiState.lyricsDoc
                             var showSingSlider by remember { mutableStateOf(false) }
-                            val dspLive by CadenceDspStore.config.collectAsState()
+                            val dspLive by CadenceDspStore.config.collectAsStateWithLifecycle()
                             val singAmount = dspLive.vocalReductionAmount
                             if (isCompactSidePane) {
                                 Row(

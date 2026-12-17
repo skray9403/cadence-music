@@ -136,7 +136,10 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.window.core.layout.WindowWidthSizeClass
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -416,9 +419,9 @@ fun CadenceRoot(
             .semantics { testTagsAsResourceId = true },
         color = MaterialTheme.colorScheme.surface,
     ) {
-        val adaptiveWidthDp = LocalConfiguration.current.screenWidthDp
-        val isMediumOrWider = isExpandedWidth || adaptiveWidthDp >= 600
-        val isTrueExpanded = isExpandedWidth || adaptiveWidthDp >= 840
+        val widthSizeClass = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass
+        val isMediumOrWider = isExpandedWidth || widthSizeClass != WindowWidthSizeClass.COMPACT
+        val isTrueExpanded = isExpandedWidth || widthSizeClass == WindowWidthSizeClass.EXPANDED
         if (isMediumOrWider) {
             val landscapeBgHiddenForA11y = isLandscapeExpanded && uiState.currentTrack != null
             Box(
@@ -723,7 +726,7 @@ fun CadenceRoot(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(surfaceBg)
-                    .onGloballyPositioned { coords ->
+                    .onPlaced { coords ->
                         val r = coords.boundsInRoot()
                         if (r.width > 0f && r.height > 0f) rootBounds = r
                     },

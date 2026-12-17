@@ -19,6 +19,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
 
+    <permission
+        android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" />
+
     <application
         android:name=".CadenceApp"
         android:allowBackup="true"
@@ -92,13 +97,14 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.cadence.music.widget.ACTION_PLAY_PAUSE" />
-                <action android:name="com.cadence.music.widget.ACTION_NEXT" />
-                <action android:name="com.cadence.music.widget.ACTION_PREV" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/cadence_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".widget.CadenceWidgetActionReceiver"
+            android:exported="false" />
     </application>
 </manifest>
