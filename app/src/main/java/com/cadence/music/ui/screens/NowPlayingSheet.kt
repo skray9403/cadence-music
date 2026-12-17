@@ -2226,16 +2226,31 @@ fun NowPlayingSheet(
             }
             }
 
+            val sheetBaseBg = Color(0xFF141418)
+            val sheetTopGlow = lerp(
+                if (palette.top.luminance() > 0.45f) lerp(palette.top, Color(0xFF1C1C22), 0.48f) else palette.top,
+                albumAccent,
+                0.30f,
+            )
+            val sheetTopContainer = lerp(sheetBaseBg, sheetTopGlow, 0.44f)
+            val sheetGradientBrush = Brush.verticalGradient(
+                0.0f to sheetTopContainer,
+                0.30f to lerp(sheetBaseBg, sheetTopGlow, 0.22f),
+                0.68f to lerp(sheetBaseBg, palette.bottom, 0.14f),
+                1.0f to sheetBaseBg,
+            )
+
             if (showDownloadQualitySheet) {
             ModalBottomSheet(
                 onDismissRequest = { showDownloadQualitySheet = false },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = Color(0xFF1A1A22),
+                containerColor = sheetTopContainer,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(sheetGradientBrush)
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                         .padding(bottom = 24.dp),
@@ -2291,12 +2306,13 @@ fun NowPlayingSheet(
                 ModalBottomSheet(
                     onDismissRequest = { showMoreMenu = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = Color(0xFF1A1A22),
+                    containerColor = sheetTopContainer,
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(sheetGradientBrush)
                             .navigationBarsPadding()
                             .padding(horizontal = 18.dp)
                             .padding(bottom = 28.dp),
@@ -2552,7 +2568,7 @@ fun NowPlayingSheet(
                     showNectarLinkSheet = false
                 },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                containerColor = Color(0xFF1C1C22),
+                containerColor = sheetTopContainer,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
             ) {
@@ -2560,6 +2576,7 @@ fun NowPlayingSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .background(sheetGradientBrush)
                         .verticalScroll(rememberScrollState())
                         .navigationBarsPadding()
                         .padding(horizontal = 22.dp, vertical = 6.dp)
@@ -2806,13 +2823,14 @@ fun NowPlayingSheet(
                 ModalBottomSheet(
                     onDismissRequest = { showQueueSheet = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = Color(0xFF1C1C22),
+                    containerColor = sheetTopContainer,
                     contentColor = Color.White,
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .background(sheetGradientBrush)
                             .navigationBarsPadding()
                             .padding(horizontal = 20.dp)
                             .padding(bottom = 16.dp),
