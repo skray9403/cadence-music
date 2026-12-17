@@ -93,8 +93,6 @@ import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.theme.m3eSegmentedItemShape
 import com.cadence.music.ui.theme.tactilePress
 
-private val SearchChipBg = Color(0xFF1C1C1E)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SearchScreen(
@@ -149,13 +147,22 @@ fun SearchScreen(
             .take(10)
     }
 
-    LaunchedEffect(query) {
-        val cleaned = query.trim()
-        if (cleaned.length >= 3) {
-            delay(1200)
-            val updated = (listOf(cleaned) + recentItems.filterNot { it.equals(cleaned, ignoreCase = true) }).take(10)
-            prefsRepo.setRecentSearchesJson(updated.joinToString("\n"))
+    val commitRecentSearch: (String) -> Unit = remember(recentItems, prefsRepo, scope) {
+        { raw ->
+            val cleaned = raw.trim()
+            if (cleaned.length >= 2) {
+                val updated = (listOf(cleaned) + recentItems.filterNot { it.equals(cleaned, ignoreCase = true) }).take(10)
+                scope.launch { prefsRepo.setRecentSearchesJson(updated.joinToString("\n")) }
+            }
         }
+    }
+    val playTrackAndCommit: (Track) -> Unit = { track ->
+        commitRecentSearch(query)
+        onPlayTrack(track)
+    }
+    val openYtAndCommit: (String) -> Unit = { browseId ->
+        commitRecentSearch(query)
+        onOpenYtCollection(browseId)
     }
 
     Box(
@@ -513,7 +520,7 @@ fun SearchScreen(
                         isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
                         onDownload = { onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
+                        onClick = { playTrackAndCommit(track) },
                         showDivider = false,
                     )
                 }
@@ -733,7 +740,7 @@ fun SearchScreen(
                         isDownloaded = !isApple && track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = if (!isApple) track.ytVideoId?.let { uiState.downloadProgress[it] } else null,
                         onDownload = { if (!isApple) onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
+                        onClick = { playTrackAndCommit(track) },
                     )
                 }
             }
@@ -760,7 +767,7 @@ fun SearchScreen(
                         items(mergedArtists, key = { "artist-${it.browseId}" }, contentType = { "artist_card" }) { artist ->
                             SearchArtistCard(
                                 artist = artist,
-                                onClick = { onOpenYtCollection(artist.browseId) },
+                                onClick = { openYtAndCommit(artist.browseId) },
                             )
                         }
                     }
@@ -792,7 +799,7 @@ fun SearchScreen(
                                 subtitle = pl.subtitle,
                                 artUri = pl.artUri,
                                 paletteKey = "cobalt",
-                                onClick = { onOpenYtCollection(pl.browseId) },
+                                onClick = { openYtAndCommit(pl.browseId) },
                             )
                         }
                     }
@@ -824,7 +831,7 @@ fun SearchScreen(
                                 subtitle = album.subtitle,
                                 artUri = album.artUri,
                                 paletteKey = "cobalt",
-                                onClick = { onOpenYtCollection(album.browseId) },
+                                onClick = { openYtAndCommit(album.browseId) },
                             )
                         }
                         items(localAlbums, key = { "loc-alb-${it.id}" }, contentType = { "local_album" }) { album ->
@@ -868,7 +875,7 @@ fun SearchScreen(
                         isDownloaded = !isApple && track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = if (!isApple) track.ytVideoId?.let { uiState.downloadProgress[it] } else null,
                         onDownload = { if (!isApple) onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
+                        onClick = { playTrackAndCommit(track) },
                     )
                 }
             }
@@ -898,7 +905,7 @@ fun SearchScreen(
                                     (current.appleMusicCatalogId != null &&
                                         current.appleMusicCatalogId == track.appleMusicCatalogId))
                         } == true,
-                        onClick = { onPlayTrack(track) },
+                        onClick = { playTrackAndCommit(track) },
                     )
                 }
             }
@@ -923,7 +930,7 @@ fun SearchScreen(
                         isDownloaded = track.ytVideoId != null && track.ytVideoId in uiState.downloadedVideoIds,
                         downloadProgress = track.ytVideoId?.let { uiState.downloadProgress[it] },
                         onDownload = { onDownloadTrack(track) },
-                        onClick = { onPlayTrack(track) },
+                        onClick = { playTrackAndCommit(track) },
                     )
                 }
             }

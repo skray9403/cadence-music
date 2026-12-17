@@ -16,6 +16,7 @@ import androidx.compose.ui.util.lerp as lerpFloat
 import com.cadence.music.ui.theme.M3eMorphButton
 import com.cadence.music.ui.screens.LocalAlbumSearchActiveReporter
 import com.cadence.music.ui.screens.LocalHeaderScrimReporter
+import com.cadence.music.ui.screens.LocalHasNavigationRail
 import com.cadence.music.ui.screens.LocalUnifiedHomeAlbumsHeader
 
 import com.cadence.music.ui.theme.CadenceTokens
@@ -144,6 +145,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.window.core.layout.WindowHeightSizeClass
 import androidx.window.core.layout.WindowWidthSizeClass
 import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalConfiguration
@@ -424,13 +426,16 @@ fun CadenceRoot(
             .semantics { testTagsAsResourceId = true },
         color = MaterialTheme.colorScheme.surface,
     ) {
-        val widthSizeClass = currentWindowAdaptiveInfo().windowSizeClass.windowWidthSizeClass
+        val adaptiveWindowSize = currentWindowAdaptiveInfo().windowSizeClass
+        val widthSizeClass = adaptiveWindowSize.windowWidthSizeClass
+        val heightSizeClass = adaptiveWindowSize.windowHeightSizeClass
         val isMediumOrWider = isExpandedWidth || widthSizeClass != WindowWidthSizeClass.COMPACT
         val isTrueExpanded = isExpandedWidth || widthSizeClass == WindowWidthSizeClass.EXPANDED
+        val shouldExpandRail = isTrueExpanded && heightSizeClass != WindowHeightSizeClass.COMPACT
         if (isMediumOrWider) {
             val landscapeBgHiddenForA11y = isLandscapeExpanded && uiState.currentTrack != null
             val railState = rememberWideNavigationRailState(
-                initialValue = if (isTrueExpanded) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
+                initialValue = if (shouldExpandRail) WideNavigationRailValue.Expanded else WideNavigationRailValue.Collapsed,
             )
             Box(
                 modifier = Modifier
@@ -476,6 +481,7 @@ fun CadenceRoot(
                             .clip(RoundedCornerShape(22.dp))
                             .background(MaterialTheme.colorScheme.surface),
                     ) {
+                        CompositionLocalProvider(LocalHasNavigationRail provides true) {
                         NavDisplay(
                             entries = navState.toDecoratedEntries(entryProvider),
                             onBack = navigator::goBack,
@@ -488,6 +494,7 @@ fun CadenceRoot(
                                     (fadeOut(motion.fastEffects()) + slideOutHorizontally(motion.defaultSpatial()) { (it * 0.08f).toInt() })
                             },
                         )
+                        }
 
                         var renderedWideYtCollection by remember { mutableStateOf(uiState.activeYtCollection) }
                         if (uiState.activeYtCollection != null) {

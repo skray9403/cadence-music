@@ -829,12 +829,13 @@ fun NowPlayingSheet(
                                             description = "Expand player",
                                             onClick = onExpandFromSidePane,
                                         )
+                                    } else {
+                                        CircleButton(
+                                            icon = Icons.Rounded.MoreHoriz,
+                                            description = "More options",
+                                            onClick = { showMoreMenu = true },
+                                        )
                                     }
-                                    CircleButton(
-                                        icon = Icons.Rounded.MoreHoriz,
-                                        description = "More options",
-                                        onClick = { showMoreMenu = true },
-                                    )
                                 }
 
                                 Spacer(Modifier.weight(1f))

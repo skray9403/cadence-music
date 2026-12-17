@@ -61,7 +61,7 @@ fun ArtworkThumb(
             androidx.compose.material3.Icon(
                 imageVector = androidx.compose.material.icons.Icons.Rounded.MusicNote,
                 contentDescription = contentDescription,
-                tint = Color.White.copy(alpha = 0.22f),
+                tint = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                 modifier = Modifier.fillMaxSize(0.42f),
             )
         } else {
