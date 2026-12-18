@@ -386,6 +386,13 @@ class CadencePlaybackService : MediaLibraryService() {
                     if (failedProvider == PROVIDER_QOBUZ || failedProvider == PROVIDER_TIDAL) {
                         LosslessAudioResolver.evict(videoId, failedProvider)
                     }
+                    if (failedProvider == MuzoDataSourceResolver.id ||
+                        failedProvider == ConfiguredBitChordAddonResolver.id
+                    ) {
+                        if (CadencePlaybackBridge.preferredSourceByVideoId[videoId] == failedProvider) {
+                            CadencePlaybackBridge.preferredSourceByVideoId.remove(videoId)
+                        }
+                    }
                 }
                 // Evict stale streamCache entries for this track
                 val suffix = ":$videoId"
@@ -718,6 +725,7 @@ class CadencePlaybackService : MediaLibraryService() {
         }
 
         val stream = if (requestedExternalResolver != null && pluggableHit == null) {
+            activeProviderByVideoId[videoId] = requestedExternalResolver
             val label = if (requestedExternalResolver == "muzo-data") "Muzo Data" else "BitChord add-on"
             throw IOException("$label did not return a verified FLAC match for this track")
         } else if (pluggableHit != null) {
@@ -782,6 +790,16 @@ class CadencePlaybackService : MediaLibraryService() {
                 Log.i(TAG, "Resolved $videoId via ${it.clientName}: ${it.mimeType} @ ${it.bitrate / 1000}kbps")
             }
             ?: throw IOException("Could not resolve stream for $videoId")
+
+        activeProviderByVideoId[videoId] = when {
+            stream.clientName.startsWith("Qobuz", ignoreCase = true) -> PROVIDER_QOBUZ
+            stream.clientName.startsWith("Tidal", ignoreCase = true) -> PROVIDER_TIDAL
+            stream.clientName.startsWith("JioSaavn", ignoreCase = true) -> PROVIDER_JIOSAAVN
+            stream.clientName.startsWith("Muzo Data", ignoreCase = true) -> MuzoDataSourceResolver.id
+            stream.clientName.startsWith("BitChord Add-on", ignoreCase = true) -> ConfiguredBitChordAddonResolver.id
+            stream.clientName.startsWith("Local Lossless", ignoreCase = true) -> LocalHiResSourceResolver.id
+            else -> resolvedProvider
+        }
 
         val initialCodec = when {
             stream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) -> "FLAC (DASH)"
