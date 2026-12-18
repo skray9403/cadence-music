@@ -81,7 +81,16 @@ object FlacStreamInfo {
 
             val status = connection.responseCode
             if (status !in 200..206) return null
-            val bytes = connection.inputStream.use { it.readNBytes(64) }
+            val bytes = connection.inputStream.use { input ->
+                val buffer = ByteArray(64)
+                var count = 0
+                while (count < buffer.size) {
+                    val read = input.read(buffer, count, buffer.size - count)
+                    if (read <= 0) break
+                    count += read
+                }
+                buffer.copyOf(count)
+            }
             parse(bytes)
         } catch (_: Exception) {
             null
@@ -111,7 +120,7 @@ object MuzoDataSourceResolver : AudioSourceResolver {
         withContext(Dispatchers.IO) {
             if (!isEnabled()) return@withContext null
             val videoId = request.cacheKey.substringAfterLast(':').trim()
-            if (!VIDEO_ID.matches(videoId)) return@withContext null
+            if (!videoIdPattern.matches(videoId)) return@withContext null
 
             val apiKey = AudioSourceModulePrefs.muzoApiKey.trim()
             val response = requestJson(
@@ -140,16 +149,21 @@ object MuzoDataSourceResolver : AudioSourceResolver {
 
             for (streamUrl in urls) {
                 val streamHeaders = if (authRequired) authHeader else emptyMap()
-                val details = FlacStreamInfo.probe(streamUrl, streamHeaders, "CadenceMuzo/1.0")
-                    ?: if (authRequired) {
-                        // The API guide also documents unauthenticated CDN URLs. Try that mode once
-                        // when a response advertises an obsolete auth requirement.
-                        FlacStreamInfo.probe(streamUrl, emptyMap(), "CadenceMuzo/1.0")
-                    } else null
-                    ?: continue
+                val authenticatedDetails = FlacStreamInfo.probe(streamUrl, streamHeaders, "CadenceMuzo/1.0")
+                val (details, resolvedHeaders) = if (authenticatedDetails != null) {
+                    authenticatedDetails to streamHeaders
+                } else if (authRequired) {
+                    // The API guide also documents unauthenticated CDN URLs. Try that mode once
+                    // when a response advertises an obsolete auth requirement.
+                    val publicDetails = FlacStreamInfo.probe(streamUrl, emptyMap(), "CadenceMuzo/1.0")
+                    publicDetails to emptyMap()
+                } else {
+                    null to emptyMap()
+                }
+                if (details == null) continue
 
                 val ttl = STREAM_TTL_MS
-                ExternalStreamHeaders.remember(streamUrl, streamHeaders, now + ttl)
+                ExternalStreamHeaders.remember(streamUrl, resolvedHeaders, now + ttl)
                 val bitrate = details.sampleRateHz.toLong() * details.bitDepth * 2
                 val rateLabel = "${details.sampleRateHz / 1_000}kHz"
                 val stream = StreamInfo(
@@ -189,9 +203,7 @@ object MuzoDataSourceResolver : AudioSourceResolver {
         return mapOf("Authorization" to "Bearer $apiKey")
     }
 
-    private companion object {
-        val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
-    }
+    private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
 }
 
 /**
@@ -330,9 +342,7 @@ object ConfiguredBitChordAddonResolver : AudioSourceResolver {
     private fun encodePath(value: String): String =
         URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
-    private companion object {
-        const val ADDON_STREAM_TTL_MS = 30 * 60 * 1_000L
-    }
+    private const val ADDON_STREAM_TTL_MS = 30 * 60 * 1_000L
 }
 
 private fun encode(value: String): String =
