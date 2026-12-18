@@ -418,16 +418,23 @@ object AudioSourceResolverRegistry {
         cache.clear()
     }
 
-    suspend fun resolve(request: AudioSourceRequest): ResolvedAudioSource? {
+    suspend fun resolve(
+        request: AudioSourceRequest,
+        resolverId: String? = null,
+    ): ResolvedAudioSource? {
         val now = System.currentTimeMillis()
         val cached = cache[request.cacheKey]
-        if (cached != null && cached.stream.expiresAtMs > now && cached.providerId !in request.failedProviderIds) {
+        if (cached != null && cached.stream.expiresAtMs > now &&
+            cached.providerId !in request.failedProviderIds &&
+            (resolverId == null || cached.providerId == resolverId)
+        ) {
             return cached
         }
 
         val ordered = resolvers
             .asSequence()
             .filter { it.id !in request.failedProviderIds }
+            .filter { resolverId == null || it.id == resolverId }
             .filter { it.isEnabled() }
             .filter { request.qualityCeiling == "LOSSLESS" || !it.isLosslessCapable || it.id == LocalHiResSourceResolver.id }
             .sortedByDescending { it.priority }
