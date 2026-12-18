@@ -1380,6 +1380,10 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         sourceProbeJob?.cancel()
         sourceProbeJob = viewModelScope.launch {
             val ctx = getApplication<Application>()
+            AudioSourceModulePrefs.ensureLoaded(ctx)
+            val muzoConfigured = AudioSourceModulePrefs.muzoApiKey.isNotBlank()
+            val bitChordEndpointCount = AudioSourceModulePrefs.bitChordAddonUrls
+                .lineSequence().count { it.isNotBlank() }
             val stats = CadencePlaybackBridge.audioStats.value
             val currentSrcLabel = stats.sourceLabel.lowercase()
             val dspOrDirect = isDspOrDirectOutputActive()
@@ -1404,6 +1408,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                 add(TrackSourceOption("qobuz", "Qobuz", if (com.cadence.music.catalog.LosslessProvider.Qobuz.session.verified.value) "Checking…" else "Not verified", false, currentSrcLabel.contains("qobuz")))
                 add(TrackSourceOption("jiosaavn", "JioSaavn", "Checking…", false, currentSrcLabel.contains("jiosaavn")))
                 add(TrackSourceOption("youtube", "YouTube Music", "Opus / AAC", true, !track.isAppleMusicTrack && !currentSrcLabel.contains("tidal") && !currentSrcLabel.contains("qobuz") && !currentSrcLabel.contains("jiosaavn") && !currentSrcLabel.contains("offline")))
+                add(TrackSourceOption("muzo-data", "Muzo Data", if (muzoConfigured) "Configured · 1 credit per lookup" else "Add API key in Settings", muzoConfigured, currentSrcLabel.contains("muzo data")))
+                add(TrackSourceOption("bitchord-addon", "BitChord add-on", if (bitChordEndpointCount > 0) "$bitChordEndpointCount endpoint(s) · FLAC search" else "Add addon URL in Settings", bitChordEndpointCount > 0, currentSrcLabel.contains("bitchord add-on")))
             }
             CadencePlaybackBridge.publishAvailableSources(initial, loading = true)
 
@@ -1502,6 +1508,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         add(TrackSourceOption("qobuz", "Qobuz", qobuzDetail, qobuzOk, currentSrcLabel.contains("qobuz")))
                         add(TrackSourceOption("jiosaavn", "JioSaavn", saavnDetail, saavnOk, currentSrcLabel.contains("jiosaavn")))
                         add(TrackSourceOption("youtube", "YouTube Music", ytDetail, ytOk, !track.isAppleMusicTrack && !currentSrcLabel.contains("tidal") && !currentSrcLabel.contains("qobuz") && !currentSrcLabel.contains("jiosaavn") && !currentSrcLabel.contains("offline")))
+                        add(TrackSourceOption("muzo-data", "Muzo Data", if (muzoConfigured) "Configured · 1 credit per lookup" else "Add API key in Settings", muzoConfigured, currentSrcLabel.contains("muzo data")))
+                        add(TrackSourceOption("bitchord-addon", "BitChord add-on", if (bitChordEndpointCount > 0) "$bitChordEndpointCount endpoint(s) · FLAC search" else "Add addon URL in Settings", bitChordEndpointCount > 0, currentSrcLabel.contains("bitchord add-on")))
                     }
                 }
             }
