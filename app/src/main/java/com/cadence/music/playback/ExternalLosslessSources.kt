@@ -68,7 +68,7 @@ object FlacStreamInfo {
         headers: Map<String, String> = emptyMap(),
         userAgent: String = "Cadence/1.0",
     ): Details? {
-        val connection = (URL(url).openConnection() as? HttpURLConnection) ?: return null
+        val connection = runCatching { URL(url).openConnection() as? HttpURLConnection }.getOrNull() ?: return null
         return try {
             connection.requestMethod = "GET"
             connection.connectTimeout = 4_500
