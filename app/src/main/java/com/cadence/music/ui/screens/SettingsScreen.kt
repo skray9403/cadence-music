@@ -173,8 +173,8 @@ fun SettingsScreen(
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
     var activePageName by rememberSaveable { mutableStateOf("HUB") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    var muzoApiKeyDraft by rememberSaveable { mutableStateOf("") }
-    var bitChordAddonUrlsDraft by rememberSaveable { mutableStateOf("") }
+    var muzoApiKeyDraft by remember { mutableStateOf("") }
+    var bitChordAddonUrlsDraft by remember { mutableStateOf("") }
     var externalSourcePrefsLoaded by rememberSaveable { mutableStateOf(false) }
     var externalSourceSaveMessage by rememberSaveable { mutableStateOf("") }
 
