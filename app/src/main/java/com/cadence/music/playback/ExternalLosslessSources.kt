@@ -143,32 +143,18 @@ object MuzoDataSourceResolver : AudioSourceResolver {
                 }
             }.distinct()
 
-            val authRequired = body.optBoolean("authRequired", false)
-            val authHeader = buildMuzoStreamHeaders(body, apiKey, authRequired)
             val now = System.currentTimeMillis()
 
             for (streamUrl in urls) {
                 val parsedUrl = runCatching { URL(streamUrl) }.getOrNull() ?: continue
                 if (parsedUrl.protocol != "https" || parsedUrl.host.isBlank()) continue
-                // Never send the account key to an arbitrary third-party host.
-                val trustedMuzoHost = parsedUrl.host.equals("data.kouzu.in", ignoreCase = true) ||
-                    parsedUrl.host.endsWith(".kouzu.in", ignoreCase = true)
-                val streamHeaders = if (authRequired && trustedMuzoHost) authHeader else emptyMap()
-                val authenticatedDetails = FlacStreamInfo.probe(streamUrl, streamHeaders, "CadenceMuzo/1.0")
-                val (details, resolvedHeaders) = if (authenticatedDetails != null) {
-                    authenticatedDetails to streamHeaders
-                } else if (authRequired && streamHeaders.isNotEmpty()) {
-                    // The API guide also documents unauthenticated CDN URLs. Try that mode once
-                    // when a response advertises an obsolete auth requirement.
-                    val publicDetails = FlacStreamInfo.probe(streamUrl, emptyMap(), "CadenceMuzo/1.0")
-                    publicDetails to emptyMap()
-                } else {
-                    null to emptyMap()
-                }
-                if (details == null) continue
+
+                // Muzo authenticates the lookup API call. Its documentation explicitly says that
+                // the returned CDN URL is public to fetch and does not need an API-key header.
+                val details = FlacStreamInfo.probe(streamUrl, userAgent = "CadenceMuzo/1.0")
+                    ?: continue
 
                 val ttl = STREAM_TTL_MS
-                ExternalStreamHeaders.remember(streamUrl, resolvedHeaders, now + ttl)
                 val bitrate = details.sampleRateHz.toLong() * details.bitDepth * 2
                 val rateLabel = "${details.sampleRateHz / 1_000}kHz"
                 val stream = StreamInfo(
@@ -188,25 +174,6 @@ object MuzoDataSourceResolver : AudioSourceResolver {
             }
             null
         }
-
-    private fun buildMuzoStreamHeaders(
-        body: JSONObject,
-        apiKey: String,
-        authRequired: Boolean,
-    ): Map<String, String> {
-        if (!authRequired) return emptyMap()
-        val advertised = body.optString("authHeader").trim()
-        if (advertised.contains(':')) {
-            val name = advertised.substringBefore(':').trim()
-            val value = advertised.substringAfter(':').trim()
-                .replace("<YOUR_API_KEY>", apiKey)
-                .replace("<API_KEY>", apiKey)
-            if (name.isNotBlank() && value.isNotBlank() && !value.contains('<')) {
-                return mapOf(name to value)
-            }
-        }
-        return mapOf("Authorization" to "Bearer $apiKey")
-    }
 
     private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
 }
