@@ -614,7 +614,7 @@ class CadencePlaybackService : MediaLibraryService() {
         requestHeaders: Map<String, String> = emptyMap(),
     ): DataSource.Factory {
         val httpFactory = DefaultHttpDataSource.Factory()
-            .setAllowCrossProtocolRedirects(true)
+            .setAllowCrossProtocolRedirects(requestHeaders.isEmpty())
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .apply {
