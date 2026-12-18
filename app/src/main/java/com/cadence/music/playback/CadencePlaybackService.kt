@@ -700,13 +700,14 @@ class CadencePlaybackService : MediaLibraryService() {
         val shouldResolvePluggable = meta != null &&
             (preferredSource == null || requestedExternalResolver != null)
         val pluggableHit = if (shouldResolvePluggable) {
+            val sourceMeta = requireNotNull(meta)
             AudioSourceResolverRegistry.resolve(
                 AudioSourceRequest(
                     cacheKey = videoId,
-                    title = meta!!.title,
-                    artist = meta.artist,
-                    album = meta.album,
-                    durationMs = meta.durationMs,
+                    title = sourceMeta.title,
+                    artist = sourceMeta.artist,
+                    album = sourceMeta.album,
+                    durationMs = sourceMeta.durationMs,
                     qualityCeiling = if (requestedExternalResolver != null) "LOSSLESS" else qualityCeiling,
                     failedProviderIds = failed,
                 ),
