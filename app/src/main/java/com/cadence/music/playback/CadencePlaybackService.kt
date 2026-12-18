@@ -648,7 +648,8 @@ class CadencePlaybackService : MediaLibraryService() {
         val medium = OutputMediumAnalyzer.refresh(this)
         val preferredSource = CadencePlaybackBridge.preferredSourceByVideoId[videoId]
         val qualityCeiling = when {
-            preferredSource == "tidal" || preferredSource == "qobuz" -> "LOSSLESS"
+            preferredSource == "tidal" || preferredSource == "qobuz" ||
+                preferredSource == "muzo-data" || preferredSource == "bitchord-addon" -> "LOSSLESS"
             preferredSource == "jiosaavn" || preferredSource == "youtube" -> "HIGH"
             medium.kind == OutputMediumKind.USB_DAC || medium.kind == OutputMediumKind.WIRED_ANALOG -> "LOSSLESS"
             medium.kind == OutputMediumKind.BT_HI_RES -> if (baseCeiling == "NORMAL") "HIGH" else "LOSSLESS"
@@ -659,18 +660,18 @@ class CadencePlaybackService : MediaLibraryService() {
 
         val qobuzAllowed = when (preferredSource) {
             "qobuz" -> PROVIDER_QOBUZ !in failed
-            "tidal", "jiosaavn", "youtube" -> false
+            "tidal", "jiosaavn", "youtube", "muzo-data", "bitchord-addon" -> false
             else -> CadencePlaybackBridge.qobuzLosslessEnabled && PROVIDER_QOBUZ !in failed
         }
         val tidalAllowed = when (preferredSource) {
             "tidal" -> PROVIDER_TIDAL !in failed
-            "qobuz", "jiosaavn", "youtube" -> false
+            "qobuz", "jiosaavn", "youtube", "muzo-data", "bitchord-addon" -> false
             else -> CadencePlaybackBridge.tidalLosslessEnabled && PROVIDER_TIDAL !in failed
         }
         val allowLossless = qualityCeiling == "LOSSLESS" && (qobuzAllowed || tidalAllowed)
         val useJioSaavn = when (preferredSource) {
             "jiosaavn" -> PROVIDER_JIOSAAVN !in failed
-            "youtube" -> false
+            "youtube", "muzo-data", "bitchord-addon" -> false
             else -> CadencePlaybackBridge.jioSaavnEnabled && qualityCeiling != "NORMAL" && PROVIDER_JIOSAAVN !in failed
         }
 
@@ -693,23 +694,32 @@ class CadencePlaybackService : MediaLibraryService() {
         var resolvedProvider = PROVIDER_INNERTUBE
 
         AudioSourceModulePrefs.ensureLoaded(this)
-        val pluggableHit = if (preferredSource == null && meta != null) {
+        val requestedExternalResolver = preferredSource?.takeIf {
+            it == "muzo-data" || it == "bitchord-addon"
+        }
+        val shouldResolvePluggable = meta != null &&
+            (preferredSource == null || requestedExternalResolver != null)
+        val pluggableHit = if (shouldResolvePluggable) {
             AudioSourceResolverRegistry.resolve(
                 AudioSourceRequest(
                     cacheKey = videoId,
-                    title = meta.title,
+                    title = meta!!.title,
                     artist = meta.artist,
                     album = meta.album,
                     durationMs = meta.durationMs,
-                    qualityCeiling = qualityCeiling,
+                    qualityCeiling = if (requestedExternalResolver != null) "LOSSLESS" else qualityCeiling,
                     failedProviderIds = failed,
                 ),
+                resolverId = requestedExternalResolver,
             )
         } else {
             null
         }
 
-        val stream = if (pluggableHit != null) {
+        val stream = if (requestedExternalResolver != null && pluggableHit == null) {
+            val label = if (requestedExternalResolver == "muzo-data") "Muzo Data" else "BitChord add-on"
+            throw IOException("$label did not return a verified FLAC match for this track")
+        } else if (pluggableHit != null) {
             resolvedBitDepth = pluggableHit.bitDepth
             resolvedSampleRate = pluggableHit.sampleRateHz
             resolvedProvider = pluggableHit.providerId
