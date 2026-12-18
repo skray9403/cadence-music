@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.util.Log
 import com.cadence.music.model.Track
+import com.cadence.music.catalog.LosslessStore
 import com.enes.innertube.models.StreamInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -138,12 +139,18 @@ object AudioSourceModulePrefs {
     private const val KEY_SUBSONIC_URL = "opensubsonic_url"
     private const val KEY_SUBSONIC_USER = "opensubsonic_user"
     private const val KEY_SUBSONIC_PASS = "opensubsonic_pass"
+    private const val KEY_MUZO_API_KEY = "external_source_muzo_api_key_v1"
+    private const val KEY_BITCHORD_ADDON_URLS = "external_source_bitchord_addon_urls_v1"
 
     @Volatile var localHiResAutoUpgrade: Boolean = true
     @Volatile var openSubsonicEnabled: Boolean = false
     @Volatile var openSubsonicUrl: String = ""
     @Volatile var openSubsonicUser: String = ""
     @Volatile var openSubsonicPassword: String = ""
+    @Volatile var muzoApiKey: String = ""
+        private set
+    @Volatile var bitChordAddonUrls: String = ""
+        private set
     @Volatile private var loaded = false
 
     fun ensureLoaded(context: Context) {
@@ -156,6 +163,10 @@ object AudioSourceModulePrefs {
             openSubsonicUrl = sp.getString(KEY_SUBSONIC_URL, "").orEmpty().trimEnd('/')
             openSubsonicUser = sp.getString(KEY_SUBSONIC_USER, "").orEmpty().trim()
             openSubsonicPassword = sp.getString(KEY_SUBSONIC_PASS, "").orEmpty()
+            // These credentials can contain bearer keys or per-user addon tokens.
+            // Keep them encrypted with the Android Keystore-backed LosslessStore.
+            muzoApiKey = LosslessStore.read(KEY_MUZO_API_KEY).orEmpty()
+            bitChordAddonUrls = LosslessStore.read(KEY_BITCHORD_ADDON_URLS).orEmpty()
             loaded = true
         }
     }
@@ -164,6 +175,25 @@ object AudioSourceModulePrefs {
         localHiResAutoUpgrade = enabled
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit().putBoolean(KEY_LOCAL_UPGRADE, enabled).apply()
+    }
+
+    fun saveMuzoApiKey(context: Context, apiKey: String) {
+        ensureLoaded(context)
+        muzoApiKey = apiKey.trim()
+        LosslessStore.write(KEY_MUZO_API_KEY, muzoApiKey.ifBlank { null })
+        AudioSourceResolverRegistry.clearCache()
+    }
+
+    fun saveBitChordAddonUrls(context: Context, urls: String) {
+        ensureLoaded(context)
+        bitChordAddonUrls = urls.lineSequence()
+            .map(String::trim)
+            .filter(String::isNotBlank)
+            .distinct()
+            .take(8)
+            .joinToString("\n")
+        LosslessStore.write(KEY_BITCHORD_ADDON_URLS, bitChordAddonUrls.ifBlank { null })
+        AudioSourceResolverRegistry.clearCache()
     }
 
     fun saveOpenSubsonic(context: Context, enabled: Boolean, url: String, user: String, password: String) {
@@ -356,10 +386,12 @@ object OpenSubsonicSourceResolver : AudioSourceResolver {
  */
 object AudioSourceResolverRegistry {
     private const val TAG = "AudioSourceRegistry"
-    private const val PER_RESOLVER_TIMEOUT_MS = 7_500L
+    private const val PER_RESOLVER_TIMEOUT_MS = 12_000L
 
     private val resolvers = CopyOnWriteArrayList<AudioSourceResolver>().apply {
         add(LocalHiResSourceResolver)
+        add(MuzoDataSourceResolver)
+        add(ConfiguredBitChordAddonResolver)
         add(OpenSubsonicSourceResolver)
     }
     private val cache = ConcurrentHashMap<String, ResolvedAudioSource>()
