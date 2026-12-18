@@ -148,11 +148,16 @@ object MuzoDataSourceResolver : AudioSourceResolver {
             val now = System.currentTimeMillis()
 
             for (streamUrl in urls) {
-                val streamHeaders = if (authRequired) authHeader else emptyMap()
+                val parsedUrl = runCatching { URL(streamUrl) }.getOrNull() ?: continue
+                if (parsedUrl.protocol != "https" || parsedUrl.host.isBlank()) continue
+                // Never send the account key to an arbitrary third-party host.
+                val trustedMuzoHost = parsedUrl.host.equals("data.kouzu.in", ignoreCase = true) ||
+                    parsedUrl.host.endsWith(".kouzu.in", ignoreCase = true)
+                val streamHeaders = if (authRequired && trustedMuzoHost) authHeader else emptyMap()
                 val authenticatedDetails = FlacStreamInfo.probe(streamUrl, streamHeaders, "CadenceMuzo/1.0")
                 val (details, resolvedHeaders) = if (authenticatedDetails != null) {
                     authenticatedDetails to streamHeaders
-                } else if (authRequired) {
+                } else if (authRequired && streamHeaders.isNotEmpty()) {
                     // The API guide also documents unauthenticated CDN URLs. Try that mode once
                     // when a response advertises an obsolete auth requirement.
                     val publicDetails = FlacStreamInfo.probe(streamUrl, emptyMap(), "CadenceMuzo/1.0")
