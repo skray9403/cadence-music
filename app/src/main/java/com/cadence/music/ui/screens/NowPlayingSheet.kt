@@ -451,7 +451,7 @@ fun NowPlayingSheet(
     val dlProgress = videoId?.let { uiState.downloadProgress[it] }
     val isDownloaded = videoId != null && videoId in uiState.downloadedVideoIds
 
-    CompositionLocalProvider(LocalTint provides Color.White.copy(alpha = 0.72f), LocalLyricsStyle provides uiState.preferences.lyricsStyle) {
+    CompositionLocalProvider(LocalTint provides Color.White.copy(alpha = 0.72f), LocalLyricsStyle provides uiState.preferences.lyricsStyle, LocalOnHoldPlay provides { showSleepSpeedDialog = true }) {
         Box(
             containerModifier
                 .fillMaxSize()
@@ -3920,6 +3920,24 @@ fun NowPlayingSheet(
                                     fontWeight = FontWeight.Bold,
                                     color = if (uiState.preferences.skipSilence) Color(0xFFD0BCFF) else Color.White.copy(alpha = 0.65f),
                                 )
+                            }
+                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+                            Text("Pitch · ${"%.2fx".format(uiState.playbackPitch)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf(0.85f, 0.95f, 1.0f, 1.05f, 1.15f).forEach { pVal ->
+                                    val active = abs(uiState.playbackPitch - pVal) < 0.02f
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                            .clickable { onSetSpeedPitch(uiState.playbackSpeed, pVal) }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("${pVal}x", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                                    }
+                                }
                             }
                         }
                     },

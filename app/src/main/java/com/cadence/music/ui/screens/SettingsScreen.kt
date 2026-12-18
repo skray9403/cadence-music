@@ -1825,6 +1825,127 @@ fun SettingsScreen(
             }
         }
         }
+        if (activePage == SettingsSubPage.SOURCES || matches("lossless", "offline", "download", "wifi", "online", "priority")) {
+        item(key = "preferOnlineLosslessCard") {
+            val prefCtx = LocalContext.current
+            LaunchedEffect(Unit) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(prefCtx) }
+            val preferOnline by com.cadence.music.data.CadenceFeaturePrefs.preferOnlineLosslessOverDownloads.collectAsStateWithLifecycle()
+            Surface(
+                color = settingsCardBg,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = preferOnline,
+                            role = Role.Switch,
+                            onValueChange = { com.cadence.music.data.CadenceFeaturePrefs.setPreferOnlineLosslessOverDownloads(prefCtx, it) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Prefer online lossless over downloads",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "On Wi-Fi, stream FLAC/Hi-Res from enabled sources instead of lower-bitrate offline files",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = preferOnline,
+                        onCheckedChange = null,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    )
+                }
+            }
+        }
+        }
+        if (activePage == SettingsSubPage.SOURCES || matches("health", "source", "latency", "failover", "cooldown", "status")) {
+        item(key = "sourceHealthCard") {
+            val healthMap by com.cadence.music.playback.SourceHealthTracker.statuses.collectAsStateWithLifecycle()
+            Surface(
+                color = settingsCardBg,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Source health & failover",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Timed-out sources automatically cool down for 60s so playback stays fast",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (healthMap.isNotEmpty()) {
+                            TextButton(onClick = { com.cadence.music.playback.SourceHealthTracker.resetAll() }) {
+                                Text("Reset", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                    if (healthMap.isEmpty()) {
+                        Text(
+                            text = "No playback checks recorded yet this session.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        val nowMs = System.currentTimeMillis()
+                        healthMap.values.sortedBy { it.displayName }.forEach { st ->
+                            val cdSec = ((st.cooldownUntilMs - nowMs) / 1000L).coerceAtLeast(0L)
+                            val detail = when {
+                                cdSec > 0L -> "Cooldown · ${cdSec}s"
+                                st.state == "Healthy" -> "Healthy · ${st.lastLatencyMs} ms"
+                                else -> "${st.state} · ${st.lastError ?: "${st.lastLatencyMs} ms"}"
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = st.displayName,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (cdSec > 0L) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
         if (activePage == SettingsSubPage.SOURCES || matches("tidal", "qobuz", "lossless", "flac", "hires", "source")) {
         item(key = "losslessSourcesCard") {
             Surface(

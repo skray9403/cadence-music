@@ -1001,6 +1001,8 @@ internal fun PillSlider(
     }
 }
 
+internal val LocalOnHoldPlay = androidx.compose.runtime.staticCompositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 internal fun Transport(
     isPlaying: Boolean,
@@ -1137,6 +1139,8 @@ internal fun MorphTransportButton(
             skipOffsetX.animateTo(0f, skipMotion.defaultSpatial())
         }
     }
+    val holdPlay = LocalOnHoldPlay.current
+    val haptic = LocalHapticFeedback.current
     val triggerClick: () -> Unit = {
         if (!isPrimary) skipPulse = (skipPulse % 64) + 1
         onClick()
@@ -1153,7 +1157,7 @@ internal fun MorphTransportButton(
             }
             .clip(RoundedCornerShape(radius))
             .background(bg)
-            .pointerInput(Unit) {
+            .pointerInput(isPrimary, holdPlay) {
                 detectTapGestures(
                     onPress = {
                         onPressChange(true)
@@ -1163,6 +1167,12 @@ internal fun MorphTransportButton(
                             onPressChange(false)
                         }
                     },
+                    onLongPress = if (isPrimary && holdPlay != null) {
+                        {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            holdPlay()
+                        }
+                    } else null,
                     onTap = { triggerClick() },
                 )
             },

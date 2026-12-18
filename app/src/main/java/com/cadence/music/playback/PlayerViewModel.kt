@@ -1280,7 +1280,19 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         controller?.repeatMode = Player.REPEAT_MODE_OFF
         val ctx = getApplication<Application>()
         val offlineFile = track.ytVideoId?.let { CadenceDownloadManager.localFileFor(ctx, it) }
-        val resolvedTrack = if (offlineFile != null) {
+        val preferOnlineLossless = offlineFile != null &&
+            com.cadence.music.data.CadenceFeaturePrefs.preferOnlineLosslessOverDownloads.value &&
+            offlineFile.extension.lowercase() !in setOf("flac", "wav", "alac", "aif", "aiff") &&
+            (_uiState.value.preferences.qobuzLosslessEnabled ||
+                _uiState.value.preferences.tidalLosslessEnabled ||
+                AudioSourceModulePrefs.openSubsonicEnabled) &&
+            runCatching {
+                val cm = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+                caps != null && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+                    caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+            }.getOrDefault(false)
+        val resolvedTrack = if (offlineFile != null && !preferOnlineLossless) {
             track.copy(
                 contentUri = Uri.fromFile(offlineFile).toString(),
                 codecLabel = "Offline",

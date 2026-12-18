@@ -7,6 +7,9 @@ import com.cadence.music.model.Track
 import com.enes.innertube.models.StreamInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -354,6 +357,69 @@ object OpenSubsonicSourceResolver : AudioSourceResolver {
  * Priority-ordered registry of pluggable [AudioSourceResolver] modules.
  * Core playback calls [resolve] and stays completely agnostic of concrete source implementations.
  */
+
+/**
+ * Live health and circuit-breaker state for each audio source provider.
+ */
+data class SourceHealthStatus(
+    val providerId: String,
+    val displayName: String,
+    val state: String, // "Healthy", "Degraded", "Cooldown", "Idle"
+    val lastLatencyMs: Long = 0L,
+    val consecutiveFailures: Int = 0,
+    val cooldownUntilMs: Long = 0L,
+    val lastError: String? = null,
+)
+
+object SourceHealthTracker {
+    private const val COOLDOWN_THRESHOLD = 2
+    private const val COOLDOWN_MS = 60_000L
+
+    private val map = ConcurrentHashMap<String, SourceHealthStatus>()
+    private val _statuses = MutableStateFlow<Map<String, SourceHealthStatus>>(emptyMap())
+    val statuses: StateFlow<Map<String, SourceHealthStatus>> = _statuses.asStateFlow()
+
+    fun isInCooldown(providerId: String): Boolean {
+        val status = map[providerId] ?: return false
+        return status.cooldownUntilMs > System.currentTimeMillis()
+    }
+
+    fun recordSuccess(providerId: String, displayName: String, latencyMs: Long) {
+        map[providerId] = SourceHealthStatus(
+            providerId = providerId,
+            displayName = displayName,
+            state = "Healthy",
+            lastLatencyMs = latencyMs.coerceAtLeast(1L),
+            consecutiveFailures = 0,
+            cooldownUntilMs = 0L,
+            lastError = null,
+        )
+        _statuses.value = map.toMap()
+    }
+
+    fun recordFailure(providerId: String, displayName: String, latencyMs: Long, reason: String?) {
+        val prev = map[providerId]
+        val failures = (prev?.consecutiveFailures ?: 0) + 1
+        val now = System.currentTimeMillis()
+        val inCooldown = failures >= COOLDOWN_THRESHOLD
+        map[providerId] = SourceHealthStatus(
+            providerId = providerId,
+            displayName = displayName,
+            state = if (inCooldown) "Cooldown" else "Degraded",
+            lastLatencyMs = latencyMs.coerceAtLeast(1L),
+            consecutiveFailures = failures,
+            cooldownUntilMs = if (inCooldown) now + COOLDOWN_MS else 0L,
+            lastError = reason?.take(80),
+        )
+        _statuses.value = map.toMap()
+    }
+
+    fun resetAll() {
+        map.clear()
+        _statuses.value = emptyMap()
+    }
+}
+
 object AudioSourceResolverRegistry {
     private const val TAG = "AudioSourceRegistry"
     private const val PER_RESOLVER_TIMEOUT_MS = 7_500L
@@ -401,19 +467,30 @@ object AudioSourceResolverRegistry {
             .sortedByDescending { it.priority }
             .toList()
 
-        for (resolver in ordered) {
+        val eligible = ordered.filterNot { SourceHealthTracker.isInCooldown(it.id) }.ifEmpty { ordered }
+        for (resolver in eligible) {
+            val startMs = System.currentTimeMillis()
+            var timedOutOrErr: String? = null
             val hit = runCatching {
                 withTimeoutOrNull(PER_RESOLVER_TIMEOUT_MS) {
                     resolver.resolve(request)
+                } ?: run {
+                    if (resolver.id != LocalHiResSourceResolver.id) timedOutOrErr = "No match / timeout"
+                    null
                 }
             }.onFailure { err ->
+                timedOutOrErr = err.message ?: err.javaClass.simpleName
                 Log.w(TAG, "Resolver ${resolver.id} failed for ${request.cacheKey}: ${err.message}")
             }.getOrNull()
+            val elapsed = System.currentTimeMillis() - startMs
 
             if (hit != null) {
+                SourceHealthTracker.recordSuccess(resolver.id, resolver.displayName, elapsed)
                 cache[request.cacheKey] = hit
                 Log.i(TAG, "Pluggable source [${resolver.id}] matched '${request.title}' -> ${hit.stream.clientName}")
                 return hit
+            } else if (timedOutOrErr != null && elapsed >= PER_RESOLVER_TIMEOUT_MS - 250L) {
+                SourceHealthTracker.recordFailure(resolver.id, resolver.displayName, elapsed, "Timeout")
             }
         }
         return null

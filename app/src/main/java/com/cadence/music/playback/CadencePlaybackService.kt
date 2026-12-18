@@ -428,14 +428,34 @@ class CadencePlaybackService : MediaLibraryService() {
                     val codec = audioFmt.codecs?.takeIf { it.isNotBlank() }
                         ?: mime.substringAfter('/').uppercase().ifBlank { prev.codec }
                     val (_, normLabel) = computeNormalization()
+                    val finalSampleRate = if (audioFmt.sampleRate > 0) audioFmt.sampleRate else prev.sampleRateHz
+                    val finalBitDepth = if (bitDepth > 0) bitDepth else prev.bitDepth
+                    val finalChannels = if (audioFmt.channelCount > 0) audioFmt.channelCount else prev.channels
+                    val isLosslessFmt = codec.contains("FLAC", ignoreCase = true) ||
+                        codec.contains("ALAC", ignoreCase = true) ||
+                        codec.contains("WAV", ignoreCase = true) ||
+                        codec.contains("PCM", ignoreCase = true) ||
+                        mime.contains("flac", ignoreCase = true) ||
+                        mime.contains("alac", ignoreCase = true) ||
+                        mime.contains("wav", ignoreCase = true)
+                    val decodedPcmKbps = if (isLosslessFmt && finalSampleRate > 0 && finalBitDepth > 0) {
+                        ((finalSampleRate.toLong() * finalBitDepth.toLong() * finalChannels.coerceAtLeast(2).toLong()) / 1000L).toInt()
+                    } else {
+                        0
+                    }
+                    val reportedBitrateKbps = when {
+                        decodedPcmKbps > 0 -> decodedPcmKbps
+                        audioFmt.bitrate > 0 -> audioFmt.bitrate / 1000
+                        else -> prev.bitrateKbps
+                    }
                     CadencePlaybackBridge.publishAudioStats(
                         prev.copy(
                             codec = codec,
                             mimeType = mime,
-                            sampleRateHz = if (audioFmt.sampleRate > 0) audioFmt.sampleRate else prev.sampleRateHz,
-                            bitDepth = if (bitDepth > 0) bitDepth else prev.bitDepth,
-                            bitrateKbps = if (audioFmt.bitrate > 0) audioFmt.bitrate / 1000 else prev.bitrateKbps,
-                            channels = if (audioFmt.channelCount > 0) audioFmt.channelCount else prev.channels,
+                            sampleRateHz = finalSampleRate,
+                            bitDepth = finalBitDepth,
+                            bitrateKbps = reportedBitrateKbps,
+                            channels = finalChannels,
                             normalizationLabel = normLabel,
                         ),
                     )
@@ -715,31 +735,39 @@ class CadencePlaybackService : MediaLibraryService() {
             pluggableHit.stream
         } else streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: run {
-                val lossless = if (allowLossless && !seamlessFastStart && meta != null) {
+                val qobuzReady = qobuzAllowed && (preferredSource == "qobuz" || !SourceHealthTracker.isInCooldown(PROVIDER_QOBUZ))
+                val tidalReady = tidalAllowed && (preferredSource == "tidal" || !SourceHealthTracker.isInCooldown(PROVIDER_TIDAL))
+                val losslessStart = System.currentTimeMillis()
+                val lossless = if (allowLossless && !seamlessFastStart && meta != null && (qobuzReady || tidalReady)) {
                     kotlinx.coroutines.withTimeoutOrNull(12_000L) {
                         LosslessAudioResolver.resolve(
                             cacheKey = videoId,
                             title = meta.title,
                             artist = meta.artist,
                             durationMs = meta.durationMs,
-                            enableQobuz = qobuzAllowed,
-                            enableTidal = tidalAllowed,
+                            enableQobuz = qobuzReady,
+                            enableTidal = tidalReady,
                         )
                     }
                 } else {
                     null
                 }
+                val losslessElapsed = System.currentTimeMillis() - losslessStart
                 if (lossless != null) {
                     resolvedBitDepth = lossless.second.bitDepth ?: 16
                     resolvedSampleRate = lossless.second.sampleRateHz ?: 44_100
-                    resolvedProvider = if (lossless.first.clientName.startsWith("Qobuz", ignoreCase = true)) {
-                        PROVIDER_QOBUZ
-                    } else {
-                        PROVIDER_TIDAL
-                    }
+                    val isQobuz = lossless.first.clientName.startsWith("Qobuz", ignoreCase = true)
+                    resolvedProvider = if (isQobuz) PROVIDER_QOBUZ else PROVIDER_TIDAL
+                    SourceHealthTracker.recordSuccess(resolvedProvider, if (isQobuz) "Qobuz" else "Tidal", losslessElapsed)
                     lossless.first
                 } else {
-                    val saavn = if (useJioSaavn && meta != null) {
+                    if (allowLossless && !seamlessFastStart && meta != null && losslessElapsed >= 11_500L) {
+                        if (qobuzReady) SourceHealthTracker.recordFailure(PROVIDER_QOBUZ, "Qobuz", losslessElapsed, "Timeout")
+                        if (tidalReady) SourceHealthTracker.recordFailure(PROVIDER_TIDAL, "Tidal", losslessElapsed, "Timeout")
+                    }
+                    val saavnReady = useJioSaavn && (preferredSource == "jiosaavn" || !SourceHealthTracker.isInCooldown(PROVIDER_JIOSAAVN))
+                    val saavnStart = System.currentTimeMillis()
+                    val saavn = if (saavnReady && meta != null) {
                         JioSaavnResolver.resolve(
                             cacheKey = videoId,
                             title = meta.title,
@@ -751,10 +779,17 @@ class CadencePlaybackService : MediaLibraryService() {
                     }
                     if (saavn != null) {
                         resolvedProvider = PROVIDER_JIOSAAVN
+                        SourceHealthTracker.recordSuccess(PROVIDER_JIOSAAVN, "JioSaavn", System.currentTimeMillis() - saavnStart)
                         saavn
                     } else {
+                        val ytStart = System.currentTimeMillis()
                         resolvedProvider = PROVIDER_INNERTUBE
-                        InnerTube.resolveStream(videoId)
+                        InnerTube.resolveStream(videoId)?.also {
+                            SourceHealthTracker.recordSuccess(PROVIDER_INNERTUBE, "YouTube Music", System.currentTimeMillis() - ytStart)
+                        } ?: run {
+                            SourceHealthTracker.recordFailure(PROVIDER_INNERTUBE, "YouTube Music", System.currentTimeMillis() - ytStart, "Resolve failed")
+                            null
+                        }
                     }
                 }
             }?.also {

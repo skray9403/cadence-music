@@ -17,6 +17,7 @@ object CadenceFeaturePrefs {
     private const val KEY_SPATIAL_AUDIO = "spatial_audio_enabled"
     private const val KEY_VIDEO_MINI_PLAYER = "video_in_mini_player"
     private const val KEY_WAIT_FOR_BEST_SOURCE = "wait_for_best_source"
+    private const val KEY_PREFER_ONLINE_LOSSLESS = "prefer_online_lossless_over_downloads"
     private const val KEY_BLOCKED_ARTISTS = "blocked_artists"
     private const val KEY_HIDDEN_HOME_SHELVES = "hidden_home_shelves"
     private const val KEY_HOME_SHELF_ORDER = "home_shelf_order"
@@ -38,6 +39,9 @@ object CadenceFeaturePrefs {
 
     private val _waitForBestSource = MutableStateFlow(true)
     val waitForBestSource: StateFlow<Boolean> = _waitForBestSource.asStateFlow()
+
+    private val _preferOnlineLosslessOverDownloads = MutableStateFlow(false)
+    val preferOnlineLosslessOverDownloads: StateFlow<Boolean> = _preferOnlineLosslessOverDownloads.asStateFlow()
 
     private val _blockedArtists = MutableStateFlow<Set<String>>(emptySet())
     val blockedArtists: StateFlow<Set<String>> = _blockedArtists.asStateFlow()
@@ -80,6 +84,7 @@ object CadenceFeaturePrefs {
             _spatialAudioEnabled.value = sp.getBoolean(KEY_SPATIAL_AUDIO, false)
             _videoInMiniPlayer.value = sp.getBoolean(KEY_VIDEO_MINI_PLAYER, false)
             _waitForBestSource.value = sp.getBoolean(KEY_WAIT_FOR_BEST_SOURCE, true)
+            _preferOnlineLosslessOverDownloads.value = sp.getBoolean(KEY_PREFER_ONLINE_LOSSLESS, false)
             _blockedArtists.value = sp.getStringSet(KEY_BLOCKED_ARTISTS, emptySet())?.toSet().orEmpty()
             _hiddenHomeShelves.value = sp.getStringSet(KEY_HIDDEN_HOME_SHELVES, emptySet())?.toSet().orEmpty()
             _homeShelfOrder.value = sp.getString(KEY_HOME_SHELF_ORDER, "")
@@ -110,6 +115,7 @@ object CadenceFeaturePrefs {
     fun setSpatialAudio(context: Context, enabled: Boolean) = setBool(context, KEY_SPATIAL_AUDIO, _spatialAudioEnabled, enabled)
     fun setVideoInMiniPlayer(context: Context, enabled: Boolean) = setBool(context, KEY_VIDEO_MINI_PLAYER, _videoInMiniPlayer, enabled)
     fun setWaitForBestSource(context: Context, enabled: Boolean) = setBool(context, KEY_WAIT_FOR_BEST_SOURCE, _waitForBestSource, enabled)
+    fun setPreferOnlineLosslessOverDownloads(context: Context, enabled: Boolean) = setBool(context, KEY_PREFER_ONLINE_LOSSLESS, _preferOnlineLosslessOverDownloads, enabled)
     fun setYtHome(context: Context, enabled: Boolean) = setBool(context, KEY_YT_HOME, _ytHomeEnabled, enabled)
     fun setYtSearch(context: Context, enabled: Boolean) = setBool(context, KEY_YT_SEARCH, _ytSearchEnabled, enabled)
     fun setYtRadio(context: Context, enabled: Boolean) = setBool(context, KEY_YT_RADIO, _ytRadioEnabled, enabled)
