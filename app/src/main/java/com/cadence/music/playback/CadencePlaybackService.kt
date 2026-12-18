@@ -997,7 +997,7 @@ class CadencePlaybackService : MediaLibraryService() {
         private val scope: CoroutineScope,
         private val originalItem: MediaItem,
         private val videoId: String,
-        private val dataSourceFactoryProvider: (String?) -> DataSource.Factory,
+        private val dataSourceFactoryProvider: (StreamInfo) -> DataSource.Factory,
         private val resolveForVideoId: suspend (String) -> StreamInfo,
     ) : CompositeMediaSource<Int>() {
         @Volatile private var childSource: MediaSource? = null
