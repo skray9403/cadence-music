@@ -136,7 +136,9 @@ class CadencePlaybackService : MediaLibraryService() {
             context = this,
             scope = serviceScope,
             fallbackFactory = fallbackMediaSourceFactory,
-            dataSourceFactoryProvider = { ua -> buildDataSourceFactory(this, ua) },
+            dataSourceFactoryProvider = { stream ->
+                buildDataSourceFactory(this, stream.userAgent, ExternalStreamHeaders.forUrl(stream.url))
+            },
             resolveForVideoId = { videoId -> resolveStreamForVideoId(videoId) },
         )
 
@@ -606,13 +608,18 @@ class CadencePlaybackService : MediaLibraryService() {
     }
 
     @OptIn(UnstableApi::class)
-    private fun buildDataSourceFactory(context: Context, userAgent: String?): DataSource.Factory {
+    private fun buildDataSourceFactory(
+        context: Context,
+        userAgent: String?,
+        requestHeaders: Map<String, String> = emptyMap(),
+    ): DataSource.Factory {
         val httpFactory = DefaultHttpDataSource.Factory()
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)
             .apply {
                 if (!userAgent.isNullOrBlank()) setUserAgent(userAgent)
+                if (requestHeaders.isNotEmpty()) setDefaultRequestProperties(requestHeaders)
             }
         val capGb = CadencePlaybackBridge.smartCacheCapGb
         val cache = if (capGb > 0) getOrCreateAudioCache(context, capGb) else null
@@ -949,7 +956,7 @@ class CadencePlaybackService : MediaLibraryService() {
         private val context: Context,
         private val scope: CoroutineScope,
         private val fallbackFactory: MediaSource.Factory,
-        private val dataSourceFactoryProvider: (String?) -> DataSource.Factory,
+        private val dataSourceFactoryProvider: (StreamInfo) -> DataSource.Factory,
         private val resolveForVideoId: suspend (String) -> StreamInfo,
     ) : MediaSource.Factory {
         override fun setDrmSessionManagerProvider(
@@ -1009,7 +1016,7 @@ class CadencePlaybackService : MediaLibraryService() {
             resolveJob = scope.launch(Dispatchers.IO) {
                 try {
                     val stream = resolveForVideoId(videoId)
-                    val dataSourceFactory = dataSourceFactoryProvider(stream.userAgent)
+                    val dataSourceFactory = dataSourceFactoryProvider(stream)
                     val isDash = stream.mimeType.equals(MimeTypes.APPLICATION_MPD, ignoreCase = true) ||
                         stream.url.endsWith(".mpd", ignoreCase = true)
                     val providerTag = stream.clientName.substringBefore(' ').lowercase().ifBlank { "stream" }
