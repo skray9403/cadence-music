@@ -3290,10 +3290,17 @@ fun NowPlayingSheet(
         if (showAudioOutputSheet) {
             val dspState = CadenceDspStore.current()
             val sourceCodec = when {
+                liveStats.sourceLabel.contains("Muzo Data", ignoreCase = true) -> "Muzo Data"
+                liveStats.sourceLabel.contains("BitChord Add-on", ignoreCase = true) -> "BitChord add-on"
+                liveStats.sourceLabel.contains("Qobuz", ignoreCase = true) -> "Qobuz"
+                liveStats.sourceLabel.contains("Tidal", ignoreCase = true) -> "Tidal"
+                liveStats.sourceLabel.contains("JioSaavn", ignoreCase = true) -> "JioSaavn"
+                liveStats.sourceLabel.contains("Local Lossless", ignoreCase = true) -> "Local Lossless"
+                current.isAppleMusicTrack -> "Apple Music"
+                current.ytVideoId != null -> "YouTube Music"
                 liveStats.sourceLabel != "Idle" -> liveStats.sourceLabel
                 liveStats.bitrateKbps > 0 -> "${formatCodecName(liveStats.codec)} ${liveStats.bitrateKbps} kbps"
                 current.isLossless -> normalizeCodecLabel(current.codecLabel).ifBlank { "FLAC / Lossless" }
-                current.ytVideoId != null -> normalizeCodecLabel(current.codecLabel).ifBlank { "YouTube Audio" }
                 else -> normalizeCodecLabel(current.codecLabel).ifBlank { "AAC 256 kbps" }
             }
             val srStr = if (liveStats.sampleRateHz > 0) "${"%.1f".format(liveStats.sampleRateHz / 1000.0)} kHz" else "—"
