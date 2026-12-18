@@ -115,6 +115,8 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     init {
+        com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(application)
+        CadencePlaybackBridge.onShowToast = { msg -> showToast(msg) }
         val appCtx = application.applicationContext
         // Offload startup disk I/O off the main thread so cold start TTID/TTFD is unblocked
         viewModelScope.launch {
@@ -1921,7 +1923,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             }
             if (radioTracks.isNotEmpty()) {
                 val dedupSession = _uiState.value.preferences.dontRepeatSessionSongs
-                val baseFiltered = radioTracks.filter { it.ytVideoId != videoId }
+                val baseFiltered = radioTracks.filter {
+                    it.ytVideoId != videoId && !com.cadence.music.data.CadenceFeaturePrefs.isArtistBlocked(it.artist)
+                }
                 val noRepeats = if (dedupSession) {
                     baseFiltered.filterNot { (it.ytVideoId ?: "local:${it.id}") in sessionPlayedKeys }
                 } else {
@@ -1934,6 +1938,9 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
                         ytQueue = merged,
                         ytRecommendedTracks = filtered.take(18),
                     )
+                }
+                filtered.firstOrNull()?.let { nextUp ->
+                    CadencePlaybackBridge.onPreResolveNextTrack?.invoke(nextUp)
                 }
             }
         }

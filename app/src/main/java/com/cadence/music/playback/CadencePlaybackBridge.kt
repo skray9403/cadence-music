@@ -124,6 +124,8 @@ object CadencePlaybackBridge {
     @Volatile var onRefreshAvailableSources: (() -> Unit)? = null
     @Volatile var onSwitchCurrentTrackSource: ((String) -> Unit)? = null
     @Volatile var onEvictStreamCache: ((String) -> Unit)? = null
+    @Volatile var onPreResolveNextTrack: ((Track) -> Unit)? = null
+    @Volatile var onShowToast: ((String) -> Unit)? = null
 
     fun publishAvailableSources(sources: List<TrackSourceOption>, loading: Boolean) {
         _availableSources.value = sources

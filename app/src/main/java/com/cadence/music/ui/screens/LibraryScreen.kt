@@ -107,6 +107,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -538,13 +539,21 @@ fun LibraryScreen(
             AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
         }.toSet()
         val hideVideos = uiState.preferences.hideVideosFromHome
+        val blockedArtists by com.cadence.music.data.CadenceFeaturePrefs.blockedArtists.collectAsStateWithLifecycle()
+        val hiddenShelves by com.cadence.music.data.CadenceFeaturePrefs.hiddenHomeShelves.collectAsStateWithLifecycle()
+        val shelfOrder by com.cadence.music.data.CadenceFeaturePrefs.homeShelfOrder.collectAsStateWithLifecycle()
         val uniqueShelves = (uiState.appleHomeShelves + uiState.ytHomeShelves)
             .distinctBy { it.title.trim().lowercase() }
+            .filterNot { shelf -> shelf.title.trim().lowercase() in hiddenShelves }
             .filterNot { shelf ->
                 hideVideos && (
                     shelf.title.contains("video", ignoreCase = true) ||
                         shelf.title.contains("live performance", ignoreCase = true)
                     )
+            }
+            .sortedBy { shelf ->
+                val idx = shelfOrder.indexOf(shelf.title.trim().lowercase())
+                if (idx >= 0) idx else Int.MAX_VALUE
             }
             .map { shelf ->
                 val videoFiltered = if (hideVideos) {
@@ -557,7 +566,8 @@ fun LibraryScreen(
                     shelf.tracks
                 }
                 val filtered = videoFiltered.filterNot { track ->
-                    AppleMusicMatcher.cleanTitle(track.title).lowercase().trim() in recNormKeys
+                    AppleMusicMatcher.cleanTitle(track.title).lowercase().trim() in recNormKeys ||
+                        (blockedArtists.isNotEmpty() && com.cadence.music.data.CadenceFeaturePrefs.isArtistBlocked(track.artist))
                 }
                 shelf.copy(tracks = if (filtered.size >= 2) filtered else videoFiltered)
             }

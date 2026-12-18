@@ -1129,6 +1129,90 @@ fun SettingsScreen(
         }
         }
 
+        if (activePage == SettingsSubPage.APPEARANCE || matches("home", "shelves", "reorder", "hide", "apple", "layout")) {
+        item(key = "homeShelvesCustomizeCard") {
+            val shCtx = LocalContext.current
+            LaunchedEffect(Unit) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(shCtx) }
+            val hidden by com.cadence.music.data.CadenceFeaturePrefs.hiddenHomeShelves.collectAsStateWithLifecycle()
+            val order by com.cadence.music.data.CadenceFeaturePrefs.homeShelfOrder.collectAsStateWithLifecycle()
+            val allTitles = remember(uiState.appleHomeShelves, uiState.ytHomeShelves, order) {
+                val raw = (uiState.appleHomeShelves + uiState.ytHomeShelves)
+                    .map { it.title.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }
+                raw.sortedBy { t ->
+                    val idx = order.indexOf(t.lowercase())
+                    if (idx >= 0) idx else Int.MAX_VALUE
+                }
+            }
+            if (allTitles.isNotEmpty()) {
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Home shelves",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Reorder or hide Apple Music and YouTube Music shelves on Home",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        allTitles.forEachIndexed { idx, title ->
+                            val visible = title.lowercase() !in hidden
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (visible) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "↑",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (idx > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = idx > 0) {
+                                            com.cadence.music.data.CadenceFeaturePrefs.moveHomeShelf(shCtx, title, -1, allTitles)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                                Text(
+                                    text = "↓",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (idx < allTitles.lastIndex) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = idx < allTitles.lastIndex) {
+                                            com.cadence.music.data.CadenceFeaturePrefs.moveHomeShelf(shCtx, title, 1, allTitles)
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                )
+                                Switch(
+                                    checked = visible,
+                                    onCheckedChange = {
+                                        com.cadence.music.data.CadenceFeaturePrefs.toggleHomeShelf(shCtx, title)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        }
         if (activePage == SettingsSubPage.APPEARANCE || matches("theme", "dark", "light", "system", "amoled", "appearance")) {
         item(key = "themeModeCard") {
             Surface(
@@ -1692,6 +1776,55 @@ fun SettingsScreen(
         }
 
         }
+        if (activePage == SettingsSubPage.SOURCES || matches("lossless", "best", "source", "pre-resolve", "queue", "flac")) {
+        item(key = "waitForBestSourceCard") {
+            val waitCtx = LocalContext.current
+            LaunchedEffect(Unit) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(waitCtx) }
+            val waitBest by com.cadence.music.data.CadenceFeaturePrefs.waitForBestSource.collectAsStateWithLifecycle()
+            Surface(
+                color = settingsCardBg,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = waitBest,
+                            role = Role.Switch,
+                            onValueChange = { com.cadence.music.data.CadenceFeaturePrefs.setWaitForBestSource(waitCtx, it) },
+                        )
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Start lossless (wait for best source)",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Pre-resolves the next queued track and waits up to 12s for your best enabled source before starting",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = waitBest,
+                        onCheckedChange = null,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary,
+                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    )
+                }
+            }
+        }
+        }
         if (activePage == SettingsSubPage.SOURCES || matches("tidal", "qobuz", "lossless", "flac", "hires", "source")) {
         item(key = "losslessSourcesCard") {
             Surface(
@@ -2016,6 +2149,60 @@ fun SettingsScreen(
             }
         }
 
+        }
+        if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("blocked", "artist", "hide", "filter", "autoplay")) {
+        item(key = "blockedArtistsCard") {
+            val blkCtx = LocalContext.current
+            LaunchedEffect(Unit) { com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(blkCtx) }
+            val blocked by com.cadence.music.data.CadenceFeaturePrefs.blockedArtists.collectAsStateWithLifecycle()
+            Surface(
+                color = settingsCardBg,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text(
+                        text = "Blocked artists",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (blocked.isEmpty()) {
+                        Text(
+                            text = "No blocked artists. Block an artist from Track Info to hide them from Home mixes and Autoplay.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        blocked.sorted().forEach { artistKey ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = artistKey.replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "Unblock",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { com.cadence.music.data.CadenceFeaturePrefs.unblockArtist(blkCtx, artistKey) }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
         }
         if (activePage == SettingsSubPage.QUEUE_LYRICS || matches("queue", "history", "swipe", "shuffle", "repeat", "session", "lyrics", "style", "status bar", "video", "home", "balance")) {
         item(key = "lyricsStyleGroup") {

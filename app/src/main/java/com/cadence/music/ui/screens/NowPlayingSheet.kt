@@ -3717,12 +3717,17 @@ fun NowPlayingSheet(
                                 }
                             }
                         }
+                        val trackInfoCtx = LocalContext.current
+                        val trackInfoScope = rememberCoroutineScope()
+                        val blockedArtistsNow by com.cadence.music.data.CadenceFeaturePrefs.blockedArtists.collectAsStateWithLifecycle()
+                        val isArtistBlockedNow = blockedArtistsNow.isNotEmpty() &&
+                            com.cadence.music.data.CadenceFeaturePrefs.isArtistBlocked(current.artist)
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             MoreSheetRow(
                                 icon = Icons.Rounded.Person,
                                 title = "Go to artist",
                                 subtitle = current.artist,
-                                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+                                shape = m3eSegmentedItemShape(index = 0, count = 4),
                                 onClick = {
                                     showTrackInfoSheet = false
                                     onGoToArtist(current)
@@ -3732,10 +3737,62 @@ fun NowPlayingSheet(
                                 icon = Icons.Rounded.Album,
                                 title = "Go to album",
                                 subtitle = current.album.ifBlank { "Open album" },
-                                shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+                                shape = m3eSegmentedItemShape(index = 1, count = 4),
                                 onClick = {
                                     showTrackInfoSheet = false
                                     onGoToAlbum(current)
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Download,
+                                title = "Save cover art",
+                                subtitle = "Save high-res artwork to Pictures/Cadence",
+                                shape = m3eSegmentedItemShape(index = 2, count = 4),
+                                onClick = {
+                                    showTrackInfoSheet = false
+                                    val url = current.artUri?.takeIf { it.startsWith("http") }
+                                    if (url == null) {
+                                        com.cadence.music.playback.CadencePlaybackBridge.onShowToast?.invoke("No remote cover art to save")
+                                    } else {
+                                        trackInfoScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                                            val saved = runCatching {
+                                                val bytes = java.net.URL(url).openStream().use { it.readBytes() }
+                                                val safeName = current.title.replace(Regex("[^A-Za-z0-9._ -]"), "_").take(48).ifBlank { "cover" }
+                                                val values = android.content.ContentValues().apply {
+                                                    put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, "${safeName}.jpg")
+                                                    put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+                                                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                                        put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Cadence")
+                                                    }
+                                                }
+                                                val resolver = trackInfoCtx.contentResolver
+                                                val uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                                                    ?: error("Insert failed")
+                                                resolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Stream failed")
+                                                true
+                                            }.getOrDefault(false)
+                                            com.cadence.music.playback.CadencePlaybackBridge.onShowToast?.invoke(
+                                                if (saved) "Cover art saved to Pictures/Cadence" else "Couldn't save cover art"
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            MoreSheetRow(
+                                icon = Icons.Rounded.Close,
+                                title = if (isArtistBlockedNow) "Unblock artist" else "Block artist",
+                                subtitle = if (isArtistBlockedNow) "Allow ${current.artist} in Home & Autoplay" else "Hide ${current.artist} from Home & Autoplay",
+                                shape = m3eSegmentedItemShape(index = 3, count = 4),
+                                onClick = {
+                                    showTrackInfoSheet = false
+                                    if (isArtistBlockedNow) {
+                                        val key = com.cadence.music.data.CadenceFeaturePrefs.normalizeArtistKey(current.artist)
+                                        com.cadence.music.data.CadenceFeaturePrefs.unblockArtist(trackInfoCtx, key)
+                                        com.cadence.music.playback.CadencePlaybackBridge.onShowToast?.invoke("Unblocked ${current.artist}")
+                                    } else {
+                                        com.cadence.music.data.CadenceFeaturePrefs.blockArtist(trackInfoCtx, current.artist)
+                                        com.cadence.music.playback.CadencePlaybackBridge.onShowToast?.invoke("Blocked ${current.artist} from mixes")
+                                    }
                                 },
                             )
                         }

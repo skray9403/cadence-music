@@ -101,6 +101,8 @@ class CadencePlaybackService : MediaLibraryService() {
     private var appleSessionPlayer: AppleMusicSessionPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
+    private var preResolveJob: kotlinx.coroutines.Job? = null
+    @Volatile private var lastPreResolvedVideoId: String? = null
 
     // Automatic error fallback ladder state (Qobuz -> Tidal -> JioSaavn -> InnerTube)
     private val failedProvidersByVideoId = ConcurrentHashMap<String, MutableSet<String>>()
@@ -118,7 +120,9 @@ class CadencePlaybackService : MediaLibraryService() {
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
+        com.cadence.music.data.CadenceFeaturePrefs.ensureLoaded(this)
         OutputMediumAnalyzer.start(this)
+        CadencePlaybackBridge.onPreResolveNextTrack = { track -> preResolveNextTrack(track) }
         CadencePlaybackBridge.onEvictStreamCache = { vid ->
             streamCache.keys.removeIf { it.endsWith(":$vid") }
         }
@@ -670,7 +674,9 @@ class CadencePlaybackService : MediaLibraryService() {
         val meta = CadencePlaybackBridge.trackMetadataByVideoId[videoId]
             ?: CadencePlaybackBridge.snapshot.value.track?.takeIf { it.ytVideoId == videoId }
 
-        val seamlessFastStart = preferredSource == null &&
+        val waitForBest = com.cadence.music.data.CadenceFeaturePrefs.waitForBestSource.value
+        val seamlessFastStart = !waitForBest &&
+            preferredSource == null &&
             allowLossless &&
             CadencePlaybackBridge.seamlessQualityUpgrade &&
             !CadencePlaybackBridge.isBitPerfectUsbActive &&
@@ -710,14 +716,16 @@ class CadencePlaybackService : MediaLibraryService() {
         } else streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: run {
                 val lossless = if (allowLossless && !seamlessFastStart && meta != null) {
-                    LosslessAudioResolver.resolve(
-                        cacheKey = videoId,
-                        title = meta.title,
-                        artist = meta.artist,
-                        durationMs = meta.durationMs,
-                        enableQobuz = qobuzAllowed,
-                        enableTidal = tidalAllowed,
-                    )
+                    kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                        LosslessAudioResolver.resolve(
+                            cacheKey = videoId,
+                            title = meta.title,
+                            artist = meta.artist,
+                            durationMs = meta.durationMs,
+                            enableQobuz = qobuzAllowed,
+                            enableTidal = tidalAllowed,
+                        )
+                    }
                 } else {
                     null
                 }
@@ -1200,6 +1208,8 @@ class CadencePlaybackService : MediaLibraryService() {
         CadencePlaybackBridge.onApplyNormalization = null
         CadencePlaybackBridge.onSetSleepFadeMultiplier = null
         CadencePlaybackBridge.onSmoothPlayPause = null
+        CadencePlaybackBridge.onPreResolveNextTrack = null
+        preResolveJob?.cancel()
         exoPlayer?.release()
         exoPlayer = null
         standbyExoPlayer?.release()
@@ -1347,5 +1357,20 @@ class CadencePlaybackService : MediaLibraryService() {
         }
 
         fun ytPlaceholderUri(videoId: String): String = "https://$YT_PLACEHOLDER_HOST/watch?v=$videoId"
+    }
+
+    private fun preResolveNextTrack(track: Track) {
+        if (!com.cadence.music.data.CadenceFeaturePrefs.waitForBestSource.value) return
+        val vid = track.ytVideoId?.takeIf { it.isNotBlank() } ?: return
+        if (vid == lastPreResolvedVideoId) return
+        lastPreResolvedVideoId = vid
+        CadencePlaybackBridge.trackMetadataByVideoId[vid] = track
+        preResolveJob?.cancel()
+        preResolveJob = serviceScope.launch(Dispatchers.IO) {
+            runCatching {
+                resolveStreamForVideoId(vid)
+                Log.i(TAG, "Pre-resolved next track $vid (${track.title})")
+            }
+        }
     }
 }
