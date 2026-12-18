@@ -180,7 +180,7 @@ object AudioSourceModulePrefs {
     fun saveMuzoApiKey(context: Context, apiKey: String) {
         ensureLoaded(context)
         muzoApiKey = apiKey.trim()
-        LosslessStore.write(KEY_MUZO_API_KEY, muzoApiKey.ifBlank { null })
+        LosslessStore.write(KEY_MUZO_API_KEY, muzoApiKey.takeIf { it.isNotBlank() })
         AudioSourceResolverRegistry.clearCache()
     }
 
@@ -192,7 +192,7 @@ object AudioSourceModulePrefs {
             .distinct()
             .take(8)
             .joinToString("\n")
-        LosslessStore.write(KEY_BITCHORD_ADDON_URLS, bitChordAddonUrls.ifBlank { null })
+        LosslessStore.write(KEY_BITCHORD_ADDON_URLS, bitChordAddonUrls.takeIf { it.isNotBlank() })
         AudioSourceResolverRegistry.clearCache()
     }
 
