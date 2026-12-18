@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: [ "main", "exp/m3-expressive-color", "feat/laya-ports" ]
+    branches: [ "main", "exp/m3-expressive-color", "feat/laya-ports", "feat/cadence-lossless-sources" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
