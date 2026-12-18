@@ -18,7 +18,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -39,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AppleMusicDirectConnectPanel(
     manager: AppleMusicDirectSessionManager,
@@ -58,7 +63,12 @@ internal fun AppleMusicDirectConnectPanel(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text("Apple Music · Direct")
+        Text(
+            "Apple Music · Direct",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
         Text(
             "No Apple Developer account, private signing key, Wrapper or Docker server. Cadence reads the media-user-token from your Apple Music web session.",
             style = MaterialTheme.typography.bodyMedium,
@@ -81,8 +91,11 @@ internal fun AppleMusicDirectConnectPanel(
 
             AppleMusicDirectState.Connecting,
             AppleMusicDirectState.Authorizing -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    CircularProgressIndicator()
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    LoadingIndicator(modifier = Modifier.size(28.dp))
                     Text(
                         if (connection == AppleMusicDirectState.Connecting) {
                             "Validating Apple Music web session…"

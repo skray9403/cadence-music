@@ -7,7 +7,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,17 +52,13 @@ fun ArtworkThumb(
     showHairlineBorder: Boolean = false
 ) {
     val neutralSurface = Color(0xFF1D1D22)
-    val borderMod = if (showHairlineBorder) {
-        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.14f), shape)
-    } else {
-        Modifier
-    }
+    @Suppress("UNUSED_VARIABLE")
+    val ignoredHairline = showHairlineBorder
 
     Box(
         modifier = modifier
             .clip(shape)
-            .background(neutralSurface)
-            .then(borderMod),
+            .background(neutralSurface),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         if (artUri.isNullOrBlank()) {

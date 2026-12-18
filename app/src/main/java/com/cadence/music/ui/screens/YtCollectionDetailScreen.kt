@@ -5,7 +5,6 @@ import android.content.Intent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -251,7 +250,7 @@ fun YtCollectionDetailScreen(
                             )
                         }
                         val metaLine = detail.meta?.takeIf { it.isNotBlank() }
-                            ?: if (detail.tracks.isNotEmpty() && !isArtist) "${detail.tracks.size} songs" else null
+                            ?: if (detail.tracks.isNotEmpty() && !isArtist) "${detail.tracks.size} ${if (detail.tracks.size == 1) "song" else "songs"}" else null
                         if (!metaLine.isNullOrBlank() && !isArtist) {
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -804,17 +803,12 @@ fun YtCollectionDetailScreen(
                         )
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f))
+                    val songWord = if (detail.tracks.size == 1) "top song" else "top songs"
+                    val releaseWord = if (detail.albums.size == 1) "release" else "releases"
                     Text(
-                        text = "${detail.tracks.size} top songs · ${detail.albums.size} releases",
+                        text = "${detail.tracks.size} $songWord · ${detail.albums.size} $releaseWord",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "High-resolution artwork and metadata matched automatically.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(16.dp))
                 }

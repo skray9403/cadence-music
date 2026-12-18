@@ -114,9 +114,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val PearChromeBg = Color(0xFF1C1C1E)
-private val PearLensBg = Color(0xFF2E2E32)
-
 private val BarHeight = 58.dp
 private val ChromeGap = 10.dp
 private val ChromeMargin = 16.dp

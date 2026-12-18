@@ -37,7 +37,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,9 +67,6 @@ import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
 import kotlin.math.roundToInt
 
-private val SettingsCardBg = Color(0xFF16161A)
-private val ActiveGreen = Color(0xFF30D158)
-
 @Composable
 fun SettingsScreen(
     uiState: PlayerUiState,
@@ -90,6 +90,7 @@ fun SettingsScreen(
     onSaveAppleMusicToken: (String) -> Unit = {},
 ) {
     val prefs = uiState.preferences
+    val activeGreen = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) Color(0xFF1B7F37) else Color(0xFF34D368)
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
 
     if (showLoginDialog) {
@@ -135,22 +136,16 @@ fun SettingsScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
                 }
-                Column {
-                    Text(
-                        text = "Settings",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Text(
+                    text = "Settings",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
 
-        // YouTube Music Account
+        // Accounts
+        item(key = "accountsHeader") { Text(text = "Accounts", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp)) }
         item(key = "ytAccount") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
@@ -233,7 +228,7 @@ fun SettingsScreen(
                             onClick = { showLoginDialog = true },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth(),
@@ -261,6 +256,7 @@ fun SettingsScreen(
             }
         }
 
+        item(key = "appearanceHeader") { Text(text = "Appearance", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp)) }
         item(key = "themeModeCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -268,38 +264,29 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(
-                        text = "Appearance",
+                        text = "Theme",
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        AppThemeMode.entries.forEach { mode ->
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        AppThemeMode.entries.forEachIndexed { index, mode ->
                             val selected = prefs.themeMode == mode
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    )
-                                    .tactilePress(pressedScale = 0.97f).clickable { onSelectThemeMode(mode) }
-                                    .padding(vertical = 10.dp, horizontal = 4.dp),
-                                contentAlignment = Alignment.Center,
+                            SegmentedButton(
+                                selected = selected,
+                                onClick = { onSelectThemeMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = AppThemeMode.entries.size,
+                                ),
+                                icon = {},
                             ) {
                                 Text(
                                     text = mode.label,
                                     style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -347,12 +334,6 @@ fun SettingsScreen(
                     Switch(
                         checked = prefs.breathingBackdropEnabled,
                         onCheckedChange = onToggleBreathingBackdrop,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary,
-                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
                     )
                 }
             }
@@ -396,19 +377,14 @@ fun SettingsScreen(
                     Switch(
                         checked = prefs.appleMusicCrossMatch,
                         onCheckedChange = onToggleAppleMusicCrossMatch,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                            checkedTrackColor = MaterialTheme.colorScheme.primary,
-                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        ),
                     )
                 }
             }
             }
         }
 
-        // Cadence DSP Engine (64-bit Biquad, ISO 226, BS2B, Clarity & AutoEQ)
+        // Audio & DSP
+        item(key = "audioHeader") { Text(text = "Audio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp)) }
         item(key = "dspRack") {
             DspRackCard(
                 config = dspConfig,
@@ -459,7 +435,7 @@ fun SettingsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Usb,
                                 contentDescription = null,
-                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) activeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp),
                             )
                             Spacer(Modifier.width(12.dp))
@@ -472,7 +448,7 @@ fun SettingsScreen(
                                 Text(
                                     text = statusLine,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) ActiveGreen else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (usb.isBitPerfectActive || usb.uacExclusiveClaimed) activeGreen else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -480,12 +456,6 @@ fun SettingsScreen(
                         Switch(
                             checked = prefs.usbDirectAudio,
                             onCheckedChange = onToggleUsbDirectAudio,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary,
-                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            ),
                         )
                     }
                     if (usb.uacDeviceDetected && !usb.uacExclusiveClaimed && prefs.usbDirectAudio) {
@@ -506,7 +476,8 @@ fun SettingsScreen(
         }
 
 
-        // Playback Engine: Gapless, Crossfade (0-12s), Clean Studio Guard, Smart Offline Cache
+        // Playback Engine
+        item(key = "playbackHeader") { Text(text = "Playback", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp)) }
         item(key = "playbackEngineCard") {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -514,11 +485,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Text(
-                        text = "Playback & Smart Cache",
+                        text = "Playback & smart cache",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -555,19 +526,19 @@ fun SettingsScreen(
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Offline cache limit", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Off", 2 to "2 GB", 5 to "5 GB").forEach { (gb, label) ->
-                                val active = prefs.smartCacheCapGb == gb
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
-                                        .tactilePress(pressedScale = 0.97f).clickable { onSelectSmartCacheCapGb(gb) }
-                                        .padding(vertical = 10.dp),
-                                    contentAlignment = Alignment.Center,
+                        val cacheOptions = listOf(0 to "Off", 2 to "2 GB", 5 to "5 GB")
+                        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                            cacheOptions.forEachIndexed { index, (gb, label) ->
+                                SegmentedButton(
+                                    selected = prefs.smartCacheCapGb == gb,
+                                    onClick = { onSelectSmartCacheCapGb(gb) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = index,
+                                        count = cacheOptions.size,
+                                    ),
+                                    icon = {},
                                 ) {
-                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
+                                    Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                                 }
                             }
                         }
@@ -576,7 +547,8 @@ fun SettingsScreen(
             }
         }
 
-        // Playlist URL Importer (Spotify / Apple Music / YouTube Music)
+        // Playlist URL Importer
+        item(key = "importHeader") { Text(text = "Import", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 6.dp, top = 4.dp, bottom = 2.dp)) }
         item(key = "playlistImportCard") {
             var importUrl by rememberSaveable { mutableStateOf("") }
             Surface(
@@ -585,11 +557,11 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        text = "Import Playlist by URL",
+                        text = "Import playlist by URL",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface,

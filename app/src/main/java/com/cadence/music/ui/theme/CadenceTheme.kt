@@ -108,16 +108,6 @@ val CadenceTypography = Typography(
     labelSmall = TextStyle(fontSize = 10.5.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.35.sp, fontFeatureSettings = "tnum"),
 )
 
-private val CadenceExpressiveAmoledColorScheme: ColorScheme = CadenceExpressiveDarkColorScheme.copy(
-    background = Color(0xFF000000),
-    surface = Color(0xFF000000),
-    surfaceContainerLowest = Color(0xFF000000),
-    surfaceContainerLow = Color(0xFF0E0E12),
-    surfaceContainer = Color(0xFF141418),
-    surfaceContainerHigh = Color(0xFF1C1C22),
-    surfaceContainerHighest = Color(0xFF26262E),
-)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CadenceTheme(
@@ -163,16 +153,21 @@ fun CadenceTheme(
         if (isDark) lerp(accentSeed, Color(0xFF22222A), 0.72f) else lerp(accentSeed, Color.White, 0.84f)
     } else baseScheme.secondaryContainer
 
-    val finalScheme = remember(baseScheme, accentSeed, targetPrimary, targetPrimaryContainer, targetSecondaryContainer) {
+    val targetSecondary = if (accentSeed != null) {
+        lerp(targetPrimary, baseScheme.secondary, 0.45f)
+    } else baseScheme.secondary
+
+    val finalScheme = remember(baseScheme, accentSeed, targetPrimary, targetSecondary, targetPrimaryContainer, targetSecondaryContainer) {
         if (accentSeed != null) {
             baseScheme.copy(
                 primary = targetPrimary,
-                onPrimary = if (targetPrimary.luminance() > 0.36f) Color(0xFF141418) else Color.White,
+                onPrimary = bestContrastOn(targetPrimary),
                 primaryContainer = targetPrimaryContainer,
-                onPrimaryContainer = if (targetPrimaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
-                secondary = targetPrimary,
+                onPrimaryContainer = bestContrastOn(targetPrimaryContainer),
+                secondary = targetSecondary,
+                onSecondary = bestContrastOn(targetSecondary),
                 secondaryContainer = targetSecondaryContainer,
-                onSecondaryContainer = if (targetSecondaryContainer.luminance() > 0.38f) Color(0xFF141418) else Color.White,
+                onSecondaryContainer = bestContrastOn(targetSecondaryContainer),
             )
         } else baseScheme
     }
@@ -186,4 +181,16 @@ fun CadenceTheme(
             content = content,
         )
     }
+}
+
+private fun wcagContrastRatio(a: Color, b: Color): Float {
+    val l1 = maxOf(a.luminance(), b.luminance())
+    val l2 = minOf(a.luminance(), b.luminance())
+    return (l1 + 0.05f) / (l2 + 0.05f)
+}
+
+private fun bestContrastOn(background: Color): Color {
+    val darkInk = Color(0xFF141418)
+    val lightInk = Color.White
+    return if (wcagContrastRatio(darkInk, background) >= wcagContrastRatio(lightInk, background)) darkInk else lightInk
 }

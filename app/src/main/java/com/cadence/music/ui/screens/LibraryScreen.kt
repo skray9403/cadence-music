@@ -11,7 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -371,7 +370,7 @@ fun LibraryScreen(
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            text = playlist.trackCount?.let { "$it songs" } ?: "Playlist",
+                                            text = playlist.trackCount?.let { "$it ${if (it == 1) "song" else "songs"}" } ?: "Playlist",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -420,7 +419,7 @@ fun LibraryScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "${uiState.appleMusicPlaylistTracks.size} tracks",
+                                text = "${uiState.appleMusicPlaylistTracks.size} ${if (uiState.appleMusicPlaylistTracks.size == 1) "track" else "tracks"}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -901,7 +900,7 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${filteredTracks.size} songs",
+                    text = "${filteredTracks.size} ${if (filteredTracks.size == 1) "song" else "songs"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

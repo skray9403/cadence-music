@@ -870,8 +870,8 @@ fun NowPlayingSheet(
                 ModalBottomSheet(
                     onDismissRequest = { showSignalPathSheet = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = Color(0xFF1C1C22),
-                    contentColor = Color.White,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
                     val onAlbumAccent = if (albumAccent.luminance() > 0.36f) Color(0xFF141418) else Color.White
@@ -885,26 +885,26 @@ fun NowPlayingSheet(
                     ) {
                         Text(
                             text = "Audio effects & signal path",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(18.dp))
-                                .background(Color.White.copy(alpha = 0.07f))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Source · $sourceCodec", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.90f))
+                            Text("Source · $sourceCodec", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text(
                                 "Audio effects · ${if (dspState.enabled) "Active (Bass ${"%.1f".format(dspState.bassDb)} dB · Treble ${"%.1f".format(dspState.trebleDb)} dB)" else "Off"}",
-                                fontSize = 13.5.sp,
-                                color = Color.White.copy(alpha = 0.84f),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text("Output · $outputRoute", fontSize = 13.5.sp, color = Color.White.copy(alpha = 0.84f))
+                            Text("Output · $outputRoute", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        Text("Quick preset", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Color.White)
+                        Text("Quick preset", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             listOf("Flat", "Warm bass", "Clarity & air", "Late night").forEach { preset ->
                                 val selected = when (preset) {
@@ -918,7 +918,7 @@ fun NowPlayingSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(if (selected) albumAccent else Color.White.copy(alpha = 0.10f))
+                                        .background(if (selected) albumAccent else MaterialTheme.colorScheme.surfaceContainerHighest)
                                         .clickable {
                                             val nextCfg = when (preset) {
                                                 "Warm bass" -> dspState.copy(enabled = true, bassDb = 2.5f, trebleDb = -1.0f, clarityEnabled = false)
@@ -929,14 +929,13 @@ fun NowPlayingSheet(
                                             CadenceDspStore.update(nextCfg)
                                             showSignalPathSheet = false
                                         }
-                                        .padding(vertical = 10.dp),
+                                        .padding(vertical = 12.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
                                         preset,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) onAlbumAccent else Color.White,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) onAlbumAccent else MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                     )
                                 }
@@ -950,12 +949,12 @@ fun NowPlayingSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                     .clickable { showSignalPathSheet = false }
                                     .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("Close", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("Close", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
                             }
                             Box(
                                 modifier = Modifier
@@ -969,7 +968,7 @@ fun NowPlayingSheet(
                                     .padding(vertical = 12.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("Output switcher", color = onAlbumAccent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                                Text("Output switcher", style = MaterialTheme.typography.labelLarge, color = onAlbumAccent)
                             }
                         }
                     }
@@ -981,7 +980,7 @@ fun NowPlayingSheet(
                 ModalBottomSheet(
                     onDismissRequest = { showNectarLinkSheet = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = Color(0xFF1C1C22),
+                    containerColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = Color.White,
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
@@ -1016,7 +1015,7 @@ fun NowPlayingSheet(
                 ModalBottomSheet(
                     onDismissRequest = { showQueueSheet = false },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = Color(0xFF1C1C22),
+                    containerColor = if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) MaterialTheme.colorScheme.inverseSurface else MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = Color.White,
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 ) {
@@ -1050,9 +1049,9 @@ fun NowPlayingSheet(
             if (showSleepSpeedDialog) {
                 AlertDialog(
                     onDismissRequest = { showSleepSpeedDialog = false },
-                    containerColor = Color(0xFF211F26),
-                    titleContentColor = Color.White,
-                    textContentColor = Color.White.copy(alpha = 0.85f),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    textContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     title = { Text("Sleep timer & speed", fontWeight = FontWeight.Bold) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1061,9 +1060,8 @@ fun NowPlayingSheet(
                                     "Sleep timer · ${formatMs(uiState.sleepTimerRemainingMs)} left"
                                 else
                                     "Sleep timer · ${uiState.sleepTimerMode}",
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.sp,
-                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 listOf("Off", "15m", "30m", "End of track").forEach { opt ->
@@ -1072,17 +1070,22 @@ fun NowPlayingSheet(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                            .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                                             .clickable { onSetSleepTimer(opt) }
-                                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                                            .padding(vertical = 10.dp, horizontal = 4.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text(if (opt == "End of track") "Track" else opt, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+                                        Text(
+                                            if (opt == "End of track") "Track" else opt,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                        )
                                     }
                                 }
                             }
-                            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
-                            Text("Playback Speed · ${"%.1fx".format(uiState.playbackSpeed)}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Color.White)
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Text("Playback speed · ${"%.1fx".format(uiState.playbackSpeed)}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 listOf(0.75f, 1.0f, 1.25f, 1.5f).forEach { spd ->
                                     val active = abs(uiState.playbackSpeed - spd) < 0.04f
@@ -1090,12 +1093,16 @@ fun NowPlayingSheet(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(if (active) topColor.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.10f))
+                                            .background(if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest)
                                             .clickable { onSetSpeedPitch(spd, uiState.playbackPitch) }
-                                            .padding(vertical = 8.dp),
+                                            .padding(vertical = 10.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Text("${spd}x", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                                        Text(
+                                            "${spd}x",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                        )
                                     }
                                 }
                             }
@@ -1103,7 +1110,7 @@ fun NowPlayingSheet(
                     },
                     confirmButton = {
                         TextButton(onClick = { showSleepSpeedDialog = false }) {
-                            Text("Done", color = Color(0xFFD0BCFF))
+                            Text("Done", color = MaterialTheme.colorScheme.primary)
                         }
                     },
                 )
@@ -1209,7 +1216,7 @@ private fun LyricsSourcePillRow(
                     Box(
                         Modifier
                             .clip(CircleShape)
-                            .background(Color(0xFFFF453A).copy(alpha = 0.3f))
+                            .background(MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
                             .clickable(onClick = onReset)
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
@@ -1233,23 +1240,23 @@ private fun LyricsLineEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Color(0xFF1C1C1E),
-        titleContentColor = Color.White,
-        textContentColor = Color.White,
-        title = { Text("Edit Lyric Line", fontWeight = FontWeight.Bold) },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        titleContentColor = MaterialTheme.colorScheme.onSurface,
+        textContentColor = MaterialTheme.colorScheme.onSurface,
+        title = { Text("Edit lyric line", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF2C2C2E))
+                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .padding(12.dp),
                 ) {
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color.White),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -1262,23 +1269,23 @@ private fun LyricsLineEditorDialog(
                     Text(
                         "Time: ${formatMs((line.startMs + deltaMs).coerceAtLeast(0L))}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
                             Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF2C2C2E))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable { deltaMs -= 250L }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("-250ms", style = MaterialTheme.typography.labelSmall, color = Color.White) }
+                        ) { Text("-250ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface) }
                         Box(
                             Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF2C2C2E))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                                 .clickable { deltaMs += 250L }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("+250ms", style = MaterialTheme.typography.labelSmall, color = Color.White) }
+                        ) { Text("+250ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurface) }
                     }
                 }
                 Row(
@@ -1300,7 +1307,7 @@ private fun LyricsLineEditorDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Color.White.copy(alpha = 0.7f))
+                Text("Cancel", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
     )
@@ -2570,6 +2577,14 @@ private fun QueuePanel(
             color = Dim,
         )
         Spacer(Modifier.height(8.dp))
+        val keyedUpNext = remember(upNext) {
+            val seen = HashMap<Long, Int>()
+            upNext.map { t ->
+                val occurrence = (seen[t.id] ?: 0) + 1
+                seen[t.id] = occurrence
+                "${t.id}#$occurrence" to t
+            }
+        }
         LazyColumn(
             Modifier
                 .fillMaxWidth()
@@ -2577,7 +2592,7 @@ private fun QueuePanel(
                 .fadingEdges(),
             contentPadding = PaddingValues(bottom = 12.dp),
         ) {
-            itemsIndexed(upNext, key = { idx, t -> "$idx-${t.id}" }) { idx, track ->
+            itemsIndexed(keyedUpNext, key = { _, pair -> pair.first }) { idx, (_, track) ->
                 val haptic = LocalHapticFeedback.current
                 val density = LocalDensity.current
                 val dismissState = rememberSwipeToDismissBoxState(
@@ -2598,7 +2613,7 @@ private fun QueuePanel(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSwiping) Color(0xFFD93848).copy(alpha = 0.85f) else Color.Transparent)
+                                .background(if (isSwiping) MaterialTheme.colorScheme.error.copy(alpha = 0.85f) else Color.Transparent)
                                 .padding(horizontal = 20.dp),
                             contentAlignment = Alignment.CenterEnd,
                         ) {

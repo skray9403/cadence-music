@@ -26,7 +26,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.DownloadForOffline
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -64,8 +68,6 @@ import com.cadence.music.model.YtCollection
 import com.cadence.music.ui.components.ArtworkThumb
 import com.cadence.music.ui.theme.m3eSegmentedItemShape
 import com.cadence.music.ui.theme.tactilePress
-
-private val SearchChipBg = Color(0xFF1C1C1E)
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -125,11 +127,7 @@ fun SearchScreen(
         item(key = "header") {
             Text(
                 "Search",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 34.sp,
-                    letterSpacing = (-0.8).sp,
-                ),
+                style = MaterialTheme.typography.displaySmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
@@ -141,7 +139,7 @@ fun SearchScreen(
                     contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(quickQueries) { chip ->
+                    items(quickQueries, key = { "quick-$it" }) { chip ->
                         SuggestionChip(
                             onClick = { onQueryChange(chip) },
                             label = {
@@ -179,11 +177,7 @@ fun SearchScreen(
                 item(key = "yt-picks-title") {
                     Text(
                         "Picks",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp,
-                            letterSpacing = (-0.4).sp,
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                     )
@@ -210,28 +204,21 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
+                    val scopes = listOf("Catalog", "Your library")
+                    SingleChoiceSegmentedButtonRow(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        listOf("Catalog", "Your library").forEachIndexed { idx, label ->
-                            val selected = searchScope == idx
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                    )
-                                    .tactilePress(pressedScale = 0.96f).clickable { searchScope = idx }
-                                    .padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
+                        scopes.forEachIndexed { idx, label ->
+                            SegmentedButton(
+                                selected = searchScope == idx,
+                                onClick = { searchScope = idx },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = scopes.size),
+                                icon = {},
                             ) {
                                 Text(
                                     text = label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
                                 )
                             }
                         }
@@ -242,25 +229,25 @@ fun SearchScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val cats = listOf("All", "Artists", "Albums", "Playlists", "Songs")
-                            itemsIndexed(cats) { idx, label ->
+                            itemsIndexed(cats, key = { _, label -> "cat-$label" }) { idx, label ->
                                 val selected = searchCategory == idx
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(
-                                            if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { searchCategory = idx },
+                                    label = {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
                                         )
-                                        .tactilePress(pressedScale = 0.96f).clickable { searchCategory = idx }
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
+                                    },
+                                    border = null,
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                )
                             }
                         }
                     }
@@ -280,10 +267,9 @@ fun SearchScreen(
                         Modifier.fillMaxWidth().padding(vertical = 18.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(
+                        LoadingIndicator(
                             color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }

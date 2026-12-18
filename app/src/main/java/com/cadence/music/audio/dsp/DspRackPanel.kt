@@ -47,6 +47,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.util.Locale
@@ -68,7 +71,7 @@ fun DspRackCard(
     val cardBg = cs.surfaceContainerLow
     val onCard = cs.onSurface
     val muted = cs.onSurfaceVariant
-    val activeGreen = Color(0xFF34C759)
+    val activeGreen = if (cs.surface.luminance() > 0.5f) Color(0xFF1B7F37) else Color(0xFF34D368)
 
     val autoBypassed = config.enabled && config.bypassOnBitPerfectUsb && isUsbBitPerfectActive
     val statusText = when {
@@ -85,7 +88,7 @@ fun DspRackCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(24.dp),
         color = cardBg,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -98,6 +101,7 @@ fun DspRackCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -132,7 +136,7 @@ fun DspRackCard(
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
+                    contentDescription = if (expanded) "Collapse audio effects" else "Expand audio effects",
                     tint = muted,
                     modifier = Modifier.padding(end = 6.dp),
                 )
@@ -142,12 +146,6 @@ fun DspRackCard(
                         onUpdate(config.copy(enabled = on))
                         if (on) expanded = true
                     },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = cs.onPrimary,
-                        checkedTrackColor = accent,
-                        uncheckedThumbColor = onCard.copy(alpha = 0.7f),
-                        uncheckedTrackColor = onCard.copy(alpha = 0.16f),
-                    ),
                 )
             }
 

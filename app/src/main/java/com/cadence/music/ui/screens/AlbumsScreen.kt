@@ -23,6 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -80,11 +83,43 @@ fun AlbumsScreen(
                     style = MaterialTheme.typography.displaySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                val totalCollections = ytAlbums.size + albums.size
+                val collectionLabel = if (totalCollections == 1) "collection" else "collections"
                 Text(
-                    text = "${ytAlbums.size + albums.size} collections · YouTube Music & Library",
+                    text = "$totalCollections $collectionLabel · YouTube Music & Library",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+
+        if (ytAlbums.isEmpty() && albums.isEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "albumsEmpty", contentType = "empty") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 64.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Album,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(44.dp),
+                    )
+                    Text(
+                        text = "No albums yet",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = "Sign in to YouTube Music or add local audio files to see your albums here.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
 
@@ -136,6 +171,7 @@ fun AlbumsScreen(
                 ArtworkThumb(
                     artUri = album.artUri,
                     paletteKey = album.paletteKey,
+                    contentDescription = album.title,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -148,8 +184,9 @@ fun AlbumsScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val trackWord = if (album.trackCount == 1) "track" else "tracks"
                 Text(
-                    text = "${album.artist} · ${album.trackCount} tracks",
+                    text = "${album.artist} · ${album.trackCount} $trackWord",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
