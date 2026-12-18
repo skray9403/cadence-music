@@ -337,7 +337,9 @@ object ConfiguredBitChordAddonResolver : AudioSourceResolver {
             input.dropLast("/manifest.json".length)
         } else input
         val parsed = runCatching { URL(normalized) }.getOrNull() ?: return null
-        if (parsed.protocol !in setOf("https", "http") || parsed.host.isBlank()) return null
+        val localHttp = parsed.protocol == "http" &&
+            parsed.host.lowercase() in setOf("localhost", "127.0.0.1")
+        if ((parsed.protocol != "https" && !localHttp) || parsed.host.isBlank()) return null
         return normalized
     }
 
