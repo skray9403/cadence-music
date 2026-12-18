@@ -137,6 +137,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.cadence.music.model.AppThemeMode
 import com.cadence.music.model.PlayerUiState
 import kotlin.math.roundToInt
@@ -172,6 +173,17 @@ fun SettingsScreen(
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
     var activePageName by rememberSaveable { mutableStateOf("HUB") }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    var muzoApiKeyDraft by rememberSaveable { mutableStateOf("") }
+    var bitChordAddonUrlsDraft by rememberSaveable { mutableStateOf("") }
+    var externalSourcePrefsLoaded by rememberSaveable { mutableStateOf(false) }
+    var externalSourceSaveMessage by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(context) {
+        com.cadence.music.playback.AudioSourceModulePrefs.ensureLoaded(context)
+        muzoApiKeyDraft = com.cadence.music.playback.AudioSourceModulePrefs.muzoApiKey
+        bitChordAddonUrlsDraft = com.cadence.music.playback.AudioSourceModulePrefs.bitChordAddonUrls
+        externalSourcePrefsLoaded = true
+    }
 
     val activePage = remember(activePageName) {
         runCatching { SettingsSubPage.valueOf(activePageName) }.getOrDefault(SettingsSubPage.HUB)
@@ -1770,6 +1782,94 @@ fun SettingsScreen(
             }
         }
         }
+
+        if (activePage == SettingsSubPage.SOURCES || matches("muzo", "addon", "mirror", "internet archive", "flac source", "lossless source")) {
+            item(key = "externalLosslessSourcesCard") {
+                Surface(
+                    color = settingsCardBg,
+                    shape = RoundedCornerShape(24.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = "External Lossless Sources",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Muzo resolves the current YouTube Music video ID to a FLAC stream. The self-hosted addon adapter supports unprotected BitChord-compatible endpoints. Cadence verifies the FLAC STREAMINFO header before selecting either source.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = muzoApiKeyDraft,
+                            onValueChange = {
+                                muzoApiKeyDraft = it
+                                externalSourceSaveMessage = ""
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Muzo Data API key") },
+                            placeholder = { Text("muzo_live_…") },
+                            singleLine = true,
+                            enabled = externalSourcePrefsLoaded,
+                            visualTransformation = PasswordVisualTransformation(),
+                        )
+                        Text(
+                            text = "A FLAC lookup currently costs 1 Muzo credit. Audio bytes do not use credits. The API key is encrypted with Android Keystore on this device.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedTextField(
+                            value = bitChordAddonUrlsDraft,
+                            onValueChange = {
+                                bitChordAddonUrlsDraft = it
+                                externalSourceSaveMessage = ""
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("BitChord addon URLs") },
+                            placeholder = { Text("https://your-server.example/manifest.json") },
+                            minLines = 2,
+                            maxLines = 5,
+                            enabled = externalSourcePrefsLoaded,
+                        )
+                        Text(
+                            text = "Add one deployed endpoint per line. Use your own server for the Divyansh local-FLAC/Navidrome addon or the Layz Internet Archive FLAC addon. The server must be reachable from this phone. JioSaavn or other non-FLAC fallbacks are rejected after byte inspection. Addons requiring official BitChord hardware proof are skipped.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Button(
+                            onClick = {
+                                com.cadence.music.playback.AudioSourceModulePrefs.saveMuzoApiKey(
+                                    context,
+                                    muzoApiKeyDraft,
+                                )
+                                com.cadence.music.playback.AudioSourceModulePrefs.saveBitChordAddonUrls(
+                                    context,
+                                    bitChordAddonUrlsDraft,
+                                )
+                                externalSourceSaveMessage = "Saved. New source lookups will use these settings."
+                            },
+                            enabled = externalSourcePrefsLoaded,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Save source settings")
+                        }
+                        if (externalSourceSaveMessage.isNotBlank()) {
+                            Text(
+                                text = externalSourceSaveMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         if (activePage == SettingsSubPage.SOURCES || matches("wifi", "mobile", "cellular", "quality", "silence", "skip", "network", "seamless", "upgrade")) {
         item(key = "networkQualityAndSilenceCard") {
             Surface(
