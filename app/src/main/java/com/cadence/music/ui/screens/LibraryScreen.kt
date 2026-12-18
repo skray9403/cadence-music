@@ -278,6 +278,9 @@ fun LibraryScreen(
             }
         }
 
+    val blockedArtists by com.cadence.music.data.CadenceFeaturePrefs.blockedArtists.collectAsStateWithLifecycle()
+    val hiddenShelves by com.cadence.music.data.CadenceFeaturePrefs.hiddenHomeShelves.collectAsStateWithLifecycle()
+    val shelfOrder by com.cadence.music.data.CadenceFeaturePrefs.homeShelfOrder.collectAsStateWithLifecycle()
     val mergedRecommended = remember(uiState.ytRecommendedTracks, uiState.appleMusicRecommendedTracks) {
         val yt = uiState.ytRecommendedTracks
         val am = uiState.appleMusicRecommendedTracks
@@ -539,9 +542,6 @@ fun LibraryScreen(
             AppleMusicMatcher.cleanTitle(t.title).lowercase().trim()
         }.toSet()
         val hideVideos = uiState.preferences.hideVideosFromHome
-        val blockedArtists by com.cadence.music.data.CadenceFeaturePrefs.blockedArtists.collectAsStateWithLifecycle()
-        val hiddenShelves by com.cadence.music.data.CadenceFeaturePrefs.hiddenHomeShelves.collectAsStateWithLifecycle()
-        val shelfOrder by com.cadence.music.data.CadenceFeaturePrefs.homeShelfOrder.collectAsStateWithLifecycle()
         val uniqueShelves = (uiState.appleHomeShelves + uiState.ytHomeShelves)
             .distinctBy { it.title.trim().lowercase() }
             .filterNot { shelf -> shelf.title.trim().lowercase() in hiddenShelves }

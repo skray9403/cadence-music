@@ -37,6 +37,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".beta"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
