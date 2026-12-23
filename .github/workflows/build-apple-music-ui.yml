@@ -24,6 +24,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
+      - name: Run Apple UI Physics Unit Tests
+        run: gradle :app:testDebugUnitTest --tests "com.cadence.music.appleui.*" --stacktrace
       - name: Assemble UI-Only Debug APK
         run: gradle :app:assembleDebug --stacktrace
       - name: Upload Debug APK
