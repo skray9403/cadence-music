@@ -36,7 +36,7 @@ class AppleNowPlayingVisualTest {
         primaryArtist = "Mariah Carey",
         badgeLabel = "Lossless",
         durationSec = 241,
-        motionPosterUrl = "https://example.com/poster.mp4",
+        motionPosterUrl = null,
         motionBgColorHex = "#FFFFFF",
         lyrics = listOf(
             AppleLyricLine(
@@ -77,13 +77,9 @@ class AppleNowPlayingVisualTest {
     }
 
     @Test
-    fun renderNowPlayingBrightCoverArtworkAndQueueAndLyrics() {
+    fun renderNowPlayingFullBleedWhiteBackdrop() {
         val brightTrack = brightSnowTrack()
-        val darkTrack = AppleCatalog.tracks.first().copy(
-            motionPosterUrl = null,
-            motionBgColorHex = null,
-        )
-
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             AppleNowPlayingOverlay(
                 expansion = Animatable(1f),
@@ -100,7 +96,7 @@ class AppleNowPlayingVisualTest {
                 autoplayEnabled = true,
                 vocalLevel = 0.85f,
                 backgroundMotionEnabled = false,
-                fullBleedPosterEnabled = false,
+                fullBleedPosterEnabled = true,
                 onTogglePlay = {},
                 onSkipPrev = {},
                 onSkipNext = {},
@@ -118,12 +114,14 @@ class AppleNowPlayingVisualTest {
                 reduceMotion = true,
             )
         }
+        composeRule.mainClock.advanceTimeBy(500L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_white_backdrop.png")
     }
 
     @Test
     fun renderNowPlayingLyricsView() {
         val brightTrack = brightSnowTrack()
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             AppleNowPlayingOverlay(
                 expansion = Animatable(1f),
@@ -158,12 +156,14 @@ class AppleNowPlayingVisualTest {
                 reduceMotion = true,
             )
         }
+        composeRule.mainClock.advanceTimeBy(500L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_lyrics.png")
     }
 
     @Test
     fun renderNowPlayingQueueViewOnWhiteBackdrop() {
         val brightTrack = brightSnowTrack()
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             AppleNowPlayingOverlay(
                 expansion = Animatable(1f),
@@ -198,6 +198,7 @@ class AppleNowPlayingVisualTest {
                 reduceMotion = true,
             )
         }
+        composeRule.mainClock.advanceTimeBy(500L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_queue.png")
     }
 }
