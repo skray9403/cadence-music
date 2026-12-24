@@ -207,7 +207,7 @@ fun AppleMusicFluidRoot(
         }
         if (openPlayer) {
             scope.launch {
-                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f))
+                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.44f))
             }
         }
     }
@@ -272,7 +272,7 @@ fun AppleMusicFluidRoot(
 
     fun openArtistFromNowPlaying(artistName: String) {
         scope.launch {
-            expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.34f))
+            expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.42f))
         }
         pushRoute(BrowseRoute.ArtistDetail(artistName))
     }
@@ -289,7 +289,7 @@ fun AppleMusicFluidRoot(
         when {
             expansion.value > 0.05f || expansion.targetValue > 0.5f -> {
                 scope.launch {
-                    expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.34f))
+                    expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.42f))
                 }
             }
             activeStack.size > 1 -> popRoute()
@@ -372,7 +372,7 @@ fun AppleMusicFluidRoot(
                         onSkipPrev = ::skipPrev,
                         onExpandPlayer = {
                             scope.launch {
-                                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f))
+                                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.44f))
                             }
                         },
                         onMiniPlayerDragStart = {
@@ -396,8 +396,8 @@ fun AppleMusicFluidRoot(
                                 expansion.animateTo(
                                     targetValue = target,
                                     animationSpec = AppleMotion.springSpec(
-                                        dampingRatio = if (kotlin.math.abs(velY) > 600f) 0.86f else 1.0f,
-                                        responseSec = 0.34f
+                                        dampingRatio = 1.0f,
+                                        responseSec = 0.44f
                                     ),
                                     initialVelocity = -velY / fullHeightPx
                                 )
@@ -637,7 +637,7 @@ fun AppleMusicFluidRoot(
                                         .background(ApplePalette.SolidPillElevated)
                                         .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
                                         .clickable {
-                                            scope.launch { expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f)) }
+                                            scope.launch { expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.44f)) }
                                         }
                                         .padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically

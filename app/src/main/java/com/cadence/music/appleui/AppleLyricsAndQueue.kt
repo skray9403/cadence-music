@@ -190,6 +190,7 @@ fun AppleLyricsBody(
     track: AppleTrack,
     currentTimeSec: Float,
     isPlaying: Boolean = true,
+    reduceMotion: Boolean = false,
     vocalLevel: Float,
     onVocalLevelChange: (Float) -> Unit,
     onSeekToSec: (Int) -> Unit,
@@ -199,12 +200,15 @@ fun AppleLyricsBody(
     var tappedIndex by remember { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
 
+    val hasWordSyncedLyrics = remember(track.id, track.lyrics) {
+        track.lyrics.any { it.wordTimings.size == it.words.size && it.wordTimings.isNotEmpty() }
+    }
     val polledTimeMs by rememberUpdatedState((currentTimeSec * 1000f).toLong())
     var displayedTimeMs by remember(track.id) { mutableLongStateOf(polledTimeMs) }
 
-    // 60/120fps pace-nudging frame clock so lyrics glide smoothly between ExoPlayer polls
-    LaunchedEffect(track.id, isPlaying) {
-        if (!isPlaying) {
+    // Only run the 60/120fps frame clock when real per-word timestamps exist (avoids 120Hz GC churn on line-synced LRC)
+    LaunchedEffect(track.id, isPlaying, hasWordSyncedLyrics) {
+        if (!isPlaying || !hasWordSyncedLyrics) {
             displayedTimeMs = polledTimeMs
             return@LaunchedEffect
         }
@@ -223,8 +227,9 @@ fun AppleLyricsBody(
         }
     }
 
-    val activeLineIndex = remember(track.id, displayedTimeMs) {
-        val idx = track.lyrics.indexOfLast { displayedTimeMs >= it.startMs }
+    val effectiveTimeMs = if (hasWordSyncedLyrics) displayedTimeMs else polledTimeMs
+    val activeLineIndex = remember(track.id, effectiveTimeMs) {
+        val idx = track.lyrics.indexOfLast { effectiveTimeMs >= it.startMs }
         idx.coerceAtLeast(0)
     }
 
@@ -286,28 +291,24 @@ fun AppleLyricsBody(
                 val isActive = index == activeLineIndex
                 val isPast = index < activeLineIndex
                 val distance = abs(index - activeLineIndex)
+                val lineHasWordTimings = line.wordTimings.size == line.words.size && line.wordTimings.isNotEmpty()
                 val nextStartMs = track.lyrics.getOrNull(index + 1)?.startMs ?: (line.endMs.coerceAtLeast(line.startMs + 4500L))
                 val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
                 val scale by animateFloatAsState(
-                    targetValue = if (isActive) 1.0f else 0.96f,
-                    animationSpec = AppleMotion.springSpec(0.92f, 0.34f),
+                    targetValue = if (reduceMotion || isActive) 1.0f else 0.96f,
+                    animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
                     label = "lyric_scale"
-                )
-                val liftPx by animateFloatAsState(
-                    targetValue = if (isActive) -3f else 0f,
-                    animationSpec = AppleMotion.springSpec(0.90f, 0.34f),
-                    label = "lyric_lift"
                 )
                 val lineAlpha by animateFloatAsState(
                     targetValue = when {
                         isActive -> 1.0f
-                        isPast -> 0.42f
+                        isPast -> 0.40f
                         distance == 1 -> 0.62f
-                        distance == 2 -> 0.48f
-                        else -> 0.36f
+                        distance == 2 -> 0.46f
+                        else -> 0.34f
                     },
-                    animationSpec = AppleMotion.springSpec(1.0f, 0.32f),
+                    animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
                     label = "lyric_depth_alpha"
                 )
                 val highlightBg by animateColorAsState(
@@ -315,27 +316,40 @@ fun AppleLyricsBody(
                     label = "lyric_tap_pill"
                 )
 
-                val annotated = buildAnnotatedString {
-                    line.words.forEachIndexed { wIdx, word ->
-                        val wordColor = when {
-                            isActive -> {
-                                val rawFill = LyricsClock.computeWordFillProgress(
-                                    displayedTimeMs = displayedTimeMs,
-                                    lineStartMs = line.startMs,
-                                    lineEndMs = effectiveEndMs,
-                                    words = line.words,
-                                    wordIndex = wIdx,
-                                    wordTimings = line.wordTimings,
-                                )
-                                val easedFill = FastOutSlowInEasing.transform(rawFill)
-                                lerp(ApplePalette.VibrancyTertiary, ApplePalette.VibrancyPrimary, easedFill)
+                val lineColor by animateColorAsState(
+                    targetValue = when {
+                        isActive -> ApplePalette.VibrancyPrimary
+                        isPast -> ApplePalette.VibrancyFaint
+                        else -> ApplePalette.VibrancyMuted
+                    },
+                    label = "lyric_line_color"
+                )
+
+                val annotated = if (isActive && lineHasWordTimings) {
+                    buildAnnotatedString {
+                        line.words.forEachIndexed { wIdx, word ->
+                            val rawFill = LyricsClock.computeWordFillProgress(
+                                displayedTimeMs = effectiveTimeMs,
+                                lineStartMs = line.startMs,
+                                lineEndMs = effectiveEndMs,
+                                words = line.words,
+                                wordIndex = wIdx,
+                                wordTimings = line.wordTimings,
+                            )
+                            val easedFill = FastOutSlowInEasing.transform(rawFill)
+                            val wordColor = lerp(ApplePalette.VibrancyTertiary, ApplePalette.VibrancyPrimary, easedFill)
+                            withStyle(SpanStyle(color = wordColor)) {
+                                append(word)
+                                if (wIdx < line.words.lastIndex) append(" ")
                             }
-                            isPast -> ApplePalette.VibrancyFaint
-                            else -> ApplePalette.VibrancyMuted
                         }
-                        withStyle(SpanStyle(color = wordColor)) {
-                            append(word)
-                            if (wIdx < line.words.lastIndex) append(" ")
+                    }
+                } else {
+                    remember(line.words, lineColor) {
+                        buildAnnotatedString {
+                            withStyle(SpanStyle(color = lineColor)) {
+                                append(line.words.joinToString(" "))
+                            }
                         }
                     }
                 }
@@ -356,7 +370,6 @@ fun AppleLyricsBody(
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
-                            translationY = liftPx
                             alpha = lineAlpha
                             transformOrigin = TransformOrigin(0f, 0.5f)
                         }

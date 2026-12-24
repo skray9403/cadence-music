@@ -5,6 +5,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,6 +55,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -133,11 +135,14 @@ fun AppleNowPlayingOverlay(
     reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val rawProgress = expansion.value
-    if (rawProgress <= 0.004f) return
+    val isSheetMounted by remember {
+        derivedStateOf { expansion.value > 0.004f || expansion.targetValue > 0.004f }
+    }
+    if (!isSheetMounted) return
 
-    val progress = rawProgress.coerceIn(0f, 1f)
-    val isClosingPassthrough = expansion.targetValue == 0f && progress < 0.25f
+    val isClosingPassthrough by remember {
+        derivedStateOf { expansion.targetValue == 0f && expansion.value < 0.25f }
+    }
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -145,9 +150,14 @@ fun AppleNowPlayingOverlay(
     var restingArtRect by remember { mutableStateOf(Rect.Zero) }
 
     val hasPortraitPoster = (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) && fullBleedPosterEnabled
+    val posterModeAlpha by animateFloatAsState(
+        targetValue = if (mode == PlayerMode.ARTWORK && hasPortraitPoster) 1f else 0f,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "poster_mode_alpha"
+    )
     val artScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.88f,
-        animationSpec = AppleMotion.springSpec(0.84f, 0.38f),
+        targetValue = if (isPlaying) 1.0f else 0.90f,
+        animationSpec = AppleMotion.springSpec(0.94f, 0.28f),
         label = "art_play_scale"
     )
 
@@ -160,12 +170,13 @@ fun AppleNowPlayingOverlay(
             restingArtRect = Rect.Zero
         }
 
-        // Full-width GPU-only sheet lift (zero per-frame layout size/offset thrash)
         val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
-        val sheetTranslationY = AppleSheetMotion.computeSheetTranslationY(progress, fullHeightPx, reduceMotion)
-        val cornerRadius = if (reduceMotion) 0.dp else lerp(36.dp, 0.dp, progress)
-        val containerAlpha = if (reduceMotion) progress else (progress * 3.5f).coerceIn(0f, 1f)
-        val contentAlpha = if (reduceMotion) 1f else (progress * 1.45f).coerceIn(0f, 1f)
+        val isFlyingArtActive by remember(reduceMotion, hasMeasuredMini, miniArtRect, mode, hasPortraitPoster) {
+            derivedStateOf {
+                !reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero &&
+                    expansion.value < 0.995f && mode == PlayerMode.ARTWORK && !hasPortraitPoster
+            }
+        }
 
         // NestedScrollConnection for scroll-top pull-to-dismiss + mid-pull upward reversal in Lyrics & Up Next
         val sheetDismissNestedScroll = remember(fullHeightPx) {
@@ -213,8 +224,8 @@ fun AppleNowPlayingOverlay(
                         expansion.animateTo(
                             targetValue = target,
                             animationSpec = AppleMotion.springSpec(
-                                dampingRatio = if (abs(available.y) > 300f) 0.84f else 1.0f,
-                                responseSec = 0.32f
+                                dampingRatio = 1.0f,
+                                responseSec = 0.44f
                             ),
                             initialVelocity = -available.y / fullHeightPx
                         )
@@ -250,8 +261,8 @@ fun AppleNowPlayingOverlay(
                             expansion.animateTo(
                                 targetValue = target,
                                 animationSpec = AppleMotion.springSpec(
-                                    dampingRatio = if (abs(vY) > 300f) 0.84f else 1.0f,
-                                    responseSec = 0.32f
+                                    dampingRatio = 1.0f,
+                                    responseSec = 0.44f
                                 ),
                                 initialVelocity = -vY / fullHeightPx
                             )
@@ -275,16 +286,13 @@ fun AppleNowPlayingOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = sheetTranslationY
-                    alpha = containerAlpha
-                    if (!reduceMotion && hasPortraitPoster && progress < 0.995f) {
-                        val s = 0.94f + 0.06f * progress
-                        scaleX = s
-                        scaleY = s
-                        transformOrigin = TransformOrigin(0.5f, 1f)
-                    }
+                    val p = expansion.value.coerceIn(0f, 1f)
+                    translationY = AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
+                    alpha = if (reduceMotion) p else (p * 3.5f).coerceIn(0f, 1f)
+                    val radiusDp = if (reduceMotion) 0.dp else lerp(32.dp, 0.dp, p)
+                    shape = RoundedCornerShape(radiusDp)
+                    clip = radiusDp > 0.dp
                 }
-                .clip(RoundedCornerShape(cornerRadius))
                 .then(dragModifier)
         ) {
             // Cover-sampled pre-blurred mesh backdrop with pause-safe drift & anti-banding noise
@@ -294,15 +302,19 @@ fun AppleNowPlayingOverlay(
                 isPlaying = isPlaying,
             )
 
-            // Full-bleed motion poster / portrait cover (top ~55% behind status bar, feathered into backdrop)
-            if (mode == PlayerMode.ARTWORK && hasPortraitPoster) {
+            // Full-bleed motion poster / portrait cover (synchronized fade with mode switch, GPU alpha)
+            if (posterModeAlpha > 0.01f && hasPortraitPoster) {
                 PortraitFullBleedPoster(
                     posterRes = track.posterRes,
                     posterUrl = track.motionPosterUrl,
                     fallbackArtUrl = track.artUrl,
                     isPlaying = isPlaying,
                     backgroundMotionEnabled = backgroundMotionEnabled && isPlaying,
-                    modifier = Modifier.alpha(contentAlpha)
+                    modifier = Modifier.graphicsLayer {
+                        val p = expansion.value.coerceIn(0f, 1f)
+                        val openAlpha = if (reduceMotion) 1f else (p * 1.45f).coerceIn(0f, 1f)
+                        alpha = openAlpha * posterModeAlpha
+                    }
                 )
             }
 
@@ -312,7 +324,10 @@ fun AppleNowPlayingOverlay(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .alpha(contentAlpha)
+                    .graphicsLayer {
+                        val p = expansion.value.coerceIn(0f, 1f)
+                        alpha = if (reduceMotion) 1f else (p * 1.45f).coerceIn(0f, 1f)
+                    }
             ) {
                 // Hoisted static compact header for Lyrics & Up Next (never re-fades on Lyrics <-> Queue switch)
                 if (mode != PlayerMode.ARTWORK) {
@@ -357,16 +372,21 @@ fun AppleNowPlayingOverlay(
                                             .fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        // Hide stationary artwork during flight so GPU shared-geometry cover carries it
-                                        val flyingArtActive = !reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.995f && mode == PlayerMode.ARTWORK && !hasPortraitPoster
-                                        val artRestAlpha = if (flyingArtActive) 0f else 1f
-                                        // Measure unscaled slot bounds for pixel-exact flying cover landing
+                                        // Measure exact resting slot bounds even on Frame 1 by subtracting sheetTranslationY
                                         Box(
                                             modifier = Modifier
                                                 .size(adaptiveArtSize)
                                                 .onGloballyPositioned { coords ->
-                                                    if (progress >= 0.99f) {
-                                                        restingArtRect = coords.boundsInRoot()
+                                                    val b = coords.boundsInRoot()
+                                                    if (b.width > 10f) {
+                                                        val p = expansion.value.coerceIn(0f, 1f)
+                                                        val ty = AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
+                                                        restingArtRect = Rect(
+                                                            left = b.left,
+                                                            top = b.top - ty,
+                                                            right = b.right,
+                                                            bottom = b.bottom - ty,
+                                                        )
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center
@@ -377,8 +397,8 @@ fun AppleNowPlayingOverlay(
                                                 elevation = 24.dp,
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .alpha(artRestAlpha)
                                                     .graphicsLayer {
+                                                        alpha = if (isFlyingArtActive) 0f else 1f
                                                         scaleX = artScale
                                                         scaleY = artScale
                                                     }
@@ -483,6 +503,7 @@ fun AppleNowPlayingOverlay(
                                 track = track,
                                 currentTimeSec = progressFraction * track.durationSec,
                                 isPlaying = isPlaying,
+                                reduceMotion = reduceMotion,
                                 vocalLevel = vocalLevel,
                                 onVocalLevelChange = onVocalLevelChange,
                                 onSeekToSec = { sec ->
@@ -529,35 +550,33 @@ fun AppleNowPlayingOverlay(
             }
         }
 
-        // GPU-only shared-geometry flying artwork (miniArtRect -> restingArtRect, zero relayout thrash)
-        if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.995f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
+        // Zero-recomposition GPU-only shared-geometry flying artwork (miniArtRect -> restingArtRect)
+        if (isFlyingArtActive) {
             val hasMeasuredTarget = restingArtRect != Rect.Zero && restingArtRect.width > 10f
             val fallbackSizeDp = (viewportHeightDp - 420.dp).coerceIn(240.dp, AppleRuler.ArtworkSize)
             val targetArtSizePx = if (hasMeasuredTarget) restingArtRect.width else with(density) { fallbackSizeDp.toPx() }
             val targetArtSizeDp = with(density) { targetArtSizePx.toDp() }
             val targetLeft = if (hasMeasuredTarget) restingArtRect.left else (fullWidthPx - targetArtSizePx) / 2f
             val targetTop = if (hasMeasuredTarget) restingArtRect.top else with(density) { 112.dp.toPx() }
-
             val startScale = (miniArtRect.width / targetArtSizePx.coerceAtLeast(1f)).coerceIn(0.05f, 1f)
-            val endScale = artScale
-            val currentScale = startScale + (endScale - startScale) * progress
-            val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) / 2f
-            val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) / 2f
-            val tx = miniArtRect.left + (centeredTargetLeft - miniArtRect.left) * progress
-            val ty = miniArtRect.top + (centeredTargetTop - miniArtRect.top) * progress
 
             EditorialArtwork(
                 track = track,
                 cornerRadius = AppleRuler.ArtworkRadius,
-                elevation = lerp(4.dp, 24.dp, progress),
+                elevation = 20.dp,
                 modifier = Modifier
                     .size(targetArtSizeDp)
                     .graphicsLayer {
+                        val p = expansion.value.coerceIn(0f, 1f)
+                        val endScale = artScale
+                        val currentScale = startScale + (endScale - startScale) * p
+                        val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) / 2f
+                        val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) / 2f
                         transformOrigin = TransformOrigin(0f, 0f)
                         scaleX = currentScale
                         scaleY = currentScale
-                        translationX = tx
-                        translationY = ty
+                        translationX = miniArtRect.left + (centeredTargetLeft - miniArtRect.left) * p
+                        translationY = miniArtRect.top + (centeredTargetTop - miniArtRect.top) * p
                     }
             )
         }
