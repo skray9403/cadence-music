@@ -72,4 +72,39 @@ class AppleBackendBridgeTest {
         assertEquals(0.25f, mapped.progressFraction, 0.001f)
         assertEquals("https://example.com/art.jpg", mapped.currentTrack?.artUrl)
     }
+
+    @Test
+    fun mapsLiveSearchQueryAndResultsToBridgeState() {
+        val hit = Track(
+            id = 99L,
+            title = "Blinding Lights",
+            artist = "The Weeknd",
+            album = "After Hours",
+            albumId = 2L,
+            durationMs = 200_000L,
+            contentUri = null,
+            artUri = "https://example.com/weeknd.jpg",
+            ytVideoId = "yt_blinding_lights",
+            isLossless = true,
+        )
+        val playerState = PlayerUiState(
+            searchQuery = "Blinding",
+            ytSearchResults = listOf(hit),
+            isSearchingYt = true,
+        )
+
+        val mapped = AppleBackendMapper.mapUiState(
+            player = playerState,
+            positionMs = 0L,
+            durationMs = 0L,
+            waitForBestSource = false,
+            preferOnlineLossless = false,
+            sourceStatuses = emptyMap(),
+        )
+
+        assertEquals("Blinding", mapped.searchQuery)
+        assertTrue(mapped.isSearching)
+        assertEquals(1, mapped.searchResults.size)
+        assertEquals("yt_blinding_lights", mapped.searchResults.first().id)
+    }
 }

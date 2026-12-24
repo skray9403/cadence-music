@@ -341,7 +341,11 @@ fun AppleMusicFluidRoot(
                         onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
                         onPopRoute = ::popRoute,
                         onScrollCollapseSignal = ::handleScrollCollapse,
-                        bottomContentPadding = AppleRuler.BrowseBottomPadding
+                        bottomContentPadding = AppleRuler.BrowseBottomPadding,
+                        searchQuery = bridgeState?.searchQuery ?: "",
+                        searchResults = bridgeState?.searchResults ?: emptyList(),
+                        isSearching = bridgeState?.isSearching ?: false,
+                        onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
                     )
 
                     AppleMorphingBottomChrome(
@@ -633,7 +637,11 @@ fun AppleMusicFluidRoot(
                                 onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
                                 onPopRoute = ::popRoute,
                                 onScrollCollapseSignal = { _, _ -> },
-                                bottomContentPadding = 96.dp
+                                bottomContentPadding = 96.dp,
+                                searchQuery = bridgeState?.searchQuery ?: "",
+                                searchResults = bridgeState?.searchResults ?: emptyList(),
+                                isSearching = bridgeState?.isSearching ?: false,
+                                onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
                             )
                             if (layoutClass != LayoutClass.DESKTOP_MAC) {
                                 Row(
@@ -765,7 +773,11 @@ private fun BrowseRouteHost(
     onOpenArtist: (String) -> Unit,
     onPopRoute: () -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
-    bottomContentPadding: Dp
+    bottomContentPadding: Dp,
+    searchQuery: String = "",
+    searchResults: List<AppleTrack> = emptyList(),
+    isSearching: Boolean = false,
+    onSearchQueryChange: ((String) -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -806,7 +818,11 @@ private fun BrowseRouteHost(
                     onOpenArtist = onOpenArtist,
                     onPopRoute = onPopRoute,
                     onScrollCollapseSignal = { _, _ -> },
-                    bottomContentPadding = bottomContentPadding
+                    bottomContentPadding = bottomContentPadding,
+                    searchQuery = searchQuery,
+                    searchResults = searchResults,
+                    isSearching = isSearching,
+                    onSearchQueryChange = onSearchQueryChange
                 )
                 Box(
                     modifier = Modifier
@@ -891,7 +907,11 @@ private fun BrowseRouteHost(
                     onOpenArtist = onOpenArtist,
                     onPopRoute = onPopRoute,
                     onScrollCollapseSignal = onScrollCollapseSignal,
-                    bottomContentPadding = bottomContentPadding
+                    bottomContentPadding = bottomContentPadding,
+                    searchQuery = searchQuery,
+                    searchResults = searchResults,
+                    isSearching = isSearching,
+                    onSearchQueryChange = onSearchQueryChange
                 )
             }
         }
@@ -975,7 +995,11 @@ private fun RenderRoute(
     onOpenArtist: (String) -> Unit,
     onPopRoute: () -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
-    bottomContentPadding: Dp
+    bottomContentPadding: Dp,
+    searchQuery: String = "",
+    searchResults: List<AppleTrack> = emptyList(),
+    isSearching: Boolean = false,
+    onSearchQueryChange: ((String) -> Unit)? = null
 ) {
     when (route) {
         BrowseRoute.TabRoot -> {
@@ -990,7 +1014,11 @@ private fun RenderRoute(
                 onOpenAlbum = onOpenAlbum,
                 onOpenArtist = onOpenArtist,
                 onScrollCollapseSignal = onScrollCollapseSignal,
-                bottomContentPadding = bottomContentPadding
+                bottomContentPadding = bottomContentPadding,
+                searchQuery = searchQuery,
+                searchResults = searchResults,
+                isSearching = isSearching,
+                onSearchQueryChange = onSearchQueryChange
             )
         }
         is BrowseRoute.AlbumDetail -> {
