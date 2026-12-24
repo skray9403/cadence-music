@@ -57,6 +57,9 @@ import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import android.os.Build
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -233,13 +236,22 @@ fun AppleLyricsBody(
         idx.coerceAtLeast(0)
     }
 
-    LaunchedEffect(activeLineIndex) {
+    LaunchedEffect(activeLineIndex, reduceMotion) {
         if (track.lyrics.isNotEmpty()) {
-            // Anchor active lyric in the upper-third of the viewport (matches Apple Music)
-            listState.animateScrollToItem(
-                index = activeLineIndex.coerceAtLeast(0),
-                scrollOffset = -140,
-            )
+            val targetIdx = activeLineIndex.coerceAtLeast(0)
+            val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIdx }
+            if (visibleItem != null && !reduceMotion) {
+                val desiredOffset = 140
+                val delta = (visibleItem.offset - desiredOffset).toFloat()
+                if (abs(delta) > 4f) {
+                    listState.animateScrollBy(
+                        value = delta,
+                        animationSpec = AppleMotion.springSpec(1.0f, 0.36f),
+                    )
+                }
+            } else {
+                listState.animateScrollToItem(index = targetIdx, scrollOffset = -140)
+            }
         }
     }
 
@@ -325,33 +337,20 @@ fun AppleLyricsBody(
                     label = "lyric_line_color"
                 )
 
-                val annotated = if (isActive && lineHasWordTimings) {
-                    buildAnnotatedString {
-                        line.words.forEachIndexed { wIdx, word ->
-                            val rawFill = LyricsClock.computeWordFillProgress(
-                                displayedTimeMs = effectiveTimeMs,
-                                lineStartMs = line.startMs,
-                                lineEndMs = effectiveEndMs,
-                                words = line.words,
-                                wordIndex = wIdx,
-                                wordTimings = line.wordTimings,
-                            )
-                            val easedFill = FastOutSlowInEasing.transform(rawFill)
-                            val wordColor = lerp(ApplePalette.VibrancyTertiary, ApplePalette.VibrancyPrimary, easedFill)
-                            withStyle(SpanStyle(color = wordColor)) {
-                                append(word)
-                                if (wIdx < line.words.lastIndex) append(" ")
-                            }
-                        }
-                    }
+                val lineText = remember(line.words) { line.words.joinToString(" ") }
+                val tapScale by animateFloatAsState(
+                    targetValue = if (tappedIndex == index && !reduceMotion) 0.97f else 1f,
+                    animationSpec = AppleMotion.springSpec(1.0f, 0.14f),
+                    label = "lyric_tap_scale"
+                )
+                val targetBlurDp = LyricsClock.computeInactiveLineBlurDp(
+                    distanceFromActive = if (isActive) 0 else distance,
+                    reduceMotion = reduceMotion,
+                )
+                val blurModifier = if (Build.VERSION.SDK_INT >= 31 && targetBlurDp > 0.1f) {
+                    Modifier.blur(targetBlurDp.dp)
                 } else {
-                    remember(line.words, lineColor) {
-                        buildAnnotatedString {
-                            withStyle(SpanStyle(color = lineColor)) {
-                                append(line.words.joinToString(" "))
-                            }
-                        }
-                    }
+                    Modifier
                 }
 
                 Box(
@@ -368,20 +367,51 @@ fun AppleLyricsBody(
                         }
                         .padding(vertical = 4.dp, horizontal = 2.dp)
                         .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
+                            val combinedScale = scale * tapScale
+                            scaleX = combinedScale
+                            scaleY = combinedScale
                             alpha = lineAlpha
                             transformOrigin = TransformOrigin(0f, 0.5f)
                         }
+                        .then(blurModifier)
                 ) {
                     Column {
-                        Text(
-                            text = annotated,
-                            fontSize = AppleRuler.LyricFontSize,
-                            lineHeight = AppleRuler.LyricLineHeight,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.56).sp
-                        )
+                        if (isActive && lineHasWordTimings) {
+                            val sweep = LyricsClock.computeLineSweepFraction(
+                                displayedTimeMs = effectiveTimeMs,
+                                lineStartMs = line.startMs,
+                                lineEndMs = effectiveEndMs,
+                                words = line.words,
+                                wordTimings = line.wordTimings,
+                            )
+                            val edgeLead = (sweep - 0.08f).coerceIn(0f, 1f)
+                            val edgeTrail = (sweep + 0.08f).coerceIn(0f, 1f)
+                            val sweepBrush = Brush.horizontalGradient(
+                                0.0f to ApplePalette.VibrancyPrimary,
+                                edgeLead to ApplePalette.VibrancyPrimary,
+                                edgeTrail to ApplePalette.VibrancyTertiary,
+                                1.0f to ApplePalette.VibrancyTertiary,
+                            )
+                            Text(
+                                text = lineText,
+                                style = TextStyle(
+                                    brush = sweepBrush,
+                                    fontSize = AppleRuler.LyricFontSize,
+                                    lineHeight = AppleRuler.LyricLineHeight,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = (-0.56).sp,
+                                )
+                            )
+                        } else {
+                            Text(
+                                text = lineText,
+                                color = lineColor,
+                                fontSize = AppleRuler.LyricFontSize,
+                                lineHeight = AppleRuler.LyricLineHeight,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.56).sp
+                            )
+                        }
                         if (!line.romanization.isNullOrBlank()) {
                             Spacer(Modifier.height(8.dp))
                             Text(

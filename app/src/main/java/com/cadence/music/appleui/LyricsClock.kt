@@ -100,4 +100,56 @@ object LyricsClock {
         val effectiveDur = (wSpan + featherMs * 0.7f).coerceAtLeast(140f)
         return ((displayedTimeMs.toFloat() - effectiveStart) / effectiveDur).coerceIn(0f, 1f)
     }
+
+    /**
+     * Computes a continuous 0f..1f horizontal sweep fraction across an active lyric line
+     * for Brush.horizontalGradient sub-word liquid karaoke fill (zero chunky word-to-word jumps).
+     * Anchors precisely to [wordTimings] when present, interpolating smoothly between word timestamps.
+     */
+    fun computeLineSweepFraction(
+        displayedTimeMs: Long,
+        lineStartMs: Long,
+        lineEndMs: Long,
+        words: List<String>,
+        wordTimings: List<Pair<Long, String>> = emptyList(),
+    ): Float {
+        if (words.isEmpty()) return 0f
+        val safeEnd = lineEndMs.coerceAtLeast(lineStartMs + 400L)
+        if (displayedTimeMs <= lineStartMs) return 0f
+        if (displayedTimeMs >= safeEnd) return 1f
+
+        if (wordTimings.size == words.size && wordTimings.isNotEmpty()) {
+            val charCounts = words.map { (it.length + 1).coerceAtLeast(2).toFloat() }
+            val totalChars = charCounts.sum().coerceAtLeast(1f)
+            var prefixChars = 0f
+            for (i in wordTimings.indices) {
+                val wStart = wordTimings[i].first
+                val wEnd = if (i + 1 < wordTimings.size) wordTimings[i + 1].first else safeEnd
+                val span = (wEnd - wStart).coerceAtLeast(80L)
+                if (displayedTimeMs < wStart) {
+                    return (prefixChars / totalChars).coerceIn(0f, 1f)
+                }
+                if (displayedTimeMs <= wEnd || i == wordTimings.lastIndex) {
+                    val within = ((displayedTimeMs - wStart).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                    return ((prefixChars + charCounts[i] * within) / totalChars).coerceIn(0f, 1f)
+                }
+                prefixChars += charCounts[i]
+            }
+            return 1f
+        }
+
+        return ((displayedTimeMs - lineStartMs).toFloat() / (safeEnd - lineStartMs).toFloat()).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Progressive Apple Music depth-of-field blur radius (dp) for inactive lyric lines.
+     */
+    fun computeInactiveLineBlurDp(distanceFromActive: Int, reduceMotion: Boolean): Float {
+        if (reduceMotion || distanceFromActive <= 0) return 0f
+        return when (distanceFromActive) {
+            1 -> 1.5f
+            2 -> 3.0f
+            else -> 4.5f
+        }
+    }
 }
