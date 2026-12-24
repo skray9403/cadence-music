@@ -30,7 +30,8 @@ jobs:
             --tests "com.cadence.music.playback.HiResSampleRateCapAudioProcessorTest" \
             --tests "com.cadence.music.applebridge.*" \
             --tests "com.cadence.music.appleui.*" \
-            --tests "com.cadence.music.lyrics.LyricsClockAndParserTest" \
+            --tests "com.cadence.music.lyrics.*" \
+            --tests "com.cadence.music.data.Wave2PureKotlinSubsystemsTest" \
             --stacktrace
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --stacktrace
