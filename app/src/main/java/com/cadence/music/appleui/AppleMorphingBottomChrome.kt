@@ -90,6 +90,7 @@ fun AppleMorphingBottomChrome(
     playerExpansion: Float,
     onTogglePlay: () -> Unit,
     onSkipNext: () -> Unit,
+    onSkipPrev: () -> Unit = {},
     onExpandPlayer: () -> Unit,
     onMiniPlayerDragStart: () -> Unit,
     onMiniPlayerDragDelta: (Float) -> Unit,
@@ -171,7 +172,7 @@ fun AppleMorphingBottomChrome(
                     .height(circleSize)
                     .shadow(14.dp, CircleShape, ambientColor = ApplePalette.ShadowAmbient, spotColor = ApplePalette.ShadowAmbient)
                     .clip(CircleShape)
-                    .background(ApplePalette.SolidPillDark)
+                    .background(ApplePalette.FloatingTranslucentBar)
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
                     .clickable(enabled = isCollapsed) { onRestoreTabs() },
                 contentAlignment = Alignment.Center
@@ -370,7 +371,7 @@ fun AppleMorphingBottomChrome(
                     }
                     .shadow(16.dp, CircleShape, ambientColor = ApplePalette.ShadowElevated, spotColor = ApplePalette.ShadowElevated)
                     .clip(CircleShape)
-                    .background(ApplePalette.SolidPillElevated)
+                    .background(ApplePalette.FloatingTranslucentMini)
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
                     .pointerInput(Unit) {
                         val tracker = VelocityTracker()
@@ -389,6 +390,41 @@ fun AppleMorphingBottomChrome(
                             },
                             onDragCancel = {
                                 onMiniPlayerDragEnd(0f)
+                            }
+                        )
+                    }
+                    .pointerInput(currentTrack.id) {
+                        val swipeThresholdPx = AppleSheetMotion.SWIPE_SKIP_THRESHOLD_DP.dp.toPx()
+                        var totalDragX = 0f
+                        val hTracker = VelocityTracker()
+                        detectHorizontalDragGestures(
+                            onDragStart = {
+                                totalDragX = 0f
+                                hTracker.resetTracking()
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                totalDragX += dragAmount
+                                hTracker.addPosition(change.uptimeMillis, change.position)
+                            },
+                            onDragEnd = {
+                                when (
+                                    AppleSheetMotion.resolveHorizontalSwipeSkip(
+                                        totalDragX = totalDragX,
+                                        velocityX = hTracker.calculateVelocity().x,
+                                        thresholdPx = swipeThresholdPx,
+                                    )
+                                ) {
+                                    AppleSheetMotion.SwipeSkipDirection.NEXT -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSkipNext()
+                                    }
+                                    AppleSheetMotion.SwipeSkipDirection.PREVIOUS -> {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onSkipPrev()
+                                    }
+                                    AppleSheetMotion.SwipeSkipDirection.NONE -> Unit
+                                }
                             }
                         )
                     }

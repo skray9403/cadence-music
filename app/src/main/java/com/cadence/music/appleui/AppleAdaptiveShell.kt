@@ -369,6 +369,7 @@ fun AppleMusicFluidRoot(
                         playerExpansion = expansion.value,
                         onTogglePlay = ::togglePlay,
                         onSkipNext = ::skipNext,
+                        onSkipPrev = ::skipPrev,
                         onExpandPlayer = {
                             scope.launch {
                                 expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f))
@@ -456,29 +457,11 @@ fun AppleMusicFluidRoot(
                     onToggleBackgroundMotion = { backgroundMotionEnabled = it },
                     onToggleFullBleedPoster = { fullBleedPosterOverride = it },
                     onSelectTrack = { selectTrack(it, false) },
-                    onOpenArtist = ::openArtistFromNowPlaying
+                    onOpenArtist = ::openArtistFromNowPlaying,
+                    onOpenSources = { if (bridgeActions != null) showSourcesSheet = true }
                 )
 
-                if (bridgeState != null && bridgeActions != null && clampedExpansion < 0.05f) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(top = 12.dp, end = 16.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(ApplePalette.SolidPillElevated.copy(alpha = 0.92f))
-                            .border(0.5.dp, ApplePalette.SpecularBorder, RoundedCornerShape(18.dp))
-                            .clickable { showSourcesSheet = true }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(
-                            text = if (bridgeState.isBitPerfectActive) "USB Bit-Perfect" else "Sources",
-                            color = if (bridgeState.isBitPerfectActive) ApplePalette.BrandRed else Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+
 
                 if (showSourcesSheet && bridgeState != null && bridgeActions != null) {
                     AppleSourcesAndQualitySheet(

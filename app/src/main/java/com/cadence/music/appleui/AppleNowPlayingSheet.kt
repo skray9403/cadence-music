@@ -15,6 +15,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -73,7 +74,9 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -125,6 +128,7 @@ fun AppleNowPlayingOverlay(
     onToggleFullBleedPoster: (Boolean) -> Unit,
     onSelectTrack: (AppleTrack) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenSources: () -> Unit = {},
     reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -139,7 +143,7 @@ fun AppleNowPlayingOverlay(
     var showMoreSheet by remember { mutableStateOf(false) }
     var restingArtRect by remember { mutableStateOf(Rect.Zero) }
 
-    val hasPortraitPoster = track.posterRes != null && fullBleedPosterEnabled
+    val hasPortraitPoster = (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) && fullBleedPosterEnabled
     val artScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.88f,
         animationSpec = AppleMotion.springSpec(0.84f, 0.38f),
@@ -155,20 +159,12 @@ fun AppleNowPlayingOverlay(
             restingArtRect = Rect.Zero
         }
 
-        // Interpolate container bounds directly from the mini-player pill rect (or pure dissolve under Reduce Motion)
+        // Full-width GPU-only sheet lift (zero per-frame layout size/offset thrash)
         val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
-        val startLeft = if (hasMeasuredMini) miniPillRect.left else 0f
-        val startTop = if (hasMeasuredMini) miniPillRect.top else fullHeightPx * 0.88f
-        val startWidth = if (hasMeasuredMini) miniPillRect.width else fullWidthPx
-        val startHeight = if (hasMeasuredMini) miniPillRect.height else fullHeightPx
-
-        val currentLeft = if (reduceMotion) 0f else startLeft * (1f - progress)
-        val currentTop = if (reduceMotion) 0f else startTop * (1f - progress)
-        val currentWidthPx = if (reduceMotion) fullWidthPx else startWidth + (fullWidthPx - startWidth) * progress
-        val currentHeightPx = if (reduceMotion) fullHeightPx else startHeight + (fullHeightPx - startHeight) * progress
-        val cornerRadius = if (reduceMotion) 0.dp else lerp(28.dp, 0.dp, progress)
-        val containerAlpha = if (reduceMotion) progress else 1f
-        val contentAlpha = if (reduceMotion) 1f else ((progress - 0.18f) / 0.55f).coerceIn(0f, 1f)
+        val sheetTranslationY = AppleSheetMotion.computeSheetTranslationY(progress, fullHeightPx, reduceMotion)
+        val cornerRadius = if (reduceMotion) 0.dp else lerp(36.dp, 0.dp, progress)
+        val containerAlpha = if (reduceMotion) progress else (progress * 3.5f).coerceIn(0f, 1f)
+        val contentAlpha = if (reduceMotion) 1f else (progress * 1.45f).coerceIn(0f, 1f)
 
         // NestedScrollConnection for scroll-top pull-to-dismiss + mid-pull upward reversal in Lyrics & Up Next
         val sheetDismissNestedScroll = remember(fullHeightPx) {
@@ -276,27 +272,27 @@ fun AppleNowPlayingOverlay(
 
         Box(
             modifier = Modifier
-                .offset { IntOffset(currentLeft.roundToInt(), currentTop.roundToInt()) }
-                .size(
-                    width = with(density) { currentWidthPx.toDp() },
-                    height = with(density) { currentHeightPx.toDp() }
-                )
-                .graphicsLayer { alpha = containerAlpha }
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = sheetTranslationY
+                    alpha = containerAlpha
+                }
                 .clip(RoundedCornerShape(cornerRadius))
                 .then(dragModifier)
         ) {
-            // Option 3: Pre-blurred artwork bitmap backdrop (+ optional breathing motion)
+            // Cover-sampled pre-blurred mesh backdrop with pause-safe drift & anti-banding noise
             PreBlurredTrackBackdrop(
                 track = track,
-                backgroundMotionEnabled = backgroundMotionEnabled
+                backgroundMotionEnabled = backgroundMotionEnabled,
+                isPlaying = isPlaying,
             )
 
-            // True 3:4 portrait full-bleed poster ONLY when a genuine 3:4 asset exists
-            val posterRes = track.posterRes
-            if (mode == PlayerMode.ARTWORK && posterRes != null && fullBleedPosterEnabled) {
+            // Full-bleed motion poster / portrait cover (top ~55% behind status bar, feathered into backdrop)
+            if (mode == PlayerMode.ARTWORK && hasPortraitPoster) {
                 PortraitFullBleedPoster(
-                    posterRes = posterRes,
-                    backgroundMotionEnabled = backgroundMotionEnabled,
+                    posterRes = track.posterRes,
+                    posterUrl = track.motionPosterUrl,
+                    backgroundMotionEnabled = backgroundMotionEnabled && isPlaying,
                     modifier = Modifier.alpha(contentAlpha)
                 )
             }
@@ -354,7 +350,7 @@ fun AppleNowPlayingOverlay(
                                     ) {
                                         // Hide stationary artwork during flight so shared-geometry cover carries it
                                         val artRestAlpha = if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero) {
-                                            if (progress >= 0.98f) 1f else 0f
+                                            1f
                                         } else {
                                             1f
                                         }
@@ -387,11 +383,46 @@ fun AppleNowPlayingOverlay(
                                     Spacer(Modifier.weight(1f))
                                 }
 
-                                // Title / Artist / Star / More row (32dp gutters matching 1000145678.png)
+                                // Title / Artist / Star / More row (32dp gutters + horizontal swipe-to-skip)
+                                val titleHaptic = LocalHapticFeedback.current
+                                val swipeSkipThresholdPx = with(density) { AppleSheetMotion.SWIPE_SKIP_THRESHOLD_DP.dp.toPx() }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = 14.dp),
+                                        .pointerInput(track.id) {
+                                            var totalDragX = 0f
+                                            val hTracker = VelocityTracker()
+                                            detectHorizontalDragGestures(
+                                                onDragStart = {
+                                                    totalDragX = 0f
+                                                    hTracker.resetTracking()
+                                                },
+                                                onHorizontalDrag = { change, dragAmount ->
+                                                    change.consume()
+                                                    totalDragX += dragAmount
+                                                    hTracker.addPosition(change.uptimeMillis, change.position)
+                                                },
+                                                onDragEnd = {
+                                                    val dir = AppleSheetMotion.resolveHorizontalSwipeSkip(
+                                                        totalDragX = totalDragX,
+                                                        velocityX = hTracker.calculateVelocity().x,
+                                                        thresholdPx = swipeSkipThresholdPx,
+                                                    )
+                                                    when (dir) {
+                                                        AppleSheetMotion.SwipeSkipDirection.NEXT -> {
+                                                            titleHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onSkipNext()
+                                                        }
+                                                        AppleSheetMotion.SwipeSkipDirection.PREVIOUS -> {
+                                                            titleHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onSkipPrev()
+                                                        }
+                                                        AppleSheetMotion.SwipeSkipDirection.NONE -> Unit
+                                                    }
+                                                }
+                                            )
+                                        }
+                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -492,7 +523,7 @@ fun AppleNowPlayingOverlay(
         }
 
         // Flying shared-geometry artwork during morph (0f < progress < 0.98f, skipped under Reduce Motion)
-        if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.98f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
+        if (false && !reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.98f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
             val hasMeasuredTarget = restingArtRect != Rect.Zero && restingArtRect.width > 10f
             val fallbackSizePx = with(density) {
                 (viewportHeightDp - 420.dp).coerceIn(240.dp, AppleRuler.ArtworkSize).toPx()
@@ -620,13 +651,14 @@ fun PinnedPlayerBottomDock(
     onSkipNext: () -> Unit,
     onSeekFraction: (Float) -> Unit,
     onModeChange: (PlayerMode) -> Unit,
+    onOpenSources: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AppleRuler.PlayerGutter)
-            .padding(bottom = 22.dp)
+            .padding(bottom = 30.dp)
     ) {
         // 1. Liquid Pill Scrubber (7dp -> 12dp instant pointer-down swell inside 48dp touch hitbox)
         LiquidPillSlider(
@@ -657,7 +689,8 @@ fun PinnedPlayerBottomDock(
                 modifier = Modifier
                     .height(AppleRuler.LosslessHeight)
                     .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
-                    .background(ApplePalette.VibrancyFill)
+                    .background(ApplePalette.LosslessPillBg)
+                    .clickable { onOpenSources() }
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -684,7 +717,7 @@ fun PinnedPlayerBottomDock(
             )
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(26.dp))
 
         // 2. True-Ink Transport Controls (45dp Rewind, 39dp Play/Pause, 45dp Forward)
         Row(
