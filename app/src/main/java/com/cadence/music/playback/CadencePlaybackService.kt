@@ -38,6 +38,7 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
@@ -152,7 +153,7 @@ class CadencePlaybackService : MediaLibraryService() {
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(dspProcessor))
+                    .setAudioProcessors(arrayOf(HiResSampleRateCapAudioProcessor(), dspProcessor))
                     .build()
             }
         }
@@ -160,7 +161,13 @@ class CadencePlaybackService : MediaLibraryService() {
         sharedMediaSourceFactory = mediaSourceFactory
         sharedAudioAttributes = audioAttributes
 
+        val loadControl = DefaultLoadControl.Builder()
+            .setBufferDurationsMs(30_000, 120_000, 1_000, 2_500)
+            .setBackBuffer(30_000, true)
+            .build()
+
         val player = ExoPlayer.Builder(this, renderersFactory)
+            .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
@@ -175,11 +182,12 @@ class CadencePlaybackService : MediaLibraryService() {
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink {
                 return DefaultAudioSink.Builder(context)
-                    .setAudioProcessors(arrayOf(standbyDsp))
+                    .setAudioProcessors(arrayOf(HiResSampleRateCapAudioProcessor(), standbyDsp))
                     .build()
             }
         }
         val standby = ExoPlayer.Builder(this, standbyRenderers)
+            .setLoadControl(loadControl)
             .setMediaSourceFactory(mediaSourceFactory)
             .setAudioAttributes(audioAttributes, false)
             .build()
