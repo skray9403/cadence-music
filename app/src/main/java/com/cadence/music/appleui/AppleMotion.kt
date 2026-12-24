@@ -17,6 +17,18 @@ data class ScrollCollapseState(
  * Apple WWDC "Designing Fluid Interfaces" spring, pixel-space momentum projection,
  * rubber-banding, and accumulated scroll-collapse helpers.
  */
+/**
+ * Classification for BrowseRouteHost transitions so cross-tab switches never
+ * misfire a detail push/pop slide and interactive swipe-back never double-pops.
+ */
+enum class BrowseTransitionKind {
+    PUSH,
+    POP,
+    SWIPE_POP_NONE,
+    TAB_MICRO_LIFT,
+    CROSSFADE
+}
+
 object AppleMotion {
     /**
      * Converts Apple's designer-friendly response time (seconds) into Compose spring stiffness:
@@ -152,4 +164,71 @@ object AppleMotion {
         sdkInt: Int,
         animatorDurationScale: Float
     ): Boolean = sdkInt >= 31 && animatorDurationScale > 0f
+
+    /**
+     * Shared bidirectional rubber-banding for sheet expansion progress (< 0f or > 1f).
+     */
+    fun applySheetOvershootRubberband(
+        rawProgress: Float,
+        dimension: Float = 0.25f
+    ): Float = when {
+        rawProgress > 1f -> 1f + rubberband(rawProgress - 1f, dimension)
+        rawProgress < 0f -> rubberband(rawProgress, dimension)
+        else -> rawProgress
+    }
+
+    /**
+     * Classifies browse container transitions:
+     * - Cross-tab or Search toggle always uses vertical micro-lift (even if stack depths differ).
+     * - Same-tab pop initiated by interactive left-edge swipe suppresses AnimatedContent slide.
+     * - Same-tab depth changes use horizontal push/pop.
+     */
+    fun classifyBrowseTransition(
+        prevTab: AppleNavTab,
+        nextTab: AppleNavTab,
+        prevSearch: Boolean,
+        nextSearch: Boolean,
+        prevDepth: Int,
+        nextDepth: Int,
+        poppedBySwipe: Boolean
+    ): BrowseTransitionKind = when {
+        prevTab != nextTab || prevSearch != nextSearch -> BrowseTransitionKind.TAB_MICRO_LIFT
+        nextDepth > prevDepth -> BrowseTransitionKind.PUSH
+        nextDepth < prevDepth && poppedBySwipe -> BrowseTransitionKind.SWIPE_POP_NONE
+        nextDepth < prevDepth -> BrowseTransitionKind.POP
+        else -> BrowseTransitionKind.CROSSFADE
+    }
+
+    /**
+     * Intercepts system Back when the sheet is open OR actively animating open (within the first 16ms),
+     * when a detail route is on the active tab stack, or when Search is active.
+     */
+    fun shouldInterceptBack(
+        expansionValue: Float,
+        expansionTarget: Float,
+        stackDepth: Int,
+        isSearchActive: Boolean
+    ): Boolean = expansionValue > 0.05f || expansionTarget > 0.5f || stackDepth > 1 || isSearchActive
+
+    /**
+     * True when Android's global animator duration scale disables motion (Reduce Motion).
+     */
+    fun isReduceMotionEnabled(animatorDurationScale: Float): Boolean = animatorDurationScale <= 0f
+
+    /**
+     * Computes exact upward scroll consumption when reversing a pulled-down sheet back to 1f.
+     * Returns Pair(nextProgress, consumedY) so overflow upward drag passes cleanly to inner lists.
+     */
+    fun consumePreScrollToFull(
+        currentProgress: Float,
+        availableY: Float,
+        fullTravelPx: Float
+    ): Pair<Float, Float> {
+        if (availableY >= 0f || currentProgress >= 0.999f) return Pair(currentProgress, 0f)
+        val travel = fullTravelPx.coerceAtLeast(1f)
+        val remainingToFullPx = (1f - currentProgress).coerceAtLeast(0f) * travel
+        val consumedY = availableY.coerceAtLeast(-remainingToFullPx)
+        val nextProgress = (currentProgress - consumedY / travel).coerceAtMost(1f)
+        return Pair(nextProgress, consumedY)
+    }
 }

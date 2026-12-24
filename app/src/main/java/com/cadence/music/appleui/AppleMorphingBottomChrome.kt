@@ -1,5 +1,6 @@
 package com.cadence.music.appleui
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,10 +33,11 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +62,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
@@ -99,6 +102,7 @@ fun AppleMorphingBottomChrome(
 ) {
     val haptic = LocalHapticFeedback.current
     val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
 
     // Critically damped morph spring (no unwarranted bounce on UI chrome)
     val morph by animateFloatAsState(
@@ -107,18 +111,21 @@ fun AppleMorphingBottomChrome(
         label = "bottom_chrome_morph"
     )
 
-    // Sliding tab capsule state (supports 1:1 thumb drag across all 4 tabs)
+    // Sliding tab capsule state: single Animatable snapped 1:1 during drag, sprung on release (zero jump)
     val tabs = AppleNavTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
     var isScrubbingTab by remember { mutableStateOf(false) }
-    var scrubTabFraction by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+    val tabCapsuleAnim = remember { Animatable(selectedIndex.toFloat()) }
 
-    val animatedTabIndex by animateFloatAsState(
-        targetValue = if (isScrubbingTab) scrubTabFraction else selectedIndex.toFloat(),
-        animationSpec = AppleMotion.springSpec(1.0f, 0.26f),
-        label = "tab_capsule_slide"
-    )
-    val displayTabIndex = if (isScrubbingTab) scrubTabFraction else animatedTabIndex
+    LaunchedEffect(selectedIndex, isScrubbingTab) {
+        if (!isScrubbingTab) {
+            tabCapsuleAnim.animateTo(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = AppleMotion.springSpec(1.0f, 0.26f)
+            )
+        }
+    }
+    val displayTabIndex = tabCapsuleAnim.value
     val capsuleLiftScale by animateFloatAsState(
         targetValue = if (isScrubbingTab) 1.05f else 1f,
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
@@ -186,7 +193,7 @@ fun AppleMorphingBottomChrome(
                                         val w = size.width.toFloat().coerceAtLeast(1f)
                                         val idxF = ((offset.x / w) * tabCount - 0.5f)
                                             .coerceIn(0f, (tabCount - 1).toFloat())
-                                        scrubTabFraction = idxF
+                                        scope.launch { tabCapsuleAnim.snapTo(idxF) }
                                         val target = tabs[idxF.roundToInt().coerceIn(0, tabCount - 1)]
                                         if (target != selectedTab) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -198,7 +205,7 @@ fun AppleMorphingBottomChrome(
                                         val w = size.width.toFloat().coerceAtLeast(1f)
                                         val idxF = ((change.position.x / w) * tabCount - 0.5f)
                                             .coerceIn(0f, (tabCount - 1).toFloat())
-                                        scrubTabFraction = idxF
+                                        scope.launch { tabCapsuleAnim.snapTo(idxF) }
                                         val target = tabs[idxF.roundToInt().coerceIn(0, tabCount - 1)]
                                         if (target != selectedTab || isSearchActive) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -261,12 +268,12 @@ fun AppleMorphingBottomChrome(
                                         Icon(
                                             imageVector = tabIcon(tab),
                                             contentDescription = tab.label,
-                                            tint = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                                            tint = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                             modifier = Modifier.size(21.dp)
                                         )
                                         Text(
                                             text = tab.label,
-                                            color = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancySecondary,
+                                            color = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancySecondary,
                                             fontSize = 10.sp,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             maxLines = 1
@@ -284,7 +291,7 @@ fun AppleMorphingBottomChrome(
                     Icon(
                         imageVector = tabIcon(selectedTab),
                         contentDescription = "Expand navigation",
-                        tint = ApplePalette.BrandRed,
+                        tint = ApplePalette.BrandRedOnPill,
                         modifier = Modifier
                             .size(24.dp)
                             .alpha(iconAlpha)
@@ -323,7 +330,7 @@ fun AppleMorphingBottomChrome(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = "Search",
-                    tint = if (isSearchActive) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                    tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                     modifier = Modifier.size(23.dp)
                 )
             }

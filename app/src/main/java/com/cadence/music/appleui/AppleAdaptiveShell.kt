@@ -4,10 +4,14 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -48,6 +52,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,13 +115,18 @@ fun AppleMusicFluidRoot() {
     var autoplayEnabled by remember { mutableStateOf(true) }
     var vocalLevel by remember { mutableFloatStateOf(0.85f) }
 
-    val initialBgMotion = remember {
-        val scale = try {
+    val animatorDurationScale = remember {
+        try {
             Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         } catch (_: Throwable) {
             1f
         }
-        AppleMotion.defaultBackgroundMotionEnabled(Build.VERSION.SDK_INT, scale)
+    }
+    val reduceMotion = remember(animatorDurationScale) {
+        AppleMotion.isReduceMotionEnabled(animatorDurationScale)
+    }
+    val initialBgMotion = remember(animatorDurationScale) {
+        AppleMotion.defaultBackgroundMotionEnabled(Build.VERSION.SDK_INT, animatorDurationScale)
     }
     var backgroundMotionEnabled by remember { mutableStateOf(initialBgMotion) }
     var fullBleedPosterOverride by remember { mutableStateOf<Boolean?>(null) }
@@ -210,10 +220,17 @@ fun AppleMusicFluidRoot() {
         pushRoute(BrowseRoute.ArtistDetail(artistName))
     }
 
-    // System back button: collapse Now Playing -> pop detail screen -> close Search
-    BackHandler(enabled = expansion.value > 0.05f || activeStack.size > 1 || isSearchActive) {
+    // System back button: collapse Now Playing (including in-flight open) -> pop detail -> close Search
+    BackHandler(
+        enabled = AppleMotion.shouldInterceptBack(
+            expansionValue = expansion.value,
+            expansionTarget = expansion.targetValue,
+            stackDepth = activeStack.size,
+            isSearchActive = isSearchActive
+        )
+    ) {
         when {
-            expansion.value > 0.05f -> {
+            expansion.value > 0.05f || expansion.targetValue > 0.5f -> {
                 scope.launch {
                     expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.34f))
                 }
@@ -239,8 +256,9 @@ fun AppleMusicFluidRoot() {
 
         when (layoutClass) {
             LayoutClass.COMPACT_PHONE -> {
-                val bgScale = 1f - 0.05f * expansion.value.coerceIn(0f, 1f)
-                val bgCorner = (expansion.value.coerceIn(0f, 1f) * 20f).dp
+                val clampedExpansion = expansion.value.coerceIn(0f, 1f)
+                val bgScale = if (reduceMotion) 1f else 1f - 0.06f * clampedExpansion
+                val bgCorner = if (reduceMotion) 0.dp else (clampedExpansion * 16f).dp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -248,13 +266,14 @@ fun AppleMusicFluidRoot() {
                             scaleX = bgScale
                             scaleY = bgScale
                             shape = RoundedCornerShape(bgCorner)
-                            clip = expansion.value > 0.01f
+                            clip = !reduceMotion && clampedExpansion > 0.01f
                         }
                 ) {
                     BrowseRouteHost(
                         routeStack = activeStack,
                         selectedTab = selectedTab,
                         isSearchActive = isSearchActive,
+                        reduceMotion = reduceMotion,
                         tracks = tracks,
                         currentTrack = currentTrack,
                         backgroundMotionEnabled = backgroundMotionEnabled,
@@ -299,7 +318,9 @@ fun AppleMusicFluidRoot() {
                         },
                         onMiniPlayerDragDelta = { dragY ->
                             scope.launch {
-                                val next = (expansion.value - dragY / fullHeightPx).coerceIn(0f, 1.05f)
+                                val next = AppleMotion.applySheetOvershootRubberband(
+                                    expansion.value - dragY / fullHeightPx
+                                )
                                 expansion.snapTo(next)
                             }
                         },
@@ -328,10 +349,24 @@ fun AppleMusicFluidRoot() {
                         },
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
+
+                    // Sheet Lift receding browse dim scrim (0% -> 36% black)
+                    if (!reduceMotion && clampedExpansion > 0.004f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    ApplePalette.SheetBackdropScrim.copy(
+                                        alpha = ApplePalette.SheetBackdropScrim.alpha * clampedExpansion
+                                    )
+                                )
+                        )
+                    }
                 }
 
                 AppleNowPlayingOverlay(
                     expansion = expansion,
+                    reduceMotion = reduceMotion,
                     miniPillRect = miniPillRect,
                     miniArtRect = miniArtRect,
                     track = currentTrack,
@@ -413,14 +448,14 @@ fun AppleMusicFluidRoot() {
                                 Icon(
                                     imageVector = tabIcon(tab),
                                     contentDescription = tab.label,
-                                    tint = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                                    tint = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                     modifier = Modifier.size(21.dp)
                                 )
                                 if (layoutClass != LayoutClass.FOLDABLE_DUO) {
                                     Spacer(Modifier.width(12.dp))
                                     Text(
                                         text = tab.label,
-                                        color = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                                        color = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Medium
                                     )
@@ -440,7 +475,7 @@ fun AppleMusicFluidRoot() {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = "Search",
-                                tint = if (isSearchActive) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                                tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                 modifier = Modifier.size(21.dp)
                             )
                             if (layoutClass != LayoutClass.FOLDABLE_DUO) {
@@ -498,6 +533,7 @@ fun AppleMusicFluidRoot() {
                                 routeStack = activeStack,
                                 selectedTab = selectedTab,
                                 isSearchActive = isSearchActive,
+                                reduceMotion = reduceMotion,
                                 tracks = tracks,
                                 currentTrack = currentTrack,
                                 backgroundMotionEnabled = backgroundMotionEnabled,
@@ -578,6 +614,7 @@ fun AppleMusicFluidRoot() {
                 // Full-screen Now Playing overlay also available on Duo / iPad
                 AppleNowPlayingOverlay(
                     expansion = expansion,
+                    reduceMotion = reduceMotion,
                     miniPillRect = miniPillRect,
                     miniArtRect = miniArtRect,
                     track = currentTrack,
@@ -622,11 +659,19 @@ fun AppleMusicFluidRoot() {
  * Per-tab route host with Apple-style spring(1.0f, 0.35s) horizontal push/pop transitions
  * and 1:1 interactive left-edge swipe-back gesture when on a detail route.
  */
+private data class BrowseTransitionKey(
+    val tab: AppleNavTab,
+    val isSearchActive: Boolean,
+    val depth: Int,
+    val route: BrowseRoute
+)
+
 @Composable
 private fun BrowseRouteHost(
     routeStack: List<BrowseRoute>,
     selectedTab: AppleNavTab,
     isSearchActive: Boolean,
+    reduceMotion: Boolean = false,
     tracks: List<AppleTrack>,
     currentTrack: AppleTrack,
     backgroundMotionEnabled: Boolean,
@@ -643,13 +688,15 @@ private fun BrowseRouteHost(
     val density = LocalDensity.current
     val edgeWidthPx = with(density) { 28.dp.toPx() }
     val swipeOffsetX = remember { Animatable(0f) }
+    var poppedBySwipe by remember { mutableStateOf(false) }
     val activeRoute = routeStack.lastOrNull() ?: BrowseRoute.TabRoot
     val previousRoute = if (routeStack.size > 1) routeStack[routeStack.size - 2] else null
     val canSwipeBack = !isSearchActive && routeStack.size > 1
 
-    // Reset any lingering swipe offset when the stack changes
-    LaunchedEffect(routeStack.size, activeRoute) {
+    // Reset lingering swipe offset & swipe-pop flag when navigation settles
+    LaunchedEffect(routeStack.size, activeRoute, selectedTab, isSearchActive) {
         swipeOffsetX.snapTo(0f)
+        poppedBySwipe = false
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -695,32 +742,63 @@ private fun BrowseRouteHost(
                 }
         ) {
             AnimatedContent(
-                targetState = Pair(routeStack.size, if (isSearchActive) BrowseRoute.TabRoot else activeRoute),
+                targetState = BrowseTransitionKey(
+                    tab = selectedTab,
+                    isSearchActive = isSearchActive,
+                    depth = routeStack.size,
+                    route = if (isSearchActive) BrowseRoute.TabRoot else activeRoute
+                ),
                 transitionSpec = {
-                    val isPush = targetState.first > initialState.first
-                    val isPop = targetState.first < initialState.first
+                    val kind = AppleMotion.classifyBrowseTransition(
+                        prevTab = initialState.tab,
+                        nextTab = targetState.tab,
+                        prevSearch = initialState.isSearchActive,
+                        nextSearch = targetState.isSearchActive,
+                        prevDepth = initialState.depth,
+                        nextDepth = targetState.depth,
+                        poppedBySwipe = poppedBySwipe
+                    )
                     val slideSpec = AppleMotion.springSpec<IntOffset>(1.0f, 0.35f)
-                    when {
-                        isPush -> {
-                            (slideInHorizontally(slideSpec) { it } + fadeIn(AppleMotion.springSpec(1.0f, 0.22f))) togetherWith
-                                (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(AppleMotion.springSpec(1.0f, 0.22f)))
+                    val microLiftPx = with(density) { 8.dp.roundToPx() }
+                    when (kind) {
+                        BrowseTransitionKind.SWIPE_POP_NONE -> {
+                            EnterTransition.None togetherWith ExitTransition.None
                         }
-                        isPop -> {
-                            (slideInHorizontally(slideSpec) { -it / 3 } + fadeIn(AppleMotion.springSpec(1.0f, 0.22f))) togetherWith
-                                (slideOutHorizontally(slideSpec) { it } + fadeOut(AppleMotion.springSpec(1.0f, 0.22f)))
+                        BrowseTransitionKind.PUSH -> {
+                            if (reduceMotion) {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            } else {
+                                (slideInHorizontally(slideSpec) { it } + fadeIn(AppleMotion.springSpec(1.0f, 0.22f))) togetherWith
+                                    (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(AppleMotion.springSpec(1.0f, 0.22f)))
+                            }
                         }
-                        else -> {
-                            fadeIn(AppleMotion.springSpec(1.0f, 0.20f)) togetherWith
-                                fadeOut(AppleMotion.springSpec(1.0f, 0.16f))
+                        BrowseTransitionKind.POP -> {
+                            if (reduceMotion) {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            } else {
+                                (slideInHorizontally(slideSpec) { -it / 3 } + fadeIn(AppleMotion.springSpec(1.0f, 0.22f))) togetherWith
+                                    (slideOutHorizontally(slideSpec) { it } + fadeOut(AppleMotion.springSpec(1.0f, 0.22f)))
+                            }
+                        }
+                        BrowseTransitionKind.TAB_MICRO_LIFT -> {
+                            if (reduceMotion) {
+                                fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                            } else {
+                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { microLiftPx }) togetherWith
+                                    fadeOut(tween(140))
+                            }
+                        }
+                        BrowseTransitionKind.CROSSFADE -> {
+                            fadeIn(tween(160)) togetherWith fadeOut(tween(120))
                         }
                     }
                 },
                 label = "browse_route_push_pop"
-            ) { (_, route) ->
+            ) { key ->
                 RenderRoute(
-                    route = route,
-                    selectedTab = selectedTab,
-                    isSearchActive = isSearchActive,
+                    route = key.route,
+                    selectedTab = key.tab,
+                    isSearchActive = key.isSearchActive,
                     tracks = tracks,
                     currentTrack = currentTrack,
                     backgroundMotionEnabled = backgroundMotionEnabled,
@@ -764,14 +842,21 @@ private fun BrowseRouteHost(
                                 val projected = AppleMotion.projectMomentum(swipeOffsetX.value, velX)
                                 val shouldPop = projected >= fullWidthPx * 0.42f || velX > 900f
                                 scope.launch {
-                                    if (shouldPop) {
+                                    if (shouldPop && routeStack.size > 1) {
                                         swipeOffsetX.animateTo(
                                             targetValue = fullWidthPx,
                                             animationSpec = AppleMotion.springSpec(1.0f, 0.28f),
                                             initialVelocity = velX
                                         )
-                                        onPopRoute()
-                                        swipeOffsetX.snapTo(0f)
+                                        if (routeStack.size > 1) {
+                                            poppedBySwipe = true
+                                            onPopRoute()
+                                            swipeOffsetX.snapTo(0f)
+                                            withFrameNanos { }
+                                            poppedBySwipe = false
+                                        } else {
+                                            swipeOffsetX.snapTo(0f)
+                                        }
                                     } else {
                                         swipeOffsetX.animateTo(
                                             targetValue = 0f,

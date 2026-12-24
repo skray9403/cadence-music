@@ -48,6 +48,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,6 +69,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +122,7 @@ fun AppleNowPlayingOverlay(
     onToggleFullBleedPoster: (Boolean) -> Unit,
     onSelectTrack: (AppleTrack) -> Unit,
     onOpenArtist: (String) -> Unit,
+    reduceMotion: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val rawProgress = expansion.value
@@ -130,31 +134,59 @@ fun AppleNowPlayingOverlay(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var showMoreSheet by remember { mutableStateOf(false) }
+    var restingArtRect by remember { mutableStateOf(Rect.Zero) }
 
     val hasPortraitPoster = track.posterRes != null && fullBleedPosterEnabled
+    val artScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1.0f else 0.88f,
+        animationSpec = AppleMotion.springSpec(0.84f, 0.38f),
+        label = "art_play_scale"
+    )
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val fullHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val viewportHeightDp = maxHeight
 
-        // Interpolate container bounds directly from the mini-player pill rect when measured
+        LaunchedEffect(fullWidthPx, fullHeightPx) {
+            restingArtRect = Rect.Zero
+        }
+
+        // Interpolate container bounds directly from the mini-player pill rect (or pure dissolve under Reduce Motion)
         val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
         val startLeft = if (hasMeasuredMini) miniPillRect.left else 0f
         val startTop = if (hasMeasuredMini) miniPillRect.top else fullHeightPx * 0.88f
         val startWidth = if (hasMeasuredMini) miniPillRect.width else fullWidthPx
         val startHeight = if (hasMeasuredMini) miniPillRect.height else fullHeightPx
 
-        val currentLeft = startLeft * (1f - progress)
-        val currentTop = startTop * (1f - progress)
-        val currentWidthPx = startWidth + (fullWidthPx - startWidth) * progress
-        val currentHeightPx = startHeight + (fullHeightPx - startHeight) * progress
-        val cornerRadius = lerp(28.dp, 0.dp, progress)
-        val contentAlpha = ((progress - 0.18f) / 0.55f).coerceIn(0f, 1f)
+        val currentLeft = if (reduceMotion) 0f else startLeft * (1f - progress)
+        val currentTop = if (reduceMotion) 0f else startTop * (1f - progress)
+        val currentWidthPx = if (reduceMotion) fullWidthPx else startWidth + (fullWidthPx - startWidth) * progress
+        val currentHeightPx = if (reduceMotion) fullHeightPx else startHeight + (fullHeightPx - startHeight) * progress
+        val cornerRadius = if (reduceMotion) 0.dp else lerp(28.dp, 0.dp, progress)
+        val containerAlpha = if (reduceMotion) progress else 1f
+        val contentAlpha = if (reduceMotion) 1f else ((progress - 0.18f) / 0.55f).coerceIn(0f, 1f)
 
-        // NestedScrollConnection for scroll-top pull-to-dismiss in Lyrics & Up Next
+        // NestedScrollConnection for scroll-top pull-to-dismiss + mid-pull upward reversal in Lyrics & Up Next
         val sheetDismissNestedScroll = remember(fullHeightPx) {
             object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource
+                ): Offset {
+                    // If sheet is already pulled partway down and user reverses upward, consume only remaining travel to 1f
+                    if (available.y < 0f && source == NestedScrollSource.UserInput && expansion.value < 0.999f) {
+                        val (nextProgress, consumedY) = AppleMotion.consumePreScrollToFull(
+                            currentProgress = expansion.value,
+                            availableY = available.y,
+                            fullTravelPx = fullHeightPx
+                        )
+                        scope.launch { expansion.snapTo(nextProgress) }
+                        return Offset(0f, consumedY)
+                    }
+                    return Offset.Zero
+                }
+
                 override fun onPostScroll(
                     consumed: Offset,
                     available: Offset,
@@ -204,12 +236,7 @@ fun AppleNowPlayingOverlay(
                         change.consume()
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val deltaProgress = -dragAmount / fullHeightPx
-                        val raw = expansion.value + deltaProgress
-                        val adjusted = when {
-                            raw > 1f -> 1f + AppleMotion.rubberband(raw - 1f, 0.25f)
-                            raw < 0f -> AppleMotion.rubberband(raw, 0.25f)
-                            else -> raw
-                        }
+                        val adjusted = AppleMotion.applySheetOvershootRubberband(expansion.value + deltaProgress)
                         scope.launch { expansion.snapTo(adjusted) }
                     },
                     onDragEnd = {
@@ -251,6 +278,7 @@ fun AppleNowPlayingOverlay(
                     width = with(density) { currentWidthPx.toDp() },
                     height = with(density) { currentHeightPx.toDp() }
                 )
+                .graphicsLayer { alpha = containerAlpha }
                 .clip(RoundedCornerShape(cornerRadius))
                 .then(dragModifier)
         ) {
@@ -315,11 +343,6 @@ fun AppleNowPlayingOverlay(
                                     // 1:1 Pixel 8a rounded-square artwork card (308dp)
                                     val adaptiveArtSize = (viewportHeightDp - 420.dp)
                                         .coerceIn(240.dp, AppleRuler.ArtworkSize)
-                                    val artScale by animateFloatAsState(
-                                        targetValue = if (isPlaying) 1.0f else 0.88f,
-                                        animationSpec = AppleMotion.springSpec(0.84f, 0.38f),
-                                        label = "art_play_scale"
-                                    )
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -327,23 +350,35 @@ fun AppleNowPlayingOverlay(
                                         contentAlignment = Alignment.Center
                                     ) {
                                         // Hide stationary artwork during flight so shared-geometry cover carries it
-                                        val artRestAlpha = if (hasMeasuredMini && miniArtRect != Rect.Zero) {
+                                        val artRestAlpha = if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero) {
                                             if (progress >= 0.98f) 1f else 0f
                                         } else {
                                             1f
                                         }
-                                        EditorialArtwork(
-                                            track = track,
-                                            cornerRadius = AppleRuler.ArtworkRadius,
-                                            elevation = 24.dp,
+                                        // Measure unscaled slot bounds for pixel-exact flying cover landing
+                                        Box(
                                             modifier = Modifier
                                                 .size(adaptiveArtSize)
-                                                .alpha(artRestAlpha)
-                                                .graphicsLayer {
-                                                    scaleX = artScale
-                                                    scaleY = artScale
-                                                }
-                                        )
+                                                .onGloballyPositioned { coords ->
+                                                    if (progress >= 0.99f) {
+                                                        restingArtRect = coords.boundsInRoot()
+                                                    }
+                                                },
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            EditorialArtwork(
+                                                track = track,
+                                                cornerRadius = AppleRuler.ArtworkRadius,
+                                                elevation = 24.dp,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .alpha(artRestAlpha)
+                                                    .graphicsLayer {
+                                                        scaleX = artScale
+                                                        scaleY = artScale
+                                                    }
+                                            )
+                                        }
                                     }
                                 } else {
                                     Spacer(Modifier.weight(1f))
@@ -453,18 +488,21 @@ fun AppleNowPlayingOverlay(
             }
         }
 
-        // Flying shared-geometry artwork during morph (0f < progress < 0.98f)
-        if (hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.98f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
-            val targetArtSizePx = with(density) {
+        // Flying shared-geometry artwork during morph (0f < progress < 0.98f, skipped under Reduce Motion)
+        if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.98f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
+            val hasMeasuredTarget = restingArtRect != Rect.Zero && restingArtRect.width > 10f
+            val fallbackSizePx = with(density) {
                 (viewportHeightDp - 420.dp).coerceIn(240.dp, AppleRuler.ArtworkSize).toPx()
             }
-            val targetLeft = (fullWidthPx - targetArtSizePx) / 2f
-            val targetTop = with(density) { 126.dp.toPx() }
+            val targetArtSizePx = if (hasMeasuredTarget) restingArtRect.width else fallbackSizePx
+            val targetLeft = if (hasMeasuredTarget) restingArtRect.left else (fullWidthPx - targetArtSizePx) / 2f
+            val targetTop = if (hasMeasuredTarget) restingArtRect.top else with(density) { 126.dp.toPx() }
 
             val artLeft = miniArtRect.left + (targetLeft - miniArtRect.left) * progress
             val artTop = miniArtRect.top + (targetTop - miniArtRect.top) * progress
             val artSizePx = miniArtRect.width + (targetArtSizePx - miniArtRect.width) * progress
             val artRadius = lerp(7.dp, AppleRuler.ArtworkRadius, progress)
+            val flyingScale = 1f + (artScale - 1f) * progress
 
             EditorialArtwork(
                 track = track,
@@ -473,6 +511,10 @@ fun AppleNowPlayingOverlay(
                 modifier = Modifier
                     .offset { IntOffset(artLeft.roundToInt(), artTop.roundToInt()) }
                     .size(with(density) { artSizePx.toDp() })
+                    .graphicsLayer {
+                        scaleX = flyingScale
+                        scaleY = flyingScale
+                    }
             )
         }
     }

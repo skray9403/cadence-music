@@ -69,18 +69,19 @@ object AppleRuler {
 
 object ApplePalette {
     val BrandRed = Color(0xFFFA233B)
+    val BrandRedOnPill = Color(0xFFFF6174)
     val DarkBackground = Color(0xFF000000)
     val DarkSurface = Color(0xFF1C1C1E)
     val BackdropBase = Color(0xFF141212)
     val SolidPillDark = Color(0xFF242426)
     val SolidPillElevated = Color(0xFF2C2C2E)
-    val SolidPillActiveCapsule = Color(0xFF3A3A3D)
+    val SolidPillActiveCapsule = Color(0xFF303033)
     val SolidPillBorder = Color(0x1EFFFFFF)
 
     val VibrancyPrimary = Color(0xF0FFFFFF)   // 94%
     val VibrancySecondary = Color(0xA6FFFFFF) // 65%
-    val VibrancyTertiary = Color(0x6BFFFFFF)  // 42%
-    val VibrancyMuted = Color(0x52FFFFFF)     // 32%
+    val VibrancyTertiary = Color(0x80FFFFFF)  // 50% (WCAG AA Normal on dark surfaces)
+    val VibrancyMuted = Color(0x61FFFFFF)     // 38% (WCAG AA Large for 32sp upcoming lyrics)
     val VibrancyFaint = Color(0x38FFFFFF)     // 22%
     val VibrancyFill = Color(0x20FFFFFF)      // 12%
     val HairlineDark = Color(0x26FFFFFF)      // 15%
@@ -97,6 +98,7 @@ object ApplePalette {
     val VignetteBottom = Color(0x52000000)
     val TopNavScrim = Color(0xE6000000)
     val PushBackDim = Color(0x55000000)
+    val SheetBackdropScrim = Color(0x5C000000)
 
     val TransportPressFill = Color(0x26FFFFFF)
     val TapHighlightPill = Color(0x26FFFFFF)
