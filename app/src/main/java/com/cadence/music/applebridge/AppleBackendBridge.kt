@@ -1,0 +1,324 @@
+package com.cadence.music.applebridge
+
+import android.content.Context
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import com.cadence.music.appleui.AppleCatalog
+import com.cadence.music.appleui.AppleLyricLine
+import com.cadence.music.appleui.AppleRepeatMode
+import com.cadence.music.appleui.AppleTrack
+import com.cadence.music.data.CadenceFeaturePrefs
+import com.cadence.music.model.PlayerUiState
+import com.cadence.music.model.RepeatMode
+import com.cadence.music.model.Track
+import com.cadence.music.playback.AudioSourceModulePrefs
+import com.cadence.music.playback.AudioSourceResolverRegistry
+import com.cadence.music.playback.BitPerfectStatus
+import com.cadence.music.playback.PlayerViewModel
+import com.cadence.music.playback.SourceHealthStatus
+import com.cadence.music.playback.SourceHealthTracker
+
+object AppleBackendMapper {
+
+    fun computeHonestPcmBitrateKbps(
+        sampleRateHz: Int,
+        bitDepth: Int,
+        channels: Int = 2,
+    ): Int {
+        if (sampleRateHz <= 0 || bitDepth <= 0 || channels <= 0) return 0
+        return ((sampleRateHz.toLong() * bitDepth.toLong() * channels.toLong()) / 1000L).toInt()
+    }
+
+    fun formatAudioBadge(
+        codecLabel: String,
+        isLossless: Boolean,
+        bitDepth: Int = 16,
+        sampleRateHz: Int = 44_100,
+        bitrateKbps: Int = 0,
+        isBitPerfectActive: Boolean = false,
+    ): String {
+        val base = if (isLossless) {
+            val effectiveKbps = if (bitrateKbps > 0) {
+                bitrateKbps
+            } else {
+                computeHonestPcmBitrateKbps(sampleRateHz, bitDepth)
+            }
+            val tier = if (bitDepth >= 24 || sampleRateHz > 48_000) "Hi-Res Lossless" else "Lossless"
+            if (effectiveKbps > 0) "$tier · $effectiveKbps kbps" else tier
+        } else {
+            codecLabel.ifBlank { "High Quality" }
+        }
+        return if (isBitPerfectActive) "$base · USB Bit-Perfect" else base
+    }
+
+    fun mapRepeatMode(mode: RepeatMode): AppleRepeatMode = when (mode) {
+        RepeatMode.OFF -> AppleRepeatMode.OFF
+        RepeatMode.ALL -> AppleRepeatMode.ALL
+        RepeatMode.ONE -> AppleRepeatMode.ONE
+    }
+
+    fun mapTrack(track: Track, fallbackIndex: Int = 0): AppleTrack {
+        val template = AppleCatalog.tracks[fallbackIndex.mod(AppleCatalog.tracks.size)]
+        val parsedLyrics: List<AppleLyricLine> = when {
+            track.syncedLyrics.isNotEmpty() -> track.syncedLyrics.map { (ms, line) ->
+                AppleLyricLine(
+                    timeSec = (ms / 1000L).toInt().coerceAtLeast(0),
+                    words = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.ifEmpty { listOf("♪") },
+                )
+            }
+            track.lyrics.isNotEmpty() -> track.lyrics.mapIndexed { idx, line ->
+                AppleLyricLine(
+                    timeSec = idx * 6,
+                    words = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.ifEmpty { listOf("♪") },
+                )
+            }
+            else -> template.lyrics
+        }
+        val durationSec = (track.durationMs / 1000L).toInt().coerceAtLeast(1)
+        val badge = formatAudioBadge(
+            codecLabel = track.codecLabel,
+            isLossless = track.isLossless,
+        )
+        return AppleTrack(
+            id = track.ytVideoId ?: "cadence_${track.id}",
+            title = track.title.ifBlank { template.title },
+            artist = track.artist.ifBlank { template.artist },
+            primaryArtist = track.artist.substringBefore(",").substringBefore("&").trim().ifBlank { template.primaryArtist },
+            album = track.album.ifBlank { template.album },
+            albumYear = template.albumYear,
+            releaseDate = template.releaseDate,
+            copyright = template.copyright,
+            genre = if (track.isLossless) "Lossless Audio" else template.genre,
+            badgeLabel = badge,
+            durationSec = durationSec,
+            artRes = template.artRes,
+            blurBgRes = template.blurBgRes,
+            posterRes = null,
+            accentColor = paletteAccent(track.paletteKey, template.accentColor),
+            warmPillTint = template.warmPillTint,
+            editorialNote = template.editorialNote,
+            artistBio = template.artistBio,
+            lyrics = parsedLyrics,
+            artUrl = track.artUri,
+            backendTrackId = track.id,
+        )
+    }
+
+    fun mapSourceHealth(
+        statuses: Map<String, SourceHealthStatus>,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<SourceHealthUiRow> {
+        return statuses.values
+            .sortedBy { it.displayName }
+            .map { status ->
+                SourceHealthUiRow(
+                    providerId = status.providerId,
+                    displayName = status.displayName,
+                    state = status.state,
+                    lastLatencyMs = status.lastLatencyMs,
+                    inCooldown = status.cooldownUntilMs > nowMs,
+                    lastError = status.lastError,
+                )
+            }
+    }
+
+    fun bitPerfectLabel(active: Boolean, usbConnected: Boolean, sdkInt: Int): String = when {
+        active -> "Bit-Perfect USB Active"
+        sdkInt < 34 -> "Requires Android 14+ for Kotlin Bit-Perfect"
+        usbConnected -> "USB DAC Connected (Standard)"
+        else -> "No USB DAC Connected"
+    }
+
+    fun mapUiState(
+        player: PlayerUiState,
+        positionMs: Long,
+        durationMs: Long,
+        waitForBestSource: Boolean,
+        preferOnlineLossless: Boolean,
+        sourceStatuses: Map<String, SourceHealthStatus>,
+        openSubsonicEnabled: Boolean = false,
+        bitPerfectStatusOverride: BitPerfectStatus? = null,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): AppleBridgeUiState {
+        val rawCatalog = (player.ytHomeTracks + player.tracks + player.appleMusicRecommendedTracks)
+            .distinctBy { it.ytVideoId ?: it.id.toString() }
+        val mappedCatalog = if (rawCatalog.isNotEmpty()) {
+            rawCatalog.mapIndexed { idx, t -> mapTrack(t, idx) }
+        } else {
+            AppleCatalog.tracks
+        }
+        val currentMapped = player.currentTrack?.let { mapTrack(it, 0) } ?: mappedCatalog.firstOrNull()
+        val mappedQueue = if (player.ytQueue.isNotEmpty()) {
+            player.ytQueue.mapIndexed { idx, t -> mapTrack(t, idx + 1) }
+        } else {
+            mappedCatalog.filter { it.id != currentMapped?.id }
+        }
+        val mappedSearch = (player.ytSearchResults + player.appleSearchResults)
+            .distinctBy { it.ytVideoId ?: it.id.toString() }
+            .mapIndexed { idx, t -> mapTrack(t, idx) }
+
+        val effectiveDuration = durationMs.takeIf { it > 0L } ?: player.durationMs
+        val effectivePos = positionMs.coerceAtLeast(0L)
+        val fraction = if (effectiveDuration > 0L) {
+            (effectivePos.toFloat() / effectiveDuration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        val bitPerfectActive = when (bitPerfectStatusOverride) {
+            BitPerfectStatus.ACTIVE -> true
+            BitPerfectStatus.DISABLED, BitPerfectStatus.UNSUPPORTED_OS,
+            BitPerfectStatus.NO_USB_DAC, BitPerfectStatus.FALLBACK_STANDARD -> false
+            null -> player.usbAudio.bitPerfectActive
+        }
+        val currentTrackModel = player.currentTrack
+        val badge = formatAudioBadge(
+            codecLabel = currentTrackModel?.codecLabel ?: currentMapped?.badgeLabel ?: "Lossless",
+            isLossless = currentTrackModel?.isLossless ?: true,
+            isBitPerfectActive = bitPerfectActive,
+        )
+
+        val settings = AppleSettingsSnapshot(
+            waitForBestSource = waitForBestSource,
+            preferOnlineLosslessOverDownloads = preferOnlineLossless,
+            usbDirectAudio = player.preferences.usbDirectAudio,
+            bitPerfectActive = bitPerfectActive,
+            bitPerfectStatusLabel = bitPerfectLabel(
+                active = bitPerfectActive,
+                usbConnected = player.usbAudio.connected,
+                sdkInt = sdkInt,
+            ),
+            openSubsonicEnabled = openSubsonicEnabled,
+            tidalLosslessEnabled = player.preferences.tidalLosslessEnabled,
+            qobuzLosslessEnabled = player.preferences.qobuzLosslessEnabled,
+            jioSaavnUpgrade = player.preferences.jioSaavnUpgrade,
+            skipSilence = player.preferences.skipSilence,
+            sleepTimerMode = player.sleepTimerMode,
+            playbackSpeed = player.playbackSpeed,
+            playbackPitch = player.playbackPitch,
+        )
+
+        val isFav = currentTrackModel != null && currentTrackModel.id in player.favoriteIds
+        return AppleBridgeUiState(
+            tracks = mappedCatalog,
+            currentTrack = currentMapped,
+            queue = mappedQueue,
+            isPlaying = player.isPlaying,
+            progressFraction = fraction,
+            positionMs = effectivePos,
+            durationMs = effectiveDuration,
+            shuffleEnabled = player.isShuffleEnabled,
+            repeatMode = mapRepeatMode(player.repeatMode),
+            audioBadge = badge,
+            isBitPerfectActive = bitPerfectActive,
+            isFavorite = isFav,
+            sourceHealthRows = mapSourceHealth(sourceStatuses),
+            settings = settings,
+            searchQuery = player.searchQuery,
+            searchResults = mappedSearch,
+            isSearching = player.isSearchingYt || player.isSearchingAppleMusic,
+        )
+    }
+
+    private fun paletteAccent(key: String, fallback: Color): Color = when (key.lowercase()) {
+        "terracotta" -> Color(0xFFE09145)
+        "cobalt" -> Color(0xFF4F8FF7)
+        "emerald" -> Color(0xFF28B485)
+        "crimson" -> Color(0xFFFA2D48)
+        "violet" -> Color(0xFF9B6BFF)
+        else -> fallback
+    }
+}
+
+@Composable
+fun rememberAppleBackendBridge(
+    viewModel: PlayerViewModel,
+    context: Context,
+): Pair<AppleBridgeUiState, AppleBridgeActions> {
+    val playerState by viewModel.uiState.collectAsState()
+    val playbackPos by viewModel.playbackPosition.collectAsState()
+    val waitForBest by CadenceFeaturePrefs.waitForBestSource.collectAsState()
+    val preferOnlineLossless by CadenceFeaturePrefs.preferOnlineLosslessOverDownloads.collectAsState()
+    val sourceStatuses by SourceHealthTracker.statuses.collectAsState()
+
+    val rawTrackIndex = remember(
+        playerState.tracks,
+        playerState.ytHomeTracks,
+        playerState.ytSearchResults,
+        playerState.appleSearchResults,
+        playerState.ytQueue,
+    ) {
+        (playerState.ytHomeTracks + playerState.tracks + playerState.ytSearchResults +
+            playerState.appleSearchResults + playerState.ytQueue)
+            .associateBy { it.ytVideoId ?: "cadence_${it.id}" }
+    }
+
+    val bridgeState = remember(
+        playerState,
+        playbackPos,
+        waitForBest,
+        preferOnlineLossless,
+        sourceStatuses,
+    ) {
+        AppleBackendMapper.mapUiState(
+            player = playerState,
+            positionMs = playbackPos.positionMs,
+            durationMs = playbackPos.durationMs,
+            waitForBestSource = waitForBest,
+            preferOnlineLossless = preferOnlineLossless,
+            sourceStatuses = sourceStatuses,
+            openSubsonicEnabled = AudioSourceModulePrefs.openSubsonicEnabled,
+        )
+    }
+
+    val actions = remember(viewModel, context, rawTrackIndex, playerState.currentTrack) {
+        object : AppleBridgeActions {
+            override fun onPlayPause() = viewModel.togglePlayPause()
+            override fun onSkipNext() = viewModel.skipNext()
+            override fun onSkipPrevious() = viewModel.skipPrevious()
+            override fun onSeekFraction(fraction: Float) = viewModel.seekTo(fraction)
+            override fun onSelectTrack(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.playTrack(real)
+                } else {
+                    viewModel.setSearchQuery("${track.title} ${track.primaryArtist}")
+                }
+            }
+            override fun onToggleShuffle() = viewModel.toggleShuffle()
+            override fun onCycleRepeat() = viewModel.cycleRepeatMode()
+            override fun onToggleFavorite() {
+                playerState.currentTrack?.let { viewModel.toggleFavorite(it.id) }
+            }
+            override fun onSearchQueryChange(query: String) = viewModel.setSearchQuery(query)
+            override fun onToggleWaitForBestSource(enabled: Boolean) =
+                CadenceFeaturePrefs.setWaitForBestSource(context, enabled)
+            override fun onTogglePreferOnlineLossless(enabled: Boolean) =
+                CadenceFeaturePrefs.setPreferOnlineLosslessOverDownloads(context, enabled)
+            override fun onToggleUsbDirectAudio(enabled: Boolean) =
+                viewModel.setUsbDirectAudio(enabled)
+            override fun onToggleTidal(enabled: Boolean) =
+                viewModel.setTidalLosslessEnabled(enabled)
+            override fun onToggleQobuz(enabled: Boolean) =
+                viewModel.setQobuzLosslessEnabled(enabled)
+            override fun onToggleJioSaavn(enabled: Boolean) =
+                viewModel.setJioSaavnUpgrade(enabled)
+            override fun onToggleSkipSilence(enabled: Boolean) =
+                viewModel.setSkipSilence(enabled)
+            override fun onSetSleepTimer(mode: String) =
+                viewModel.setSleepTimer(mode)
+            override fun onSetSpeedPitch(speed: Float, pitch: Float) =
+                viewModel.setPlaybackSpeedPitch(speed, pitch)
+            override fun onResetCircuitBreakers() {
+                SourceHealthTracker.resetAll()
+                AudioSourceResolverRegistry.clearCache()
+            }
+        }
+    }
+
+    return bridgeState to actions
+}

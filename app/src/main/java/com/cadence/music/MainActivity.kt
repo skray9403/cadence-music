@@ -33,7 +33,8 @@ import com.cadence.music.applemusic.AppleMusicDirectSessionManager
 import com.cadence.music.applemusic.LocalAppleMusicDirect
 import com.cadence.music.playback.PlayerViewModel
 import kotlinx.coroutines.launch
-import com.cadence.music.ui.CadenceRoot
+import com.cadence.music.applebridge.rememberAppleBackendBridge
+import com.cadence.music.appleui.AppleMusicFluidRoot
 import androidx.compose.ui.graphics.Color
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import com.cadence.music.ui.theme.CadenceTheme
@@ -164,12 +165,13 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 CompositionLocalProvider(LocalAppleMusicDirect provides appleDirectActions) {
-                    CadenceRoot(
-                        uiState = uiState,
+                    val (appleBridgeState, appleBridgeActions) = rememberAppleBackendBridge(
                         viewModel = viewModel,
-                        isExpandedWidth = isExpandedWidth,
-                        isTabletop = isTabletop,
-                        onRequestAudioPermission = { audioPermissionLauncher.launch(requiredAudioPermission()) }
+                        context = this@MainActivity,
+                    )
+                    AppleMusicFluidRoot(
+                        bridgeState = appleBridgeState,
+                        bridgeActions = appleBridgeActions,
                     )
                 }
             }

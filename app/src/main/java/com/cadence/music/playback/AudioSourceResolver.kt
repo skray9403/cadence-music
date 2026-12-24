@@ -33,6 +33,7 @@ data class AudioSourceRequest(
     val durationMs: Long = 0L,
     val qualityCeiling: String = "LOSSLESS",
     val failedProviderIds: Set<String> = emptySet(),
+    val isNetworkAvailable: Boolean = true,
 )
 
 /**
@@ -463,6 +464,7 @@ object AudioSourceResolverRegistry {
             .asSequence()
             .filter { it.id !in request.failedProviderIds }
             .filter { it.isEnabled() }
+            .filter { request.isNetworkAvailable || it.id == LocalHiResSourceResolver.id }
             .filter { request.qualityCeiling == "LOSSLESS" || !it.isLosslessCapable || it.id == LocalHiResSourceResolver.id }
             .sortedByDescending { it.priority }
             .toList()

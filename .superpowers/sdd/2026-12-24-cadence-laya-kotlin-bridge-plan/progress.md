@@ -1,0 +1,4 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-24-cadence-laya-kotlin-bridge-plan.md
+Pre-flight: Task 1 (BitPerfectUsbHelper, AppleBackendBridge) -> Task 2 (AppleMusicFluidRoot, AppleSettingsSheets, OfflineShortCircuit) — interfaces aligned.
+Task 1: Ruling: UsbAudioController.kt already calls AudioManager.setPreferredMixerAttributes(MIXER_BEHAVIOR_BIT_PERFECT) on API 34+ — keep UsbAudioController as the live Android driver and add BitPerfectUsbHelper as the testable policy/fallback guard wired into AppleBackendBridge — avoids duplicating AudioManager state; cost if wrong: low (single adapter seam).
+Task 2: Ruling: Add isNetworkAvailable: Boolean = true to AudioSourceRequest so offline short-circuit works in AudioSourceResolverRegistry without breaking any existing callers — cost if wrong: zero (default parameter).

@@ -1,0 +1,75 @@
+package com.cadence.music.applebridge
+
+import androidx.compose.runtime.Immutable
+import com.cadence.music.appleui.AppleRepeatMode
+import com.cadence.music.appleui.AppleTrack
+
+@Immutable
+data class SourceHealthUiRow(
+    val providerId: String,
+    val displayName: String,
+    val state: String,
+    val lastLatencyMs: Long = 0L,
+    val inCooldown: Boolean = false,
+    val lastError: String? = null,
+)
+
+@Immutable
+data class AppleSettingsSnapshot(
+    val waitForBestSource: Boolean = false,
+    val preferOnlineLosslessOverDownloads: Boolean = false,
+    val usbDirectAudio: Boolean = true,
+    val bitPerfectActive: Boolean = false,
+    val bitPerfectStatusLabel: String = "Standard Output",
+    val openSubsonicEnabled: Boolean = false,
+    val tidalLosslessEnabled: Boolean = false,
+    val qobuzLosslessEnabled: Boolean = false,
+    val jioSaavnUpgrade: Boolean = true,
+    val skipSilence: Boolean = false,
+    val sleepTimerMode: String = "Off",
+    val playbackSpeed: Float = 1.0f,
+    val playbackPitch: Float = 1.0f,
+)
+
+@Immutable
+data class AppleBridgeUiState(
+    val tracks: List<AppleTrack> = emptyList(),
+    val currentTrack: AppleTrack? = null,
+    val queue: List<AppleTrack> = emptyList(),
+    val isPlaying: Boolean = false,
+    val progressFraction: Float = 0f,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: AppleRepeatMode = AppleRepeatMode.OFF,
+    val audioBadge: String = "Lossless",
+    val isBitPerfectActive: Boolean = false,
+    val isFavorite: Boolean = false,
+    val sourceHealthRows: List<SourceHealthUiRow> = emptyList(),
+    val settings: AppleSettingsSnapshot = AppleSettingsSnapshot(),
+    val searchQuery: String = "",
+    val searchResults: List<AppleTrack> = emptyList(),
+    val isSearching: Boolean = false,
+)
+
+interface AppleBridgeActions {
+    fun onPlayPause()
+    fun onSkipNext()
+    fun onSkipPrevious()
+    fun onSeekFraction(fraction: Float)
+    fun onSelectTrack(track: AppleTrack)
+    fun onToggleShuffle()
+    fun onCycleRepeat()
+    fun onToggleFavorite()
+    fun onSearchQueryChange(query: String)
+    fun onToggleWaitForBestSource(enabled: Boolean)
+    fun onTogglePreferOnlineLossless(enabled: Boolean)
+    fun onToggleUsbDirectAudio(enabled: Boolean)
+    fun onToggleTidal(enabled: Boolean)
+    fun onToggleQobuz(enabled: Boolean)
+    fun onToggleJioSaavn(enabled: Boolean)
+    fun onToggleSkipSilence(enabled: Boolean)
+    fun onSetSleepTimer(mode: String)
+    fun onSetSpeedPitch(speed: Float, pitch: Float)
+    fun onResetCircuitBreakers()
+}

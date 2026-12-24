@@ -1,0 +1,1022 @@
+package com.cadence.music.appleui
+
+import com.cadence.music.applebridge.AppleBridgeActions
+import com.cadence.music.applebridge.AppleBridgeUiState
+
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+
+/**
+ * Root adaptive Apple Music Compose shell:
+ * - Compact Phone (< 600dp):
+ *   - Per-tab BrowseRoute backstack (TabRoot -> AlbumDetail / ArtistDetail) with spring(1.0f, 0.35s) push/pop
+ *     and 1:1 left-edge swipe-back
+ *   - Accumulated directional scroll collapse feeding the 2-row <-> 1-row 3-pill morphing bottom chrome
+ *   - Anchored shared-geometry Now Playing overlay with pixel-space momentum projection
+ * - Foldable Duo / iPad / Mac: existing responsive shell preserved cleanly
+ */
+@Composable
+fun AppleMusicFluidRoot(
+    bridgeState: AppleBridgeUiState? = null,
+    bridgeActions: AppleBridgeActions? = null,
+) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val fallbackTracks = remember { AppleCatalog.tracks }
+    var currentIndex by remember { mutableIntStateOf(0) }
+    val tracks = bridgeState?.tracks?.takeIf { it.isNotEmpty() } ?: fallbackTracks
+    val currentTrack = bridgeState?.currentTrack ?: tracks[currentIndex.coerceIn(0, tracks.lastIndex)]
+    var showSourcesSheet by remember { mutableStateOf(false) }
+    var showHoldPlaySheet by remember { mutableStateOf(false) }
+
+    var selectedTab by remember { mutableStateOf(AppleNavTab.Home) }
+    var isSearchActive by remember { mutableStateOf(false) }
+
+    // Per-tab navigation backstack (TabRoot -> AlbumDetail / ArtistDetail)
+    val tabStacks = remember {
+        mutableStateMapOf<AppleNavTab, List<BrowseRoute>>().apply {
+            AppleNavTab.entries.forEach { put(it, listOf(BrowseRoute.TabRoot)) }
+        }
+    }
+    val activeStack = tabStacks[selectedTab] ?: listOf(BrowseRoute.TabRoot)
+    val activeRoute = activeStack.lastOrNull() ?: BrowseRoute.TabRoot
+
+    var scrollCollapseState by remember { mutableStateOf(ScrollCollapseState()) }
+    var localIsPlaying by remember { mutableStateOf(true) }
+    var localProgressFraction by remember { mutableFloatStateOf(0.04f) }
+    var volumeFraction by remember { mutableFloatStateOf(0.68f) }
+    var playerMode by remember { mutableStateOf(PlayerMode.ARTWORK) }
+    var localIsFavorite by remember { mutableStateOf(false) }
+    var localShuffleEnabled by remember { mutableStateOf(false) }
+    var localRepeatMode by remember { mutableStateOf(AppleRepeatMode.OFF) }
+
+    val isPlaying = bridgeState?.isPlaying ?: localIsPlaying
+    val progressFraction = bridgeState?.progressFraction ?: localProgressFraction
+    val isFavorite = bridgeState?.isFavorite ?: localIsFavorite
+    val shuffleEnabled = bridgeState?.shuffleEnabled ?: localShuffleEnabled
+    val repeatMode = bridgeState?.repeatMode ?: localRepeatMode
+    var autoplayEnabled by remember { mutableStateOf(true) }
+    var vocalLevel by remember { mutableFloatStateOf(0.85f) }
+
+    val animatorDurationScale = remember {
+        try {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        } catch (_: Throwable) {
+            1f
+        }
+    }
+    val reduceMotion = remember(animatorDurationScale) {
+        AppleMotion.isReduceMotionEnabled(animatorDurationScale)
+    }
+    val initialBgMotion = remember(animatorDurationScale) {
+        AppleMotion.defaultBackgroundMotionEnabled(Build.VERSION.SDK_INT, animatorDurationScale)
+    }
+    var backgroundMotionEnabled by remember { mutableStateOf(initialBgMotion) }
+    var fullBleedPosterOverride by remember { mutableStateOf<Boolean?>(null) }
+    val fullBleedActive = fullBleedPosterOverride ?: (currentTrack.posterRes != null)
+
+    // Anchored shared-geometry bounds reported by AppleMorphingBottomChrome
+    var miniPillRect by remember { mutableStateOf(Rect.Zero) }
+    var miniArtRect by remember { mutableStateOf(Rect.Zero) }
+
+    val expansion = remember { Animatable(0f) }
+    val collapseThresholdPx = with(density) { AppleRuler.ScrollCollapseThreshold.toPx() }
+    val expandThresholdPx = with(density) { AppleRuler.ScrollExpandThreshold.toPx() }
+
+    val queue = bridgeState?.queue ?: remember(currentIndex, tracks) {
+        tracks.filterIndexed { idx, _ -> idx != currentIndex }
+    }
+
+    // Smooth UI-only playback clock only when running standalone without live backend
+    LaunchedEffect(bridgeState == null, localIsPlaying, currentTrack.id) {
+        if (bridgeState != null) return@LaunchedEffect
+        while (localIsPlaying) {
+            delay(50L)
+            val step = 0.05f / currentTrack.durationSec.coerceAtLeast(1)
+            val next = localProgressFraction + step
+            if (next >= 1f) {
+                currentIndex = (currentIndex + 1) % tracks.size
+                localProgressFraction = 0f
+            } else {
+                localProgressFraction = next
+            }
+        }
+    }
+
+    fun pushRoute(route: BrowseRoute) {
+        isSearchActive = false
+        val current = tabStacks[selectedTab] ?: listOf(BrowseRoute.TabRoot)
+        if (current.lastOrNull() != route) {
+            tabStacks[selectedTab] = current + route
+        }
+        scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+    }
+
+    fun popRoute() {
+        val current = tabStacks[selectedTab] ?: listOf(BrowseRoute.TabRoot)
+        if (current.size > 1) {
+            tabStacks[selectedTab] = current.dropLast(1)
+            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+        }
+    }
+
+    fun selectTrack(track: AppleTrack, openPlayer: Boolean) {
+        if (bridgeActions != null) {
+            bridgeActions.onSelectTrack(track)
+            fullBleedPosterOverride = null
+        } else {
+            val idx = tracks.indexOfFirst { it.id == track.id }
+            if (idx >= 0) {
+                currentIndex = idx
+                localProgressFraction = 0.02f
+                localIsPlaying = true
+                fullBleedPosterOverride = null
+            }
+        }
+        if (openPlayer) {
+            scope.launch {
+                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f))
+            }
+        }
+    }
+
+    fun togglePlay() {
+        if (bridgeActions != null) bridgeActions.onPlayPause() else localIsPlaying = !localIsPlaying
+    }
+
+    fun seekTo(fraction: Float) {
+        if (bridgeActions != null) bridgeActions.onSeekFraction(fraction) else localProgressFraction = fraction
+    }
+
+    fun toggleFav() {
+        if (bridgeActions != null) bridgeActions.onToggleFavorite() else localIsFavorite = !localIsFavorite
+    }
+
+    fun toggleShuf() {
+        if (bridgeActions != null) bridgeActions.onToggleShuffle() else localShuffleEnabled = !localShuffleEnabled
+    }
+
+    fun cycleRep() {
+        if (bridgeActions != null) {
+            bridgeActions.onCycleRepeat()
+        } else {
+            localRepeatMode = when (localRepeatMode) {
+                AppleRepeatMode.OFF -> AppleRepeatMode.ALL
+                AppleRepeatMode.ALL -> AppleRepeatMode.ONE
+                AppleRepeatMode.ONE -> AppleRepeatMode.OFF
+            }
+        }
+    }
+
+    fun skipNext() {
+        if (bridgeActions != null) {
+            bridgeActions.onSkipNext()
+        } else {
+            currentIndex = (currentIndex + 1) % tracks.size
+            localProgressFraction = 0.02f
+        }
+        fullBleedPosterOverride = null
+    }
+
+    fun skipPrev() {
+        if (bridgeActions != null) {
+            bridgeActions.onSkipPrevious()
+        } else {
+            currentIndex = if (currentIndex == 0) tracks.lastIndex else currentIndex - 1
+            localProgressFraction = 0.02f
+        }
+        fullBleedPosterOverride = null
+    }
+
+    fun handleScrollCollapse(deltaDownPx: Float, isAtTop: Boolean) {
+        scrollCollapseState = AppleMotion.accumulateScrollCollapse(
+            state = scrollCollapseState,
+            deltaDownPx = deltaDownPx,
+            isAtTop = isAtTop,
+            collapseThresholdPx = collapseThresholdPx,
+            expandThresholdPx = expandThresholdPx
+        )
+    }
+
+    fun openArtistFromNowPlaying(artistName: String) {
+        scope.launch {
+            expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.34f))
+        }
+        pushRoute(BrowseRoute.ArtistDetail(artistName))
+    }
+
+    // System back button: collapse Now Playing (including in-flight open) -> pop detail -> close Search
+    BackHandler(
+        enabled = AppleMotion.shouldInterceptBack(
+            expansionValue = expansion.value,
+            expansionTarget = expansion.targetValue,
+            stackDepth = activeStack.size,
+            isSearchActive = isSearchActive
+        )
+    ) {
+        when {
+            expansion.value > 0.05f || expansion.targetValue > 0.5f -> {
+                scope.launch {
+                    expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.34f))
+                }
+            }
+            activeStack.size > 1 -> popRoute()
+            isSearchActive -> isSearchActive = false
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ApplePalette.DarkBackground)
+    ) {
+        val layoutClass = when {
+            maxWidth < 600.dp -> LayoutClass.COMPACT_PHONE
+            maxWidth < 840.dp -> LayoutClass.FOLDABLE_DUO
+            maxWidth < 1200.dp -> LayoutClass.TABLET_IPAD
+            else -> LayoutClass.DESKTOP_MAC
+        }
+        val fullWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
+        val fullHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+
+        when (layoutClass) {
+            LayoutClass.COMPACT_PHONE -> {
+                val clampedExpansion = expansion.value.coerceIn(0f, 1f)
+                val bgScale = if (reduceMotion) 1f else 1f - 0.06f * clampedExpansion
+                val bgCorner = if (reduceMotion) 0.dp else (clampedExpansion * 16f).dp
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = bgScale
+                            scaleY = bgScale
+                            shape = RoundedCornerShape(bgCorner)
+                            clip = !reduceMotion && clampedExpansion > 0.01f
+                        }
+                ) {
+                    BrowseRouteHost(
+                        routeStack = activeStack,
+                        selectedTab = selectedTab,
+                        isSearchActive = isSearchActive,
+                        reduceMotion = reduceMotion,
+                        tracks = tracks,
+                        currentTrack = currentTrack,
+                        backgroundMotionEnabled = backgroundMotionEnabled,
+                        fullWidthPx = fullWidthPx,
+                        onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                        onSelectTrack = ::selectTrack,
+                        onOpenAlbum = { trackId -> pushRoute(BrowseRoute.AlbumDetail(trackId)) },
+                        onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
+                        onPopRoute = ::popRoute,
+                        onScrollCollapseSignal = ::handleScrollCollapse,
+                        bottomContentPadding = AppleRuler.BrowseBottomPadding
+                    )
+
+                    AppleMorphingBottomChrome(
+                        selectedTab = selectedTab,
+                        isSearchActive = isSearchActive,
+                        onSelectTab = { tab ->
+                            if (selectedTab == tab && !isSearchActive && activeStack.size > 1) {
+                                // Tapping the active tab pops back to its root (native iOS behavior)
+                                tabStacks[tab] = listOf(BrowseRoute.TabRoot)
+                            }
+                            isSearchActive = false
+                            selectedTab = tab
+                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                        },
+                        onSearchClick = {
+                            isSearchActive = !isSearchActive
+                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                        },
+                        currentTrack = currentTrack,
+                        isPlaying = isPlaying,
+                        playerExpansion = expansion.value,
+                        onTogglePlay = ::togglePlay,
+                        onSkipNext = ::skipNext,
+                        onExpandPlayer = {
+                            scope.launch {
+                                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f))
+                            }
+                        },
+                        onMiniPlayerDragStart = {
+                            scope.launch { expansion.stop() }
+                        },
+                        onMiniPlayerDragDelta = { dragY ->
+                            scope.launch {
+                                val next = AppleMotion.applySheetOvershootRubberband(
+                                    expansion.value - dragY / fullHeightPx
+                                )
+                                expansion.snapTo(next)
+                            }
+                        },
+                        onMiniPlayerDragEnd = { velY ->
+                            val target = AppleMotion.resolveSnapTargetPx(
+                                currentProgress = expansion.value,
+                                velocityPxPerSec = velY,
+                                fullTravelPx = fullHeightPx
+                            )
+                            scope.launch {
+                                expansion.animateTo(
+                                    targetValue = target,
+                                    animationSpec = AppleMotion.springSpec(
+                                        dampingRatio = if (kotlin.math.abs(velY) > 600f) 0.86f else 1.0f,
+                                        responseSec = 0.34f
+                                    ),
+                                    initialVelocity = -velY / fullHeightPx
+                                )
+                            }
+                        },
+                        onMiniPillBoundsChanged = { miniPillRect = it },
+                        onMiniArtBoundsChanged = { miniArtRect = it },
+                        isCollapsed = scrollCollapseState.isCollapsed,
+                        onRestoreTabs = {
+                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+
+                    // Sheet Lift receding browse dim scrim (0% -> 36% black)
+                    if (!reduceMotion && clampedExpansion > 0.004f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    ApplePalette.SheetBackdropScrim.copy(
+                                        alpha = ApplePalette.SheetBackdropScrim.alpha * clampedExpansion
+                                    )
+                                )
+                        )
+                    }
+                }
+
+                AppleNowPlayingOverlay(
+                    expansion = expansion,
+                    reduceMotion = reduceMotion,
+                    miniPillRect = miniPillRect,
+                    miniArtRect = miniArtRect,
+                    track = currentTrack,
+                    queue = queue,
+                    isPlaying = isPlaying,
+                    progressFraction = progressFraction,
+                    mode = playerMode,
+                    isFavorite = isFavorite,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    autoplayEnabled = autoplayEnabled,
+                    vocalLevel = vocalLevel,
+                    backgroundMotionEnabled = backgroundMotionEnabled,
+                    fullBleedPosterEnabled = fullBleedActive,
+                    onTogglePlay = ::togglePlay,
+                    onHoldPlay = { if (bridgeActions != null) showHoldPlaySheet = true },
+                    onSkipPrev = ::skipPrev,
+                    onSkipNext = ::skipNext,
+                    onSeekFraction = ::seekTo,
+                    onModeChange = { playerMode = it },
+                    onToggleFavorite = ::toggleFav,
+                    onToggleShuffle = ::toggleShuf,
+                    onCycleRepeat = ::cycleRep,
+                    onToggleAutoplay = { autoplayEnabled = !autoplayEnabled },
+                    onVocalLevelChange = { vocalLevel = it },
+                    onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                    onToggleFullBleedPoster = { fullBleedPosterOverride = it },
+                    onSelectTrack = { selectTrack(it, false) },
+                    onOpenArtist = ::openArtistFromNowPlaying
+                )
+
+                if (bridgeState != null && bridgeActions != null && clampedExpansion < 0.05f) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 12.dp, end = 16.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(ApplePalette.DarkElevated.copy(alpha = 0.92f))
+                            .border(0.5.dp, ApplePalette.SpecularBorder, RoundedCornerShape(18.dp))
+                            .clickable { showSourcesSheet = true }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = if (bridgeState.isBitPerfectActive) "USB Bit-Perfect" else "Sources",
+                            color = if (bridgeState.isBitPerfectActive) ApplePalette.AccentRed else Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                if (showSourcesSheet && bridgeState != null && bridgeActions != null) {
+                    AppleSourcesAndQualitySheet(
+                        settings = bridgeState.settings,
+                        healthRows = bridgeState.sourceHealthRows,
+                        actions = bridgeActions,
+                        onDismiss = { showSourcesSheet = false },
+                    )
+                }
+                if (showHoldPlaySheet && bridgeState != null && bridgeActions != null) {
+                    AppleHoldPlayAudioSheet(
+                        settings = bridgeState.settings,
+                        actions = bridgeActions,
+                        onDismiss = { showHoldPlaySheet = false },
+                    )
+                }
+            }
+
+            LayoutClass.FOLDABLE_DUO, LayoutClass.TABLET_IPAD, LayoutClass.DESKTOP_MAC -> {
+                val sidebarWidth = when (layoutClass) {
+                    LayoutClass.FOLDABLE_DUO -> 84.dp
+                    LayoutClass.TABLET_IPAD -> 216.dp
+                    else -> 240.dp
+                }
+                Row(modifier = Modifier.fillMaxSize()) {
+                    // Left Apple Sidebar / Rail
+                    Column(
+                        modifier = Modifier
+                            .width(sidebarWidth)
+                            .fillMaxHeight()
+                            .background(ApplePalette.DarkSurface)
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (layoutClass != LayoutClass.FOLDABLE_DUO) {
+                            Text(
+                                text = "Music",
+                                color = ApplePalette.VibrancyPrimary,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                        AppleNavTab.entries.forEach { tab ->
+                            val selected = !isSearchActive && selectedTab == tab
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) ApplePalette.SolidPillActiveCapsule else Color.Transparent)
+                                    .clickable {
+                                        isSearchActive = false
+                                        selectedTab = tab
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = if (layoutClass == LayoutClass.FOLDABLE_DUO) Arrangement.Center else Arrangement.Start
+                            ) {
+                                Icon(
+                                    imageVector = tabIcon(tab),
+                                    contentDescription = tab.label,
+                                    tint = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                if (layoutClass != LayoutClass.FOLDABLE_DUO) {
+                                    Spacer(Modifier.width(12.dp))
+                                    Text(
+                                        text = tab.label,
+                                        color = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSearchActive) ApplePalette.SolidPillActiveCapsule else Color.Transparent)
+                                .clickable { isSearchActive = !isSearchActive }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = if (layoutClass == LayoutClass.FOLDABLE_DUO) Arrangement.Center else Arrangement.Start
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "Search",
+                                tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            if (layoutClass != LayoutClass.FOLDABLE_DUO) {
+                                Spacer(Modifier.width(12.dp))
+                                Text("Search", color = ApplePalette.VibrancyPrimary, fontSize = 15.sp)
+                            }
+                        }
+                    }
+
+                    // Main Browse + Mac Top Bar / Docked Mini-Player
+                    Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        if (layoutClass == LayoutClass.DESKTOP_MAC) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(ApplePalette.SolidPillDark)
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.FastRewind, "Prev", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(22.dp).clickable { skipPrev() })
+                                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(28.dp).clickable { togglePlay() })
+                                    Icon(Icons.Rounded.FastForward, "Next", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(22.dp).clickable { skipNext() })
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .width(340.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(ApplePalette.SolidPillElevated)
+                                        .border(0.75.dp, ApplePalette.SolidPillBorder, RoundedCornerShape(10.dp))
+                                        .padding(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    EditorialArtwork(currentTrack, 6.dp, Modifier.size(36.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(currentTrack.title, color = ApplePalette.VibrancyPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(currentTrack.artist, color = ApplePalette.VibrancySecondary, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                                LiquidPillSlider(
+                                    value = volumeFraction,
+                                    onValueChange = { volumeFraction = it },
+                                    idleHeight = 5.dp,
+                                    activeHeight = 8.dp,
+                                    modifier = Modifier.width(110.dp)
+                                )
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1f)) {
+                            BrowseRouteHost(
+                                routeStack = activeStack,
+                                selectedTab = selectedTab,
+                                isSearchActive = isSearchActive,
+                                reduceMotion = reduceMotion,
+                                tracks = tracks,
+                                currentTrack = currentTrack,
+                                backgroundMotionEnabled = backgroundMotionEnabled,
+                                fullWidthPx = fullWidthPx,
+                                onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                                onSelectTrack = ::selectTrack,
+                                onOpenAlbum = { trackId -> pushRoute(BrowseRoute.AlbumDetail(trackId)) },
+                                onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
+                                onPopRoute = ::popRoute,
+                                onScrollCollapseSignal = { _, _ -> },
+                                bottomContentPadding = 96.dp
+                            )
+                            if (layoutClass != LayoutClass.DESKTOP_MAC) {
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .padding(16.dp)
+                                        .fillMaxWidth(0.76f)
+                                        .height(58.dp)
+                                        .clip(CircleShape)
+                                        .background(ApplePalette.SolidPillElevated)
+                                        .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
+                                        .clickable {
+                                            scope.launch { expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.36f)) }
+                                        }
+                                        .padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    EditorialArtwork(currentTrack, 8.dp, Modifier.size(40.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(currentTrack.title, color = ApplePalette.VibrancyPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(currentTrack.artist, color = ApplePalette.VibrancySecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(
+                                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        contentDescription = "Play",
+                                        tint = ApplePalette.VibrancyPrimary,
+                                        modifier = Modifier.size(26.dp).clickable { togglePlay() }
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.FastForward,
+                                        contentDescription = "Next",
+                                        tint = ApplePalette.VibrancyPrimary,
+                                        modifier = Modifier.size(24.dp).clickable { skipNext() }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Persistent right Lyrics/Queue inspector on Mac Desktop
+                    if (layoutClass == LayoutClass.DESKTOP_MAC) {
+                        Box(
+                            modifier = Modifier
+                                .width(340.dp)
+                                .fillMaxHeight()
+                        ) {
+                            PreBlurredTrackBackdrop(
+                                track = currentTrack,
+                                backgroundMotionEnabled = backgroundMotionEnabled
+                            )
+                            AppleLyricsBody(
+                                track = currentTrack,
+                                currentTimeSec = progressFraction * currentTrack.durationSec,
+                                vocalLevel = vocalLevel,
+                                onVocalLevelChange = { vocalLevel = it },
+                                onSeekToSec = { sec ->
+                                    seekTo((sec.toFloat() / currentTrack.durationSec).coerceIn(0f, 1f))
+                                },
+                                modifier = Modifier.statusBarsPadding()
+                            )
+                        }
+                    }
+                }
+
+                // Full-screen Now Playing overlay also available on Duo / iPad
+                AppleNowPlayingOverlay(
+                    expansion = expansion,
+                    reduceMotion = reduceMotion,
+                    miniPillRect = miniPillRect,
+                    miniArtRect = miniArtRect,
+                    track = currentTrack,
+                    queue = queue,
+                    isPlaying = isPlaying,
+                    progressFraction = progressFraction,
+                    mode = playerMode,
+                    isFavorite = isFavorite,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    autoplayEnabled = autoplayEnabled,
+                    vocalLevel = vocalLevel,
+                    backgroundMotionEnabled = backgroundMotionEnabled,
+                    fullBleedPosterEnabled = fullBleedActive,
+                    onTogglePlay = ::togglePlay,
+                    onSkipPrev = ::skipPrev,
+                    onSkipNext = ::skipNext,
+                    onSeekFraction = ::seekTo,
+                    onModeChange = { playerMode = it },
+                    onToggleFavorite = ::toggleFav,
+                    onToggleShuffle = ::toggleShuf,
+                    onCycleRepeat = ::cycleRep,
+                    onToggleAutoplay = { autoplayEnabled = !autoplayEnabled },
+                    onVocalLevelChange = { vocalLevel = it },
+                    onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                    onToggleFullBleedPoster = { fullBleedPosterOverride = it },
+                    onSelectTrack = { selectTrack(it, false) },
+                    onOpenArtist = ::openArtistFromNowPlaying
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Per-tab route host with Apple-style spring(1.0f, 0.35s) horizontal push/pop transitions
+ * and 1:1 interactive left-edge swipe-back gesture when on a detail route.
+ */
+private data class BrowseTransitionKey(
+    val tab: AppleNavTab,
+    val isSearchActive: Boolean,
+    val depth: Int,
+    val route: BrowseRoute
+)
+
+@Composable
+private fun BrowseRouteHost(
+    routeStack: List<BrowseRoute>,
+    selectedTab: AppleNavTab,
+    isSearchActive: Boolean,
+    reduceMotion: Boolean = false,
+    tracks: List<AppleTrack>,
+    currentTrack: AppleTrack,
+    backgroundMotionEnabled: Boolean,
+    fullWidthPx: Float,
+    onToggleBackgroundMotion: (Boolean) -> Unit,
+    onSelectTrack: (AppleTrack, Boolean) -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onPopRoute: () -> Unit,
+    onScrollCollapseSignal: (Float, Boolean) -> Unit,
+    bottomContentPadding: Dp
+) {
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val edgeWidthPx = with(density) { 28.dp.toPx() }
+    val swipeOffsetX = remember { Animatable(0f) }
+    var poppedBySwipe by remember { mutableStateOf(false) }
+    val activeRoute = routeStack.lastOrNull() ?: BrowseRoute.TabRoot
+    val previousRoute = if (routeStack.size > 1) routeStack[routeStack.size - 2] else null
+    val canSwipeBack = !isSearchActive && routeStack.size > 1
+
+    // Reset lingering swipe offset & swipe-pop flag when navigation settles
+    LaunchedEffect(routeStack.size, activeRoute, selectedTab, isSearchActive) {
+        swipeOffsetX.snapTo(0f)
+        poppedBySwipe = false
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Underlying route revealed during interactive left-edge swipe-back
+        if (canSwipeBack && previousRoute != null && swipeOffsetX.value > 0.5f) {
+            val revealFraction = (swipeOffsetX.value / fullWidthPx).coerceIn(0f, 1f)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationX = -fullWidthPx * 0.28f * (1f - revealFraction)
+                    }
+            ) {
+                RenderRoute(
+                    route = previousRoute,
+                    selectedTab = selectedTab,
+                    isSearchActive = false,
+                    tracks = tracks,
+                    currentTrack = currentTrack,
+                    backgroundMotionEnabled = backgroundMotionEnabled,
+                    onToggleBackgroundMotion = onToggleBackgroundMotion,
+                    onSelectTrack = onSelectTrack,
+                    onOpenAlbum = onOpenAlbum,
+                    onOpenArtist = onOpenArtist,
+                    onPopRoute = onPopRoute,
+                    onScrollCollapseSignal = { _, _ -> },
+                    bottomContentPadding = bottomContentPadding
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ApplePalette.PushBackDim.copy(alpha = 0.5f * (1f - revealFraction)))
+                )
+            }
+        }
+
+        // Foreground active route with spring(1.0f, 0.35s) horizontal push/pop transition
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = swipeOffsetX.value
+                }
+        ) {
+            AnimatedContent(
+                targetState = BrowseTransitionKey(
+                    tab = selectedTab,
+                    isSearchActive = isSearchActive,
+                    depth = routeStack.size,
+                    route = if (isSearchActive) BrowseRoute.TabRoot else activeRoute
+                ),
+                transitionSpec = {
+                    val kind = AppleMotion.classifyBrowseTransition(
+                        prevTab = initialState.tab,
+                        nextTab = targetState.tab,
+                        prevSearch = initialState.isSearchActive,
+                        nextSearch = targetState.isSearchActive,
+                        prevDepth = initialState.depth,
+                        nextDepth = targetState.depth,
+                        poppedBySwipe = poppedBySwipe
+                    )
+                    val slideSpec = AppleMotion.springSpec<IntOffset>(1.0f, 0.35f)
+                    val microLiftPx = with(density) { 8.dp.roundToPx() }
+                    when (kind) {
+                        BrowseTransitionKind.SWIPE_POP_NONE -> {
+                            EnterTransition.None togetherWith ExitTransition.None
+                        }
+                        BrowseTransitionKind.PUSH -> {
+                            if (reduceMotion) {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            } else {
+                                (slideInHorizontally(slideSpec) { it } + fadeIn(AppleMotion.springSpec(1.0f, 0.22f))) togetherWith
+                                    (slideOutHorizontally(slideSpec) { -it / 3 } + fadeOut(AppleMotion.springSpec(1.0f, 0.22f)))
+                            }
+                        }
+                        BrowseTransitionKind.POP -> {
+                            if (reduceMotion) {
+                                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+                            } else {
+                                (slideInHorizontally(slideSpec) { -it / 3 } + fadeIn(AppleMotion.springSpec(1.0f, 0.22f))) togetherWith
+                                    (slideOutHorizontally(slideSpec) { it } + fadeOut(AppleMotion.springSpec(1.0f, 0.22f)))
+                            }
+                        }
+                        BrowseTransitionKind.TAB_MICRO_LIFT -> {
+                            if (reduceMotion) {
+                                fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                            } else {
+                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { microLiftPx }) togetherWith
+                                    fadeOut(tween(140))
+                            }
+                        }
+                        BrowseTransitionKind.CROSSFADE -> {
+                            fadeIn(tween(160)) togetherWith fadeOut(tween(120))
+                        }
+                    }
+                },
+                label = "browse_route_push_pop"
+            ) { key ->
+                RenderRoute(
+                    route = key.route,
+                    selectedTab = key.tab,
+                    isSearchActive = key.isSearchActive,
+                    tracks = tracks,
+                    currentTrack = currentTrack,
+                    backgroundMotionEnabled = backgroundMotionEnabled,
+                    onToggleBackgroundMotion = onToggleBackgroundMotion,
+                    onSelectTrack = onSelectTrack,
+                    onOpenAlbum = onOpenAlbum,
+                    onOpenArtist = onOpenArtist,
+                    onPopRoute = onPopRoute,
+                    onScrollCollapseSignal = onScrollCollapseSignal,
+                    bottomContentPadding = bottomContentPadding
+                )
+            }
+        }
+
+        // Left-edge 1:1 swipe-back hotzone (only active on detail routes)
+        if (canSwipeBack) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .width(28.dp)
+                    .fillMaxHeight()
+                    .pointerInput(routeStack.size, fullWidthPx) {
+                        val tracker = VelocityTracker()
+                        detectHorizontalDragGestures(
+                            onDragStart = { startOffset ->
+                                if (startOffset.x <= edgeWidthPx) {
+                                    tracker.resetTracking()
+                                    scope.launch { swipeOffsetX.stop() }
+                                }
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                change.consume()
+                                tracker.addPosition(change.uptimeMillis, change.position)
+                                scope.launch {
+                                    val next = (swipeOffsetX.value + dragAmount).coerceIn(0f, fullWidthPx)
+                                    swipeOffsetX.snapTo(next)
+                                }
+                            },
+                            onDragEnd = {
+                                val velX = tracker.calculateVelocity().x
+                                val projected = AppleMotion.projectMomentum(swipeOffsetX.value, velX)
+                                val shouldPop = projected >= fullWidthPx * 0.42f || velX > 900f
+                                scope.launch {
+                                    if (shouldPop && routeStack.size > 1) {
+                                        swipeOffsetX.animateTo(
+                                            targetValue = fullWidthPx,
+                                            animationSpec = AppleMotion.springSpec(1.0f, 0.28f),
+                                            initialVelocity = velX
+                                        )
+                                        if (routeStack.size > 1) {
+                                            poppedBySwipe = true
+                                            onPopRoute()
+                                            swipeOffsetX.snapTo(0f)
+                                            withFrameNanos { }
+                                            poppedBySwipe = false
+                                        } else {
+                                            swipeOffsetX.snapTo(0f)
+                                        }
+                                    } else {
+                                        swipeOffsetX.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
+                                            initialVelocity = velX
+                                        )
+                                    }
+                                }
+                            },
+                            onDragCancel = {
+                                scope.launch {
+                                    swipeOffsetX.animateTo(0f, AppleMotion.springSpec(1.0f, 0.30f))
+                                }
+                            }
+                        )
+                    }
+            )
+        }
+    }
+}
+
+@Composable
+private fun RenderRoute(
+    route: BrowseRoute,
+    selectedTab: AppleNavTab,
+    isSearchActive: Boolean,
+    tracks: List<AppleTrack>,
+    currentTrack: AppleTrack,
+    backgroundMotionEnabled: Boolean,
+    onToggleBackgroundMotion: (Boolean) -> Unit,
+    onSelectTrack: (AppleTrack, Boolean) -> Unit,
+    onOpenAlbum: (String) -> Unit,
+    onOpenArtist: (String) -> Unit,
+    onPopRoute: () -> Unit,
+    onScrollCollapseSignal: (Float, Boolean) -> Unit,
+    bottomContentPadding: Dp
+) {
+    when (route) {
+        BrowseRoute.TabRoot -> {
+            AppleBrowseContent(
+                selectedTab = selectedTab,
+                isSearchActive = isSearchActive,
+                tracks = tracks,
+                currentTrack = currentTrack,
+                backgroundMotionEnabled = backgroundMotionEnabled,
+                onToggleBackgroundMotion = onToggleBackgroundMotion,
+                onSelectTrack = onSelectTrack,
+                onOpenAlbum = onOpenAlbum,
+                onOpenArtist = onOpenArtist,
+                onScrollCollapseSignal = onScrollCollapseSignal,
+                bottomContentPadding = bottomContentPadding
+            )
+        }
+        is BrowseRoute.AlbumDetail -> {
+            val albumTrack = tracks.firstOrNull { it.id == route.trackId } ?: currentTrack
+            AppleAlbumDetailScreen(
+                track = albumTrack,
+                allTracks = tracks,
+                currentTrack = currentTrack,
+                onBack = onPopRoute,
+                onSelectTrack = onSelectTrack,
+                onOpenArtist = onOpenArtist,
+                onScrollCollapseSignal = onScrollCollapseSignal,
+                bottomContentPadding = bottomContentPadding
+            )
+        }
+        is BrowseRoute.ArtistDetail -> {
+            AppleArtistDetailScreen(
+                artistName = route.artistName,
+                allTracks = tracks,
+                currentTrack = currentTrack,
+                onBack = onPopRoute,
+                onSelectTrack = onSelectTrack,
+                onOpenAlbum = onOpenAlbum,
+                onScrollCollapseSignal = onScrollCollapseSignal,
+                bottomContentPadding = bottomContentPadding
+            )
+        }
+    }
+}
