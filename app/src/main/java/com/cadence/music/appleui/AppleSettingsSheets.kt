@@ -42,7 +42,7 @@ fun AppleSourcesAndQualitySheet(
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = ApplePalette.DarkElevated,
+        containerColor = ApplePalette.SolidPillElevated,
         contentColor = Color.White,
         dragHandle = null,
     ) {
@@ -67,7 +67,7 @@ fun AppleSourcesAndQualitySheet(
                 )
                 Text(
                     text = "Done",
-                    color = ApplePalette.AccentRed,
+                    color = ApplePalette.BrandRed,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier
@@ -129,7 +129,7 @@ fun AppleSourcesAndQualitySheet(
                 if (healthRows.isEmpty()) {
                     Text(
                         text = "All configured sources idle — health metrics populate as tracks resolve.",
-                        color = ApplePalette.TextSecondary,
+                        color = ApplePalette.VibrancySecondary,
                         fontSize = 13.sp,
                     )
                 } else {
@@ -147,7 +147,7 @@ fun AppleSourcesAndQualitySheet(
                                         if (row.lastLatencyMs > 0L) append(" · ${row.lastLatencyMs} ms")
                                         if (row.inCooldown) append(" · Cooldown")
                                     },
-                                    color = if (row.inCooldown) ApplePalette.AccentRed else ApplePalette.TextSecondary,
+                                    color = if (row.inCooldown) ApplePalette.BrandRed else ApplePalette.VibrancySecondary,
                                     fontSize = 12.sp,
                                 )
                             }
@@ -159,7 +159,7 @@ fun AppleSourcesAndQualitySheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(ApplePalette.DarkCard)
+                        .background(ApplePalette.SolidPillDark)
                         .border(0.5.dp, ApplePalette.SpecularBorder, RoundedCornerShape(12.dp))
                         .clickable { actions.onResetCircuitBreakers() }
                         .padding(vertical = 10.dp),
@@ -167,7 +167,7 @@ fun AppleSourcesAndQualitySheet(
                 ) {
                     Text(
                         text = "Reset Source Circuit-Breakers",
-                        color = ApplePalette.AccentRed,
+                        color = ApplePalette.BrandRed,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -190,7 +190,7 @@ fun AppleHoldPlayAudioSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = ApplePalette.DarkElevated,
+        containerColor = ApplePalette.SolidPillElevated,
         contentColor = Color.White,
         dragHandle = null,
     ) {
@@ -209,7 +209,7 @@ fun AppleHoldPlayAudioSheet(
                 Text("Quick Audio Controls", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = "Done",
-                    color = ApplePalette.AccentRed,
+                    color = ApplePalette.BrandRed,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.clickable(onClick = onDismiss).padding(6.dp),
@@ -290,7 +290,7 @@ private fun SheetSectionCard(
     ) {
         Text(
             text = title,
-            color = ApplePalette.TextSecondary,
+            color = ApplePalette.VibrancySecondary,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.8.sp,
@@ -313,16 +313,16 @@ private fun SheetToggleRow(
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(subtitle, color = ApplePalette.TextSecondary, fontSize = 12.sp)
+            Text(subtitle, color = ApplePalette.VibrancySecondary, fontSize = 12.sp)
         }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = ApplePalette.AccentRed,
+                checkedTrackColor = ApplePalette.BrandRed,
                 uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = ApplePalette.DarkCard,
+                uncheckedTrackColor = ApplePalette.SolidPillDark,
             ),
         )
     }
@@ -337,7 +337,7 @@ private fun OptionPill(
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) ApplePalette.AccentRed else ApplePalette.DarkCard)
+            .background(if (selected) ApplePalette.BrandRed else ApplePalette.SolidPillDark)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center,

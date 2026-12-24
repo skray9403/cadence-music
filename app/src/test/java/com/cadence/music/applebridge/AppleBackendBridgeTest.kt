@@ -52,7 +52,7 @@ class AppleBackendBridgeTest {
             tracks = listOf(track),
             isPlaying = true,
             repeatMode = RepeatMode.ALL,
-            usbAudio = UsbAudioState(connected = true, bitPerfectActive = true),
+            usbAudio = UsbAudioState(connectedDeviceName = "Pixel USB DAC", isBitPerfectActive = true),
         )
 
         val mapped = AppleBackendMapper.mapUiState(

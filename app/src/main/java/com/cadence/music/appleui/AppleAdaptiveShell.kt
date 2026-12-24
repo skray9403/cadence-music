@@ -462,14 +462,14 @@ fun AppleMusicFluidRoot(
                             .statusBarsPadding()
                             .padding(top = 12.dp, end = 16.dp)
                             .clip(RoundedCornerShape(18.dp))
-                            .background(ApplePalette.DarkElevated.copy(alpha = 0.92f))
+                            .background(ApplePalette.SolidPillElevated.copy(alpha = 0.92f))
                             .border(0.5.dp, ApplePalette.SpecularBorder, RoundedCornerShape(18.dp))
                             .clickable { showSourcesSheet = true }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text(
                             text = if (bridgeState.isBitPerfectActive) "USB Bit-Perfect" else "Sources",
-                            color = if (bridgeState.isBitPerfectActive) ApplePalette.AccentRed else Color.White,
+                            color = if (bridgeState.isBitPerfectActive) ApplePalette.BrandRed else Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                         )

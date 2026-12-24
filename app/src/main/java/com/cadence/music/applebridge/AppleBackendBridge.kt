@@ -173,7 +173,7 @@ object AppleBackendMapper {
             BitPerfectStatus.ACTIVE -> true
             BitPerfectStatus.DISABLED, BitPerfectStatus.UNSUPPORTED_OS,
             BitPerfectStatus.NO_USB_DAC, BitPerfectStatus.FALLBACK_STANDARD -> false
-            null -> player.usbAudio.bitPerfectActive
+            null -> player.usbAudio.isBitPerfectActive
         }
         val currentTrackModel = player.currentTrack
         val badge = formatAudioBadge(
@@ -189,7 +189,7 @@ object AppleBackendMapper {
             bitPerfectActive = bitPerfectActive,
             bitPerfectStatusLabel = bitPerfectLabel(
                 active = bitPerfectActive,
-                usbConnected = player.usbAudio.connected,
+                usbConnected = (player.usbAudio.connectedDeviceName != null || player.usbAudio.uacDeviceDetected),
                 sdkInt = sdkInt,
             ),
             openSubsonicEnabled = openSubsonicEnabled,
