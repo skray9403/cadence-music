@@ -102,4 +102,12 @@ object AppleSheetMotion {
             cornerRadiusDp = 27f * (1f - p),
         )
     }
+
+    fun computeHeaderMorphProgress(isCompactMode: Boolean): Float = if (isCompactMode) 1f else 0f
+
+    fun computeModeBodyReveal(morphProgress: Float, reduceMotion: Boolean): Pair<Float, Float> {
+        val p = morphProgress.coerceIn(0f, 1f)
+        val tyDp = if (reduceMotion) 0f else (1f - p) * 20f
+        return Pair(p, tyDp)
+    }
 }

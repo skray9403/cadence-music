@@ -152,8 +152,13 @@ fun AppleNowPlayingOverlay(
     val hasPortraitPoster = (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) && fullBleedPosterEnabled
     val posterModeAlpha by animateFloatAsState(
         targetValue = if (mode == PlayerMode.ARTWORK && hasPortraitPoster) 1f else 0f,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = AppleMotion.ModeFadeDurationMs, easing = FastOutSlowInEasing),
         label = "poster_mode_alpha"
+    )
+    val headerMorph by animateFloatAsState(
+        targetValue = AppleSheetMotion.computeHeaderMorphProgress(mode != PlayerMode.ARTWORK),
+        animationSpec = AppleMotion.HeaderMorphSpring,
+        label = "header_morph"
     )
     val artScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.90f,
@@ -335,39 +340,37 @@ fun AppleNowPlayingOverlay(
                         alpha = if (reduceMotion) 1f else (p * 1.45f).coerceIn(0f, 1f)
                     }
             ) {
-                // Hoisted static compact header for Lyrics & Up Next (never re-fades on Lyrics <-> Queue switch)
-                if (mode != PlayerMode.ARTWORK) {
-                    Spacer(Modifier.height(6.dp))
-                    CompactPlayerTopHeader(
-                        track = track,
-                        isFavorite = isFavorite,
-                        onToggleFavorite = onToggleFavorite,
-                        onOpenMore = { showMoreSheet = true },
-                        onTapArtwork = { onModeChange(PlayerMode.ARTWORK) },
-                        onTapArtist = {
-                            scope.launch {
-                                expansion.animateTo(0f, AppleMotion.SheetSpring)
-                            }
-                            onOpenArtist(track.primaryArtist)
-                        }
-                    )
-                }
-
-                // Dynamic upper content region (Artwork OR Lyrics OR Queue)
-                AnimatedContent(
-                    targetState = mode,
-                    transitionSpec = {
-                        fadeIn(tween(200)) togetherWith fadeOut(tween(150))
-                    },
-                    modifier = Modifier.weight(1f),
-                    label = "player_mode_switch"
-                ) { currentMode ->
-                    when (currentMode) {
-                        PlayerMode.ARTWORK -> {
-                            Column(
-                                modifier = Modifier.fillMaxSize(),
-                                verticalArrangement = Arrangement.Bottom
-                            ) {
+                // Dynamic upper content region with shared-element Artwork <-> Lyrics/Queue header morph
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    AnimatedContent(
+                        targetState = mode,
+                        transitionSpec = {
+                            fadeIn(tween(AppleMotion.ModeFadeDurationMs)) togetherWith fadeOut(tween(160))
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        label = "player_mode_switch"
+                    ) { currentMode ->
+                        when (currentMode) {
+                            PlayerMode.ARTWORK -> {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .graphicsLayer {
+                                            val m = headerMorph
+                                            if (!reduceMotion) {
+                                                val scale = 1f - 0.12f * m
+                                                scaleX = scale
+                                                scaleY = scale
+                                                translationY = (-24.dp.toPx()) * m
+                                            }
+                                            alpha = (1f - m).coerceIn(0f, 1f)
+                                        },
+                                    verticalArrangement = Arrangement.Bottom
+                                ) {
                                 if (!hasPortraitPoster) {
                                     // 1:1 Pixel 8a rounded-square artwork card (308dp)
                                     val adaptiveArtSize = (viewportHeightDp - 420.dp)
@@ -512,40 +515,78 @@ fun AppleNowPlayingOverlay(
                             }
                         }
 
-                        PlayerMode.LYRICS -> {
-                            AppleLyricsBody(
-                                track = track,
-                                currentTimeSec = progressFraction * track.durationSec,
-                                isPlaying = isPlaying,
-                                reduceMotion = reduceMotion,
-                                vocalLevel = vocalLevel,
-                                onVocalLevelChange = onVocalLevelChange,
-                                onSeekToSec = { sec ->
-                                    onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
-                                },
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .nestedScroll(sheetDismissNestedScroll)
-                            )
-                        }
+                            PlayerMode.LYRICS -> {
+                                AppleLyricsBody(
+                                    track = track,
+                                    currentTimeSec = progressFraction * track.durationSec,
+                                    isPlaying = isPlaying,
+                                    reduceMotion = reduceMotion,
+                                    vocalLevel = vocalLevel,
+                                    onVocalLevelChange = onVocalLevelChange,
+                                    onSeekToSec = { sec ->
+                                        onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = 74.dp)
+                                        .graphicsLayer {
+                                            val (bodyAlpha, bodyTyDp) = AppleSheetMotion.computeModeBodyReveal(headerMorph, reduceMotion)
+                                            alpha = bodyAlpha
+                                            translationY = bodyTyDp.dp.toPx()
+                                        }
+                                        .nestedScroll(sheetDismissNestedScroll)
+                                )
+                            }
 
-                        PlayerMode.QUEUE -> {
-                            AppleQueueBody(
-                                currentTrack = track,
-                                queue = queue,
-                                shuffleEnabled = shuffleEnabled,
-                                repeatMode = repeatMode,
-                                autoplayEnabled = autoplayEnabled,
-                                onToggleShuffle = onToggleShuffle,
-                                onCycleRepeat = onCycleRepeat,
-                                onToggleAutoplay = onToggleAutoplay,
-                                onClearHistory = {},
-                                onSelectTrack = onSelectTrack,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .nestedScroll(sheetDismissNestedScroll)
-                            )
+                            PlayerMode.QUEUE -> {
+                                AppleQueueBody(
+                                    currentTrack = track,
+                                    queue = queue,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    autoplayEnabled = autoplayEnabled,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onToggleAutoplay = onToggleAutoplay,
+                                    onClearHistory = {},
+                                    onSelectTrack = onSelectTrack,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(top = 74.dp)
+                                        .graphicsLayer {
+                                            val (bodyAlpha, bodyTyDp) = AppleSheetMotion.computeModeBodyReveal(headerMorph, reduceMotion)
+                                            alpha = bodyAlpha
+                                            translationY = bodyTyDp.dp.toPx()
+                                        }
+                                        .nestedScroll(sheetDismissNestedScroll)
+                                )
+                            }
                         }
+                    }
+
+                    // Shared-element morphing compact header (glides smoothly into top slot; rock-steady on Lyrics <-> Queue)
+                    if (headerMorph > 0.01f) {
+                        CompactPlayerTopHeader(
+                            track = track,
+                            isFavorite = isFavorite,
+                            onToggleFavorite = onToggleFavorite,
+                            onOpenMore = { showMoreSheet = true },
+                            onTapArtwork = { onModeChange(PlayerMode.ARTWORK) },
+                            onTapArtist = {
+                                scope.launch {
+                                    expansion.animateTo(0f, AppleMotion.SheetSpring)
+                                }
+                                onOpenArtist(track.primaryArtist)
+                            },
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .padding(top = 6.dp)
+                                .graphicsLayer {
+                                    val m = headerMorph
+                                    alpha = m
+                                    translationY = if (reduceMotion) 0f else (28.dp.toPx()) * (1f - m)
+                                }
+                        )
                     }
                 }
 

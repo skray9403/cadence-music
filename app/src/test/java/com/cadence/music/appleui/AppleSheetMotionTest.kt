@@ -109,4 +109,22 @@ class AppleSheetMotionTest {
         assertEquals(0f, expanded.translationY, 1e-3f)
         assertEquals(0f, expanded.cornerRadiusDp, 1e-3f)
     }
+
+    @Test
+    fun modeBodyRevealGlidesUpwardAndRespectsReduceMotion() {
+        assertEquals(0f, AppleSheetMotion.computeHeaderMorphProgress(false), 1e-3f)
+        assertEquals(1f, AppleSheetMotion.computeHeaderMorphProgress(true), 1e-3f)
+
+        val start = AppleSheetMotion.computeModeBodyReveal(0f, reduceMotion = false)
+        assertEquals(0f, start.first, 1e-3f)
+        assertEquals(20f, start.second, 1e-3f)
+
+        val end = AppleSheetMotion.computeModeBodyReveal(1f, reduceMotion = false)
+        assertEquals(1f, end.first, 1e-3f)
+        assertEquals(0f, end.second, 1e-3f)
+
+        val reduced = AppleSheetMotion.computeModeBodyReveal(0.5f, reduceMotion = true)
+        assertEquals(0.5f, reduced.first, 1e-3f)
+        assertEquals(0f, reduced.second, 1e-3f)
+    }
 }
