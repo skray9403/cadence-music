@@ -2,6 +2,7 @@ package com.cadence.music.appleui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import androidx.compose.ui.unit.dp
 import org.junit.Test
 import java.io.File
 
@@ -49,5 +50,17 @@ class AppleSheetMotionTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun appleRulerMatchesCalibratedAppleMusicProportions() {
+        assertEquals(8.dp, AppleRuler.ScrubberHeight)
+        assertEquals(44.dp, AppleRuler.TransportPlaySize)
+        assertEquals(44.dp, AppleRuler.TransportSkipWidth)
+        assertEquals(25.dp, AppleRuler.TransportSkipHeight)
+        assertEquals(26.dp, AppleRuler.DockBottomPadding)
+        assertEquals(32.dp, AppleRuler.DockScrubberToTransportGap)
+        assertEquals(38.dp, AppleRuler.DockTransportToModesGap)
+        assertEquals(4.dp, AppleRuler.TitleToScrubberGap)
     }
 }

@@ -450,7 +450,7 @@ fun AppleNowPlayingOverlay(
                                                 }
                                             )
                                         }
-                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = 14.dp),
+                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = AppleRuler.TitleToScrubberGap),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -689,7 +689,7 @@ fun PinnedPlayerBottomDock(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AppleRuler.PlayerGutter)
-            .padding(bottom = 44.dp)
+            .padding(bottom = AppleRuler.DockBottomPadding)
     ) {
         // 1. Liquid Pill Scrubber (7dp -> 12dp instant pointer-down swell inside 48dp touch hitbox)
         LiquidPillSlider(
@@ -748,7 +748,7 @@ fun PinnedPlayerBottomDock(
             )
         }
 
-        Spacer(Modifier.height(44.dp))
+        Spacer(Modifier.height(AppleRuler.DockTransportToModesGap))
 
         // 2. True-Ink Transport Controls (45dp Rewind, 39dp Play/Pause, 45dp Forward)
         Row(
@@ -779,7 +779,7 @@ fun PinnedPlayerBottomDock(
             )
         }
 
-        Spacer(Modifier.height(34.dp))
+        Spacer(Modifier.height(AppleRuler.DockScrubberToTransportGap))
 
         // 3. Bottom 3 Mode Icons (Lyrics bubble, Cast, Queue) on symmetric 3-column centers
         Row(
@@ -826,10 +826,11 @@ fun LiquidPillSlider(
     modifier: Modifier = Modifier
 ) {
     var dragging by remember { mutableStateOf(false) }
-    val trackHeight by animateDpAsState(
-        targetValue = if (dragging) activeHeight else idleHeight,
-        animationSpec = AppleMotion.springSpec(1.0f, 0.20f),
-        label = "slider_height"
+    val targetScaleY = (activeHeight.value / idleHeight.value.coerceAtLeast(1f)).coerceAtLeast(1f)
+    val swellScaleY by animateFloatAsState(
+        targetValue = if (dragging) targetScaleY else 1f,
+        animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+        label = "slider_scale_y"
     )
     Box(
         modifier = modifier
@@ -861,14 +862,15 @@ fun LiquidPillSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(trackHeight)
+                .height(idleHeight)
+                .graphicsLayer { scaleY = swellScaleY }
                 .clip(CircleShape)
                 .background(ApplePalette.ScrubberTrack)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(value.coerceIn(0.02f, 1f))
-                    .height(trackHeight)
+                    .fillMaxHeight()
                     .clip(CircleShape)
                     .background(if (dragging) ApplePalette.ScrubberActiveFill else ApplePalette.ScrubberIdleFill)
             )
