@@ -85,6 +85,25 @@ object AppleBackdropUtils {
         }
     }
 
+    /**
+     * Clamps overly bright motion-poster background colors (e.g. #FFFFFF snow covers) down to a
+     * legibility-safe mid-dark tone (luminance <= 0.28) so white typography & controls stay crisp
+     * and the poster bottom feather matches the backdrop with zero horizontal seam.
+     */
+    fun clampBackdropForWhiteText(argb: Int, maxLuminance: Float = 0.28f): Int {
+        val a = (argb ushr 24) and 0xFF
+        val r = ((argb ushr 16) and 0xFF) / 255f
+        val g = ((argb ushr 8) and 0xFF) / 255f
+        val b = (argb and 0xFF) / 255f
+        val lum = 0.2126f * r + 0.7152f * g + 0.0722f * b
+        if (lum <= maxLuminance || lum <= 0.0001f) return argb
+        val scale = (maxLuminance / lum).coerceIn(0f, 1f)
+        val nr = (r * scale * 255f).toInt().coerceIn(0, 255)
+        val ng = (g * scale * 255f).toInt().coerceIn(0, 255)
+        val nb = (b * scale * 255f).toInt().coerceIn(0, 255)
+        return (a shl 24) or (nr shl 16) or (ng shl 8) or nb
+    }
+
     fun shouldShowFallbackPlaceholder(videoReady: Boolean): Boolean = !videoReady
 
     fun posterPlayerKey(trackId: String, url: String): String = "$trackId|$url"
@@ -142,6 +161,7 @@ fun PreBlurredTrackBackdrop(
     val motionBgArgb = remember(track.motionBgColorHex, track.motionPosterUrl) {
         if (!track.motionPosterUrl.isNullOrBlank()) {
             AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)
+                ?.let { AppleBackdropUtils.clampBackdropForWhiteText(it) }
         } else {
             null
         }
@@ -306,7 +326,8 @@ fun PortraitFullBleedPoster(
     val trimmedPosterUrl = posterUrl?.trim()?.takeIf { it.isNotEmpty() }
     val targetKey: Any = trimmedPosterUrl ?: posterRes ?: return
     val fadeBaseColor = remember(motionBgColorHex) {
-        AppleBackdropUtils.parseHexColorOrNull(motionBgColorHex)?.let { Color(it) }
+        AppleBackdropUtils.parseHexColorOrNull(motionBgColorHex)
+            ?.let { Color(AppleBackdropUtils.clampBackdropForWhiteText(it)) }
     }
 
     val baseBoxMod = if (fadeBaseColor != null) {
@@ -382,18 +403,18 @@ fun PortraitFullBleedPoster(
             }
         }
 
-        // Backdrop-color bottom fade when official motion bgColor is available (zero offscreen TextureView copy)
+        // Seamless legibility-clamped bottom feather into the backdrop (zero razor-sharp cutoff behind title)
         if (fadeBaseColor != null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.42f)
+                    .fillMaxHeight(0.56f)
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.45f to fadeBaseColor.copy(alpha = 0.58f),
-                            0.82f to fadeBaseColor.copy(alpha = 0.94f),
+                            0.32f to fadeBaseColor.copy(alpha = 0.48f),
+                            0.66f to fadeBaseColor.copy(alpha = 0.88f),
                             1.0f to fadeBaseColor
                         )
                     )

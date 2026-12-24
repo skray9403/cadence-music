@@ -33,6 +33,14 @@ jobs:
             --tests "com.cadence.music.lyrics.*" \
             --tests "com.cadence.music.data.Wave2PureKotlinSubsystemsTest" \
             --stacktrace
+      - name: Record Apple UI Roborazzi Screenshots
+        run: |
+          gradle :app:recordRoborazziDebug             --tests "com.cadence.music.visual.AppleNowPlayingVisualTest"             --stacktrace
+      - name: Upload Apple UI Screenshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-apple-ui-screenshots
+          path: app/src/test/snapshots/apple_*.png
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --stacktrace
       - name: Upload Debug APK

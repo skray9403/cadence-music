@@ -1,0 +1,203 @@
+package com.cadence.music.visual
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.cadence.music.appleui.AppleBackdropUtils
+import com.cadence.music.appleui.AppleCatalog
+import com.cadence.music.appleui.AppleLyricLine
+import com.cadence.music.appleui.AppleNowPlayingOverlay
+import com.cadence.music.appleui.AppleRepeatMode
+import com.cadence.music.appleui.PlayerMode
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h915dp-xxhdpi")
+class AppleNowPlayingVisualTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun brightSnowTrack() = AppleCatalog.tracks.first().copy(
+        id = "mariah-christmas",
+        title = "All I Want for Christmas Is You",
+        artist = "Mariah Carey",
+        primaryArtist = "Mariah Carey",
+        badgeLabel = "Lossless",
+        durationSec = 241,
+        motionPosterUrl = "https://example.com/poster.mp4",
+        motionBgColorHex = "#FFFFFF",
+        lyrics = listOf(
+            AppleLyricLine(
+                timeSec = 10,
+                words = listOf("I ", "don't ", "want ", "a ", "lot ", "for ", "Christ", "mas"),
+                startMs = 10_000L,
+                endMs = 14_000L,
+                wordTimings = listOf(
+                    10_000L to "I ",
+                    10_400L to "don't ",
+                    10_900L to "want ",
+                    11_400L to "a ",
+                    11_800L to "lot ",
+                    12_200L to "for ",
+                    12_700L to "Christ",
+                    13_300L to "mas",
+                ),
+            ),
+            AppleLyricLine(
+                timeSec = 15,
+                words = listOf("There", "is", "just", "one", "thing", "I", "need"),
+                startMs = 15_000L,
+                endMs = 19_000L,
+            ),
+            AppleLyricLine(
+                timeSec = 20,
+                words = listOf("I", "don't", "care", "about", "the", "presents"),
+                startMs = 20_000L,
+                endMs = 24_000L,
+            ),
+        ),
+    )
+
+    @Test
+    fun brightWhiteMotionBgColorClampsForWhiteTextLegibility() {
+        val clamped = Color(AppleBackdropUtils.clampBackdropForWhiteText(0xFFFFFFFF.toInt()))
+        assertTrue("Expected clamped luminance <= 0.30, got ${clamped.luminance()}", clamped.luminance() <= 0.30f)
+    }
+
+    @Test
+    fun renderNowPlayingBrightCoverArtworkAndQueueAndLyrics() {
+        val brightTrack = brightSnowTrack()
+        val darkTrack = AppleCatalog.tracks.first().copy(
+            motionPosterUrl = null,
+            motionBgColorHex = null,
+        )
+
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 0.05f,
+                mode = PlayerMode.ARTWORK,
+                isFavorite = false,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = false,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = true,
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_white_backdrop.png")
+    }
+
+    @Test
+    fun renderNowPlayingLyricsView() {
+        val brightTrack = brightSnowTrack()
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = false,
+                progressFraction = 11.5f / 241f,
+                mode = PlayerMode.LYRICS,
+                isFavorite = true,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = false,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = true,
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_lyrics.png")
+    }
+
+    @Test
+    fun renderNowPlayingQueueViewOnWhiteBackdrop() {
+        val brightTrack = brightSnowTrack()
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 0.08f,
+                mode = PlayerMode.QUEUE,
+                isFavorite = false,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = false,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = true,
+            )
+        }
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_queue.png")
+    }
+}
