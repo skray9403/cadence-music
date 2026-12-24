@@ -56,7 +56,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -69,8 +71,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
- * Shared compact top bar used identically in Lyrics (1000145671.png) and Up Next (1000145670.png):
- * 58dp rounded-square art, fading marquee Title/Artist, 28dp Star & More circles (no down-chevron).
+ * Shared compact top bar hoisted statically across Lyrics (1000145671.png) and Up Next (1000145670.png):
+ * 58dp rounded-square art, overflow-gated marquee Title/Artist, 28dp Star & More circles inside 44dp hitboxes.
  */
 @Composable
 fun CompactPlayerTopHeader(
@@ -79,12 +81,13 @@ fun CompactPlayerTopHeader(
     onToggleFavorite: () -> Unit,
     onOpenMore: () -> Unit,
     onTapArtwork: () -> Unit,
+    onTapArtist: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AppleRuler.PlayerGutter, vertical = 8.dp),
+            .padding(start = AppleRuler.PlayerGutter, end = 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         EditorialArtwork(
@@ -114,17 +117,20 @@ fun CompactPlayerTopHeader(
                     fontWeight = FontWeight.Normal,
                     letterSpacing = (-0.1).sp
                 ),
-                color = ApplePalette.VibrancySecondary
+                color = ApplePalette.VibrancySecondary,
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onTapArtist() }
             )
         }
-        Spacer(Modifier.width(10.dp))
+        Spacer(Modifier.width(4.dp))
         PlayerActionCircle(
             icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
             contentDescription = "Favorite",
-            tint = if (isFavorite) ApplePalette.VibrancyPrimary else ApplePalette.VibrancyPrimary,
+            tint = ApplePalette.VibrancyPrimary,
             onClick = onToggleFavorite
         )
-        Spacer(Modifier.width(AppleRuler.ActionCircleGap))
         PlayerActionCircle(
             icon = Icons.Rounded.MoreVert,
             contentDescription = "More options",
@@ -136,32 +142,42 @@ fun CompactPlayerTopHeader(
 
 @Composable
 fun PlayerActionCircle(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     tint: Color,
     onClick: () -> Unit
 ) {
+    // 44dp invisible touch hitbox around 28dp visual circle
     Box(
         modifier = Modifier
-            .size(AppleRuler.ActionCircleSize)
-            .clip(CircleShape)
-            .background(ApplePalette.VibrancyFill)
-            .clickable { onClick() },
+            .size(AppleRuler.ActionCircleTouchTarget)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(17.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(AppleRuler.ActionCircleSize)
+                .clip(CircleShape)
+                .background(ApplePalette.VibrancyFill),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = tint,
+                modifier = Modifier.size(17.dp)
+            )
+        }
     }
 }
 
 /**
  * 1:1 Lyrics screen matching 1000145671.png & vid3 #5-#9:
- * 32sp Bold word-by-word glow, tap-to-seek translucent highlight pill,
- * vertical alpha edge masks, and right-edge floating Sing vocal slider pill.
+ * 32sp Bold word-by-word glow, tap-to-seek highlight pill, vertical alpha edge masks,
+ * and right-edge floating Sing vocal slider pill.
  */
 @Composable
 fun AppleLyricsBody(
@@ -236,7 +252,7 @@ fun AppleLyricsBody(
                     label = "lyric_scale"
                 )
                 val highlightBg by animateColorAsState(
-                    targetValue = if (tappedIndex == index) Color(0x26FFFFFF) else Color.Transparent,
+                    targetValue = if (tappedIndex == index) ApplePalette.TapHighlightPill else Color.Transparent,
                     label = "lyric_tap_pill"
                 )
 
@@ -273,7 +289,7 @@ fun AppleLyricsBody(
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                            transformOrigin = TransformOrigin(0f, 0.5f)
                         }
                 ) {
                     Text(
@@ -287,15 +303,15 @@ fun AppleLyricsBody(
             }
         }
 
-        // Floating right-edge Apple Music Sing vocal-slider pill (vid3 #7-#8)
+        // Floating right-edge Apple Music Sing vocal-slider pill
         Column(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 10.dp)
                 .width(AppleRuler.SingPillWidth)
                 .clip(RoundedCornerShape(21.dp))
-                .background(Color(0x991C1C1E))
-                .border(0.75.dp, Color(0x26FFFFFF), RoundedCornerShape(21.dp))
+                .background(ApplePalette.SingPillSurface)
+                .border(0.75.dp, ApplePalette.SingPillBorder, RoundedCornerShape(21.dp))
                 .padding(vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -304,70 +320,64 @@ fun AppleLyricsBody(
                 modifier = Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(if (singExpanded) Color(0xE6FFFFFF) else Color.Transparent)
+                    .background(if (singExpanded) ApplePalette.SingPillActiveBg else Color.Transparent)
                     .clickable { singExpanded = !singExpanded },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (vocalLevel > 0.05f) Icons.Rounded.Mic else Icons.Rounded.MicOff,
                     contentDescription = "Apple Music Sing",
-                    tint = if (singExpanded) Color(0xFF1C1C1E) else ApplePalette.VibrancyPrimary,
+                    tint = if (singExpanded) ApplePalette.SingPillActiveInk else ApplePalette.VibrancyPrimary,
                     modifier = Modifier.size(18.dp)
                 )
             }
 
             if (singExpanded) {
-                // Interactive vertical vocal level track
                 Box(
                     modifier = Modifier
-                        .width(24.dp)
-                        .height(108.dp)
-                        .pointerInput(vocalLevel) {
-                            detectVerticalDragGestures { change, dragAmount ->
+                        .width(12.dp)
+                        .height(116.dp)
+                        .clip(CircleShape)
+                        .background(ApplePalette.VibrancyFaint)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures { change, _ ->
                                 change.consume()
-                                val next = (vocalLevel - dragAmount / size.height.toFloat()).coerceIn(0f, 1f)
-                                onVocalLevelChange(next)
+                                val pct = 1f - (change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
+                                onVocalLevelChange(pct)
                             }
                         },
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     Box(
                         modifier = Modifier
-                            .width(6.dp)
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(Color(0x38FFFFFF))
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(6.dp)
-                            .fillMaxHeight(vocalLevel.coerceIn(0.08f, 1f))
+                            .fillMaxWidth()
+                            .fillMaxHeight(vocalLevel.coerceIn(0.05f, 1f))
                             .clip(CircleShape)
                             .background(ApplePalette.VibrancyPrimary)
                     )
                 }
-            }
 
-            Icon(
-                imageVector = Icons.Rounded.Translate,
-                contentDescription = "Pronunciation",
-                tint = ApplePalette.VibrancySecondary,
-                modifier = Modifier.size(17.dp)
-            )
-            Icon(
-                imageVector = Icons.Rounded.GraphicEq,
-                contentDescription = "Vocal mix",
-                tint = ApplePalette.VibrancySecondary,
-                modifier = Modifier.size(17.dp)
-            )
+                Icon(
+                    imageVector = Icons.Rounded.Translate,
+                    contentDescription = "Lyrics translation",
+                    tint = ApplePalette.VibrancySecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+                Icon(
+                    imageVector = Icons.Rounded.GraphicEq,
+                    contentDescription = "Vocal level",
+                    tint = ApplePalette.VibrancySecondary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
     }
 }
 
 /**
- * 1:1 Up Next / Queue body matching 1000145670.png:
- * 3 equal-width 38dp capsule pills (Shuffle, Repeat, Autoplay), History / Clear,
- * Continue Playing ("Autoplaying similar music"), and 48dp artwork rows on 60dp pitch.
+ * 1:1 Up Next / Queue screen matching 1000145670.png:
+ * 3 equal-width 38dp capsule pills (Shuffle, Repeat, Autoplay), History / Clear row,
+ * Continue Playing subtitle, 48dp artwork rows on 60dp pitch with drag handles.
  */
 @Composable
 fun AppleQueueBody(
@@ -384,11 +394,11 @@ fun AppleQueueBody(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        // 3 equal-width capsule pills (38dp height, 12dp gap, 32dp outer gutters)
+        // 3 equal-width 38dp capsule pills
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 12.dp),
+                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(AppleRuler.UpNextPillGap)
         ) {
             QueueModePill(
@@ -417,7 +427,7 @@ fun AppleQueueBody(
             )
         }
 
-        // History / Clear row
+        // History / Clear header row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -428,41 +438,41 @@ fun AppleQueueBody(
             Text(
                 text = "History",
                 color = ApplePalette.VibrancyPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
                 text = "Clear",
-                color = ApplePalette.VibrancySecondary,
+                color = currentTrack.warmPillTint,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable { onClearHistory() }
             )
         }
 
-        // Continue Playing header
+        // Continue Playing + subtitle
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AppleRuler.PlayerGutter)
-                .padding(top = 6.dp, bottom = 10.dp)
+                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 4.dp)
         ) {
             Text(
                 text = "Continue Playing",
                 color = ApplePalette.VibrancyPrimary,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = if (autoplayEnabled) "Autoplaying similar music" else "Playing from your queue",
+                text = if (autoplayEnabled) "Autoplaying similar music" else "Up next in queue",
                 color = ApplePalette.VibrancySecondary,
-                fontSize = 14.sp
+                fontSize = 13.sp
             )
         }
 
-        // Queue list with 48dp artwork on 60dp pitch and bottom fade mask
+        Spacer(Modifier.height(6.dp))
+
+        // Queue list with 48dp artwork on 60dp row pitch
         LazyColumn(
-            contentPadding = PaddingValues(bottom = 28.dp),
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -477,9 +487,10 @@ fun AppleQueueBody(
                         ),
                         blendMode = BlendMode.DstIn
                     )
-                }
+                },
+            contentPadding = PaddingValues(bottom = 24.dp)
         ) {
-            itemsIndexed(queue, key = { _, item -> item.id }) { idx, track ->
+            itemsIndexed(queue, key = { _, t -> t.id }) { idx, track ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -506,24 +517,24 @@ fun AppleQueueBody(
                         Text(
                             text = track.artist,
                             color = ApplePalette.VibrancySecondary,
-                            fontSize = 14.sp,
+                            fontSize = 13.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(10.dp))
                     Icon(
                         imageVector = Icons.Rounded.DragHandle,
                         contentDescription = "Reorder",
-                        tint = ApplePalette.VibrancyMuted,
+                        tint = ApplePalette.VibrancyTertiary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
                 if (idx < queue.lastIndex) {
                     HorizontalDivider(
-                        color = Color(0x14FFFFFF),
+                        color = ApplePalette.HairlineDark,
                         thickness = 0.5.dp,
-                        modifier = Modifier.padding(start = AppleRuler.PlayerGutter + AppleRuler.QueueArtSize + 14.dp, end = AppleRuler.PlayerGutter)
+                        modifier = Modifier.padding(start = AppleRuler.PlayerGutter + 62.dp, end = AppleRuler.PlayerGutter)
                     )
                 }
             }
@@ -533,7 +544,7 @@ fun AppleQueueBody(
 
 @Composable
 private fun QueueModePill(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     contentDescription: String,
     active: Boolean,
     activeTint: Color,
@@ -543,10 +554,6 @@ private fun QueueModePill(
     val bg by animateColorAsState(
         targetValue = if (active) activeTint else ApplePalette.VibrancyFill,
         label = "queue_pill_bg"
-    )
-    val fg by animateColorAsState(
-        targetValue = if (active) Color(0xFF2B1B14) else ApplePalette.VibrancyPrimary,
-        label = "queue_pill_fg"
     )
     Box(
         modifier = modifier
@@ -559,8 +566,8 @@ private fun QueueModePill(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = fg,
-            modifier = Modifier.size(20.dp)
+            tint = if (active) ApplePalette.ActiveModePillInk else ApplePalette.VibrancyPrimary,
+            modifier = Modifier.size(21.dp)
         )
     }
 }

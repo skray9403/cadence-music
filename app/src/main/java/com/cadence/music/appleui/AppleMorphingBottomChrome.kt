@@ -4,10 +4,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -23,32 +23,37 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
@@ -65,9 +70,11 @@ fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
 }
 
 /**
- * Exact iOS 26 2-row <-> 1-row 3-pill morphing bottom chrome using crisp SOLID elevated pills
- * (zero Haze/glass on both nav bar and mini-player), anchored above a 140dp bottom fade scrim
- * so scrolling list content never bleeds behind tab labels.
+ * Crisp solid elevated 2-row <-> 1-row 3-pill morphing bottom chrome (zero Haze/glass):
+ * - Sliding active capsule inside the 4-tab pill with Apple-style 1:1 press-and-drag scrubbing + haptic tick
+ * - Interruptible state-driven expand tap (enabled = isCollapsed)
+ * - Continuous lerp artwork radius, graphicsLayer Next exit, 44dp hit targets
+ * - Reports exact miniPillRect / miniArtRect for shared-geometry Now Playing morph
  */
 @Composable
 fun AppleMorphingBottomChrome(
@@ -77,23 +84,49 @@ fun AppleMorphingBottomChrome(
     onSearchClick: () -> Unit,
     currentTrack: AppleTrack,
     isPlaying: Boolean,
+    playerExpansion: Float,
     onTogglePlay: () -> Unit,
     onSkipNext: () -> Unit,
     onExpandPlayer: () -> Unit,
+    onMiniPlayerDragStart: () -> Unit,
     onMiniPlayerDragDelta: (Float) -> Unit,
     onMiniPlayerDragEnd: (Float) -> Unit,
+    onMiniPillBoundsChanged: (Rect) -> Unit,
+    onMiniArtBoundsChanged: (Rect) -> Unit,
     isCollapsed: Boolean,
     onRestoreTabs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
+    // Critically damped morph spring (no unwarranted bounce on UI chrome)
     val morph by animateFloatAsState(
         targetValue = if (isCollapsed) 1f else 0f,
-        animationSpec = AppleMotion.springSpec(dampingRatio = 0.92f, responseSec = 0.36f),
+        animationSpec = AppleMotion.springSpec(dampingRatio = 1.0f, responseSec = 0.36f),
         label = "bottom_chrome_morph"
     )
 
+    // Sliding tab capsule state (supports 1:1 thumb drag across all 4 tabs)
+    val tabs = AppleNavTab.entries
+    val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
+    var isScrubbingTab by remember { mutableStateOf(false) }
+    var scrubTabFraction by remember { mutableFloatStateOf(selectedIndex.toFloat()) }
+
+    val animatedTabIndex by animateFloatAsState(
+        targetValue = if (isScrubbingTab) scrubTabFraction else selectedIndex.toFloat(),
+        animationSpec = AppleMotion.springSpec(1.0f, 0.26f),
+        label = "tab_capsule_slide"
+    )
+    val displayTabIndex = if (isScrubbingTab) scrubTabFraction else animatedTabIndex
+    val capsuleLiftScale by animateFloatAsState(
+        targetValue = if (isScrubbingTab) 1.05f else 1f,
+        animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+        label = "tab_capsule_lift"
+    )
+
     Box(modifier = modifier.fillMaxWidth()) {
-        // Bottom edge fade scrim eliminates text collision behind floating pills
+        // Bottom edge fade scrim eliminates scrolling list bleed behind floating pills
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -102,8 +135,8 @@ fun AppleMorphingBottomChrome(
                 .background(
                     Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.38f to Color(0xCC000000),
-                        1.0f to Color(0xFA000000)
+                        0.38f to ApplePalette.BottomScrimMid,
+                        1.0f to ApplePalette.BottomScrimSolid
                     )
                 )
         )
@@ -120,7 +153,7 @@ fun AppleMorphingBottomChrome(
             val circleSize = AppleRuler.NavPillHeight // 56.dp
             val gap = AppleRuler.NavSearchGap // 10.dp
 
-            // 1. Left 4-Tab Pill (morphs from full 4-tab capsule -> 56dp active-tab circle)
+            // 1. Left 4-Tab Pill (morphs from 4-tab capsule -> 56dp active-tab circle)
             val expandedTabWidth = (totalWidth - circleSize - gap).coerceAtLeast(circleSize)
             val tabPillWidth = lerp(expandedTabWidth, circleSize, morph)
 
@@ -129,64 +162,116 @@ fun AppleMorphingBottomChrome(
                     .align(Alignment.BottomStart)
                     .width(tabPillWidth)
                     .height(circleSize)
-                    .shadow(14.dp, CircleShape, ambientColor = Color(0x99000000), spotColor = Color(0x99000000))
+                    .shadow(14.dp, CircleShape, ambientColor = ApplePalette.ShadowAmbient, spotColor = ApplePalette.ShadowAmbient)
                     .clip(CircleShape)
                     .background(ApplePalette.SolidPillDark)
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
-                    .clickable(enabled = morph > 0.6f) { onRestoreTabs() },
+                    .clickable(enabled = isCollapsed) { onRestoreTabs() },
                 contentAlignment = Alignment.Center
             ) {
-                // Expanded 4-tab row
+                // Expanded 4-tab row with sliding active capsule + 1:1 press-and-drag scrubbing
                 val tabsAlpha = (1f - morph * 2.1f).coerceIn(0f, 1f)
                 if (tabsAlpha > 0.01f) {
-                    Row(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 5.dp, vertical = 4.dp)
-                            .alpha(tabsAlpha),
-                        verticalAlignment = Alignment.CenterVertically
+                            .alpha(tabsAlpha)
+                            .pointerInput(isCollapsed) {
+                                if (isCollapsed) return@pointerInput
+                                val tabCount = tabs.size
+                                detectHorizontalDragGestures(
+                                    onDragStart = { offset ->
+                                        isScrubbingTab = true
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val idxF = ((offset.x / w) * tabCount - 0.5f)
+                                            .coerceIn(0f, (tabCount - 1).toFloat())
+                                        scrubTabFraction = idxF
+                                        val target = tabs[idxF.roundToInt().coerceIn(0, tabCount - 1)]
+                                        if (target != selectedTab) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectTab(target)
+                                        }
+                                    },
+                                    onHorizontalDrag = { change, _ ->
+                                        change.consume()
+                                        val w = size.width.toFloat().coerceAtLeast(1f)
+                                        val idxF = ((change.position.x / w) * tabCount - 0.5f)
+                                            .coerceIn(0f, (tabCount - 1).toFloat())
+                                        scrubTabFraction = idxF
+                                        val target = tabs[idxF.roundToInt().coerceIn(0, tabCount - 1)]
+                                        if (target != selectedTab || isSearchActive) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            onSelectTab(target)
+                                        }
+                                    },
+                                    onDragEnd = { isScrubbingTab = false },
+                                    onDragCancel = { isScrubbingTab = false }
+                                )
+                            }
                     ) {
-                        AppleNavTab.entries.forEach { tab ->
-                            val selected = !isSearchActive && tab == selectedTab
-                            val interaction = remember { MutableInteractionSource() }
-                            val pressed by interaction.collectIsPressedAsState()
-                            val pressScale by animateFloatAsState(
-                                targetValue = if (pressed) 0.94f else 1f,
-                                animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
-                                label = "tab_press"
-                            )
+                        val slotWidth = maxWidth / tabs.size
+                        val slotWidthPx = with(density) { slotWidth.toPx() }
+
+                        // Single sliding active capsule indicator
+                        if (!isSearchActive) {
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .offset { IntOffset((displayTabIndex * slotWidthPx).roundToInt(), 0) }
+                                    .width(slotWidth)
                                     .fillMaxHeight()
                                     .graphicsLayer {
-                                        scaleX = pressScale
-                                        scaleY = pressScale
+                                        scaleX = capsuleLiftScale
+                                        scaleY = capsuleLiftScale
                                     }
                                     .clip(CircleShape)
-                                    .background(
-                                        if (selected) ApplePalette.SolidPillActiveCapsule else Color.Transparent
-                                    )
-                                    .clickable(
-                                        interactionSource = interaction,
-                                        indication = null
-                                    ) { onSelectTab(tab) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Icon(
-                                        imageVector = tabIcon(tab),
-                                        contentDescription = tab.label,
-                                        tint = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
-                                        modifier = Modifier.size(21.dp)
-                                    )
-                                    Text(
-                                        text = tab.label,
-                                        color = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancySecondary,
-                                        fontSize = 10.sp,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        maxLines = 1
-                                    )
+                                    .background(ApplePalette.SolidPillActiveCapsule)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            tabs.forEach { tab ->
+                                val selected = !isSearchActive && tab == selectedTab
+                                val interaction = remember { MutableInteractionSource() }
+                                val pressed by interaction.collectIsPressedAsState()
+                                val pressScale by animateFloatAsState(
+                                    targetValue = if (pressed) 0.94f else 1f,
+                                    animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+                                    label = "tab_press"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                        .graphicsLayer {
+                                            scaleX = pressScale
+                                            scaleY = pressScale
+                                        }
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = interaction,
+                                            indication = null
+                                        ) { onSelectTab(tab) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Icon(
+                                            imageVector = tabIcon(tab),
+                                            contentDescription = tab.label,
+                                            tint = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                                            modifier = Modifier.size(21.dp)
+                                        )
+                                        Text(
+                                            text = tab.label,
+                                            color = if (selected) ApplePalette.BrandRed else ApplePalette.VibrancySecondary,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -223,7 +308,7 @@ fun AppleMorphingBottomChrome(
                         scaleX = searchScale
                         scaleY = searchScale
                     }
-                    .shadow(14.dp, CircleShape, ambientColor = Color(0x99000000), spotColor = Color(0x99000000))
+                    .shadow(14.dp, CircleShape, ambientColor = ApplePalette.ShadowAmbient, spotColor = ApplePalette.ShadowAmbient)
                     .clip(CircleShape)
                     .background(
                         if (isSearchActive) ApplePalette.SolidPillActiveCapsule else ApplePalette.SolidPillDark
@@ -249,6 +334,7 @@ fun AppleMorphingBottomChrome(
             val miniHeight = lerp(AppleRuler.MiniPlayerExpandedHeight, circleSize, morph)
             val miniYOffsetDp = lerp(-(circleSize + AppleRuler.MiniPlayerRowGap), 0.dp, morph)
             val miniArtSize = lerp(38.dp, 34.dp, morph)
+            val miniArtRadius = lerp(7.dp, 17.dp, morph)
             val nextButtonAlpha = (1f - morph * 2.2f).coerceIn(0f, 1f)
 
             val miniInteraction = remember { MutableInteractionSource() }
@@ -258,6 +344,8 @@ fun AppleMorphingBottomChrome(
                 animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
                 label = "mini_press"
             )
+            // Hide resting mini-player while shared-geometry overlay is actively morphing out of it
+            val miniVisibleAlpha = if (playerExpansion > 0.02f) 0f else 1f
 
             Box(
                 modifier = Modifier
@@ -265,18 +353,25 @@ fun AppleMorphingBottomChrome(
                     .offset { IntOffset(miniStart.roundToPx(), miniYOffsetDp.roundToPx()) }
                     .width(miniWidth)
                     .height(miniHeight)
+                    .onGloballyPositioned { coords ->
+                        onMiniPillBoundsChanged(coords.boundsInRoot())
+                    }
                     .graphicsLayer {
                         scaleX = miniScale
                         scaleY = miniScale
+                        alpha = miniVisibleAlpha
                     }
-                    .shadow(16.dp, CircleShape, ambientColor = Color(0xAA000000), spotColor = Color(0xAA000000))
+                    .shadow(16.dp, CircleShape, ambientColor = ApplePalette.ShadowElevated, spotColor = ApplePalette.ShadowElevated)
                     .clip(CircleShape)
                     .background(ApplePalette.SolidPillElevated)
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
                     .pointerInput(Unit) {
                         val tracker = VelocityTracker()
                         detectVerticalDragGestures(
-                            onDragStart = { tracker.resetTracking() },
+                            onDragStart = {
+                                tracker.resetTracking()
+                                onMiniPlayerDragStart()
+                            },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
                                 tracker.addPosition(change.uptimeMillis, change.position)
@@ -303,8 +398,12 @@ fun AppleMorphingBottomChrome(
                 ) {
                     EditorialArtwork(
                         track = currentTrack,
-                        cornerRadius = if (morph > 0.5f) 17.dp else 7.dp,
-                        modifier = Modifier.size(miniArtSize)
+                        cornerRadius = miniArtRadius,
+                        modifier = Modifier
+                            .size(miniArtSize)
+                            .onGloballyPositioned { coords ->
+                                onMiniArtBoundsChanged(coords.boundsInRoot())
+                            }
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -327,35 +426,46 @@ fun AppleMorphingBottomChrome(
                             )
                         }
                     }
-                    Spacer(Modifier.width(6.dp))
+                    // 44dp hit target for Play/Pause
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(44.dp)
                             .clip(CircleShape)
-                            .clickable { onTogglePlay() },
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { onTogglePlay() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            imageVector = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = ApplePalette.VibrancyPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    if (nextButtonAlpha > 0.05f) {
+                    if (nextButtonAlpha > 0.02f) {
                         Box(
                             modifier = Modifier
-                                .size((36f * nextButtonAlpha).roundToInt().dp)
-                                .alpha(nextButtonAlpha)
+                                .width(lerp(0.dp, 40.dp, nextButtonAlpha))
+                                .fillMaxHeight()
+                                .graphicsLayer {
+                                    alpha = nextButtonAlpha
+                                    scaleX = 0.7f + 0.3f * nextButtonAlpha
+                                    scaleY = 0.7f + 0.3f * nextButtonAlpha
+                                }
                                 .clip(CircleShape)
-                                .clickable { onSkipNext() },
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { onSkipNext() },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.FastForward,
+                                imageVector = AppleVectorIcons.Forward,
                                 contentDescription = "Next",
                                 tint = ApplePalette.VibrancyPrimary,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(width = 24.dp, height = 14.dp)
                             )
                         }
                     }

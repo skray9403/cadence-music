@@ -6,8 +6,16 @@ import kotlin.math.PI
 import kotlin.math.abs
 
 /**
- * Apple WWDC "Designing Fluid Interfaces" spring, momentum projection,
- * rubber-banding, and scroll-collapse hysteresis helpers.
+ * Accumulated directional scroll state for hysteresis-gated 2-row <-> 3-pill bottom bar collapse.
+ */
+data class ScrollCollapseState(
+    val isCollapsed: Boolean = false,
+    val accumulatedPx: Float = 0f
+)
+
+/**
+ * Apple WWDC "Designing Fluid Interfaces" spring, pixel-space momentum projection,
+ * rubber-banding, and accumulated scroll-collapse helpers.
  */
 object AppleMotion {
     /**
@@ -22,7 +30,7 @@ object AppleMotion {
 
     /**
      * Critically damped by default (dampingRatio = 1.0f, response = 0.35s).
-     * Use dampingRatio ~ 0.82f only when released with gesture momentum.
+     * Use dampingRatio ~ 0.84f only when released with gesture momentum.
      */
     fun <T> springSpec(
         dampingRatio: Float = 1.0f,
@@ -75,8 +83,25 @@ object AppleMotion {
     }
 
     /**
-     * Hysteresis gate preventing micro-scroll jitter from flickering the 2-row <-> 3-pill bottom bar.
-     * Positive scrollDeltaPx = scrolling down (collapse); negative = scrolling up (expand).
+     * Pixel-space momentum projection for sheet expansion (0f = collapsed, 1f = expanded).
+     * Positive velocityPxPerSec = finger moving downward (toward dismiss / 0f).
+     * Negative velocityPxPerSec = finger moving upward (toward expand / 1f).
+     */
+    fun resolveSnapTargetPx(
+        currentProgress: Float,
+        velocityPxPerSec: Float,
+        fullTravelPx: Float,
+        decelerationRate: Float = 0.998f
+    ): Float {
+        val travel = fullTravelPx.coerceAtLeast(1f)
+        val currentOffsetPx = (1f - currentProgress.coerceIn(0f, 1f)) * travel
+        val projectedOffsetPx = projectMomentum(currentOffsetPx, velocityPxPerSec, decelerationRate)
+        val snapOffsetPx = if (abs(projectedOffsetPx - travel) < abs(projectedOffsetPx)) travel else 0f
+        return if (snapOffsetPx == 0f) 1f else 0f
+    }
+
+    /**
+     * Legacy single-delta hysteresis helper (retained for compatibility).
      */
     fun updateCollapseState(
         currentCollapsed: Boolean,
@@ -86,6 +111,37 @@ object AppleMotion {
         !currentCollapsed && scrollDeltaPx >= thresholdPx -> true
         currentCollapsed && scrollDeltaPx <= -thresholdPx -> false
         else -> currentCollapsed
+    }
+
+    /**
+     * Accumulated directional scroll collapse gate:
+     * - Positive deltaDownPx = scrolling down (toward collapsed 3-pill strip).
+     * - Negative deltaDownPx = scrolling up (toward expanded 2-row chrome).
+     * - Direction reversal resets the accumulator so slow scrolls work reliably without flicker.
+     * - Reaching list top (isAtTop = true) always expands the chrome.
+     */
+    fun accumulateScrollCollapse(
+        state: ScrollCollapseState,
+        deltaDownPx: Float,
+        isAtTop: Boolean,
+        collapseThresholdPx: Float,
+        expandThresholdPx: Float
+    ): ScrollCollapseState {
+        if (isAtTop) return ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+        if (deltaDownPx == 0f) return state
+
+        val sameDirection = (state.accumulatedPx >= 0f && deltaDownPx > 0f) ||
+            (state.accumulatedPx <= 0f && deltaDownPx < 0f)
+        val nextAccum = if (sameDirection) state.accumulatedPx + deltaDownPx else deltaDownPx
+
+        return when {
+            !state.isCollapsed && nextAccum >= collapseThresholdPx ->
+                ScrollCollapseState(isCollapsed = true, accumulatedPx = 0f)
+            state.isCollapsed && nextAccum <= -expandThresholdPx ->
+                ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+            else ->
+                state.copy(accumulatedPx = nextAccum)
+        }
     }
 
     /**

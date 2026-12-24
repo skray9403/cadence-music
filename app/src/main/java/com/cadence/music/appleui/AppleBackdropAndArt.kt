@@ -1,5 +1,6 @@
 package com.cadence.music.appleui
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -17,6 +18,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -36,7 +40,6 @@ import androidx.compose.ui.unit.dp
 /**
  * Option 3 Background Blur: Pre-blurred artwork bitmap crossfading smoothly per track,
  * with an optional gentle breathing scale/drift controlled by [backgroundMotionEnabled].
- * Zero third-party blur libraries; identical across API 26–37.
  */
 @Composable
 fun PreBlurredTrackBackdrop(
@@ -86,7 +89,7 @@ fun PreBlurredTrackBackdrop(
         driftY = 0f
     }
 
-    Box(modifier = modifier.fillMaxSize().background(Color(0xFF141212))) {
+    Box(modifier = modifier.fillMaxSize().background(ApplePalette.BackdropBase)) {
         Crossfade(
             targetState = track.blurBgRes,
             animationSpec = tween(durationMillis = 450),
@@ -106,16 +109,15 @@ fun PreBlurredTrackBackdrop(
                     }
             )
         }
-        // Subtle vertical contrast vignette matching Apple Music Pixel 8a legibility
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color(0x38000000),
-                        0.35f to Color(0x14000000),
-                        0.75f to Color(0x2E000000),
-                        1.0f to Color(0x52000000)
+                        0.0f to ApplePalette.VignetteTop,
+                        0.35f to ApplePalette.VignetteMid,
+                        0.75f to ApplePalette.VignetteLower,
+                        1.0f to ApplePalette.VignetteBottom
                     )
                 )
         )
@@ -142,17 +144,18 @@ fun EditorialArtwork(
                 if (elevation > 0.dp) Modifier.shadow(elevation, shape, clip = false) else Modifier
             )
             .clip(shape)
-            .border(0.5.dp, Color(0x26FFFFFF), shape)
+            .border(0.5.dp, ApplePalette.SpecularBorder, shape)
     )
 }
 
 /**
- * Full-bleed edge-to-edge motion poster for featured tracks, dissolving smoothly into
- * the pre-blurred backdrop behind player metadata and controls.
+ * True 3:4 Portrait Full-Bleed Poster (Apple Album Motion contract):
+ * Only rendered when a dedicated 3:4 portrait asset exists. Dissolves seamlessly into the
+ * pre-blurred backdrop via BlendMode.DstIn alpha gradient so there is never a hard horizontal cut.
  */
 @Composable
-fun FullBleedMotionPoster(
-    track: AppleTrack,
+fun PortraitFullBleedPoster(
+    @DrawableRes posterRes: Int,
     backgroundMotionEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -161,9 +164,9 @@ fun FullBleedMotionPoster(
         val infinite = rememberInfiniteTransition(label = "poster_ken_burns")
         val animated by infinite.animateFloat(
             initialValue = 1.01f,
-            targetValue = 1.08f,
+            targetValue = 1.06f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 14000, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "poster_scale"
@@ -173,44 +176,44 @@ fun FullBleedMotionPoster(
         scale = 1.0f
     }
 
-    Box(modifier = modifier) {
-        Crossfade(
-            targetState = track.artRes,
-            animationSpec = tween(durationMillis = 380),
-            label = "poster_crossfade"
-        ) { artRes ->
-            Image(
-                painter = painterResource(id = artRes),
-                contentDescription = "${track.title} motion poster",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer {
-                        scaleX = scale
-                        scaleY = scale
-                    }
-            )
-        }
-        // Layered vertical legibility scrim melting edge-to-edge poster into blurred backdrop
-        Box(
+    Crossfade(
+        targetState = posterRes,
+        animationSpec = tween(durationMillis = 400),
+        label = "portrait_poster_crossfade",
+        modifier = modifier
+            .fillMaxSize()
+            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                // Seamless vertical alpha dissolve into the pre-blurred backdrop (zero hard edge)
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        0.0f to Color.Black,
+                        0.48f to Color.Black,
+                        0.68f to Color.Transparent,
+                        1.0f to Color.Transparent
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    ) { resId ->
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color(0x55000000),
-                        0.18f to Color.Transparent,
-                        0.55f to Color(0x18000000),
-                        0.82f to Color(0xB8141010),
-                        1.0f to Color(0xF0141010)
-                    )
-                )
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
         )
     }
 }
 
 /**
- * Apple Music horizontal marquee with soft left/right alpha edge fade (16dp)
- * matching Pixel 8a screenshots.
+ * Apple Music horizontal marquee that ONLY fades edges when text actually overflows,
+ * preventing premature left-edge clipping on short or resting titles.
  */
 @Composable
 fun FadingMarqueeText(
@@ -219,34 +222,45 @@ fun FadingMarqueeText(
     color: Color,
     modifier: Modifier = Modifier
 ) {
+    var overflows by remember(text) { mutableStateOf(false) }
     Text(
         text = text,
         style = style,
         color = color,
         maxLines = 1,
         overflow = TextOverflow.Clip,
+        onTextLayout = { layout ->
+            overflows = layout.hasVisualOverflow
+        },
         modifier = modifier
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                val fadePx = AppleRuler.MarqueeFadeWidth.toPx().coerceAtMost(size.width * 0.18f)
-                if (fadePx > 1f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            0f to Color.Transparent,
-                            (fadePx / size.width).coerceIn(0.01f, 0.2f) to Color.Black,
-                            (1f - fadePx / size.width).coerceIn(0.8f, 0.99f) to Color.Black,
-                            1f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
-                    )
+            .then(
+                if (overflows) {
+                    Modifier
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val fadePx = AppleRuler.MarqueeFadeWidth.toPx().coerceAtMost(size.width * 0.16f)
+                            if (fadePx > 1f) {
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        (fadePx / size.width).coerceIn(0.01f, 0.18f) to Color.Black,
+                                        (1f - fadePx / size.width).coerceIn(0.82f, 0.99f) to Color.Black,
+                                        1f to Color.Transparent
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                        }
+                        .basicMarquee(
+                            iterations = Int.MAX_VALUE,
+                            repeatDelayMillis = 2400,
+                            initialDelayMillis = 1600,
+                            velocity = 32.dp
+                        )
+                } else {
+                    Modifier
                 }
-            }
-            .basicMarquee(
-                iterations = Int.MAX_VALUE,
-                repeatDelayMillis = 2200,
-                initialDelayMillis = 1200,
-                velocity = 34.dp
             )
     )
 }

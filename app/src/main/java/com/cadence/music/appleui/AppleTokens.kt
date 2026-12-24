@@ -9,28 +9,30 @@ import com.cadence.music.R
 
 /**
  * 1:1 pixel-ruler calibrated measurements extracted from Pixel 8a (411.4dp wide)
- * Apple Music screenshots and iOS 26 morphing bottom chrome reference.
+ * Apple Music screenshots (1000145678.png, 1000145671.png, 1000145670.png)
+ * and iOS 26 morphing bottom chrome reference.
  */
 object AppleRuler {
     val PlayerGutter = 32.dp
     val BrowseGutter = 20.dp
 
-    // Now Playing standard artwork & framing
+    // Now Playing standard artwork & framing (1000145678.png)
     val ArtworkSize = 308.dp
     val ArtworkRadius = 12.dp
     val CompactArtSize = 58.dp
     val CompactArtRadius = 8.dp
-    val GrabberWidth = 36.dp
-    val GrabberHeight = 5.dp
+    val DetailCoverSize = 220.dp
 
-    // Title / Action circles
+    // Title / Action circles (visual 28dp inside 44dp invisible touch target)
     val ActionCircleSize = 28.dp
-    val ActionCircleGap = 16.dp
+    val ActionCircleTouchTarget = 44.dp
+    val ActionCircleGap = 6.dp
     val MarqueeFadeWidth = 16.dp
 
-    // Pinned bottom dock (shared identically across Player, Lyrics, Up Next)
+    // Pinned bottom dock (identical across Player, Lyrics, Up Next — volume bar removed for 1:1 1000145678.png)
     val ScrubberHeight = 7.dp
     val ScrubberActiveHeight = 12.dp
+    val ScrubberTouchHeight = 48.dp
     val LosslessWidth = 80.dp
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp
@@ -38,12 +40,11 @@ object AppleRuler {
     val TransportPlaySize = 39.dp
     val TransportSkipWidth = 45.dp
     val TransportSkipHeight = 25.dp
-    val VolumeHeight = 6.dp
-    val VolumeActiveHeight = 10.dp
     val ModeIconSize = 20.dp
     val ModePillWidth = 34.dp
     val ModePillHeight = 28.dp
     val ModePillRadius = 8.dp
+    val ModeTouchTarget = 44.dp
 
     // Lyrics & Up Next
     val LyricFontSize = 32.sp
@@ -62,12 +63,15 @@ object AppleRuler {
     val NavSearchGap = 10.dp
     val BottomScrimHeight = 140.dp
     val BrowseBottomPadding = 168.dp
+    val ScrollCollapseThreshold = 28.dp
+    val ScrollExpandThreshold = 20.dp
 }
 
 object ApplePalette {
     val BrandRed = Color(0xFFFA233B)
     val DarkBackground = Color(0xFF000000)
     val DarkSurface = Color(0xFF1C1C1E)
+    val BackdropBase = Color(0xFF141212)
     val SolidPillDark = Color(0xFF242426)
     val SolidPillElevated = Color(0xFF2C2C2E)
     val SolidPillActiveCapsule = Color(0xFF3A3A3D)
@@ -80,6 +84,33 @@ object ApplePalette {
     val VibrancyFaint = Color(0x38FFFFFF)     // 22%
     val VibrancyFill = Color(0x20FFFFFF)      // 12%
     val HairlineDark = Color(0x26FFFFFF)      // 15%
+    val SpecularBorder = Color(0x26FFFFFF)
+
+    // Scrims, shadows, and interactive overlays (zero inline Color(0x...) in UI files)
+    val BottomScrimMid = Color(0xCC000000)
+    val BottomScrimSolid = Color(0xFA000000)
+    val ShadowAmbient = Color(0x99000000)
+    val ShadowElevated = Color(0xAA000000)
+    val VignetteTop = Color(0x38000000)
+    val VignetteMid = Color(0x14000000)
+    val VignetteLower = Color(0x2E000000)
+    val VignetteBottom = Color(0x52000000)
+    val TopNavScrim = Color(0xE6000000)
+    val PushBackDim = Color(0x55000000)
+
+    val TransportPressFill = Color(0x26FFFFFF)
+    val TapHighlightPill = Color(0x26FFFFFF)
+    val ActiveModePillBg = Color(0xD9FFFFFF)
+    val ActiveModePillInk = Color(0xFF2B1B14)
+    val ScrubberActiveFill = Color(0xFFFFFFFF)
+    val ScrubberIdleFill = Color(0xCCFFFFFF)
+    val ScrubberTrack = Color(0x36FFFFFF)
+    val SingPillSurface = Color(0x991C1C1E)
+    val SingPillBorder = Color(0x26FFFFFF)
+    val SingPillActiveBg = Color(0xE6FFFFFF)
+    val SingPillActiveInk = Color(0xFF1C1C1E)
+    val FocusedFieldBorder = Color(0x33FFFFFF)
+    val ActionButtonBg = Color(0xFF2C2C2E)
 }
 
 enum class AppleNavTab(val label: String) {
@@ -95,6 +126,12 @@ enum class AppleRepeatMode { OFF, ALL, ONE }
 
 enum class LayoutClass { COMPACT_PHONE, FOLDABLE_DUO, TABLET_IPAD, DESKTOP_MAC }
 
+sealed interface BrowseRoute {
+    data object TabRoot : BrowseRoute
+    data class AlbumDetail(val trackId: String) : BrowseRoute
+    data class ArtistDetail(val artistName: String) : BrowseRoute
+}
+
 @Immutable
 data class AppleLyricLine(
     val timeSec: Int,
@@ -106,17 +143,21 @@ data class AppleTrack(
     val id: String,
     val title: String,
     val artist: String,
+    val primaryArtist: String,
     val album: String,
     val albumYear: String,
+    val releaseDate: String,
+    val copyright: String,
     val genre: String,
     val badgeLabel: String,
     val durationSec: Int,
     @DrawableRes val artRes: Int,
     @DrawableRes val blurBgRes: Int,
+    @DrawableRes val posterRes: Int?,
     val accentColor: Color,
     val warmPillTint: Color,
-    val isFeaturedMotionPoster: Boolean,
     val editorialNote: String,
+    val artistBio: String,
     val lyrics: List<AppleLyricLine>
 )
 
@@ -126,17 +167,21 @@ object AppleCatalog {
             id = "solar_drift",
             title = "Solar Drift (From \"Golden Archways\")",
             artist = "Kairo Solis, Arijit Sen & Maya Rao",
+            primaryArtist = "Kairo Solis",
             album = "Golden Archways — Single",
             albumYear = "2026",
+            releaseDate = "17 July 2026",
+            copyright = "℗ 2026 Solis Studio Recordings Pvt. Ltd.",
             genre = "Cinematic Pop",
             badgeLabel = "Lossless",
             durationSec = 268,
             artRes = R.drawable.art_solar_drift,
             blurBgRes = R.drawable.bg_solar_drift,
+            posterRes = null,
             accentColor = Color(0xFFE09145),
             warmPillTint = Color(0xFFF6BCA5),
-            isFeaturedMotionPoster = false,
             editorialNote = "Warm sandstone acoustics and soaring strings woven into a golden-hour love ballad.",
+            artistBio = "Kairo Solis blends orchestral Indian acoustics with widescreen ambient pop, recording live string sessions across Mumbai and Lisbon.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Golden", "light", "across", "the", "courtyard", "stone")),
                 AppleLyricLine(12, listOf("Every", "shadow", "melts", "before", "your", "name")),
@@ -150,17 +195,21 @@ object AppleCatalog {
             id = "midnight_velvet",
             title = "Midnight Velvet",
             artist = "Clara Vance & The Echoes",
+            primaryArtist = "Clara Vance",
             album = "After Rain (Dolby Atmos Edition)",
             albumYear = "2026",
+            releaseDate = "04 October 2026",
+            copyright = "℗ 2026 Velvet Signal Records",
             genre = "Electronic",
             badgeLabel = "Dolby Atmos",
             durationSec = 233,
             artRes = R.drawable.art_midnight_velvet,
             blurBgRes = R.drawable.bg_midnight_velvet,
+            posterRes = R.drawable.poster_midnight_velvet,
             accentColor = Color(0xFFD94FA8),
             warmPillTint = Color(0xFFF3B8DC),
-            isFeaturedMotionPoster = true,
             editorialNote = "Rain-soaked analog synths and spatial vocal harmonies built for late-night drives.",
+            artistBio = "Clara Vance crafts nocturnal analog synth landscapes mixed natively in Spatial Audio, pairing Juno arpeggios with intimate close-mic vocals.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("City", "lights", "dissolve", "into", "the", "rain")),
                 AppleLyricLine(12, listOf("Silver", "reflections", "on", "the", "windowpane")),
@@ -174,17 +223,21 @@ object AppleCatalog {
             id = "azure_tide",
             title = "Azure Tide",
             artist = "Mina Kurosawa",
+            primaryArtist = "Mina Kurosawa",
             album = "Volcanic Coast",
             albumYear = "2026",
+            releaseDate = "12 May 2026",
+            copyright = "℗ 2026 Pacific Tape Collective",
             genre = "Ambient",
             badgeLabel = "Hi-Res Lossless",
             durationSec = 249,
             artRes = R.drawable.art_azure_tide,
             blurBgRes = R.drawable.bg_azure_tide,
+            posterRes = null,
             accentColor = Color(0xFF39B2C6),
             warmPillTint = Color(0xFFB5E6EE),
-            isFeaturedMotionPoster = true,
             editorialNote = "Oceanic field recordings layered over crystalline Rhodes chords and sub-bass tides.",
+            artistBio = "Tokyo-born composer Mina Kurosawa captures coastal hydrophone recordings and weaves them into meditative Hi-Res electronic suites.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Salt", "and", "horizon", "folding", "into", "blue")),
                 AppleLyricLine(14, listOf("Basalt", "shorelines", "breathing", "with", "the", "swell")),
@@ -196,17 +249,21 @@ object AppleCatalog {
             id = "emerald_pulse",
             title = "Emerald Pulse",
             artist = "Nadia Osei",
+            primaryArtist = "Nadia Osei",
             album = "Canopy Sessions",
             albumYear = "2025",
+            releaseDate = "28 November 2025",
+            copyright = "℗ 2025 Cedar & Tape Music",
             genre = "Indie Folk",
             badgeLabel = "Lossless",
             durationSec = 214,
             artRes = R.drawable.art_emerald_pulse,
             blurBgRes = R.drawable.bg_emerald_pulse,
+            posterRes = null,
             accentColor = Color(0xFF6BBF7A),
             warmPillTint = Color(0xFFCDEBD1),
-            isFeaturedMotionPoster = false,
             editorialNote = "Fingerpicked acoustic textures illuminated by warm tape reverb and intimate vocals.",
+            artistBio = "Songwriter Nadia Osei records live to quarter-inch tape in timber studios, foregrounding nylon guitar and hushed choral harmonies.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Morning", "mist", "between", "the", "cedar", "trees")),
                 AppleLyricLine(13, listOf("Sunbeams", "falling", "softly", "on", "the", "moss")),
@@ -218,17 +275,21 @@ object AppleCatalog {
             id = "crimson_horizon",
             title = "Crimson Horizon",
             artist = "Soren Lind & Kora",
+            primaryArtist = "Soren Lind",
             album = "Dunes at Dusk",
             albumYear = "2025",
+            releaseDate = "09 September 2025",
+            copyright = "℗ 2025 Horizon Soundscapes",
             genre = "Alternative",
             badgeLabel = "Dolby Atmos",
             durationSec = 256,
             artRes = R.drawable.art_crimson_horizon,
             blurBgRes = R.drawable.bg_crimson_horizon,
+            posterRes = R.drawable.poster_crimson_horizon,
             accentColor = Color(0xFFD65E5E),
             warmPillTint = Color(0xFFF4C1BE),
-            isFeaturedMotionPoster = true,
             editorialNote = "Widescreen desert guitars and crescent-moon percussion mixed for Spatial Audio.",
+            artistBio = "Copenhagen duo Soren Lind & Kora fuse baritone desert guitars with hypnotic percussion built for open-highway listening.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Red", "sand", "shifting", "under", "crescent", "skies")),
                 AppleLyricLine(15, listOf("Footsteps", "fading", "on", "the", "distant", "ridge")),
@@ -239,17 +300,21 @@ object AppleCatalog {
             id = "silver_echo",
             title = "Silver Echo",
             artist = "Lukas Lindholm",
+            primaryArtist = "Lukas Lindholm",
             album = "Glacial Nocturnes",
             albumYear = "2025",
+            releaseDate = "19 December 2025",
+            copyright = "℗ 2025 Nordic Chamber Classics",
             genre = "Modern Classical",
             badgeLabel = "Hi-Res Lossless",
             durationSec = 281,
             artRes = R.drawable.art_silver_echo,
             blurBgRes = R.drawable.bg_silver_echo,
+            posterRes = null,
             accentColor = Color(0xFF6B8FB5),
             warmPillTint = Color(0xFFC5D8EC),
-            isFeaturedMotionPoster = false,
             editorialNote = "Felt-piano motifs and cello harmonics recorded in an alpine concert hall.",
+            artistBio = "Pianist and composer Lukas Lindholm writes minimalist felt-piano nocturnes recorded in natural alpine acoustics.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Moonlight", "resting", "on", "the", "frozen", "lake")),
                 AppleLyricLine(16, listOf("Still", "reflections", "of", "the", "silver", "peaks")),
