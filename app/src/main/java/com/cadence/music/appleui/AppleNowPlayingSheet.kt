@@ -299,7 +299,7 @@ fun AppleNowPlayingOverlay(
                 PortraitFullBleedPoster(
                     posterRes = track.posterRes,
                     posterUrl = track.motionPosterUrl,
-                    fallbackArtUrl = track.coverUrl,
+                    fallbackArtUrl = track.artUrl,
                     isPlaying = isPlaying,
                     backgroundMotionEnabled = backgroundMotionEnabled && isPlaying,
                     modifier = Modifier.alpha(contentAlpha)
