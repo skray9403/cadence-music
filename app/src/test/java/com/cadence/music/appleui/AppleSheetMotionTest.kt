@@ -81,7 +81,7 @@ class AppleSheetMotionTest {
     }
 
     @Test
-    fun sharedContainerTransformStartsAtMiniPillAndExpandsToFullScreen() {
+    fun sharedContainerTransformUsesFullWidthLiftWithoutVerticalSquash() {
         val mini = Rect(left = 40f, top = 1800f, right = 1040f, bottom = 1950f)
         val collapsed = AppleSheetMotion.computeSharedContainerTransform(
             progress = 0f,
@@ -90,11 +90,23 @@ class AppleSheetMotionTest {
             fullHeightPx = 2400f,
             reduceMotion = false,
         )
-        assertEquals(1000f / 1080f, collapsed.scaleX, 1e-3f)
-        assertEquals(150f / 2400f, collapsed.scaleY, 1e-3f)
-        assertEquals(40f, collapsed.translationX, 1e-3f)
-        assertEquals(1800f, collapsed.translationY, 1e-3f)
-        assertEquals(27f, collapsed.cornerRadiusDp, 1e-3f)
+        assertEquals(1f, collapsed.scaleX, 1e-3f)
+        assertEquals(1f, collapsed.scaleY, 1e-3f)
+        assertEquals(0f, collapsed.translationX, 1e-3f)
+        assertEquals(2400f, collapsed.translationY, 1e-3f)
+        assertEquals(32f, collapsed.cornerRadiusDp, 1e-3f)
+
+        val mid = AppleSheetMotion.computeSharedContainerTransform(
+            progress = 0.5f,
+            miniRect = mini,
+            fullWidthPx = 1080f,
+            fullHeightPx = 2400f,
+            reduceMotion = false,
+        )
+        assertEquals(1f, mid.scaleX, 1e-3f)
+        assertEquals(1f, mid.scaleY, 1e-3f)
+        assertEquals(0f, mid.translationX, 1e-3f)
+        assertEquals(1200f, mid.translationY, 1e-3f)
 
         val expanded = AppleSheetMotion.computeSharedContainerTransform(
             progress = 1f,

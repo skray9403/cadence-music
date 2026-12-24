@@ -37,11 +37,21 @@ object TtmlLyricsParser {
             val pBegin = BEGIN_REGEX.find(attrs)?.groupValues?.get(1)?.let(::parseTimestampMs) ?: continue
             val pEnd = END_REGEX.find(attrs)?.groupValues?.get(1)?.let(::parseTimestampMs) ?: (pBegin + 4000L)
 
+            val spanMatches = SPAN_REGEX.findAll(body).toList()
             val words = mutableListOf<WordTiming>()
-            for (sp in SPAN_REGEX.findAll(body)) {
+            for (i in spanMatches.indices) {
+                val sp = spanMatches[i]
                 val sAttrs = sp.groupValues[1]
-                val sText = decodeEntities(TAG_STRIP.replace(sp.groupValues[2], "")).trim()
-                if (sText.isEmpty()) continue
+                val rawInner = decodeEntities(TAG_STRIP.replace(sp.groupValues[2], ""))
+                val trimmed = rawInner.trim()
+                if (trimmed.isEmpty()) continue
+                val hasTrailingSpace = if (i + 1 < spanMatches.size) {
+                    val gap = body.substring(sp.range.last + 1, spanMatches[i + 1].range.first)
+                    rawInner.last().isWhitespace() || gap.any { it.isWhitespace() }
+                } else {
+                    false
+                }
+                val sText = if (hasTrailingSpace) "$trimmed " else trimmed
                 val sBegin = BEGIN_REGEX.find(sAttrs)?.groupValues?.get(1)?.let(::parseTimestampMs) ?: pBegin
                 val sEnd = END_REGEX.find(sAttrs)?.groupValues?.get(1)?.let(::parseTimestampMs) ?: pEnd
                 words.add(WordTiming(text = sText, startMs = sBegin, endMs = sEnd.coerceAtLeast(sBegin + 50L)))
@@ -49,7 +59,7 @@ object TtmlLyricsParser {
             if (words.isNotEmpty()) hasWordSync = true
 
             val fullText = if (words.isNotEmpty()) {
-                words.joinToString(" ") { it.text }
+                words.joinToString("") { it.text }.trim()
             } else {
                 decodeEntities(TAG_STRIP.replace(body, "")).replace(Regex("""\s+"""), " ").trim()
             }

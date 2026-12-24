@@ -131,28 +131,7 @@ fun PreBlurredTrackBackdrop(
         }
     }
 
-    var phaseRad by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(backgroundMotionEnabled, isPlaying) {
-        if (!backgroundMotionEnabled || !isPlaying) return@LaunchedEffect
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (lastNanos != 0L) {
-                    phaseRad = ArtworkMeshSampler.advancePhase(
-                        currentPhaseRad = phaseRad,
-                        deltaNanos = now - lastNanos,
-                        speedRadPerSec = 0.24f,
-                        isActive = true,
-                    )
-                }
-                lastNanos = now
-            }
-        }
-    }
-
-    val scale = if (backgroundMotionEnabled) 1.09f + 0.05f * sin(phaseRad) else 1.04f
-    val driftX = if (backgroundMotionEnabled) 18f * cos(phaseRad * 0.7f) else 0f
-    val driftY = if (backgroundMotionEnabled) 14f * sin(phaseRad * 0.9f) else 0f
+    val phaseRadState = remember { mutableFloatStateOf(0f) }
 
     val noiseBrush = remember {
         val noiseImg = ArtworkMeshSampler.buildNoiseBitmap().asImageBitmap()
@@ -169,6 +148,24 @@ fun PreBlurredTrackBackdrop(
     }
     val effectiveBackdropBase = motionBgArgb?.let { Color(it) } ?: ApplePalette.BackdropBase
 
+    LaunchedEffect(backgroundMotionEnabled, isPlaying, motionBgArgb == null) {
+        if (!backgroundMotionEnabled || !isPlaying || motionBgArgb != null) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (lastNanos != 0L) {
+                    phaseRadState.floatValue = ArtworkMeshSampler.advancePhase(
+                        currentPhaseRad = phaseRadState.floatValue,
+                        deltaNanos = now - lastNanos,
+                        speedRadPerSec = 0.24f,
+                        isActive = true,
+                    )
+                }
+                lastNanos = now
+            }
+        }
+    }
+
     Box(modifier = modifier.fillMaxSize().background(effectiveBackdropBase)) {
         if (motionBgArgb == null) Crossfade(
             targetState = activeMesh ?: track.blurBgRes,
@@ -184,10 +181,12 @@ fun PreBlurredTrackBackdrop(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = driftX
-                                translationY = driftY
+                                val phase = phaseRadState.floatValue
+                                val sc = if (backgroundMotionEnabled) 1.09f + 0.05f * sin(phase) else 1.04f
+                                scaleX = sc
+                                scaleY = sc
+                                translationX = if (backgroundMotionEnabled) 18f * cos(phase * 0.7f) else 0f
+                                translationY = if (backgroundMotionEnabled) 14f * sin(phase * 0.9f) else 0f
                             }
                     )
                 }
@@ -199,10 +198,12 @@ fun PreBlurredTrackBackdrop(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                                translationX = driftX
-                                translationY = driftY
+                                val phase = phaseRadState.floatValue
+                                val sc = if (backgroundMotionEnabled) 1.09f + 0.05f * sin(phase) else 1.04f
+                                scaleX = sc
+                                scaleY = sc
+                                translationX = if (backgroundMotionEnabled) 18f * cos(phase * 0.7f) else 0f
+                                translationY = if (backgroundMotionEnabled) 14f * sin(phase * 0.9f) else 0f
                             }
                     )
                 }
@@ -425,7 +426,7 @@ private fun AppleMotionPosterVideo(
 ) {
     val context = LocalContext.current
     var videoReady by remember(playerKey) { mutableStateOf(false) }
-    val videoAlpha by animateFloatAsState(
+    val videoAlphaState = animateFloatAsState(
         targetValue = if (videoReady) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
         label = "apple_motion_poster_alpha"
@@ -475,7 +476,7 @@ private fun AppleMotionPosterVideo(
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setKeepContentOnPlayerReset(false)
                 visibility = android.view.View.VISIBLE
-                alpha = 0f
+                alpha = 1f
                 player = exoPlayer
             }
         },
@@ -484,12 +485,11 @@ private fun AppleMotionPosterVideo(
                 view.player = null
                 view.player = exoPlayer
             }
-            view.alpha = videoAlpha
         },
         onRelease = { view ->
             view.player = null
         },
-        modifier = modifier.graphicsLayer { alpha = videoAlpha }
+        modifier = modifier.graphicsLayer { alpha = videoAlphaState.value }
     )
 }
 

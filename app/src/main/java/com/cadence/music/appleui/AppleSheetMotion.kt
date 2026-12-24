@@ -83,23 +83,12 @@ object AppleSheetMotion {
         reduceMotion: Boolean,
     ): SharedContainerTransform {
         val p = progress.coerceIn(0f, 1f)
-        if (reduceMotion || miniRect == Rect.Zero || miniRect.width <= 10f || miniRect.height <= 10f || fullWidthPx <= 0f || fullHeightPx <= 0f) {
-            return SharedContainerTransform(
-                scaleX = 1f,
-                scaleY = 1f,
-                translationX = 0f,
-                translationY = computeSheetTranslationY(p, fullHeightPx, reduceMotion),
-                cornerRadiusDp = if (reduceMotion) 0f else 32f * (1f - p),
-            )
-        }
-        val startScaleX = (miniRect.width / fullWidthPx).coerceIn(0.1f, 1f)
-        val startScaleY = (miniRect.height / fullHeightPx).coerceIn(0.04f, 1f)
         return SharedContainerTransform(
-            scaleX = startScaleX + (1f - startScaleX) * p,
-            scaleY = startScaleY + (1f - startScaleY) * p,
-            translationX = miniRect.left * (1f - p),
-            translationY = miniRect.top * (1f - p),
-            cornerRadiusDp = 27f * (1f - p),
+            scaleX = 1f,
+            scaleY = 1f,
+            translationX = 0f,
+            translationY = computeSheetTranslationY(p, fullHeightPx, reduceMotion),
+            cornerRadiusDp = if (reduceMotion) 0f else 32f * (1f - p),
         )
     }
 

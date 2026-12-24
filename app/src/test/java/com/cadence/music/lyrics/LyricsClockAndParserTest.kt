@@ -104,4 +104,19 @@ class LyricsClockAndParserTest {
         assertEquals(4.5f, LyricsClock.computeInactiveLineBlurDp(4, false), 1e-4f)
         assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(3, true), 1e-4f)
     }
+
+    @Test
+    fun ttmlParserPreservesIntraWordSyllablesWithoutInjectingSpaces() {
+        val xml = """
+            <tt><body><div>
+              <p begin="00:01.000" end="00:04.000">
+                <span begin="00:01.000" end="00:01.500">Christ</span><span begin="00:01.500" end="00:02.000">mas</span> <span begin="00:02.100" end="00:03.000">day</span>
+              </p>
+            </div></body></tt>
+        """.trimIndent()
+        val doc = TtmlLyricsParser.parse(xml)
+        assertNotNull(doc)
+        assertEquals("Christmas day", doc!!.lines[0].text)
+        assertEquals("Christmas day", doc.lines[0].words.joinToString("") { it.text }.trim())
+    }
 }

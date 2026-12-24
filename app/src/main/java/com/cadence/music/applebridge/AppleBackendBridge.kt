@@ -306,21 +306,34 @@ fun rememberAppleBackendBridge(
             .associateBy { it.ytVideoId ?: "cadence_${it.id}" }
     }
 
-    val bridgeState = remember(
+    val baseBridgeState = remember(
         playerState,
-        playbackPos,
         waitForBest,
         preferOnlineLossless,
         sourceStatuses,
     ) {
         AppleBackendMapper.mapUiState(
             player = playerState,
-            positionMs = playbackPos.positionMs,
-            durationMs = playbackPos.durationMs,
+            positionMs = 0L,
+            durationMs = playerState.durationMs,
             waitForBestSource = waitForBest,
             preferOnlineLossless = preferOnlineLossless,
             sourceStatuses = sourceStatuses,
             openSubsonicEnabled = AudioSourceModulePrefs.openSubsonicEnabled,
+        )
+    }
+    val bridgeState = remember(baseBridgeState, playbackPos) {
+        val effectiveDuration = playbackPos.durationMs.takeIf { it > 0L } ?: baseBridgeState.durationMs
+        val effectivePos = playbackPos.positionMs.coerceAtLeast(0L)
+        val fraction = if (effectiveDuration > 0L) {
+            (effectivePos.toFloat() / effectiveDuration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+        baseBridgeState.copy(
+            positionMs = effectivePos,
+            durationMs = effectiveDuration,
+            progressFraction = fraction,
         )
     }
 

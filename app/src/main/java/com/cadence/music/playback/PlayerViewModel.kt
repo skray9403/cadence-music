@@ -2078,7 +2078,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         if (_uiState.value.currentTrack?.contentUri != null || activeAppleQueueEntries.isNotEmpty()) {
-            controller?.seekTo(targetMs)
+            controller?.takeIf { it.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM) }?.seekTo(targetMs)
         }
     }
 

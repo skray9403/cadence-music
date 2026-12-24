@@ -397,10 +397,15 @@ fun AppleMusicFluidRoot(
                                 velocityPxPerSec = velY,
                                 fullTravelPx = fullHeightPx
                             )
+                            val damping = if (target == 0f) {
+                                AppleSheetMotion.collapseDampingFor(expansion.value, velY)
+                            } else {
+                                androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+                            }
                             scope.launch {
                                 expansion.animateTo(
                                     targetValue = target,
-                                    animationSpec = AppleMotion.SheetSpring,
+                                    animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
                                     initialVelocity = -velY / fullHeightPx
                                 )
                             }
