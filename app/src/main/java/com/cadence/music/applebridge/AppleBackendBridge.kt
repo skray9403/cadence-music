@@ -1,5 +1,7 @@
 package com.cadence.music.applebridge
 
+import com.cadence.music.catalog.AppleMusicMatcher
+
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
