@@ -88,10 +88,18 @@ fun AppleBrowseContent(
     onOpenArtist: (String) -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp = AppleRuler.BrowseBottomPadding,
+    searchQuery: String = "",
+    searchResults: List<AppleTrack> = emptyList(),
+    isSearching: Boolean = false,
+    onSearchQueryChange: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val tabKey = if (isSearchActive) "search" else selectedTab.name
-    var searchQuery by remember { mutableStateOf("") }
+    var localSearchQuery by remember { mutableStateOf("") }
+    val activeQuery = if (onSearchQueryChange != null) searchQuery else localSearchQuery
+    val updateQuery: (String) -> Unit = { q ->
+        if (onSearchQueryChange != null) onSearchQueryChange(q) else localSearchQuery = q
+    }
 
     AnimatedContent(
         targetState = tabKey,
@@ -148,8 +156,8 @@ fun AppleBrowseContent(
                 if (activeKey == "search") {
                     item {
                         OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
+                            value = activeQuery,
+                            onValueChange = updateQuery,
                             placeholder = {
                                 Text(
                                     "Artists, Songs, Lyrics, and More",
@@ -178,14 +186,39 @@ fun AppleBrowseContent(
                                 .padding(horizontal = AppleRuler.BrowseGutter)
                         )
                     }
-                    val filtered = tracks.filter {
-                        searchQuery.isBlank() ||
-                            it.title.contains(searchQuery, ignoreCase = true) ||
-                            it.artist.contains(searchQuery, ignoreCase = true) ||
-                            it.album.contains(searchQuery, ignoreCase = true) ||
-                            it.genre.contains(searchQuery, ignoreCase = true)
+                    if (isSearching && activeQuery.isNotBlank()) {
+                        item(key = "searching_status") {
+                            Text(
+                                text = "Searching…",
+                                color = ApplePalette.VibrancySecondary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = AppleRuler.BrowseGutter)
+                            )
+                        }
                     }
-                    items(filtered, key = { it.id }) { track ->
+                    val localMatches = tracks.filter {
+                        activeQuery.isBlank() ||
+                            it.title.contains(activeQuery, ignoreCase = true) ||
+                            it.artist.contains(activeQuery, ignoreCase = true) ||
+                            it.album.contains(activeQuery, ignoreCase = true) ||
+                            it.genre.contains(activeQuery, ignoreCase = true)
+                    }
+                    val displayed = if (onSearchQueryChange != null && activeQuery.isNotBlank()) {
+                        (searchResults + localMatches).distinctBy { it.id }
+                    } else {
+                        localMatches
+                    }
+                    if (displayed.isEmpty() && activeQuery.isNotBlank() && !isSearching) {
+                        item(key = "no_search_results") {
+                            Text(
+                                text = "No results for \"$activeQuery\"",
+                                color = ApplePalette.VibrancySecondary,
+                                fontSize = 14.sp,
+                                modifier = Modifier.padding(horizontal = AppleRuler.BrowseGutter)
+                            )
+                        }
+                    }
+                    items(displayed, key = { "search_${it.id}" }) { track ->
                         CompactTrackRow(
                             track = track,
                             isActive = track.id == currentTrack.id,
