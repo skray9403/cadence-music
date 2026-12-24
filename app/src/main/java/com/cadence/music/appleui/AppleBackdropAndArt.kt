@@ -74,6 +74,22 @@ import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.sin
 
+object AppleBackdropUtils {
+    fun parseHexColorOrNull(hex: String?): Int? {
+        val cleaned = hex?.trim()?.removePrefix("#")?.takeIf { it.length == 6 || it.length == 8 } ?: return null
+        val parsed = cleaned.toLongOrNull(16) ?: return null
+        return if (cleaned.length == 6) {
+            (0xFF000000L or parsed).toInt()
+        } else {
+            parsed.toInt()
+        }
+    }
+
+    fun shouldShowFallbackPlaceholder(videoReady: Boolean): Boolean = !videoReady
+
+    fun posterPlayerKey(trackId: String, url: String): String = "$trackId|$url"
+}
+
 /**
  * Cover-sampled pre-blurred mesh backdrop:
  * - Samples track.artUrl off-thread via ArtworkMeshSampler (6x6 seam-flip + 3-pass box blur + CIE L* clamp)
@@ -144,9 +160,17 @@ fun PreBlurredTrackBackdrop(
     }
 
     val activeMesh = sampledMesh?.takeIf { it.first == track.artUrl }?.second
+    val motionBgArgb = remember(track.motionBgColorHex, track.motionPosterUrl) {
+        if (!track.motionPosterUrl.isNullOrBlank()) {
+            AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)
+        } else {
+            null
+        }
+    }
+    val effectiveBackdropBase = motionBgArgb?.let { Color(it) } ?: ApplePalette.BackdropBase
 
-    Box(modifier = modifier.fillMaxSize().background(ApplePalette.BackdropBase)) {
-        Crossfade(
+    Box(modifier = modifier.fillMaxSize().background(effectiveBackdropBase)) {
+        if (motionBgArgb == null) Crossfade(
             targetState = activeMesh ?: track.blurBgRes,
             animationSpec = tween(durationMillis = 500),
             label = "blur_backdrop_crossfade"
@@ -245,16 +269,18 @@ fun EditorialArtwork(
 
 /**
  * Full-Bleed Motion Poster / Portrait Cover (Apple Music 1:1 top ~56% full-bleed):
- * Plays real Media3 looping video when [posterUrl] is a motion poster URL (HLS/MP4) with
- * [fallbackArtUrl] / [posterRes] underneath for instant first-frame continuity, extending
- * edge-to-edge behind the status bar and dissolving seamlessly into the backdrop via BlendMode.DstIn.
+ * Plays real Media3 looping video when [posterUrl] is present, unmounting the static placeholder
+ * as soon as the first video frame renders (preventing double-thumbnail ghosting) and fading
+ * seamlessly into the resolved backdrop color via a GPU gradient overlay.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PortraitFullBleedPoster(
+    trackId: String = "",
     @DrawableRes posterRes: Int? = null,
     posterUrl: String? = null,
     fallbackArtUrl: String? = null,
+    motionBgColorHex: String? = null,
     isPlaying: Boolean = true,
     backgroundMotionEnabled: Boolean,
     modifier: Modifier = Modifier
@@ -278,15 +304,21 @@ fun PortraitFullBleedPoster(
 
     val trimmedPosterUrl = posterUrl?.trim()?.takeIf { it.isNotEmpty() }
     val targetKey: Any = trimmedPosterUrl ?: posterRes ?: return
+    val fadeBaseColor = remember(motionBgColorHex) {
+        AppleBackdropUtils.parseHexColorOrNull(motionBgColorHex)?.let { Color(it) }
+    }
 
-    Box(
-        modifier = modifier
+    val baseBoxMod = if (fadeBaseColor != null) {
+        modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.66f)
+    } else {
+        modifier
             .fillMaxWidth()
             .fillMaxHeight(0.66f)
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
-                // Seamless vertical alpha dissolve into the cover-matched backdrop (top ~56% crisp)
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Black,
@@ -298,17 +330,16 @@ fun PortraitFullBleedPoster(
                     blendMode = BlendMode.DstIn
                 )
             }
-    ) {
-        Crossfade(
-            targetState = targetKey,
-            animationSpec = tween(durationMillis = 360),
-            label = "portrait_poster_crossfade",
-            modifier = Modifier.fillMaxSize()
-        ) { key ->
-            when (key) {
-                is String -> {
-                    Box(Modifier.fillMaxSize()) {
-                        // Instant static artwork underneath while video buffers first frame
+    }
+
+    Box(modifier = baseBoxMod) {
+        when (targetKey) {
+            is String -> {
+                val playerKey = AppleBackdropUtils.posterPlayerKey(trackId, targetKey)
+                var videoReady by remember(playerKey) { mutableStateOf(false) }
+
+                Box(Modifier.fillMaxSize()) {
+                    if (AppleBackdropUtils.shouldShowFallbackPlaceholder(videoReady)) {
                         val placeholderUrl = fallbackArtUrl?.takeIf { it.isNotBlank() }
                         if (placeholderUrl != null) {
                             AsyncImage(
@@ -325,27 +356,47 @@ fun PortraitFullBleedPoster(
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
-                        AppleMotionPosterVideo(
-                            url = key,
-                            isPlaying = isPlaying,
-                            modifier = Modifier.fillMaxSize()
-                        )
                     }
-                }
-                is Int -> {
-                    Image(
-                        painter = painterResource(id = key),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = scale
-                                scaleY = scale
-                            }
+                    AppleMotionPosterVideo(
+                        playerKey = playerKey,
+                        url = targetKey,
+                        isPlaying = isPlaying,
+                        onFirstFrameRendered = { videoReady = true },
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
             }
+            is Int -> {
+                Image(
+                    painter = painterResource(id = targetKey),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                )
+            }
+        }
+
+        // Backdrop-color bottom fade when official motion bgColor is available (zero offscreen TextureView copy)
+        if (fadeBaseColor != null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.42f)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to Color.Transparent,
+                            0.45f to fadeBaseColor.copy(alpha = 0.58f),
+                            0.82f to fadeBaseColor.copy(alpha = 0.94f),
+                            1.0f to fadeBaseColor
+                        )
+                    )
+            )
         }
 
         // Soft top scrim so white status-bar icons stay readable over bright/white covers
@@ -366,19 +417,21 @@ fun PortraitFullBleedPoster(
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 private fun AppleMotionPosterVideo(
+    playerKey: String,
     url: String,
     isPlaying: Boolean,
+    onFirstFrameRendered: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var videoReady by remember(url) { mutableStateOf(false) }
+    var videoReady by remember(playerKey) { mutableStateOf(false) }
     val videoAlpha by animateFloatAsState(
         targetValue = if (videoReady) 1f else 0f,
-        animationSpec = tween(durationMillis = 280),
+        animationSpec = tween(durationMillis = 220),
         label = "apple_motion_poster_alpha"
     )
 
-    val exoPlayer = remember(url) {
+    val exoPlayer = remember(playerKey) {
         val trackSelector = DefaultTrackSelector(context).apply {
             setParameters(buildUponParameters().setMaxVideoSize(1920, 1080))
         }
@@ -393,6 +446,7 @@ private fun AppleMotionPosterVideo(
                 addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         videoReady = true
+                        onFirstFrameRendered()
                     }
                 })
                 prepare()
@@ -405,7 +459,11 @@ private fun AppleMotionPosterVideo(
 
     DisposableEffect(exoPlayer) {
         onDispose {
-            runCatching { exoPlayer.release() }
+            runCatching {
+                exoPlayer.stop()
+                exoPlayer.clearMediaItems()
+                exoPlayer.release()
+            }
         }
     }
 
@@ -415,7 +473,7 @@ private fun AppleMotionPosterVideo(
                 useController = false
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-                setKeepContentOnPlayerReset(true)
+                setKeepContentOnPlayerReset(false)
                 visibility = android.view.View.VISIBLE
                 alpha = 0f
                 player = exoPlayer
@@ -423,9 +481,13 @@ private fun AppleMotionPosterVideo(
         },
         update = { view ->
             if (view.player !== exoPlayer) {
+                view.player = null
                 view.player = exoPlayer
             }
             view.alpha = videoAlpha
+        },
+        onRelease = { view ->
+            view.player = null
         },
         modifier = modifier.graphicsLayer { alpha = videoAlpha }
     )

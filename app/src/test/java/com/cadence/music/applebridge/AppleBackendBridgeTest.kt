@@ -7,6 +7,9 @@ import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
 import com.cadence.music.playback.BitPerfectStatus
 import org.junit.Assert.assertEquals
+import com.cadence.music.appleui.AppleBackdropUtils
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,5 +126,15 @@ class AppleBackendBridgeTest {
             sampleRateHz = 44_100,
         )
         assertTrue(lossless.startsWith("Lossless"))
+    }
+
+    @Test
+    fun motionPosterBackdropUtilsPreventDoublePlaceholderAndParseBgColor() {
+        assertTrue(AppleBackdropUtils.shouldShowFallbackPlaceholder(videoReady = false))
+        assertFalse(AppleBackdropUtils.shouldShowFallbackPlaceholder(videoReady = true))
+        assertEquals(0xFF8F918E.toInt(), AppleBackdropUtils.parseHexColorOrNull("8F918E"))
+        assertEquals(0xFF8F918E.toInt(), AppleBackdropUtils.parseHexColorOrNull("#8F918E"))
+        assertNull(AppleBackdropUtils.parseHexColorOrNull("bad"))
+        assertEquals("t1|https://a", AppleBackdropUtils.posterPlayerKey("t1", "https://a"))
     }
 }

@@ -305,9 +305,11 @@ fun AppleNowPlayingOverlay(
             // Full-bleed motion poster / portrait cover (synchronized fade with mode switch, GPU alpha)
             if (posterModeAlpha > 0.01f && hasPortraitPoster) {
                 PortraitFullBleedPoster(
+                    trackId = track.id,
                     posterRes = track.posterRes,
                     posterUrl = track.motionPosterUrl,
                     fallbackArtUrl = track.artUrl,
+                    motionBgColorHex = track.motionBgColorHex,
                     isPlaying = isPlaying,
                     backgroundMotionEnabled = backgroundMotionEnabled && isPlaying,
                     modifier = Modifier.graphicsLayer {
