@@ -107,4 +107,21 @@ class AppleBackendBridgeTest {
         assertEquals(1, mapped.searchResults.size)
         assertEquals("yt_blinding_lights", mapped.searchResults.first().id)
     }
+
+    @Test
+    fun formatAudioBadgeNeverDisplaysMotionPosterLabel() {
+        val nonLossless = AppleBackendMapper.formatAudioBadge(
+            codecLabel = "Motion Poster",
+            isLossless = false,
+        )
+        assertEquals("High Quality", nonLossless)
+
+        val lossless = AppleBackendMapper.formatAudioBadge(
+            codecLabel = "Motion Poster",
+            isLossless = true,
+            bitDepth = 16,
+            sampleRateHz = 44_100,
+        )
+        assertTrue(lossless.startsWith("Lossless"))
+    }
 }

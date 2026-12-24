@@ -43,6 +43,22 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import android.view.LayoutInflater
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
+import com.cadence.music.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -228,19 +244,23 @@ fun EditorialArtwork(
 }
 
 /**
- * Full-Bleed Motion Poster / Portrait Cover (Apple Music 1:1 top ~55% bleed):
- * Supports both live remote motionPosterUrl and bundled posterRes, extending edge-to-edge
- * behind the status bar and dissolving seamlessly into the cover-matched backdrop via BlendMode.DstIn.
+ * Full-Bleed Motion Poster / Portrait Cover (Apple Music 1:1 top ~56% full-bleed):
+ * Plays real Media3 looping video when [posterUrl] is a motion poster URL (HLS/MP4) with
+ * [fallbackArtUrl] / [posterRes] underneath for instant first-frame continuity, extending
+ * edge-to-edge behind the status bar and dissolving seamlessly into the backdrop via BlendMode.DstIn.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PortraitFullBleedPoster(
     @DrawableRes posterRes: Int? = null,
     posterUrl: String? = null,
+    fallbackArtUrl: String? = null,
+    isPlaying: Boolean = true,
     backgroundMotionEnabled: Boolean,
     modifier: Modifier = Modifier
 ) {
     val scale: Float
-    if (backgroundMotionEnabled) {
+    if (backgroundMotionEnabled && posterUrl.isNullOrBlank()) {
         val infinite = rememberInfiniteTransition(label = "poster_ken_burns")
         val animated by infinite.animateFloat(
             initialValue = 1.01f,
@@ -256,58 +276,159 @@ fun PortraitFullBleedPoster(
         scale = 1.0f
     }
 
-    val targetKey: Any = posterUrl ?: posterRes ?: return
+    val trimmedPosterUrl = posterUrl?.trim()?.takeIf { it.isNotEmpty() }
+    val targetKey: Any = trimmedPosterUrl ?: posterRes ?: return
 
-    Crossfade(
-        targetState = targetKey,
-        animationSpec = tween(durationMillis = 400),
-        label = "portrait_poster_crossfade",
+    Box(
         modifier = modifier
-            .fillMaxSize()
+            .fillMaxWidth()
+            .fillMaxHeight(0.66f)
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
-                // Seamless vertical alpha dissolve into the cover-matched backdrop (top ~55% full-bleed)
+                // Seamless vertical alpha dissolve into the cover-matched backdrop (top ~56% crisp)
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Black,
-                        0.46f to Color.Black,
-                        0.66f to Color.Transparent,
+                        0.66f to Color.Black,
+                        0.82f to Color.Black.copy(alpha = 0.42f),
+                        0.93f to Color.Black.copy(alpha = 0.08f),
                         1.0f to Color.Transparent
                     ),
                     blendMode = BlendMode.DstIn
                 )
             }
-    ) { key ->
-        when (key) {
-            is String -> {
-                AsyncImage(
-                    model = key,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
+    ) {
+        Crossfade(
+            targetState = targetKey,
+            animationSpec = tween(durationMillis = 360),
+            label = "portrait_poster_crossfade",
+            modifier = Modifier.fillMaxSize()
+        ) { key ->
+            when (key) {
+                is String -> {
+                    Box(Modifier.fillMaxSize()) {
+                        // Instant static artwork underneath while video buffers first frame
+                        val placeholderUrl = fallbackArtUrl?.takeIf { it.isNotBlank() }
+                        if (placeholderUrl != null) {
+                            AsyncImage(
+                                model = placeholderUrl,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else if (posterRes != null) {
+                            Image(
+                                painter = painterResource(id = posterRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
-                )
-            }
-            is Int -> {
-                Image(
-                    painter = painterResource(id = key),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                        }
-                )
+                        AppleMotionPosterVideo(
+                            url = key,
+                            isPlaying = isPlaying,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+                is Int -> {
+                    Image(
+                        painter = painterResource(id = key),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                    )
+                }
             }
         }
+
+        // Soft top scrim so white status-bar icons stay readable over bright/white covers
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(60.dp)
+                .align(Alignment.TopCenter)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent)
+                    )
+                )
+        )
     }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
+private fun AppleMotionPosterVideo(
+    url: String,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var videoReady by remember(url) { mutableStateOf(false) }
+    val videoAlpha by animateFloatAsState(
+        targetValue = if (videoReady) 1f else 0f,
+        animationSpec = tween(durationMillis = 280),
+        label = "apple_motion_poster_alpha"
+    )
+
+    val exoPlayer = remember(url) {
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(buildUponParameters().setMaxVideoSize(1920, 1080))
+        }
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = isPlaying
+                setMediaItem(MediaItem.fromUri(url))
+                addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        videoReady = true
+                    }
+                })
+                prepare()
+            }
+    }
+
+    LaunchedEffect(exoPlayer, isPlaying) {
+        exoPlayer.playWhenReady = isPlaying
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose {
+            runCatching { exoPlayer.release() }
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                useController = false
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setKeepContentOnPlayerReset(true)
+                visibility = android.view.View.VISIBLE
+                alpha = 0f
+                player = exoPlayer
+            }
+        },
+        update = { view ->
+            if (view.player !== exoPlayer) {
+                view.player = exoPlayer
+            }
+            view.alpha = videoAlpha
+        },
+        modifier = modifier.graphicsLayer { alpha = videoAlpha }
+    )
 }
 
 /**

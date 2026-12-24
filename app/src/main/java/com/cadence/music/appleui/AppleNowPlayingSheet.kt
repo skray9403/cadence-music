@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -276,6 +277,12 @@ fun AppleNowPlayingOverlay(
                 .graphicsLayer {
                     translationY = sheetTranslationY
                     alpha = containerAlpha
+                    if (!reduceMotion && hasPortraitPoster && progress < 0.995f) {
+                        val s = 0.94f + 0.06f * progress
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
                 }
                 .clip(RoundedCornerShape(cornerRadius))
                 .then(dragModifier)
@@ -292,6 +299,8 @@ fun AppleNowPlayingOverlay(
                 PortraitFullBleedPoster(
                     posterRes = track.posterRes,
                     posterUrl = track.motionPosterUrl,
+                    fallbackArtUrl = track.coverUrl,
+                    isPlaying = isPlaying,
                     backgroundMotionEnabled = backgroundMotionEnabled && isPlaying,
                     modifier = Modifier.alpha(contentAlpha)
                 )
@@ -348,12 +357,9 @@ fun AppleNowPlayingOverlay(
                                             .fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        // Hide stationary artwork during flight so shared-geometry cover carries it
-                                        val artRestAlpha = if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero) {
-                                            1f
-                                        } else {
-                                            1f
-                                        }
+                                        // Hide stationary artwork during flight so GPU shared-geometry cover carries it
+                                        val flyingArtActive = !reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.995f && mode == PlayerMode.ARTWORK && !hasPortraitPoster
+                                        val artRestAlpha = if (flyingArtActive) 0f else 1f
                                         // Measure unscaled slot bounds for pixel-exact flying cover landing
                                         Box(
                                             modifier = Modifier
@@ -422,14 +428,14 @@ fun AppleNowPlayingOverlay(
                                                 }
                                             )
                                         }
-                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = 10.dp),
+                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         FadingMarqueeText(
                                             text = track.title,
                                             style = TextStyle(
-                                                fontSize = 20.sp,
+                                                fontSize = 22.sp,
                                                 fontWeight = FontWeight.Bold,
                                                 letterSpacing = (-0.4).sp
                                             ),
@@ -439,7 +445,7 @@ fun AppleNowPlayingOverlay(
                                         FadingMarqueeText(
                                             text = track.artist,
                                             style = TextStyle(
-                                                fontSize = 18.sp,
+                                                fontSize = 20.sp,
                                                 fontWeight = FontWeight.Normal,
                                                 letterSpacing = (-0.2).sp
                                             ),
@@ -476,6 +482,7 @@ fun AppleNowPlayingOverlay(
                             AppleLyricsBody(
                                 track = track,
                                 currentTimeSec = progressFraction * track.durationSec,
+                                isPlaying = isPlaying,
                                 vocalLevel = vocalLevel,
                                 onVocalLevelChange = onVocalLevelChange,
                                 onSeekToSec = { sec ->
@@ -522,32 +529,35 @@ fun AppleNowPlayingOverlay(
             }
         }
 
-        // Flying shared-geometry artwork during morph (0f < progress < 0.98f, skipped under Reduce Motion)
-        if (false && !reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.98f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
+        // GPU-only shared-geometry flying artwork (miniArtRect -> restingArtRect, zero relayout thrash)
+        if (!reduceMotion && hasMeasuredMini && miniArtRect != Rect.Zero && progress < 0.995f && mode == PlayerMode.ARTWORK && !hasPortraitPoster) {
             val hasMeasuredTarget = restingArtRect != Rect.Zero && restingArtRect.width > 10f
-            val fallbackSizePx = with(density) {
-                (viewportHeightDp - 420.dp).coerceIn(240.dp, AppleRuler.ArtworkSize).toPx()
-            }
-            val targetArtSizePx = if (hasMeasuredTarget) restingArtRect.width else fallbackSizePx
+            val fallbackSizeDp = (viewportHeightDp - 420.dp).coerceIn(240.dp, AppleRuler.ArtworkSize)
+            val targetArtSizePx = if (hasMeasuredTarget) restingArtRect.width else with(density) { fallbackSizeDp.toPx() }
+            val targetArtSizeDp = with(density) { targetArtSizePx.toDp() }
             val targetLeft = if (hasMeasuredTarget) restingArtRect.left else (fullWidthPx - targetArtSizePx) / 2f
-            val targetTop = if (hasMeasuredTarget) restingArtRect.top else with(density) { 126.dp.toPx() }
+            val targetTop = if (hasMeasuredTarget) restingArtRect.top else with(density) { 112.dp.toPx() }
 
-            val artLeft = miniArtRect.left + (targetLeft - miniArtRect.left) * progress
-            val artTop = miniArtRect.top + (targetTop - miniArtRect.top) * progress
-            val artSizePx = miniArtRect.width + (targetArtSizePx - miniArtRect.width) * progress
-            val artRadius = lerp(7.dp, AppleRuler.ArtworkRadius, progress)
-            val flyingScale = 1f + (artScale - 1f) * progress
+            val startScale = (miniArtRect.width / targetArtSizePx.coerceAtLeast(1f)).coerceIn(0.05f, 1f)
+            val endScale = artScale
+            val currentScale = startScale + (endScale - startScale) * progress
+            val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) / 2f
+            val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) / 2f
+            val tx = miniArtRect.left + (centeredTargetLeft - miniArtRect.left) * progress
+            val ty = miniArtRect.top + (centeredTargetTop - miniArtRect.top) * progress
 
             EditorialArtwork(
                 track = track,
-                cornerRadius = artRadius,
-                elevation = lerp(0.dp, 24.dp, progress),
+                cornerRadius = AppleRuler.ArtworkRadius,
+                elevation = lerp(4.dp, 24.dp, progress),
                 modifier = Modifier
-                    .offset { IntOffset(artLeft.roundToInt(), artTop.roundToInt()) }
-                    .size(with(density) { artSizePx.toDp() })
+                    .size(targetArtSizeDp)
                     .graphicsLayer {
-                        scaleX = flyingScale
-                        scaleY = flyingScale
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = currentScale
+                        scaleY = currentScale
+                        translationX = tx
+                        translationY = ty
                     }
             )
         }
@@ -658,7 +668,7 @@ fun PinnedPlayerBottomDock(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = AppleRuler.PlayerGutter)
-            .padding(bottom = 30.dp)
+            .padding(bottom = 44.dp)
     ) {
         // 1. Liquid Pill Scrubber (7dp -> 12dp instant pointer-down swell inside 48dp touch hitbox)
         LiquidPillSlider(
@@ -717,7 +727,7 @@ fun PinnedPlayerBottomDock(
             )
         }
 
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(44.dp))
 
         // 2. True-Ink Transport Controls (45dp Rewind, 39dp Play/Pause, 45dp Forward)
         Row(

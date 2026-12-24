@@ -26,7 +26,7 @@ object AppleRuler {
     // Title / Action circles (visual 28dp inside 44dp invisible touch target)
     val ActionCircleSize = 32.dp
     val ActionCircleTouchTarget = 44.dp
-    val ActionCircleGap = 6.dp
+    val ActionCircleGap = 10.dp
     val MarqueeFadeWidth = 16.dp
 
     // Pinned bottom dock (identical across Player, Lyrics, Up Next — volume bar removed for 1:1 1000145678.png)
@@ -37,9 +37,9 @@ object AppleRuler {
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp
     val TransportTouchTarget = 68.dp
-    val TransportPlaySize = 48.dp
-    val TransportSkipWidth = 50.dp
-    val TransportSkipHeight = 28.dp
+    val TransportPlaySize = 52.dp
+    val TransportSkipWidth = 52.dp
+    val TransportSkipHeight = 30.dp
     val ModeIconSize = 23.dp
     val ModePillWidth = 34.dp
     val ModePillHeight = 28.dp

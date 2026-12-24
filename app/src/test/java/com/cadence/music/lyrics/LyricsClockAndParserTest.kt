@@ -55,4 +55,33 @@ class LyricsClockAndParserTest {
         assertEquals(1000L, doc.lines[0].words[0].startMs)
         assertEquals("I Want", doc.lines[0].words[1].text)
     }
+
+    @Test
+    fun wordFillProgressGlidesContinuouslyWithoutBinaryJump() {
+        val words = listOf("All", "I", "want", "for", "Christmas")
+        val early = LyricsClock.computeWordFillProgress(
+            displayedTimeMs = 1000L,
+            lineStartMs = 1000L,
+            lineEndMs = 4000L,
+            words = words,
+            wordIndex = 2,
+        )
+        val mid = LyricsClock.computeWordFillProgress(
+            displayedTimeMs = 2100L,
+            lineStartMs = 1000L,
+            lineEndMs = 4000L,
+            words = words,
+            wordIndex = 2,
+        )
+        val done = LyricsClock.computeWordFillProgress(
+            displayedTimeMs = 4000L,
+            lineStartMs = 1000L,
+            lineEndMs = 4000L,
+            words = words,
+            wordIndex = 2,
+        )
+        assertEquals(0f, early, 1e-4f)
+        assertTrue("Expected smooth intermediate fill, got $mid", mid > 0.05f && mid < 0.95f)
+        assertEquals(1f, done, 1e-4f)
+    }
 }

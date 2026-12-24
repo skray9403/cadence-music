@@ -48,6 +48,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.lerp
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -183,6 +189,7 @@ fun PlayerActionCircle(
 fun AppleLyricsBody(
     track: AppleTrack,
     currentTimeSec: Float,
+    isPlaying: Boolean = true,
     vocalLevel: Float,
     onVocalLevelChange: (Float) -> Unit,
     onSeekToSec: (Int) -> Unit,
@@ -192,9 +199,32 @@ fun AppleLyricsBody(
     var tappedIndex by remember { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
 
-    val currentTimeMs = (currentTimeSec * 1000f).toLong()
-    val activeLineIndex = remember(track.id, currentTimeMs) {
-        val idx = track.lyrics.indexOfLast { currentTimeMs >= it.startMs }
+    val polledTimeMs by rememberUpdatedState((currentTimeSec * 1000f).toLong())
+    var displayedTimeMs by remember(track.id) { mutableLongStateOf(polledTimeMs) }
+
+    // 60/120fps pace-nudging frame clock so lyrics glide smoothly between ExoPlayer polls
+    LaunchedEffect(track.id, isPlaying) {
+        if (!isPlaying) {
+            displayedTimeMs = polledTimeMs
+            return@LaunchedEffect
+        }
+        var lastFrameNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                val deltaMs = if (lastFrameNanos == 0L) 16L else (frameNanos - lastFrameNanos) / 1_000_000L
+                lastFrameNanos = frameNanos
+                displayedTimeMs = LyricsClock.stepPositionMs(
+                    displayedMs = displayedTimeMs,
+                    polledMs = polledTimeMs,
+                    frameDeltaMs = deltaMs,
+                    isPlaying = true,
+                )
+            }
+        }
+    }
+
+    val activeLineIndex = remember(track.id, displayedTimeMs) {
+        val idx = track.lyrics.indexOfLast { displayedTimeMs >= it.startMs }
         idx.coerceAtLeast(0)
     }
 
@@ -255,17 +285,30 @@ fun AppleLyricsBody(
             itemsIndexed(track.lyrics) { index, line ->
                 val isActive = index == activeLineIndex
                 val isPast = index < activeLineIndex
-                val nextStart = track.lyrics.getOrNull(index + 1)?.timeSec?.toFloat()
-                    ?: (line.timeSec + 12f)
-                val lineProgress = if (isActive) {
-                    ((currentTimeSec - line.timeSec) / (nextStart - line.timeSec).coerceAtLeast(1f))
-                        .coerceIn(0f, 1f)
-                } else if (isPast) 1f else 0f
+                val distance = abs(index - activeLineIndex)
+                val nextStartMs = track.lyrics.getOrNull(index + 1)?.startMs ?: (line.endMs.coerceAtLeast(line.startMs + 4500L))
+                val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
                 val scale by animateFloatAsState(
                     targetValue = if (isActive) 1.0f else 0.96f,
-                    animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
+                    animationSpec = AppleMotion.springSpec(0.92f, 0.34f),
                     label = "lyric_scale"
+                )
+                val liftPx by animateFloatAsState(
+                    targetValue = if (isActive) -3f else 0f,
+                    animationSpec = AppleMotion.springSpec(0.90f, 0.34f),
+                    label = "lyric_lift"
+                )
+                val lineAlpha by animateFloatAsState(
+                    targetValue = when {
+                        isActive -> 1.0f
+                        isPast -> 0.42f
+                        distance == 1 -> 0.62f
+                        distance == 2 -> 0.48f
+                        else -> 0.36f
+                    },
+                    animationSpec = AppleMotion.springSpec(1.0f, 0.32f),
+                    label = "lyric_depth_alpha"
                 )
                 val highlightBg by animateColorAsState(
                     targetValue = if (tappedIndex == index) ApplePalette.TapHighlightPill else Color.Transparent,
@@ -273,12 +316,20 @@ fun AppleLyricsBody(
                 )
 
                 val annotated = buildAnnotatedString {
-                    val wordCount = line.words.size.coerceAtLeast(1)
                     line.words.forEachIndexed { wIdx, word ->
-                        val wordThreshold = wIdx.toFloat() / wordCount
                         val wordColor = when {
-                            isActive && lineProgress >= wordThreshold -> ApplePalette.VibrancyPrimary
-                            isActive -> ApplePalette.VibrancyTertiary
+                            isActive -> {
+                                val rawFill = LyricsClock.computeWordFillProgress(
+                                    displayedTimeMs = displayedTimeMs,
+                                    lineStartMs = line.startMs,
+                                    lineEndMs = effectiveEndMs,
+                                    words = line.words,
+                                    wordIndex = wIdx,
+                                    wordTimings = line.wordTimings,
+                                )
+                                val easedFill = FastOutSlowInEasing.transform(rawFill)
+                                lerp(ApplePalette.VibrancyTertiary, ApplePalette.VibrancyPrimary, easedFill)
+                            }
                             isPast -> ApplePalette.VibrancyFaint
                             else -> ApplePalette.VibrancyMuted
                         }
@@ -305,6 +356,8 @@ fun AppleLyricsBody(
                         .graphicsLayer {
                             scaleX = scale
                             scaleY = scale
+                            translationY = liftPx
+                            alpha = lineAlpha
                             transformOrigin = TransformOrigin(0f, 0.5f)
                         }
                 ) {

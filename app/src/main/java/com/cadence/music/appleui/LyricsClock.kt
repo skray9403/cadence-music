@@ -57,4 +57,47 @@ object LyricsClock {
         }
         return out
     }
+
+    /**
+     * Computes a continuous 0f..1f fill progress for word [wordIndex] in an active lyric line
+     * at [displayedTimeMs]. Uses exact [wordTimings] when available; otherwise distributes
+     * duration across words weighted by character count with soft overlap feathering so the
+     * karaoke highlight glides smoothly instead of jumping word-to-word.
+     */
+    fun computeWordFillProgress(
+        displayedTimeMs: Long,
+        lineStartMs: Long,
+        lineEndMs: Long,
+        words: List<String>,
+        wordIndex: Int,
+        wordTimings: List<Pair<Long, String>> = emptyList(),
+        featherMs: Long = 140L,
+    ): Float {
+        if (words.isEmpty() || wordIndex !in words.indices) return 0f
+        val safeEnd = lineEndMs.coerceAtLeast(lineStartMs + 400L)
+        if (displayedTimeMs <= lineStartMs) return 0f
+        if (displayedTimeMs >= safeEnd) return 1f
+
+        if (wordTimings.size == words.size) {
+            val wStart = wordTimings[wordIndex].first
+            val wNext = if (wordIndex + 1 < wordTimings.size) {
+                wordTimings[wordIndex + 1].first
+            } else {
+                safeEnd
+            }
+            val wDur = (wNext - wStart).coerceAtLeast(120L)
+            return ((displayedTimeMs - wStart).toFloat() / wDur.toFloat()).coerceIn(0f, 1f)
+        }
+
+        val weights = words.map { it.length.coerceAtLeast(2).toFloat() }
+        val totalWeight = weights.sum().coerceAtLeast(1f)
+        var prefix = 0f
+        for (i in 0 until wordIndex) prefix += weights[i]
+        val lineDur = (safeEnd - lineStartMs).toFloat()
+        val wStart = lineStartMs + (prefix / totalWeight) * lineDur
+        val wSpan = ((weights[wordIndex] / totalWeight) * lineDur).coerceAtLeast(120f)
+        val effectiveStart = (wStart - featherMs * 0.35f).coerceAtLeast(lineStartMs.toFloat())
+        val effectiveDur = (wSpan + featherMs * 0.7f).coerceAtLeast(140f)
+        return ((displayedTimeMs.toFloat() - effectiveStart) / effectiveDur).coerceIn(0f, 1f)
+    }
 }

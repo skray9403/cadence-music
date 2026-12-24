@@ -42,6 +42,10 @@ object AppleBackendMapper {
         bitrateKbps: Int = 0,
         isBitPerfectActive: Boolean = false,
     ): String {
+        val sanitizedCodec = codecLabel
+            .trim()
+            .takeUnless { it.equals("Motion Poster", ignoreCase = true) || it.contains("Motion Poster", ignoreCase = true) }
+            .orEmpty()
         val base = if (isLossless) {
             val effectiveKbps = if (bitrateKbps > 0) {
                 bitrateKbps
@@ -51,7 +55,7 @@ object AppleBackendMapper {
             val tier = if (bitDepth >= 24 || sampleRateHz > 48_000) "Hi-Res Lossless" else "Lossless"
             if (effectiveKbps > 0) "$tier · $effectiveKbps kbps" else tier
         } else {
-            codecLabel.ifBlank { "High Quality" }
+            sanitizedCodec.ifBlank { "High Quality" }
         }
         return if (isBitPerfectActive) "$base · USB Bit-Perfect" else base
     }
