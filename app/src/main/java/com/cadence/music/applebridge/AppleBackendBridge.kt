@@ -12,6 +12,7 @@ import com.cadence.music.appleui.AppleLyricLine
 import com.cadence.music.appleui.AppleRepeatMode
 import com.cadence.music.appleui.AppleTrack
 import com.cadence.music.data.CadenceFeaturePrefs
+import com.cadence.music.lyrics.LyricsDocument
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
@@ -61,22 +62,50 @@ object AppleBackendMapper {
         RepeatMode.ONE -> AppleRepeatMode.ONE
     }
 
-    fun mapTrack(track: Track, fallbackIndex: Int = 0): AppleTrack {
+    fun mapTrack(
+        track: Track,
+        fallbackIndex: Int = 0,
+        lyricsDoc: LyricsDocument? = null,
+        badgeOverride: String? = null,
+    ): AppleTrack {
         val template = AppleCatalog.tracks[fallbackIndex.mod(AppleCatalog.tracks.size)]
         val parsedLyrics: List<AppleLyricLine> = when {
-            track.syncedLyrics.isNotEmpty() -> track.syncedLyrics.map { (ms, line) ->
+            lyricsDoc != null && lyricsDoc.lines.isNotEmpty() -> lyricsDoc.lines.map { line ->
+                val adjustedStart = (line.startMs + lyricsDoc.offsetMs).coerceAtLeast(0L)
+                val adjustedEnd = (line.endMs + lyricsDoc.offsetMs).coerceAtLeast(adjustedStart + 500L)
+                val wordList = if (line.words.isNotEmpty()) {
+                    line.words.map { it.text }.filter { it.isNotBlank() }
+                } else {
+                    line.text.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                }.ifEmpty { listOf("♪") }
+                AppleLyricLine(
+                    timeSec = (adjustedStart / 1000L).toInt(),
+                    words = wordList,
+                    startMs = adjustedStart,
+                    endMs = adjustedEnd,
+                    romanization = line.romanization,
+                    wordTimings = line.words.map { ((it.startMs + lyricsDoc.offsetMs).coerceAtLeast(0L)) to it.text },
+                )
+            }
+            track.syncedLyrics.isNotEmpty() -> track.syncedLyrics.mapIndexed { idx, (ms, line) ->
+                val nextMs = track.syncedLyrics.getOrNull(idx + 1)?.first ?: (ms + 5000L)
                 AppleLyricLine(
                     timeSec = (ms / 1000L).toInt().coerceAtLeast(0),
                     words = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.ifEmpty { listOf("♪") },
+                    startMs = ms.coerceAtLeast(0L),
+                    endMs = nextMs.coerceAtLeast(ms + 500L),
                 )
             }
             track.lyrics.isNotEmpty() -> track.lyrics.mapIndexed { idx, line ->
+                val startMs = idx * 6000L
                 AppleLyricLine(
                     timeSec = idx * 6,
                     words = line.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.ifEmpty { listOf("♪") },
+                    startMs = startMs,
+                    endMs = startMs + 5500L,
                 )
             }
-            else -> template.lyrics
+            else -> emptyList()
         }
         val durationSec = (track.durationMs / 1000L).toInt().coerceAtLeast(1)
         val badge = formatAudioBadge(
@@ -93,7 +122,7 @@ object AppleBackendMapper {
             releaseDate = template.releaseDate,
             copyright = template.copyright,
             genre = if (track.isLossless) "Lossless Audio" else template.genre,
-            badgeLabel = badge,
+            badgeLabel = badgeOverride ?: badge,
             durationSec = durationSec,
             artRes = template.artRes,
             blurBgRes = template.blurBgRes,
@@ -104,6 +133,7 @@ object AppleBackendMapper {
             artistBio = template.artistBio,
             lyrics = parsedLyrics,
             artUrl = track.artUri,
+            motionPosterUrl = track.motionPosterUrl,
             backendTrackId = track.id,
         )
     }
@@ -151,7 +181,19 @@ object AppleBackendMapper {
         } else {
             AppleCatalog.tracks
         }
-        val currentMapped = player.currentTrack?.let { mapTrack(it, 0) } ?: mappedCatalog.firstOrNull()
+        val currentTrackModelPre = player.currentTrack
+        val preBitPerfect = when (bitPerfectStatusOverride) {
+            BitPerfectStatus.ACTIVE -> true
+            BitPerfectStatus.DISABLED, BitPerfectStatus.UNSUPPORTED_OS,
+            BitPerfectStatus.NO_USB_DAC, BitPerfectStatus.FALLBACK_STANDARD -> false
+            null -> player.usbAudio.isBitPerfectActive
+        }
+        val liveBadge = formatAudioBadge(
+            codecLabel = currentTrackModelPre?.codecLabel ?: "Lossless",
+            isLossless = currentTrackModelPre?.isLossless ?: true,
+            isBitPerfectActive = preBitPerfect,
+        )
+        val currentMapped = currentTrackModelPre?.let { mapTrack(it, 0, lyricsDoc = player.lyricsDoc, badgeOverride = liveBadge) } ?: mappedCatalog.firstOrNull()
         val mappedQueue = if (player.ytQueue.isNotEmpty()) {
             player.ytQueue.mapIndexed { idx, t -> mapTrack(t, idx + 1) }
         } else {

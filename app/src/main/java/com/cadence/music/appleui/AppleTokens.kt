@@ -24,7 +24,7 @@ object AppleRuler {
     val DetailCoverSize = 220.dp
 
     // Title / Action circles (visual 28dp inside 44dp invisible touch target)
-    val ActionCircleSize = 28.dp
+    val ActionCircleSize = 32.dp
     val ActionCircleTouchTarget = 44.dp
     val ActionCircleGap = 6.dp
     val MarqueeFadeWidth = 16.dp
@@ -37,18 +37,18 @@ object AppleRuler {
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp
     val TransportTouchTarget = 68.dp
-    val TransportPlaySize = 39.dp
-    val TransportSkipWidth = 45.dp
-    val TransportSkipHeight = 25.dp
-    val ModeIconSize = 20.dp
+    val TransportPlaySize = 48.dp
+    val TransportSkipWidth = 50.dp
+    val TransportSkipHeight = 28.dp
+    val ModeIconSize = 23.dp
     val ModePillWidth = 34.dp
     val ModePillHeight = 28.dp
     val ModePillRadius = 8.dp
     val ModeTouchTarget = 44.dp
 
     // Lyrics & Up Next
-    val LyricFontSize = 32.sp
-    val LyricLineHeight = 39.sp
+    val LyricFontSize = 28.sp
+    val LyricLineHeight = 34.sp
     val SingPillWidth = 42.dp
     val UpNextPillHeight = 38.dp
     val UpNextPillGap = 12.dp
@@ -113,6 +113,10 @@ object ApplePalette {
     val SingPillActiveInk = Color(0xFF1C1C1E)
     val FocusedFieldBorder = Color(0x33FFFFFF)
     val ActionButtonBg = Color(0xFF2C2C2E)
+    val ActionCircleFrostedBg = Color(0x38FFFFFF)
+    val LosslessPillBg = Color(0x2EFFFFFF)
+    val FloatingTranslucentBar = Color(0xD61C1C1E)
+    val FloatingTranslucentMini = Color(0xDE242426)
 }
 
 enum class AppleNavTab(val label: String) {
@@ -137,7 +141,11 @@ sealed interface BrowseRoute {
 @Immutable
 data class AppleLyricLine(
     val timeSec: Int,
-    val words: List<String>
+    val words: List<String>,
+    val startMs: Long = timeSec * 1000L,
+    val endMs: Long = (timeSec + 5) * 1000L,
+    val romanization: String? = null,
+    val wordTimings: List<Pair<Long, String>> = emptyList(),
 )
 
 @Immutable
@@ -162,6 +170,7 @@ data class AppleTrack(
     val artistBio: String,
     val lyrics: List<AppleLyricLine>,
     val artUrl: String? = null,
+    val motionPosterUrl: String? = null,
     val backendTrackId: Long? = null,
 )
 
