@@ -2,6 +2,7 @@ package com.cadence.music.appleui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import org.junit.Test
 import java.io.File
@@ -62,5 +63,50 @@ class AppleSheetMotionTest {
         assertEquals(32.dp, AppleRuler.DockScrubberToTransportGap)
         assertEquals(38.dp, AppleRuler.DockTransportToModesGap)
         assertEquals(4.dp, AppleRuler.TitleToScrubberGap)
+    }
+
+    @Test
+    fun recedingBrowseCardAndMiniDissolveFollowAppleCurves() {
+        assertEquals(1.0f, AppleSheetMotion.computeRecedingBrowseScale(0f, false), 1e-3f)
+        assertEquals(0.92f, AppleSheetMotion.computeRecedingBrowseScale(1f, false), 1e-3f)
+        assertEquals(1.0f, AppleSheetMotion.computeRecedingBrowseScale(1f, true), 1e-3f)
+
+        assertEquals(0f, AppleSheetMotion.computeRecedingBrowseRadiusDp(0f, false), 1e-3f)
+        assertEquals(18f, AppleSheetMotion.computeRecedingBrowseRadiusDp(1f, false), 1e-3f)
+        assertEquals(0f, AppleSheetMotion.computeRecedingBrowseRadiusDp(1f, true), 1e-3f)
+
+        assertEquals(1f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0f), 1e-3f)
+        assertEquals(0.5f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.09f), 1e-2f)
+        assertEquals(0f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.18f), 1e-3f)
+    }
+
+    @Test
+    fun sharedContainerTransformStartsAtMiniPillAndExpandsToFullScreen() {
+        val mini = Rect(left = 40f, top = 1800f, right = 1040f, bottom = 1950f)
+        val collapsed = AppleSheetMotion.computeSharedContainerTransform(
+            progress = 0f,
+            miniRect = mini,
+            fullWidthPx = 1080f,
+            fullHeightPx = 2400f,
+            reduceMotion = false,
+        )
+        assertEquals(1000f / 1080f, collapsed.scaleX, 1e-3f)
+        assertEquals(150f / 2400f, collapsed.scaleY, 1e-3f)
+        assertEquals(40f, collapsed.translationX, 1e-3f)
+        assertEquals(1800f, collapsed.translationY, 1e-3f)
+        assertEquals(27f, collapsed.cornerRadiusDp, 1e-3f)
+
+        val expanded = AppleSheetMotion.computeSharedContainerTransform(
+            progress = 1f,
+            miniRect = mini,
+            fullWidthPx = 1080f,
+            fullHeightPx = 2400f,
+            reduceMotion = false,
+        )
+        assertEquals(1f, expanded.scaleX, 1e-3f)
+        assertEquals(1f, expanded.scaleY, 1e-3f)
+        assertEquals(0f, expanded.translationX, 1e-3f)
+        assertEquals(0f, expanded.translationY, 1e-3f)
+        assertEquals(0f, expanded.cornerRadiusDp, 1e-3f)
     }
 }

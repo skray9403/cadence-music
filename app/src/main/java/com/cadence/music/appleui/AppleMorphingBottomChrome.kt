@@ -87,7 +87,8 @@ fun AppleMorphingBottomChrome(
     onSearchClick: () -> Unit,
     currentTrack: AppleTrack,
     isPlaying: Boolean,
-    playerExpansion: Float,
+    expansionProvider: () -> Float,
+    reduceMotion: Boolean = false,
     onTogglePlay: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrev: () -> Unit = {},
@@ -348,12 +349,11 @@ fun AppleMorphingBottomChrome(
             val miniInteraction = remember { MutableInteractionSource() }
             val miniPressed by miniInteraction.collectIsPressedAsState()
             val miniScale by animateFloatAsState(
-                targetValue = if (miniPressed) 0.98f else 1f,
-                animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+                targetValue = if (miniPressed && !reduceMotion) 0.98f else 1f,
+                animationSpec = AppleMotion.PressSpring,
                 label = "mini_press"
             )
-            // Hide resting mini-player while shared-geometry overlay is actively morphing out of it
-            val miniVisibleAlpha = if (playerExpansion > 0.02f) 0f else 1f
+
 
             Box(
                 modifier = Modifier
@@ -367,7 +367,7 @@ fun AppleMorphingBottomChrome(
                     .graphicsLayer {
                         scaleX = miniScale
                         scaleY = miniScale
-                        alpha = miniVisibleAlpha
+                        alpha = AppleSheetMotion.computeMiniPlayerDissolveAlpha(expansionProvider())
                     }
                     .shadow(16.dp, CircleShape, ambientColor = ApplePalette.ShadowElevated, spotColor = ApplePalette.ShadowElevated)
                     .clip(CircleShape)

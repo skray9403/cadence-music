@@ -30,6 +30,11 @@ enum class BrowseTransitionKind {
 }
 
 object AppleMotion {
+    val SheetSpring: SpringSpec<Float> = springSpec(dampingRatio = 1.0f, responseSec = 0.44f)
+    val HeaderMorphSpring: SpringSpec<Float> = springSpec(dampingRatio = 1.0f, responseSec = 0.34f)
+    val PressSpring: SpringSpec<Float> = springSpec(dampingRatio = 1.0f, responseSec = 0.16f)
+    const val ModeFadeDurationMs: Int = 220
+
     /**
      * Converts Apple's designer-friendly response time (seconds) into Compose spring stiffness:
      * stiffness = (2 * pi / response)^2

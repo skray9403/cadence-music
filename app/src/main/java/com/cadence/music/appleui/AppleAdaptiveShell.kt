@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -272,24 +273,27 @@ fun AppleMusicFluidRoot(
 
     fun openArtistFromNowPlaying(artistName: String) {
         scope.launch {
-            expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.42f))
+            expansion.animateTo(0f, AppleMotion.SheetSpring)
         }
         pushRoute(BrowseRoute.ArtistDetail(artistName))
     }
 
     // System back button: collapse Now Playing (including in-flight open) -> pop detail -> close Search
-    BackHandler(
-        enabled = AppleMotion.shouldInterceptBack(
-            expansionValue = expansion.value,
-            expansionTarget = expansion.targetValue,
-            stackDepth = activeStack.size,
-            isSearchActive = isSearchActive
-        )
-    ) {
+    val shouldHandleBack by remember(activeStack.size, isSearchActive) {
+        derivedStateOf {
+            AppleMotion.shouldInterceptBack(
+                expansionValue = expansion.value,
+                expansionTarget = expansion.targetValue,
+                stackDepth = activeStack.size,
+                isSearchActive = isSearchActive
+            )
+        }
+    }
+    BackHandler(enabled = shouldHandleBack) {
         when {
             expansion.value > 0.05f || expansion.targetValue > 0.5f -> {
                 scope.launch {
-                    expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.42f))
+                    expansion.animateTo(0f, AppleMotion.SheetSpring)
                 }
             }
             activeStack.size > 1 -> popRoute()
@@ -313,17 +317,17 @@ fun AppleMusicFluidRoot(
 
         when (layoutClass) {
             LayoutClass.COMPACT_PHONE -> {
-                val clampedExpansion = expansion.value.coerceIn(0f, 1f)
-                val bgScale = if (reduceMotion) 1f else 1f - 0.06f * clampedExpansion
-                val bgCorner = if (reduceMotion) 0.dp else (clampedExpansion * 16f).dp
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            val bgScale = AppleSheetMotion.computeRecedingBrowseScale(p, reduceMotion)
+                            val bgCorner = AppleSheetMotion.computeRecedingBrowseRadiusDp(p, reduceMotion)
                             scaleX = bgScale
                             scaleY = bgScale
-                            shape = RoundedCornerShape(bgCorner)
-                            clip = !reduceMotion && clampedExpansion > 0.01f
+                            shape = RoundedCornerShape(topStart = bgCorner.dp, topEnd = bgCorner.dp)
+                            clip = !reduceMotion && p > 0.01f
                         }
                 ) {
                     BrowseRouteHost(
@@ -366,13 +370,14 @@ fun AppleMusicFluidRoot(
                         },
                         currentTrack = currentTrack,
                         isPlaying = isPlaying,
-                        playerExpansion = expansion.value,
+                        expansionProvider = { expansion.value },
+                        reduceMotion = reduceMotion,
                         onTogglePlay = ::togglePlay,
                         onSkipNext = ::skipNext,
                         onSkipPrev = ::skipPrev,
                         onExpandPlayer = {
                             scope.launch {
-                                expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.44f))
+                                expansion.animateTo(1f, AppleMotion.SheetSpring)
                             }
                         },
                         onMiniPlayerDragStart = {
@@ -395,10 +400,7 @@ fun AppleMusicFluidRoot(
                             scope.launch {
                                 expansion.animateTo(
                                     targetValue = target,
-                                    animationSpec = AppleMotion.springSpec(
-                                        dampingRatio = 1.0f,
-                                        responseSec = 0.44f
-                                    ),
+                                    animationSpec = AppleMotion.SheetSpring,
                                     initialVelocity = -velY / fullHeightPx
                                 )
                             }
@@ -412,16 +414,16 @@ fun AppleMusicFluidRoot(
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
 
-                    // Sheet Lift receding browse dim scrim (0% -> 36% black)
-                    if (!reduceMotion && clampedExpansion > 0.004f) {
+                    // Sheet Lift receding browse dim scrim (0% -> 40% black, GPU-only zero recomposition)
+                    if (!reduceMotion) {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .background(
-                                    ApplePalette.SheetBackdropScrim.copy(
-                                        alpha = ApplePalette.SheetBackdropScrim.alpha * clampedExpansion
-                                    )
-                                )
+                                .graphicsLayer {
+                                    val p = expansion.value.coerceIn(0f, 1f)
+                                    alpha = 0.40f * p
+                                }
+                                .background(Color.Black)
                         )
                     }
                 }

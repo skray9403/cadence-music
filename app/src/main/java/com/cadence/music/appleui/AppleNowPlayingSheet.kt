@@ -223,10 +223,7 @@ fun AppleNowPlayingOverlay(
                         )
                         expansion.animateTo(
                             targetValue = target,
-                            animationSpec = AppleMotion.springSpec(
-                                dampingRatio = 1.0f,
-                                responseSec = 0.44f
-                            ),
+                            animationSpec = AppleMotion.SheetSpring,
                             initialVelocity = -available.y / fullHeightPx
                         )
                     }
@@ -260,10 +257,7 @@ fun AppleNowPlayingOverlay(
                         scope.launch {
                             expansion.animateTo(
                                 targetValue = target,
-                                animationSpec = AppleMotion.springSpec(
-                                    dampingRatio = 1.0f,
-                                    responseSec = 0.44f
-                                ),
+                                animationSpec = AppleMotion.SheetSpring,
                                 initialVelocity = -vY / fullHeightPx
                             )
                         }
@@ -272,7 +266,7 @@ fun AppleNowPlayingOverlay(
                         scope.launch {
                             expansion.animateTo(
                                 targetValue = if (expansion.value >= 0.5f) 1f else 0f,
-                                animationSpec = AppleMotion.springSpec(1.0f, 0.34f)
+                                animationSpec = AppleMotion.SheetSpring
                             )
                         }
                     }
@@ -287,11 +281,21 @@ fun AppleNowPlayingOverlay(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
-                    translationY = AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
-                    alpha = if (reduceMotion) p else (p * 3.5f).coerceIn(0f, 1f)
-                    val radiusDp = if (reduceMotion) 0.dp else lerp(32.dp, 0.dp, p)
-                    shape = RoundedCornerShape(radiusDp)
-                    clip = radiusDp > 0.dp
+                    val t = AppleSheetMotion.computeSharedContainerTransform(
+                        progress = p,
+                        miniRect = miniPillRect,
+                        fullWidthPx = fullWidthPx,
+                        fullHeightPx = fullHeightPx,
+                        reduceMotion = reduceMotion,
+                    )
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    scaleX = t.scaleX
+                    scaleY = t.scaleY
+                    translationX = t.translationX
+                    translationY = t.translationY
+                    alpha = if (reduceMotion) p else (p * 4.5f).coerceIn(0f, 1f)
+                    shape = RoundedCornerShape(t.cornerRadiusDp.dp)
+                    clip = t.cornerRadiusDp > 0.5f
                 }
                 .then(dragModifier)
         ) {
@@ -342,7 +346,7 @@ fun AppleNowPlayingOverlay(
                         onTapArtwork = { onModeChange(PlayerMode.ARTWORK) },
                         onTapArtist = {
                             scope.launch {
-                                expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.32f))
+                                expansion.animateTo(0f, AppleMotion.SheetSpring)
                             }
                             onOpenArtist(track.primaryArtist)
                         }
@@ -382,13 +386,21 @@ fun AppleNowPlayingOverlay(
                                                     val b = coords.boundsInRoot()
                                                     if (b.width > 10f) {
                                                         val p = expansion.value.coerceIn(0f, 1f)
-                                                        val ty = AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
-                                                        restingArtRect = Rect(
-                                                            left = b.left,
-                                                            top = b.top - ty,
-                                                            right = b.right,
-                                                            bottom = b.bottom - ty,
+                                                        val t = AppleSheetMotion.computeSharedContainerTransform(
+                                                            progress = p,
+                                                            miniRect = miniPillRect,
+                                                            fullWidthPx = fullWidthPx,
+                                                            fullHeightPx = fullHeightPx,
+                                                            reduceMotion = reduceMotion,
                                                         )
+                                                        if (t.scaleX > 0.05f && t.scaleY > 0.05f) {
+                                                            restingArtRect = Rect(
+                                                                left = (b.left - t.translationX) / t.scaleX,
+                                                                top = (b.top - t.translationY) / t.scaleY,
+                                                                right = (b.right - t.translationX) / t.scaleX,
+                                                                bottom = (b.bottom - t.translationY) / t.scaleY,
+                                                            )
+                                                        }
                                                     }
                                                 },
                                             contentAlignment = Alignment.Center
@@ -477,7 +489,7 @@ fun AppleNowPlayingOverlay(
                                                 indication = null
                                             ) {
                                                 scope.launch {
-                                                    expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.32f))
+                                                    expansion.animateTo(0f, AppleMotion.SheetSpring)
                                                 }
                                                 onOpenArtist(track.primaryArtist)
                                             }
@@ -652,7 +664,7 @@ fun AppleNowPlayingOverlay(
                         .clickable {
                             showMoreSheet = false
                             scope.launch {
-                                expansion.animateTo(0f, AppleMotion.springSpec(1.0f, 0.32f))
+                                expansion.animateTo(0f, AppleMotion.SheetSpring)
                             }
                             onOpenArtist(track.primaryArtist)
                         }

@@ -2,13 +2,23 @@ package com.cadence.music.appleui
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.ui.geometry.Rect
 import kotlin.math.abs
+
+data class SharedContainerTransform(
+    val scaleX: Float,
+    val scaleY: Float,
+    val translationX: Float,
+    val translationY: Float,
+    val cornerRadiusDp: Float,
+)
 
 /**
  * Critically damped GPU sheet physics and swipe-to-skip thresholds:
  * - SLIDE_STIFFNESS = 195f (~0.45s critically damped response)
  * - Velocity/fraction-adaptive collapse damping
  * - Clean horizontal swipe-to-skip threshold for MiniPlayer & Now Playing header
+ * - Pure shared-container morph, receding browse card, and MiniPlayer dissolve helpers
  */
 object AppleSheetMotion {
     const val SLIDE_STIFFNESS: Float = 195f
@@ -49,5 +59,47 @@ object AppleSheetMotion {
     fun computeSheetTranslationY(progress: Float, fullHeightPx: Float, reduceMotion: Boolean): Float {
         if (reduceMotion) return 0f
         return (1f - progress.coerceIn(0f, 1f)) * fullHeightPx.coerceAtLeast(0f)
+    }
+
+    fun computeRecedingBrowseScale(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return 1f
+        return 1f - 0.08f * progress.coerceIn(0f, 1f)
+    }
+
+    fun computeRecedingBrowseRadiusDp(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return 0f
+        return 18f * progress.coerceIn(0f, 1f)
+    }
+
+    fun computeMiniPlayerDissolveAlpha(progress: Float): Float {
+        return (1f - progress.coerceIn(0f, 1f) / 0.18f).coerceIn(0f, 1f)
+    }
+
+    fun computeSharedContainerTransform(
+        progress: Float,
+        miniRect: Rect,
+        fullWidthPx: Float,
+        fullHeightPx: Float,
+        reduceMotion: Boolean,
+    ): SharedContainerTransform {
+        val p = progress.coerceIn(0f, 1f)
+        if (reduceMotion || miniRect == Rect.Zero || miniRect.width <= 10f || miniRect.height <= 10f || fullWidthPx <= 0f || fullHeightPx <= 0f) {
+            return SharedContainerTransform(
+                scaleX = 1f,
+                scaleY = 1f,
+                translationX = 0f,
+                translationY = computeSheetTranslationY(p, fullHeightPx, reduceMotion),
+                cornerRadiusDp = if (reduceMotion) 0f else 32f * (1f - p),
+            )
+        }
+        val startScaleX = (miniRect.width / fullWidthPx).coerceIn(0.1f, 1f)
+        val startScaleY = (miniRect.height / fullHeightPx).coerceIn(0.04f, 1f)
+        return SharedContainerTransform(
+            scaleX = startScaleX + (1f - startScaleX) * p,
+            scaleY = startScaleY + (1f - startScaleY) * p,
+            translationX = miniRect.left * (1f - p),
+            translationY = miniRect.top * (1f - p),
+            cornerRadiusDp = 27f * (1f - p),
+        )
     }
 }
