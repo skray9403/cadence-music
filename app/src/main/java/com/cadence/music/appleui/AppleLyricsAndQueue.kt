@@ -161,7 +161,7 @@ fun PlayerActionCircle(
             modifier = Modifier
                 .size(AppleRuler.ActionCircleSize)
                 .clip(CircleShape)
-                .background(ApplePalette.VibrancyFill),
+                .background(ApplePalette.ActionCircleFrostedBg),
             contentAlignment = Alignment.Center
         ) {
             Icon(
@@ -192,14 +192,19 @@ fun AppleLyricsBody(
     var tappedIndex by remember { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
 
-    val activeLineIndex = remember(track.id, currentTimeSec) {
-        val idx = track.lyrics.indexOfLast { currentTimeSec >= it.timeSec }
+    val currentTimeMs = (currentTimeSec * 1000f).toLong()
+    val activeLineIndex = remember(track.id, currentTimeMs) {
+        val idx = track.lyrics.indexOfLast { currentTimeMs >= it.startMs }
         idx.coerceAtLeast(0)
     }
 
     LaunchedEffect(activeLineIndex) {
         if (track.lyrics.isNotEmpty()) {
-            listState.animateScrollToItem(activeLineIndex.coerceAtLeast(0))
+            // Anchor active lyric in the upper-third of the viewport (matches Apple Music)
+            listState.animateScrollToItem(
+                index = activeLineIndex.coerceAtLeast(0),
+                scrollOffset = -140,
+            )
         }
     }
 
@@ -216,10 +221,10 @@ fun AppleLyricsBody(
             contentPadding = PaddingValues(
                 start = AppleRuler.PlayerGutter,
                 end = if (singExpanded) 68.dp else AppleRuler.PlayerGutter,
-                top = 20.dp,
-                bottom = 84.dp
+                top = 56.dp,
+                bottom = 180.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -236,6 +241,17 @@ fun AppleLyricsBody(
                     )
                 }
         ) {
+            if (track.lyrics.isEmpty()) {
+                item {
+                    Text(
+                        text = "Lyrics aren't available for this song yet.",
+                        color = ApplePalette.VibrancySecondary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(top = 48.dp)
+                    )
+                }
+            }
             itemsIndexed(track.lyrics) { index, line ->
                 val isActive = index == activeLineIndex
                 val isPast = index < activeLineIndex
@@ -292,13 +308,25 @@ fun AppleLyricsBody(
                             transformOrigin = TransformOrigin(0f, 0.5f)
                         }
                 ) {
-                    Text(
-                        text = annotated,
-                        fontSize = AppleRuler.LyricFontSize,
-                        lineHeight = AppleRuler.LyricLineHeight,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.64).sp
-                    )
+                    Column {
+                        Text(
+                            text = annotated,
+                            fontSize = AppleRuler.LyricFontSize,
+                            lineHeight = AppleRuler.LyricLineHeight,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.56).sp
+                        )
+                        if (!line.romanization.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = line.romanization,
+                                color = if (isActive) ApplePalette.VibrancySecondary else ApplePalette.VibrancyTertiary,
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -306,8 +334,8 @@ fun AppleLyricsBody(
         // Floating right-edge Apple Music Sing vocal-slider pill
         Column(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 10.dp)
+                .align(Alignment.BottomEnd)
+                .padding(end = 14.dp, bottom = 12.dp)
                 .width(AppleRuler.SingPillWidth)
                 .clip(RoundedCornerShape(21.dp))
                 .background(ApplePalette.SingPillSurface)

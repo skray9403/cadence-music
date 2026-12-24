@@ -2,7 +2,7 @@ name: Apple Backend Bridge CI
 
 on:
   push:
-    branches: [ "feat/apple-music-backend-bridge" ]
+    branches: [ "feat/apple-music-backend-bridge", "feat/apple-parity-wave1" ]
   workflow_dispatch:
 
 jobs:
@@ -23,9 +23,15 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-      - name: Run Milestone 1 Unit Tests (BitPerfect, Bridge, Offline, Motion)
+      - name: Run Apple Parity & Backend Unit Tests
         run: |
-          gradle :app:testDebugUnitTest --tests "com.cadence.music.playback.BitPerfectUsbHelperTest" --tests "com.cadence.music.applebridge.*" --tests "com.cadence.music.appleui.AppleMotionTest" --stacktrace
+          gradle :app:testDebugUnitTest \
+            --tests "com.cadence.music.playback.BitPerfectUsbHelperTest" \
+            --tests "com.cadence.music.playback.HiResSampleRateCapAudioProcessorTest" \
+            --tests "com.cadence.music.applebridge.*" \
+            --tests "com.cadence.music.appleui.*" \
+            --tests "com.cadence.music.lyrics.LyricsClockAndParserTest" \
+            --stacktrace
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --stacktrace
       - name: Upload Debug APK
