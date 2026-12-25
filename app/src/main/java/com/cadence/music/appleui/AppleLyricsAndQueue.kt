@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import android.os.Build
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
@@ -291,21 +292,21 @@ fun AppleLyricsBody(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.08f to Color.Black,
-                            0.84f to Color.Black,
-                            1.0f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
+                .drawWithCache {
+                    val fadeBrush = Brush.verticalGradient(
+                        0.0f to Color.Transparent,
+                        0.08f to Color.Black,
+                        0.84f to Color.Black,
+                        1.0f to Color.Transparent,
                     )
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
+                    }
                 }
         ) {
             if (track.lyrics.isEmpty()) {
-                item {
+                item(key = "lyrics_empty", contentType = "lyrics_empty") {
                     Text(
                         text = "Lyrics aren't available for this song yet.",
                         color = ApplePalette.VibrancySecondary,
@@ -315,7 +316,11 @@ fun AppleLyricsBody(
                     )
                 }
             }
-            itemsIndexed(track.lyrics) { index, line ->
+            itemsIndexed(
+                items = track.lyrics,
+                key = { idx, line -> "${line.startMs}_$idx" },
+                contentType = { _, line -> if (line.wordTimings.isNotEmpty()) "lyric_word" else "lyric_line" },
+            ) { index, line ->
                 val isActive = index == activeLineIndex
                 val isPast = index < activeLineIndex
                 val distance = abs(index - activeLineIndex)
@@ -519,20 +524,24 @@ fun AppleQueueBody(
                 .weight(1f)
                 .fillMaxWidth()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color.Black,
-                            0.84f to Color.Black,
-                            1.0f to Color.Transparent
-                        ),
-                        blendMode = BlendMode.DstIn
+                .drawWithCache {
+                    val queueFadeBrush = Brush.verticalGradient(
+                        0.0f to Color.Black,
+                        0.84f to Color.Black,
+                        1.0f to Color.Transparent,
                     )
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(brush = queueFadeBrush, blendMode = BlendMode.DstIn)
+                    }
                 },
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            itemsIndexed(queue, key = { _, t -> t.id }) { _, track ->
+            itemsIndexed(
+                items = queue,
+                key = { _, t -> t.id },
+                contentType = { _, _ -> "queue_track_row" },
+            ) { _, track ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

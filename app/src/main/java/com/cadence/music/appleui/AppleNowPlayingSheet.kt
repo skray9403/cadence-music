@@ -439,6 +439,16 @@ fun AppleNowPlayingOverlay(
                     compactY = compactY,
                 )
                 val feather = fbFrame.featherAlpha
+                val featherBrush = remember(feather) {
+                    Brush.verticalGradient(
+                        0.0f to Color.Black,
+                        0.60f to Color.Black,
+                        0.72f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.72f))),
+                        0.85f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.85f))),
+                        0.94f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.94f))),
+                        1.0f to Color.Black.copy(alpha = 1f - feather),
+                    )
+                }
                 EditorialArtwork(
                     track = track,
                     cornerRadius = fbFrame.cornerRadiusDp.dp,
@@ -455,17 +465,7 @@ fun AppleNowPlayingOverlay(
                         .drawWithContent {
                             drawContent()
                             if (feather > 0.01f) {
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        0.0f to Color.Black,
-                                        0.60f to Color.Black,
-                                        0.72f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.72f))),
-                                        0.85f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.85f))),
-                                        0.94f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.94f))),
-                                        1.0f to Color.Black.copy(alpha = 1f - feather),
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
+                                drawRect(brush = featherBrush, blendMode = BlendMode.DstIn)
                             }
                         }
                 )
