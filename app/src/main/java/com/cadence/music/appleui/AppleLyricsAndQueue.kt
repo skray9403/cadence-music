@@ -227,6 +227,7 @@ fun AppleLyricsBody(
     onVocalLevelChange: (Float) -> Unit,
     onSeekToSec: (Int) -> Unit,
     onCanvasTap: (() -> Unit)? = null,
+    onUserScroll: (() -> Unit)? = null,
     currentTimeMs: Long? = null,
     modifier: Modifier = Modifier
 ) {
@@ -236,18 +237,19 @@ fun AppleLyricsBody(
     var userScrollCooldownActive by remember { mutableStateOf(false) }
 
     val polledTimeMs = currentTimeMs ?: (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
-    val activeLineIndex = remember(track.id, polledTimeMs) {
-        if (track.lyrics.isEmpty() || polledTimeMs < track.lyrics.first().startMs) {
-            -1
-        } else {
-            track.lyrics.indexOfLast { polledTimeMs >= it.startMs }
-        }
+    val activeLineIndex = remember(track.id, track.lyrics, polledTimeMs, isPlaying) {
+        LyricsClock.resolveActiveLineIndex(
+            lineStartTimesMs = track.lyrics.map { it.startMs },
+            polledTimeMs = polledTimeMs,
+            isPlaying = isPlaying,
+        )
     }
 
     // Pause auto-scroll during manual drag and for 3.5s after scrolling ends.
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
             userScrollCooldownActive = true
+            onUserScroll?.invoke()
         } else if (userScrollCooldownActive) {
             delay(3500L)
             userScrollCooldownActive = false
