@@ -65,10 +65,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -300,26 +305,65 @@ fun AppleNowPlayingOverlay(
             Modifier
         }
 
+        val usePillClipMorph = hasMeasuredMini && !reduceMotion
+        val morphClipPath = remember { Path() }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
-                    val t = AppleSheetMotion.computeSharedContainerTransform(
-                        progress = p,
-                        miniRect = miniPillRect,
-                        fullWidthPx = fullWidthPx,
-                        fullHeightPx = fullHeightPx,
-                        reduceMotion = reduceMotion,
-                    )
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = t.scaleX
-                    scaleY = t.scaleY
-                    translationX = t.translationX
-                    translationY = t.translationY
-                    alpha = if (reduceMotion) p else (p * 4.5f).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape(t.cornerRadiusDp.dp)
-                    clip = t.cornerRadiusDp > 0.5f
+                    if (usePillClipMorph) {
+                        scaleX = 1f
+                        scaleY = 1f
+                        translationX = 0f
+                        translationY = 0f
+                        alpha = (p * 5.0f).coerceIn(0f, 1f)
+                    } else {
+                        val t = AppleSheetMotion.computeSharedContainerTransform(
+                            progress = p,
+                            miniRect = miniPillRect,
+                            fullWidthPx = fullWidthPx,
+                            fullHeightPx = fullHeightPx,
+                            reduceMotion = reduceMotion,
+                        )
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = t.scaleX
+                        scaleY = t.scaleY
+                        translationX = t.translationX
+                        translationY = t.translationY
+                        alpha = if (reduceMotion) p else (p * 4.5f).coerceIn(0f, 1f)
+                        shape = RoundedCornerShape(t.cornerRadiusDp.dp)
+                        clip = t.cornerRadiusDp > 0.5f
+                    }
+                }
+                .drawWithContent {
+                    val p = expansion.value.coerceIn(0f, 1f)
+                    if (usePillClipMorph && p < 0.998f) {
+                        val c = AppleSheetMotion.computeSharedContainerClipRect(
+                            progress = p,
+                            miniRect = miniPillRect,
+                            fullWidthPx = size.width,
+                            fullHeightPx = size.height,
+                            reduceMotion = false,
+                        )
+                        val rPx = c.cornerRadiusDp.dp.toPx()
+                        morphClipPath.rewind()
+                        morphClipPath.addRoundRect(
+                            RoundRect(
+                                left = c.left,
+                                top = c.top,
+                                right = c.right,
+                                bottom = c.bottom,
+                                cornerRadius = CornerRadius(rPx, rPx),
+                            )
+                        )
+                        clipPath(morphClipPath) {
+                            this@drawWithContent.drawContent()
+                        }
+                    } else {
+                        drawContent()
+                    }
                 }
                 .then(dragModifier)
         ) {
@@ -356,7 +400,8 @@ fun AppleNowPlayingOverlay(
                     .navigationBarsPadding()
                     .graphicsLayer {
                         val p = expansion.value.coerceIn(0f, 1f)
-                        alpha = if (reduceMotion) 1f else (p * 1.45f).coerceIn(0f, 1f)
+                        alpha = if (reduceMotion) 1f else ((p - 0.12f) / 0.42f).coerceIn(0f, 1f)
+                        translationY = if (usePillClipMorph) (1f - p) * 36.dp.toPx() else 0f
                     }
             ) {
                 // Dynamic upper content region with shared-element Artwork <-> Lyrics/Queue header morph
@@ -399,7 +444,7 @@ fun AppleNowPlayingOverlay(
                                                     val b = coords.boundsInRoot()
                                                     if (b.width > 10f) {
                                                         val p = expansion.value.coerceIn(0f, 1f)
-                                                        val ty = AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
+                                                        val ty = if (usePillClipMorph) 0f else AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
                                                         val nextRect = Rect(
                                                             left = b.left,
                                                             top = b.top - ty,

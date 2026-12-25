@@ -139,4 +139,29 @@ class AppleSheetMotionTest {
         assertEquals(0.5f, reduced.first, 1e-3f)
         assertEquals(0f, reduced.second, 1e-3f)
     }
+
+    @Test
+    fun sharedContainerClipRectMorphsFromMiniPillToFullScreenWithoutSquash() {
+        val mini = Rect(left = 40f, top = 1800f, right = 1040f, bottom = 1950f)
+        val start = AppleSheetMotion.computeSharedContainerClipRect(0f, mini, 1080f, 2400f, false)
+        assertEquals(40f, start.left, 1e-3f)
+        assertEquals(1800f, start.top, 1e-3f)
+        assertEquals(1040f, start.right, 1e-3f)
+        assertEquals(1950f, start.bottom, 1e-3f)
+        assertEquals(28f, start.cornerRadiusDp, 1e-3f)
+
+        val mid = AppleSheetMotion.computeSharedContainerClipRect(0.5f, mini, 1080f, 2400f, false)
+        assertEquals(20f, mid.left, 1e-3f)
+        assertEquals(900f, mid.top, 1e-3f)
+        assertEquals(1060f, mid.right, 1e-3f)
+        assertEquals(2175f, mid.bottom, 1e-3f)
+        assertEquals(14f, mid.cornerRadiusDp, 1e-3f)
+
+        val end = AppleSheetMotion.computeSharedContainerClipRect(1f, mini, 1080f, 2400f, false)
+        assertEquals(0f, end.left, 1e-3f)
+        assertEquals(0f, end.top, 1e-3f)
+        assertEquals(1080f, end.right, 1e-3f)
+        assertEquals(2400f, end.bottom, 1e-3f)
+        assertEquals(0f, end.cornerRadiusDp, 1e-3f)
+    }
 }

@@ -13,6 +13,14 @@ data class SharedContainerTransform(
     val cornerRadiusDp: Float,
 )
 
+data class SharedContainerClipRect(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val cornerRadiusDp: Float,
+)
+
 /**
  * Critically damped GPU sheet physics and swipe-to-skip thresholds:
  * - SLIDE_STIFFNESS = 195f (~0.45s critically damped response)
@@ -89,6 +97,39 @@ object AppleSheetMotion {
             translationX = 0f,
             translationY = computeSheetTranslationY(p, fullHeightPx, reduceMotion),
             cornerRadiusDp = if (reduceMotion) 0f else 32f * (1f - p),
+        )
+    }
+
+    /**
+     * Pure GPU rounded-rect clip bounds interpolating directly from the floating bottom MiniPlayer
+     * pill ([miniRect], 28dp pill corners) into the full-screen viewport ([fullWidthPx] x [fullHeightPx],
+     * 0dp corners) without scaling/squashing any child content.
+     */
+    fun computeSharedContainerClipRect(
+        progress: Float,
+        miniRect: Rect,
+        fullWidthPx: Float,
+        fullHeightPx: Float,
+        reduceMotion: Boolean,
+    ): SharedContainerClipRect {
+        val p = progress.coerceIn(0f, 1f)
+        val w = fullWidthPx.coerceAtLeast(1f)
+        val h = fullHeightPx.coerceAtLeast(1f)
+        if (reduceMotion || miniRect == Rect.Zero || miniRect.width <= 10f || miniRect.height <= 10f) {
+            return SharedContainerClipRect(
+                left = 0f,
+                top = 0f,
+                right = w,
+                bottom = h,
+                cornerRadiusDp = if (reduceMotion) 0f else 32f * (1f - p),
+            )
+        }
+        return SharedContainerClipRect(
+            left = miniRect.left * (1f - p),
+            top = miniRect.top * (1f - p),
+            right = miniRect.right + (w - miniRect.right) * p,
+            bottom = miniRect.bottom + (h - miniRect.bottom) * p,
+            cornerRadiusDp = 28f * (1f - p),
         )
     }
 
