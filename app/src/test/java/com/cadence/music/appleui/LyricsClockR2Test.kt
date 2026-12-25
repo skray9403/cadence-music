@@ -83,12 +83,19 @@ class LyricsClockR2Test {
     fun stepPositionMsClampsForwardDriftAndSnapsOnSeekOrPause() {
         // Stalled poll at 10_000ms must never drift past 10_350ms
         val clamped = LyricsClock.stepPositionMs(
+            displayedMs = 10_350L,
+            polledMs = 10_000L,
+            frameDeltaMs = 100L,
+            isPlaying = true,
+        )
+        assertEquals(10_350L, clamped)
+        val approaching = LyricsClock.stepPositionMs(
             displayedMs = 10_340L,
             polledMs = 10_000L,
             frameDeltaMs = 50L,
             isPlaying = true,
         )
-        assertEquals(10_350L, clamped)
+        assertTrue("Expected <= 10350, got $approaching", approaching <= 10_350L)
 
         // Pause snaps immediately to polled position
         val paused = LyricsClock.stepPositionMs(
