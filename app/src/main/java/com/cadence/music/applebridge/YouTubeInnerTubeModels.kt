@@ -86,12 +86,13 @@ data class YouTubeSearchItem(
         title = title,
         artist = artist,
         album = album,
+        albumId = 0L,
         durationMs = durationMs,
-        uri = "",
+        contentUri = null,
         artUri = artworkUrl.ifBlank { null },
         ytVideoId = id.takeIf { category == YouTubeSearchCategory.SONGS },
         isLossless = false,
-        codecLabel = "AAC / Opus",
+        codecLabel = "YT Music",
     )
 }
 
@@ -109,12 +110,13 @@ data class YouTubeQueueTrack(
         title = title,
         artist = artist,
         album = album,
+        albumId = 0L,
         durationMs = durationMs,
-        uri = "",
+        contentUri = null,
         artUri = artworkUrl.ifBlank { null },
         ytVideoId = videoId,
         isLossless = false,
-        codecLabel = "AAC / Opus",
+        codecLabel = "YT Music",
     )
 }
 
