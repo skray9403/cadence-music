@@ -90,6 +90,10 @@ jobs:
             sleep 2
           done
 
+          adb shell wm size 1080x2400
+          adb shell wm density 420
+          sleep 1
+
           read -r W H < <(python3 - <<'PY'
           import re, subprocess
           out = subprocess.check_output(["adb", "shell", "wm", "size"], text=True)
@@ -199,8 +203,11 @@ jobs:
           if coords="$(find_node_center "desc" "Close search")"; then
             # shellcheck disable=SC2086
             adb shell input tap $coords
+          elif coords="$(find_node_center "text_contains" "Home" "$(pct_y 0.75)" "$H")"; then
+            # shellcheck disable=SC2086
+            adb shell input tap $coords
           else
-            adb shell input keyevent 4
+            adb shell input tap "$(pct_x 0.14)" "$(pct_y 0.93)"
           fi
           sleep 2
           assert_foreground "after_search_close"
