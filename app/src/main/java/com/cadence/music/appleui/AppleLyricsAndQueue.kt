@@ -263,7 +263,21 @@ fun AppleLyricsBody(
         }
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .then(
+                if (onCanvasTap != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onCanvasTap,
+                    )
+                } else {
+                    Modifier
+                }
+            )
+    ) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(

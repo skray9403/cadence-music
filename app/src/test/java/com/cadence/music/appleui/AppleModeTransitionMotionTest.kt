@@ -116,4 +116,62 @@ class AppleModeTransitionMotionTest {
             AppleModeTransitionMotion.resolveProgress(0.2f, 0f, false, forcedProgress = 2.0f) == 1f
         )
     }
+
+    @Test
+    fun fullBleedArtworkMorphsEdgeToEdgeIntoCompactHeaderSlot() {
+        val start = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+            progress = 0f,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = 32f,
+            compactY = 42f,
+        )
+        assertEquals(411f, start.widthDp, 0.01f)
+        assertEquals(915f * 0.54f, start.heightDp, 0.01f)
+        assertEquals(0f, start.cornerRadiusDp, 0.01f)
+        assertEquals(0f, start.offsetXDp, 0.01f)
+        assertEquals(0f, start.offsetYDp, 0.01f)
+        assertEquals(1f, start.featherAlpha, 0.001f)
+
+        val mid = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+            progress = 0.5f,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = 32f,
+            compactY = 42f,
+        )
+        assertEquals(229.5f, mid.widthDp, 0.01f)
+        assertEquals(4f, mid.cornerRadiusDp, 0.01f)
+        assertEquals(0.5f, mid.featherAlpha, 0.001f)
+
+        val end = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+            progress = 1f,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = 32f,
+            compactY = 42f,
+        )
+        assertEquals(48f, end.widthDp, 0.01f)
+        assertEquals(48f, end.heightDp, 0.01f)
+        assertEquals(8f, end.cornerRadiusDp, 0.01f)
+        assertEquals(32f, end.offsetXDp, 0.01f)
+        assertEquals(42f, end.offsetYDp, 0.01f)
+        assertEquals(0f, end.featherAlpha, 0.001f)
+    }
+
+    @Test
+    fun fullBleedFeatherMaskIsOpaqueThrough60PctAndSmoothlyFadesToZero() {
+        assertEquals(1f, AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0f), 0.001f)
+        assertEquals(1f, AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.60f), 0.001f)
+        val midFade = AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.80f)
+        assertEquals(0.5f, midFade, 0.01f)
+        assertEquals(0f, AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun immersiveLyricsDockVisibilityOnlyHidesInLyricsMode() {
+        assertEquals(1f, AppleModeTransitionMotion.resolveLyricsDockVisibility(isLyricsMode = false, lyricsControlsVisible = false), 0.001f)
+        assertEquals(1f, AppleModeTransitionMotion.resolveLyricsDockVisibility(isLyricsMode = true, lyricsControlsVisible = true), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.resolveLyricsDockVisibility(isLyricsMode = true, lyricsControlsVisible = false), 0.001f)
+    }
 }

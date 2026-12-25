@@ -71,7 +71,10 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -142,6 +145,7 @@ fun AppleNowPlayingOverlay(
     onOpenSources: () -> Unit = {},
     reduceMotion: Boolean = false,
     forcedModeHeaderProgress: Float? = null,
+    fullBleedPoster: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val isSheetMounted by remember {
@@ -157,6 +161,25 @@ fun AppleNowPlayingOverlay(
     val density = LocalDensity.current
     var showMoreSheet by remember { mutableStateOf(false) }
     var restingArtRect by remember { mutableStateOf(Rect.Zero) }
+    var lyricsControlsVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(mode) {
+        if (mode != PlayerMode.LYRICS) {
+            lyricsControlsVisible = true
+        }
+    }
+    val targetLyricsDockVisibility = AppleModeTransitionMotion.resolveLyricsDockVisibility(
+        isLyricsMode = mode == PlayerMode.LYRICS,
+        lyricsControlsVisible = lyricsControlsVisible,
+    )
+    val animatedLyricsDockState = animateFloatAsState(
+        targetValue = targetLyricsDockVisibility,
+        animationSpec = spring(
+            stiffness = AppleModeTransitionMotion.SPRING_STIFFNESS,
+            dampingRatio = AppleModeTransitionMotion.SPRING_DAMPING_RATIO,
+        ),
+        label = "lyrics_dock_visibility"
+    )
+    val lyricsDockProgress = if (reduceMotion) targetLyricsDockVisibility else animatedLyricsDockState.value
 
     val hasPortraitPoster = (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) && fullBleedPosterEnabled
     val posterModeAlphaState = animateFloatAsState(
@@ -402,6 +425,50 @@ fun AppleNowPlayingOverlay(
                         alpha = openAlpha * posterModeAlphaState.value
                     }
                 )
+            } else if (fullBleedPoster) {
+                // R4 Full-bleed feathered artwork bleeding behind status bar (top ~54%), morphing to 48dp compact slot
+                val fullWidthDp = maxWidth.value
+                val fullHeightDp = maxHeight.value
+                val compactX = AppleRuler.PlayerGutter.value
+                val compactY = 42f
+                val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+                    progress = modeHeaderProgress,
+                    fullWidthDp = fullWidthDp,
+                    fullHeightDp = fullHeightDp,
+                    compactX = compactX,
+                    compactY = compactY,
+                )
+                val feather = fbFrame.featherAlpha
+                EditorialArtwork(
+                    track = track,
+                    cornerRadius = fbFrame.cornerRadiusDp.dp,
+                    elevation = lerp(0.dp, 8.dp, modeHeaderProgress),
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = fbFrame.offsetXDp.dp.roundToPx(),
+                                y = fbFrame.offsetYDp.dp.roundToPx(),
+                            )
+                        }
+                        .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            if (feather > 0.01f) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        0.0f to Color.Black,
+                                        0.60f to Color.Black,
+                                        0.72f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.72f))),
+                                        0.85f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.85f))),
+                                        0.94f to Color.Black.copy(alpha = 1f - feather * (1f - AppleModeTransitionMotion.computeFullBleedFeatherStopAlpha(0.94f))),
+                                        1.0f to Color.Black.copy(alpha = 1f - feather),
+                                    ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                )
             }
 
             // Main 1:1 Player Layout (no top grabber, no volume bar — matches 1000145678.png)
@@ -616,6 +683,9 @@ fun AppleNowPlayingOverlay(
                                             onSeekToSec = { sec ->
                                                 onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
                                             },
+                                            onCanvasTap = {
+                                                lyricsControlsVisible = !lyricsControlsVisible
+                                            },
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .nestedScroll(sheetDismissNestedScroll)
@@ -667,7 +737,7 @@ fun AppleNowPlayingOverlay(
                     }
 
                     // ONE single shared EditorialArtwork across Main (308dp) <-> Lyrics/Up Next (48dp) — zero duplicate art
-                    if (!hasPortraitPoster) {
+                    if (!hasPortraitPoster && !fullBleedPoster) {
                         val heroPlayScale = 1f + (artScaleState.value - 1f) * (1f - modeHeaderProgress)
                         EditorialArtwork(
                             track = track,
@@ -708,7 +778,11 @@ fun AppleNowPlayingOverlay(
                     onSkipPrev = onSkipPrev,
                     onSkipNext = onSkipNext,
                     onSeekFraction = onSeekFraction,
-                    onModeChange = onModeChange
+                    onModeChange = onModeChange,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = lyricsDockProgress
+                        translationY = if (reduceMotion) 0f else (1f - lyricsDockProgress) * 120.dp.toPx()
+                    }
                 )
             }
         }

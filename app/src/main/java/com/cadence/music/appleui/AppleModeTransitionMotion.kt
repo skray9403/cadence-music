@@ -115,6 +115,62 @@ object AppleModeTransitionMotion {
         return lerpFloat(SECONDARY_BODY_SLIDE_DP, 0f, reveal)
     }
 
+    const val FULL_BLEED_HEIGHT_FRACTION: Float = 0.54f
+    const val FULL_BLEED_FEATHER_START: Float = 0.60f
+
+    data class FullBleedArtworkFrame(
+        val widthDp: Float,
+        val heightDp: Float,
+        val cornerRadiusDp: Float,
+        val offsetXDp: Float,
+        val offsetYDp: Float,
+        val featherAlpha: Float,
+    )
+
+    /**
+     * Interpolates edge-to-edge full-bleed poster artwork (top ~54% height, 0dp radius,
+     * featherAlpha = 1f) smoothly into the compact 48dp (8dp radius) header slot.
+     */
+    fun computeFullBleedArtworkFrame(
+        progress: Float,
+        fullWidthDp: Float,
+        fullHeightDp: Float,
+        compactX: Float,
+        compactY: Float,
+    ): FullBleedArtworkFrame {
+        val p = progress.coerceIn(0f, 1f)
+        val startHeight = (fullHeightDp * FULL_BLEED_HEIGHT_FRACTION).coerceAtLeast(COMPACT_ARTWORK_SIZE_DP)
+        return FullBleedArtworkFrame(
+            widthDp = lerpFloat(fullWidthDp, COMPACT_ARTWORK_SIZE_DP, p),
+            heightDp = lerpFloat(startHeight, COMPACT_ARTWORK_SIZE_DP, p),
+            cornerRadiusDp = lerpFloat(0f, COMPACT_CORNER_RADIUS_DP, p),
+            offsetXDp = lerpFloat(0f, compactX, p),
+            offsetYDp = lerpFloat(0f, compactY, p),
+            featherAlpha = (1f - p).coerceIn(0f, 1f),
+        )
+    }
+
+    /**
+     * Pure-Kotlin vertical feathering mask alpha:
+     * 100% opaque from 0f..0.60f, smooth eased fade to 0f by 1.0f.
+     */
+    fun computeFullBleedFeatherStopAlpha(fractionY: Float): Float {
+        val y = fractionY.coerceIn(0f, 1f)
+        if (y <= FULL_BLEED_FEATHER_START) return 1f
+        val t = ((y - FULL_BLEED_FEATHER_START) / (1f - FULL_BLEED_FEATHER_START)).coerceIn(0f, 1f)
+        // Smoothstep ease-out to 0
+        val smooth = t * t * (3f - 2f * t)
+        return (1f - smooth).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Target visibility (1f = visible, 0f = hidden) for the bottom scrubber/transport dock.
+     */
+    fun resolveLyricsDockVisibility(
+        isLyricsMode: Boolean,
+        lyricsControlsVisible: Boolean,
+    ): Float = if (!isLyricsMode || lyricsControlsVisible) 1f else 0f
+
     private fun lerpFloat(start: Float, end: Float, fraction: Float): Float =
         start + (end - start) * fraction
 }

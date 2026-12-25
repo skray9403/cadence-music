@@ -288,4 +288,47 @@ class AppleNowPlayingVisualTest {
         composeRule.mainClock.advanceTimeBy(200L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_mode_morph.png")
     }
+
+    @Test
+    fun renderNowPlayingFullBleedPoster() {
+        val brightTrack = brightSnowTrack()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 0.06f,
+                mode = PlayerMode.ARTWORK,
+                isFavorite = true,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = true,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = true,
+                fullBleedPoster = true,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_fullbleed.png")
+    }
 }

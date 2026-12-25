@@ -489,10 +489,10 @@ fun AppleBrowseContent(
                     )
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .background(ApplePalette.SolidPillElevated)
-                            .border(0.75.dp, ApplePalette.SolidPillBorder, CircleShape),
+                            .border(1.dp, ApplePalette.SolidPillBorder, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
