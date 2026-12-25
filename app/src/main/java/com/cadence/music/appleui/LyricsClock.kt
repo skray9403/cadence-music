@@ -175,7 +175,12 @@ object LyricsClock {
         if (words.isEmpty()) return emptyList()
         val safeEnd = lineEndMs.coerceAtLeast(lineStartMs + 400L)
         if (wordTimings.size != words.size || wordTimings.isEmpty()) {
-            val grouped = groupIntoWordClusters(words)
+            val hasWhitespaceBoundaries = words.any { it.isNotEmpty() && (it.first().isWhitespace() || it.last().isWhitespace()) }
+            val grouped = if (hasWhitespaceBoundaries) {
+                groupIntoWordClusters(words)
+            } else {
+                words.map { it.trim() }.filter { it.isNotEmpty() }
+            }
             if (grouped.isEmpty()) return emptyList()
             val weights = grouped.map { it.length.coerceAtLeast(2).toFloat() }
             val totalWeight = weights.sum().coerceAtLeast(1f)
