@@ -173,4 +173,44 @@ class AppleModeTransitionMotionTest {
         assertEquals(1f, AppleModeTransitionMotion.resolveLyricsDockVisibility(isLyricsMode = true, lyricsControlsVisible = true), 0.001f)
         assertEquals(0f, AppleModeTransitionMotion.resolveLyricsDockVisibility(isLyricsMode = true, lyricsControlsVisible = false), 0.001f)
     }
+
+    @Test
+    fun lyricsControlsAutoHideOnlyRunsWhenPlayingInLyricsMode() {
+        assertEquals(3_000L, AppleModeTransitionMotion.LYRICS_CONTROLS_AUTO_HIDE_MS)
+        assertTrue(AppleModeTransitionMotion.shouldAutoHideLyricsControls(PlayerMode.LYRICS, isPlaying = true, lyricsControlsVisible = true))
+        assertTrue(!AppleModeTransitionMotion.shouldAutoHideLyricsControls(PlayerMode.LYRICS, isPlaying = false, lyricsControlsVisible = true))
+        assertTrue(!AppleModeTransitionMotion.shouldAutoHideLyricsControls(PlayerMode.LYRICS, isPlaying = true, lyricsControlsVisible = false))
+        assertTrue(!AppleModeTransitionMotion.shouldAutoHideLyricsControls(PlayerMode.ARTWORK, isPlaying = true, lyricsControlsVisible = true))
+        assertTrue(!AppleModeTransitionMotion.shouldAutoHideLyricsControls(PlayerMode.QUEUE, isPlaying = true, lyricsControlsVisible = true))
+    }
+
+    @Test
+    fun portraitPosterTargetFrameAlignsWithCompactHeaderInLyricsAndQueue() {
+        val lyricsProgress = AppleModeTransitionMotion.resolveTargetProgress(PlayerMode.LYRICS)
+        val queueProgress = AppleModeTransitionMotion.resolveTargetProgress(PlayerMode.QUEUE)
+        val compactX = AppleRuler.PlayerGutter.value
+        val compactY = 38f
+
+        val lyricsFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+            progress = lyricsProgress,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = compactX,
+            compactY = compactY,
+        )
+        val queueFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+            progress = queueProgress,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = compactX,
+            compactY = compactY,
+        )
+        assertEquals(48f, lyricsFrame.widthDp, 0.01f)
+        assertEquals(48f, lyricsFrame.heightDp, 0.01f)
+        assertEquals(8f, lyricsFrame.cornerRadiusDp, 0.01f)
+        assertEquals(compactX, lyricsFrame.offsetXDp, 0.01f)
+        assertEquals(compactY, lyricsFrame.offsetYDp, 0.01f)
+        assertEquals(0f, lyricsFrame.featherAlpha, 0.001f)
+        assertEquals(lyricsFrame, queueFrame)
+    }
 }

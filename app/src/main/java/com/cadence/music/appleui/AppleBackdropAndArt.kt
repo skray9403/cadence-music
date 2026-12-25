@@ -304,6 +304,8 @@ fun PortraitFullBleedPoster(
     motionBgColorHex: String? = null,
     isPlaying: Boolean = true,
     backgroundMotionEnabled: Boolean,
+    fillParentBounds: Boolean = false,
+    featherAlpha: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val scale: Float
@@ -323,6 +325,7 @@ fun PortraitFullBleedPoster(
         scale = 1.0f
     }
 
+    val clampedFeather = featherAlpha.coerceIn(0f, 1f)
     val trimmedPosterUrl = posterUrl?.trim()?.takeIf { it.isNotEmpty() }
     val targetKey: Any = trimmedPosterUrl ?: posterRes ?: return
     val fadeBaseColor = remember(motionBgColorHex) {
@@ -330,14 +333,18 @@ fun PortraitFullBleedPoster(
             ?.let { Color(AppleBackdropUtils.clampBackdropForWhiteText(it)) }
     }
 
-    val baseBoxMod = if (fadeBaseColor != null) {
-        modifier
-            .fillMaxWidth()
-            .fillMaxHeight(0.66f)
+    val sizedModifier = if (fillParentBounds) {
+        modifier.fillMaxSize()
     } else {
         modifier
             .fillMaxWidth()
             .fillMaxHeight(0.66f)
+    }
+
+    val baseBoxMod = if (fadeBaseColor != null || clampedFeather <= 0.01f) {
+        sizedModifier
+    } else {
+        sizedModifier
             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
             .drawWithContent {
                 drawContent()
@@ -345,9 +352,9 @@ fun PortraitFullBleedPoster(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Black,
                         0.66f to Color.Black,
-                        0.82f to Color.Black.copy(alpha = 0.42f),
-                        0.93f to Color.Black.copy(alpha = 0.08f),
-                        1.0f to Color.Transparent
+                        0.82f to Color.Black.copy(alpha = 1f - clampedFeather * 0.58f),
+                        0.93f to Color.Black.copy(alpha = 1f - clampedFeather * 0.92f),
+                        1.0f to Color.Black.copy(alpha = 1f - clampedFeather),
                     ),
                     blendMode = BlendMode.DstIn
                 )
@@ -404,7 +411,7 @@ fun PortraitFullBleedPoster(
         }
 
         // Seamless legibility-clamped bottom feather into the backdrop (zero razor-sharp cutoff behind title)
-        if (fadeBaseColor != null) {
+        if (fadeBaseColor != null && clampedFeather > 0.01f) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -413,26 +420,28 @@ fun PortraitFullBleedPoster(
                     .background(
                         Brush.verticalGradient(
                             0.0f to Color.Transparent,
-                            0.32f to fadeBaseColor.copy(alpha = 0.48f),
-                            0.66f to fadeBaseColor.copy(alpha = 0.88f),
-                            1.0f to fadeBaseColor
+                            0.32f to fadeBaseColor.copy(alpha = 0.48f * clampedFeather),
+                            0.66f to fadeBaseColor.copy(alpha = 0.88f * clampedFeather),
+                            1.0f to fadeBaseColor.copy(alpha = clampedFeather),
                         )
                     )
             )
         }
 
         // Soft top scrim so white status-bar icons stay readable over bright/white covers
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(60.dp)
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent)
+        if (clampedFeather > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.28f * clampedFeather), Color.Transparent)
+                        )
                     )
-                )
-        )
+            )
+        }
     }
 }
 

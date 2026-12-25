@@ -163,6 +163,8 @@ object AppleModeTransitionMotion {
         return (1f - smooth).coerceIn(0f, 1f)
     }
 
+    const val LYRICS_CONTROLS_AUTO_HIDE_MS: Long = 3_000L
+
     /**
      * Target visibility (1f = visible, 0f = hidden) for the bottom scrubber/transport dock.
      */
@@ -170,6 +172,15 @@ object AppleModeTransitionMotion {
         isLyricsMode: Boolean,
         lyricsControlsVisible: Boolean,
     ): Float = if (!isLyricsMode || lyricsControlsVisible) 1f else 0f
+
+    /**
+     * True when the 3-second idle auto-hide timer should run for the Lyrics transport dock.
+     */
+    fun shouldAutoHideLyricsControls(
+        mode: PlayerMode,
+        isPlaying: Boolean,
+        lyricsControlsVisible: Boolean,
+    ): Boolean = mode == PlayerMode.LYRICS && isPlaying && lyricsControlsVisible
 
     private fun lerpFloat(start: Float, end: Float, fraction: Float): Float =
         start + (end - start) * fraction

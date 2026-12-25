@@ -84,6 +84,11 @@ object AppleSheetMotion {
         return (1f - progress.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 1f)
     }
 
+    /**
+     * Uniform aspect-locked scale (scaleX = scaleY) plus translation anchored to [miniRect]
+     * (the bottom-left MiniPlayer thumbnail slot) using TransformOrigin(0f, 0f) and corner radius
+     * animating smoothly from 28dp down to 0dp.
+     */
     fun computeSharedContainerTransform(
         progress: Float,
         miniRect: Rect,
@@ -92,12 +97,34 @@ object AppleSheetMotion {
         reduceMotion: Boolean,
     ): SharedContainerTransform {
         val p = progress.coerceIn(0f, 1f)
+        if (reduceMotion) {
+            return SharedContainerTransform(
+                scaleX = 1f,
+                scaleY = 1f,
+                translationX = 0f,
+                translationY = 0f,
+                cornerRadiusDp = 0f,
+            )
+        }
+        val safeW = fullWidthPx.coerceAtLeast(1f)
+        val hasAnchor = miniRect != Rect.Zero && miniRect.width > 10f && miniRect.height > 10f
+        if (!hasAnchor) {
+            return SharedContainerTransform(
+                scaleX = 1f,
+                scaleY = 1f,
+                translationX = 0f,
+                translationY = computeSheetTranslationY(p, fullHeightPx, reduceMotion = false),
+                cornerRadiusDp = 28f * (1f - p),
+            )
+        }
+        val startScale = (miniRect.width / safeW).coerceIn(0.05f, 1f)
+        val uniformScale = startScale + (1f - startScale) * p
         return SharedContainerTransform(
-            scaleX = 1f,
-            scaleY = 1f,
-            translationX = 0f,
-            translationY = computeSheetTranslationY(p, fullHeightPx, reduceMotion),
-            cornerRadiusDp = if (reduceMotion) 0f else 32f * (1f - p),
+            scaleX = uniformScale,
+            scaleY = uniformScale,
+            translationX = miniRect.left * (1f - p),
+            translationY = miniRect.top * (1f - p),
+            cornerRadiusDp = 28f * (1f - p),
         )
     }
 

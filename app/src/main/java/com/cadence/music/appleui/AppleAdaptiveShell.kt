@@ -318,17 +318,7 @@ fun AppleMusicFluidRoot(
         when (layoutClass) {
             LayoutClass.COMPACT_PHONE -> {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val p = expansion.value.coerceIn(0f, 1f)
-                            val bgScale = AppleSheetMotion.computeRecedingBrowseScale(p, reduceMotion)
-                            val bgCorner = AppleSheetMotion.computeRecedingBrowseRadiusDp(p, reduceMotion)
-                            scaleX = bgScale
-                            scaleY = bgScale
-                            shape = RoundedCornerShape(topStart = bgCorner.dp, topEnd = bgCorner.dp)
-                            clip = !reduceMotion && p > 0.01f
-                        }
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     BrowseRouteHost(
                         routeStack = activeStack,

@@ -373,4 +373,131 @@ class AppleNowPlayingVisualTest {
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_fullbleed.png")
     }
+
+    @Test
+    fun renderNowPlayingMidMorph20() {
+        val brightTrack = brightSnowTrack()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(0.20f),
+                miniPillRect = Rect(left = 42f, top = 2220f, right = 1191f, bottom = 2388f),
+                miniArtRect = Rect(left = 72f, top = 2244f, right = 192f, bottom = 2364f),
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 0.08f,
+                mode = PlayerMode.ARTWORK,
+                isFavorite = false,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = false,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = false,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_mid_morph_20.png")
+    }
+
+    @Test
+    fun renderPortraitPosterLyricsCleanZeroPaused() {
+        val portraitTrack = AppleCatalog.tracks.first { it.posterRes != null }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = portraitTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = false,
+                progressFraction = 0f,
+                positionMsProvider = { 0L },
+                mode = PlayerMode.LYRICS,
+                isFavorite = true,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = true,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = true,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_portrait_lyrics_zero.png")
+    }
+
+    @Test
+    fun renderPortraitPosterQueueCompactHeader() {
+        val portraitTrack = AppleCatalog.tracks.first { it.posterRes != null }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = portraitTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 0.12f,
+                mode = PlayerMode.QUEUE,
+                isFavorite = false,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = true,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = true,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_portrait_queue.png")
+    }
 }

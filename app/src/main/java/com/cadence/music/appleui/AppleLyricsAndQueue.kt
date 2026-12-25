@@ -661,11 +661,13 @@ private fun ActiveKaraokeLyricLine(
     reduceMotion: Boolean,
 ) {
     val latestPolledMs by rememberUpdatedState(polledTimeMs)
-    var displayedTimeMs by remember(line.startMs) { mutableLongStateOf(polledTimeMs) }
+    var displayedTimeMs by remember(line.startMs, line.words) {
+        mutableLongStateOf(if (!isPlaying && polledTimeMs <= 0L) 0L else polledTimeMs)
+    }
 
     LaunchedEffect(line.startMs, isPlaying) {
         if (!isPlaying) {
-            displayedTimeMs = latestPolledMs
+            displayedTimeMs = latestPolledMs.coerceAtLeast(0L)
             return@LaunchedEffect
         }
         var lastFrameNanos = 0L

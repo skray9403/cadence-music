@@ -51,6 +51,28 @@ object LyricsClock {
     }
 
     /**
+     * Resolves the active lyric line index for [polledTimeMs].
+     * - Returns -1 when paused at 0:00 so no mid-song or intro line is stuck highlighted.
+     * - Returns -1 during instrumental intros before the first line starts.
+     * - If multiple lines share startMs <= 0L at 0:00 while playing, returns the first matching
+     *   line instead of jumping ahead to a later line via indexOfLast.
+     */
+    fun resolveActiveLineIndex(
+        lineStartTimesMs: List<Long>,
+        polledTimeMs: Long,
+        isPlaying: Boolean = true,
+    ): Int {
+        if (lineStartTimesMs.isEmpty()) return -1
+        val safeTime = polledTimeMs.coerceAtLeast(0L)
+        if (!isPlaying && safeTime == 0L) return -1
+        if (safeTime < lineStartTimesMs.first()) return -1
+        if (safeTime == 0L) {
+            return lineStartTimesMs.indexOfFirst { it <= 0L }
+        }
+        return lineStartTimesMs.indexOfLast { safeTime >= it }
+    }
+
+    /**
      * Groups contiguous non-whitespace syllable tokens into non-breaking word clusters
      * so karaoke sweeps never wrap mid-word (e.g., "whis" + "per").
      */

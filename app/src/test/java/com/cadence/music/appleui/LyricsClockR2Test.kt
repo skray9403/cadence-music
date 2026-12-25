@@ -132,4 +132,23 @@ class LyricsClockR2Test {
         )
         assertEquals(45_000L, sought)
     }
+
+    @Test
+    fun resolveActiveLineIndexNeverHighlightsAtZeroPausedOrJumpsToLine3() {
+        // Catalog-style lyrics starting at 0L: paused at 0:00 must return -1
+        val catalogStarts = listOf(0L, 12_000L, 24_000L, 36_000L)
+        assertEquals(-1, LyricsClock.resolveActiveLineIndex(catalogStarts, polledTimeMs = 0L, isPlaying = false))
+        assertEquals(0, LyricsClock.resolveActiveLineIndex(catalogStarts, polledTimeMs = 0L, isPlaying = true))
+        assertEquals(1, LyricsClock.resolveActiveLineIndex(catalogStarts, polledTimeMs = 12_500L, isPlaying = true))
+
+        // Duplicate 0L startMs (e.g., lines 0, 1, 2 uninitialized at 0L): never jump to index 2 (line 3)
+        val duplicateZeros = listOf(0L, 0L, 0L, 15_000L)
+        assertEquals(-1, LyricsClock.resolveActiveLineIndex(duplicateZeros, polledTimeMs = 0L, isPlaying = false))
+        assertEquals(0, LyricsClock.resolveActiveLineIndex(duplicateZeros, polledTimeMs = 0L, isPlaying = true))
+
+        // Instrumental intro before first line
+        val introStarts = listOf(8_000L, 16_000L, 24_000L)
+        assertEquals(-1, LyricsClock.resolveActiveLineIndex(introStarts, polledTimeMs = 3_000L, isPlaying = true))
+        assertEquals(0, LyricsClock.resolveActiveLineIndex(introStarts, polledTimeMs = 8_000L, isPlaying = false))
+    }
 }

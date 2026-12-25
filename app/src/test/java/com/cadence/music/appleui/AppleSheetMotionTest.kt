@@ -86,45 +86,78 @@ class AppleSheetMotionTest {
     }
 
     @Test
-    fun sharedContainerTransformUsesFullWidthLiftWithoutVerticalSquash() {
-        val mini = Rect(left = 40f, top = 1800f, right = 1040f, bottom = 1950f)
+    fun sharedContainerTransformUsesUniformAspectLockedScaleAnchoredToMiniArtRect() {
+        val miniArt = Rect(left = 72f, top = 2244f, right = 192f, bottom = 2364f)
+        val fullW = 1080f
+        val fullH = 2400f
+        val expectedStartScale = miniArt.width / fullW
+
         val collapsed = AppleSheetMotion.computeSharedContainerTransform(
             progress = 0f,
-            miniRect = mini,
-            fullWidthPx = 1080f,
-            fullHeightPx = 2400f,
+            miniRect = miniArt,
+            fullWidthPx = fullW,
+            fullHeightPx = fullH,
             reduceMotion = false,
         )
-        assertEquals(1f, collapsed.scaleX, 1e-3f)
-        assertEquals(1f, collapsed.scaleY, 1e-3f)
-        assertEquals(0f, collapsed.translationX, 1e-3f)
-        assertEquals(2400f, collapsed.translationY, 1e-3f)
-        assertEquals(32f, collapsed.cornerRadiusDp, 1e-3f)
+        assertEquals(expectedStartScale, collapsed.scaleX, 1e-4f)
+        assertEquals(collapsed.scaleX, collapsed.scaleY, 1e-5f)
+        assertEquals(72f, collapsed.translationX, 1e-3f)
+        assertEquals(2244f, collapsed.translationY, 1e-3f)
+        assertEquals(28f, collapsed.cornerRadiusDp, 1e-3f)
 
         val mid = AppleSheetMotion.computeSharedContainerTransform(
             progress = 0.5f,
-            miniRect = mini,
-            fullWidthPx = 1080f,
-            fullHeightPx = 2400f,
+            miniRect = miniArt,
+            fullWidthPx = fullW,
+            fullHeightPx = fullH,
             reduceMotion = false,
         )
-        assertEquals(1f, mid.scaleX, 1e-3f)
-        assertEquals(1f, mid.scaleY, 1e-3f)
-        assertEquals(0f, mid.translationX, 1e-3f)
-        assertEquals(1200f, mid.translationY, 1e-3f)
+        val expectedMidScale = expectedStartScale + (1f - expectedStartScale) * 0.5f
+        assertEquals(expectedMidScale, mid.scaleX, 1e-4f)
+        assertEquals(mid.scaleX, mid.scaleY, 1e-5f)
+        assertEquals(36f, mid.translationX, 1e-3f)
+        assertEquals(1122f, mid.translationY, 1e-3f)
+        assertEquals(14f, mid.cornerRadiusDp, 1e-3f)
 
         val expanded = AppleSheetMotion.computeSharedContainerTransform(
             progress = 1f,
-            miniRect = mini,
-            fullWidthPx = 1080f,
-            fullHeightPx = 2400f,
+            miniRect = miniArt,
+            fullWidthPx = fullW,
+            fullHeightPx = fullH,
             reduceMotion = false,
         )
-        assertEquals(1f, expanded.scaleX, 1e-3f)
-        assertEquals(1f, expanded.scaleY, 1e-3f)
+        assertEquals(1f, expanded.scaleX, 1e-4f)
+        assertEquals(1f, expanded.scaleY, 1e-4f)
         assertEquals(0f, expanded.translationX, 1e-3f)
         assertEquals(0f, expanded.translationY, 1e-3f)
         assertEquals(0f, expanded.cornerRadiusDp, 1e-3f)
+
+        // Fallback when miniRect is Rect.Zero still animates 28dp -> 0dp without scaling
+        val noAnchor = AppleSheetMotion.computeSharedContainerTransform(
+            progress = 0f,
+            miniRect = Rect.Zero,
+            fullWidthPx = fullW,
+            fullHeightPx = fullH,
+            reduceMotion = false,
+        )
+        assertEquals(1f, noAnchor.scaleX, 1e-4f)
+        assertEquals(1f, noAnchor.scaleY, 1e-4f)
+        assertEquals(2400f, noAnchor.translationY, 1e-3f)
+        assertEquals(28f, noAnchor.cornerRadiusDp, 1e-3f)
+
+        // Reduce motion snaps flat immediately
+        val reduced = AppleSheetMotion.computeSharedContainerTransform(
+            progress = 0.25f,
+            miniRect = miniArt,
+            fullWidthPx = fullW,
+            fullHeightPx = fullH,
+            reduceMotion = true,
+        )
+        assertEquals(1f, reduced.scaleX, 1e-4f)
+        assertEquals(1f, reduced.scaleY, 1e-4f)
+        assertEquals(0f, reduced.translationX, 1e-3f)
+        assertEquals(0f, reduced.translationY, 1e-3f)
+        assertEquals(0f, reduced.cornerRadiusDp, 1e-3f)
     }
 
     @Test
