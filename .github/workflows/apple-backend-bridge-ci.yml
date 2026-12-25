@@ -84,9 +84,7 @@ jobs:
             adb wait-for-device
             adb shell wm size 1080x2400
             adb shell wm density 420
-            APK=$(ls benchmark_apk/*.apk | head -n 1)
-            echo "Installing $APK..."
-            adb install -r "$APK"
+            adb install -r "$(ls benchmark_apk/*.apk | head -n 1)"
             adb shell dumpsys gfxinfo com.cadence.music.m3e.beta reset >/dev/null 2>&1 || true
             adb shell am start -n com.cadence.music.m3e.beta/com.cadence.music.MainActivity
             sleep 5
