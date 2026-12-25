@@ -235,4 +235,45 @@ class AppleModeTransitionMotionTest {
             assertTrue("Expected zero double-exposure overlap at p=$p (out=$o, in=$i)", o == 0f || i == 0f)
         }
     }
+
+    @Test
+    fun lyricsDockAutoHideAndFadeFinishWithin4Seconds() {
+        val totalMs = AppleModeTransitionMotion.LYRICS_CONTROLS_AUTO_HIDE_MS +
+            AppleModeTransitionMotion.LYRICS_DOCK_FADE_DURATION_MS
+        assertTrue(
+            "Expected auto-hide + fade to finish before 4s CI capture, got ${totalMs}ms",
+            totalMs < 4_000L,
+        )
+    }
+
+    @Test
+    fun sequentialCrossfadeClampsOutOfRangeProgressAndKeepsGapClear() {
+        val (outNeg, inNeg) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(-0.5f)
+        assertEquals(1f, outNeg, 0.001f)
+        assertEquals(0f, inNeg, 0.001f)
+
+        val (outOver, inOver) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(1.5f)
+        assertEquals(0f, outOver, 0.001f)
+        assertEquals(1f, inOver, 0.001f)
+
+        val (outGapStart, inGapStart) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.38f)
+        assertEquals(0f, outGapStart, 0.001f)
+        assertEquals(0f, inGapStart, 0.001f)
+
+        val (outGapEnd, inGapEnd) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.42f)
+        assertEquals(0f, outGapEnd, 0.001f)
+        assertEquals(0f, inGapEnd, 0.001f)
+    }
+
+    @Test
+    fun fullBleedArtworkHeightNeverShrinksBelowCompactSize() {
+        val tiny = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+            progress = 0f,
+            fullWidthDp = 320f,
+            fullHeightDp = 80f,
+            compactX = 16f,
+            compactY = 20f,
+        )
+        assertEquals(AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP, tiny.heightDp, 0.01f)
+    }
 }

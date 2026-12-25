@@ -1,11 +1,11 @@
 package com.cadence.music.appleui
 
-import android.graphics.Bitmap
+import android.view.LayoutInflater
 import androidx.annotation.DrawableRes
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -15,17 +15,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
@@ -34,22 +37,20 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import android.view.LayoutInflater
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -58,23 +59,15 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
-import com.cadence.music.R
-import com.cadence.music.ui.components.AgslFluidNowPlayingBackdrop
-import com.cadence.music.ui.components.rememberPearArtworkPalette
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
-import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
-import coil3.request.SuccessResult
-import coil3.request.allowHardware
-import coil3.toBitmap
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlin.math.cos
-import kotlin.math.sin
+import coil3.request.transformations
+import com.cadence.music.R
+import com.cadence.music.ui.components.AgslFluidNowPlayingBackdrop
+import com.cadence.music.ui.components.ProgressiveArtTransformation
+import com.cadence.music.ui.components.TrimBlackBarsTransformation
+import com.cadence.music.ui.components.rememberPearArtworkPalette
+import com.cadence.music.ui.screens.CoverAspect
 
 object AppleBackdropUtils {
     fun parseHexColorOrNull(hex: String?): Int? {
@@ -87,11 +80,6 @@ object AppleBackdropUtils {
         }
     }
 
-    /**
-     * Clamps overly bright motion-poster background colors (e.g. #FFFFFF snow covers) down to a
-     * legibility-safe mid-dark tone (luminance <= 0.28) so white typography & controls stay crisp
-     * and the poster bottom feather matches the backdrop with zero horizontal seam.
-     */
     fun clampBackdropForWhiteText(argb: Int, maxLuminance: Float = 0.28f): Int {
         val a = (argb ushr 24) and 0xFF
         val r = ((argb ushr 16) and 0xFF) / 255f
@@ -112,10 +100,12 @@ object AppleBackdropUtils {
 }
 
 /**
- * Cover-sampled pre-blurred mesh backdrop:
- * - Samples track.artUrl off-thread via ArtworkMeshSampler (6x6 seam-flip + 3-pass box blur + CIE L* clamp)
- * - Overlays a one-time 64x64 anti-banding noise tile
- * - Uses pause-safe phase accumulation (zero jump when pausing/resuming playback)
+ * Cadence Beta Pear Fluid + Progressive Artwork Backdrop:
+ * - Ports FullBleedArtwork's full-bleed blurred AsyncImage layer (TrimBlackBarsTransformation +
+ *   ProgressiveArtTransformation(CoverAspect, blurFraction = 0.068f)) with lastBgPainter placeholder.
+ * - Layers AgslFluidNowPlayingBackdrop with distinct 3-lobe colors (top, bottom, accent) and active
+ *   motion on BOTH static and motion-poster tracks (no flat monochrome slab on isMotionHero).
+ * - Overlays a one-time 64x64 anti-banding noise tile and localized bottom contrast vignette.
  */
 @Composable
 fun PreBlurredTrackBackdrop(
@@ -124,14 +114,31 @@ fun PreBlurredTrackBackdrop(
     isPlaying: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val palette = rememberPearArtworkPalette(
         artUri = track.artUrl,
         paletteKey = track.id,
     )
+
+    val data: Any = track.artUrl?.takeIf { it.isNotBlank() } ?: track.artRes
+    val effectiveBackdropBlur = 0.068f
+    val backdropRequest = remember(data, effectiveBackdropBlur) {
+        ImageRequest.Builder(context)
+            .data(data)
+            .size(544)
+            .transformations(
+                TrimBlackBarsTransformation(),
+                ProgressiveArtTransformation(CoverAspect, blurFraction = effectiveBackdropBlur),
+            )
+            .build()
+    }
+    var lastBgPainter by remember { mutableStateOf<Painter?>(null) }
+
     val isMotionHero = !track.motionPosterUrl.isNullOrBlank()
     val motionBgColor = remember(track.motionBgColorHex, track.motionPosterUrl) {
         if (isMotionHero) {
-            AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)?.let { Color(it) }
+            AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)
+                ?.let { Color(AppleBackdropUtils.clampBackdropForWhiteText(it)) }
         } else {
             null
         }
@@ -144,16 +151,30 @@ fun PreBlurredTrackBackdrop(
     }
 
     Box(modifier = modifier.fillMaxSize().background(effectiveBottomColor)) {
+        if (!isMotionHero || motionBgColor == null) {
+            AsyncImage(
+                model = backdropRequest,
+                contentDescription = null,
+                placeholder = lastBgPainter,
+                error = lastBgPainter,
+                onSuccess = { lastBgPainter = it.painter },
+                contentScale = ContentScale.FillWidth,
+                alignment = Alignment.TopCenter,
+                filterQuality = FilterQuality.High,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         AgslFluidNowPlayingBackdrop(
-            topColor = if (isMotionHero) effectiveBottomColor else palette.top,
+            topColor = palette.top,
             bottomColor = effectiveBottomColor,
-            accentColor = if (isMotionHero) effectiveBottomColor else palette.tint,
+            accentColor = palette.tint,
             isPlaying = isPlaying,
-            animateMotion = backgroundMotionEnabled && !isMotionHero,
+            animateMotion = backgroundMotionEnabled,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = if (isMotionHero) 0.48f else if (backgroundMotionEnabled) 0.76f else 0.48f
+                    alpha = if (backgroundMotionEnabled) 0.76f else 0.48f
                 },
         )
 
@@ -178,9 +199,6 @@ fun PreBlurredTrackBackdrop(
     }
 }
 
-/**
- * Crisp high-res editorial cover art with Apple corner radius & subtle specular edge.
- */
 @Composable
 fun EditorialArtwork(
     track: AppleTrack,
@@ -215,12 +233,6 @@ fun EditorialArtwork(
     }
 }
 
-/**
- * Full-Bleed Motion Poster / Portrait Cover (Apple Music 1:1 top ~56% full-bleed):
- * Plays real Media3 looping video when [posterUrl] is present, unmounting the static placeholder
- * as soon as the first video frame renders (preventing double-thumbnail ghosting) and fading
- * seamlessly into the resolved backdrop color via a GPU gradient overlay.
- */
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun PortraitFullBleedPoster(
@@ -255,10 +267,6 @@ fun PortraitFullBleedPoster(
     val clampedFeather = featherAlpha.coerceIn(0f, 1f)
     val trimmedPosterUrl = posterUrl?.trim()?.takeIf { it.isNotEmpty() }
     val targetKey: Any = trimmedPosterUrl ?: posterRes ?: return
-    val fadeBaseColor = remember(motionBgColorHex) {
-        AppleBackdropUtils.parseHexColorOrNull(motionBgColorHex)
-            ?.let { Color(AppleBackdropUtils.clampBackdropForWhiteText(it)) }
-    }
 
     val sizedModifier = if (fillParentBounds) {
         modifier.fillMaxSize()
@@ -292,10 +300,11 @@ fun PortraitFullBleedPoster(
         when (targetKey) {
             is String -> {
                 val playerKey = AppleBackdropUtils.posterPlayerKey(trackId, targetKey)
-                var videoReady by remember(playerKey) { mutableStateOf(false) }
+                // F-14 fix: hold static placeholder until the 220ms video fade-in finishes (zero dark flash)
+                var videoFadeComplete by remember(playerKey) { mutableStateOf(false) }
 
                 Box(Modifier.fillMaxSize()) {
-                    if (AppleBackdropUtils.shouldShowFallbackPlaceholder(videoReady)) {
+                    if (AppleBackdropUtils.shouldShowFallbackPlaceholder(videoFadeComplete)) {
                         val placeholderUrl = fallbackArtUrl?.takeIf { it.isNotBlank() }
                         if (placeholderUrl != null) {
                             AsyncImage(
@@ -317,7 +326,7 @@ fun PortraitFullBleedPoster(
                         playerKey = playerKey,
                         url = targetKey,
                         isPlaying = isPlaying,
-                        onFirstFrameRendered = { videoReady = true },
+                        onFadeInFinished = { videoFadeComplete = true },
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -337,7 +346,6 @@ fun PortraitFullBleedPoster(
             }
         }
 
-        // Soft top scrim so white status-bar icons stay readable over bright/white covers
         if (clampedFeather > 0.01f) {
             Box(
                 modifier = Modifier
@@ -360,7 +368,7 @@ private fun AppleMotionPosterVideo(
     playerKey: String,
     url: String,
     isPlaying: Boolean,
-    onFirstFrameRendered: () -> Unit,
+    onFadeInFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -368,6 +376,9 @@ private fun AppleMotionPosterVideo(
     val videoAlphaState = animateFloatAsState(
         targetValue = if (videoReady) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
+        finishedListener = { finalAlpha ->
+            if (finalAlpha >= 0.99f) onFadeInFinished()
+        },
         label = "apple_motion_poster_alpha"
     )
 
@@ -386,7 +397,6 @@ private fun AppleMotionPosterVideo(
                 addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         videoReady = true
-                        onFirstFrameRendered()
                     }
                 })
                 prepare()
@@ -432,10 +442,6 @@ private fun AppleMotionPosterVideo(
     )
 }
 
-/**
- * Apple Music horizontal marquee that ONLY fades edges when text actually overflows,
- * preventing premature left-edge clipping on short or resting titles.
- */
 @Composable
 fun FadingMarqueeText(
     text: String,

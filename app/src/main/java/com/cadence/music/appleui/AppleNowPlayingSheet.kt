@@ -1,20 +1,13 @@
 package com.cadence.music.appleui
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -41,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -59,17 +53,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -84,6 +78,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -92,7 +87,6 @@ import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
@@ -100,7 +94,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -110,9 +103,10 @@ import kotlin.math.roundToInt
 /**
  * 1:1 Pixel 8a Now Playing overlay matching 1000145678.png:
  * - No volume bar, no top grabber pill
- * - Anchored shared-geometry morph from miniPillRect/miniArtRect -> full viewport & 308dp cover
- * - True 3:4 portrait full-bleed ONLY when track.posterRes != null (never stretches 1:1 art)
- * - Tight-bounds Apple transport glyphs, 48dp pointer-down scrubber, hoisted static compact header
+ * - GPU pill-to-fullscreen clipPath morph + flying artwork handoff (Agent 2)
+ * - Full-viewport Box with overlaid PinnedPlayerBottomDock + zero-relayout GPU artwork morph (Agent 3)
+ * - Hoisted scroll states & touch-isolated secondary crossfade (Agent 5)
+ * - P1/P2 polish: dead state removed, zero Composition-phase press delegates, consistent collapse damping (Agent 9)
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -170,6 +164,42 @@ fun AppleNowPlayingOverlay(
     var restingArtRect by remember { mutableStateOf(Rect.Zero) }
     var lyricsControlsVisible by remember { mutableStateOf(true) }
     var lyricsControlsInteractionTick by remember { mutableIntStateOf(0) }
+    var measuredDockHeightDp by remember { mutableStateOf(210.dp) }
+
+    // Agent 5 / F-18: Hoist LazyListStates and secondary crossfade ABOVE if (showSecondaryLayer)
+    // so scroll position and transition state survive Artwork <-> Lyrics/Queue round-trips.
+    val lyricsListState = rememberLazyListState()
+    val queueListState = rememberLazyListState()
+    var lastSecondaryMode by remember { mutableStateOf(PlayerMode.LYRICS) }
+    if (mode != PlayerMode.ARTWORK) {
+        lastSecondaryMode = mode
+    }
+    val lyricsSelected = lastSecondaryMode == PlayerMode.LYRICS
+    val secondarySwitchState = animateFloatAsState(
+        targetValue = if (lyricsSelected) 0f else 1f,
+        animationSpec = spring(dampingRatio = 1.0f, stiffness = 340f),
+        label = "secondary_mode_switch",
+    )
+    val secondarySwitchProgressProvider: () -> Float = {
+        if (reduceMotion) (if (lyricsSelected) 0f else 1f) else secondarySwitchState.value
+    }
+    val showLyricsLayer by remember(reduceMotion, lyricsSelected) {
+        derivedStateOf {
+            val (lyricsAlpha, _) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(
+                secondarySwitchProgressProvider()
+            )
+            lyricsAlpha > 0.01f
+        }
+    }
+    val showQueueLayer by remember(reduceMotion, lyricsSelected) {
+        derivedStateOf {
+            val (_, queueAlpha) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(
+                secondarySwitchProgressProvider()
+            )
+            queueAlpha > 0.01f
+        }
+    }
+
     LaunchedEffect(mode) {
         if (mode != PlayerMode.LYRICS) {
             lyricsControlsVisible = true
@@ -181,6 +211,7 @@ fun AppleNowPlayingOverlay(
             lyricsControlsVisible = false
         }
     }
+
     val targetLyricsDockVisibility = AppleModeTransitionMotion.resolveLyricsDockVisibility(
         isLyricsMode = mode == PlayerMode.LYRICS,
         lyricsControlsVisible = lyricsControlsVisible,
@@ -193,14 +224,16 @@ fun AppleNowPlayingOverlay(
         ),
         label = "lyrics_dock_visibility"
     )
-    val lyricsDockProgress = if (reduceMotion) targetLyricsDockVisibility else animatedLyricsDockState.value
+    val dockAlphaProvider: () -> Float = {
+        if (reduceMotion) targetLyricsDockVisibility else animatedLyricsDockState.value
+    }
+    val isDockInteractive by remember(mode, lyricsControlsVisible, reduceMotion, targetLyricsDockVisibility) {
+        derivedStateOf {
+            (mode != PlayerMode.LYRICS || lyricsControlsVisible) && dockAlphaProvider() >= 0.05f
+        }
+    }
 
     val hasPortraitPoster = (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) && fullBleedPosterEnabled
-    val posterModeAlphaState = animateFloatAsState(
-        targetValue = if (mode == PlayerMode.ARTWORK && hasPortraitPoster) 1f else 0f,
-        animationSpec = tween(durationMillis = AppleMotion.ModeFadeDurationMs, easing = FastOutSlowInEasing),
-        label = "poster_mode_alpha"
-    )
     val targetModeHeaderProgress = AppleModeTransitionMotion.resolveTargetProgress(mode)
     val animatedHeaderMorphState = animateFloatAsState(
         targetValue = targetModeHeaderProgress,
@@ -210,24 +243,26 @@ fun AppleNowPlayingOverlay(
         ),
         label = "header_morph"
     )
-    val modeHeaderProgress = AppleModeTransitionMotion.resolveProgress(
-        animatedProgress = animatedHeaderMorphState.value,
-        targetProgress = targetModeHeaderProgress,
-        reduceMotion = reduceMotion,
-        forcedProgress = forcedModeHeaderProgress,
-    )
+    val modeHeaderProgressProvider: () -> Float = {
+        AppleModeTransitionMotion.resolveProgress(
+            animatedProgress = animatedHeaderMorphState.value,
+            targetProgress = targetModeHeaderProgress,
+            reduceMotion = reduceMotion,
+            forcedProgress = forcedModeHeaderProgress,
+        )
+    }
     val artScaleState = animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.86f,
         animationSpec = AppleMotion.springSpec(0.94f, 0.28f),
         label = "art_play_scale"
     )
-    var lastSecondaryMode by remember { mutableStateOf(PlayerMode.LYRICS) }
-    if (mode != PlayerMode.ARTWORK) {
-        lastSecondaryMode = mode
-    }
     val showPosterLayer = hasPortraitPoster
-    val showArtworkLayer = modeHeaderProgress < 0.99f
-    val showSecondaryLayer = modeHeaderProgress > 0.01f
+    val showArtworkLayer by remember(reduceMotion, targetModeHeaderProgress, forcedModeHeaderProgress) {
+        derivedStateOf { modeHeaderProgressProvider() < 0.99f }
+    }
+    val showSecondaryLayer by remember(reduceMotion, targetModeHeaderProgress, forcedModeHeaderProgress) {
+        derivedStateOf { modeHeaderProgressProvider() > 0.01f }
+    }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
@@ -241,7 +276,25 @@ fun AppleNowPlayingOverlay(
 
         val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
         val hasMeasuredMiniArt = miniArtRect != Rect.Zero && miniArtRect.width > 10f && miniArtRect.height > 10f
-        val isFlyingArtActive = false
+        val anchorRect = if (hasMeasuredMini) miniPillRect else miniArtRect
+
+        // Agent 2: Flying artwork handoff active during pill <-> fullscreen morph (square hero art mode)
+        val isFlyingArtActive by remember(
+            hasMeasuredMiniArt,
+            hasPortraitPoster,
+            fullBleedPoster,
+            reduceMotion,
+        ) {
+            derivedStateOf {
+                AppleSheetMotion.shouldUseFlyingArtHandoff(
+                    progress = expansion.value,
+                    hasMeasuredMiniArt = hasMeasuredMiniArt,
+                    hasPortraitPoster = hasPortraitPoster,
+                    fullBleedPoster = fullBleedPoster,
+                    reduceMotion = reduceMotion,
+                )
+            }
+        }
 
         // NestedScrollConnection for scroll-top pull-to-dismiss + mid-pull upward reversal in Lyrics & Up Next
         val sheetDismissNestedScroll = remember(fullHeightPx) {
@@ -250,7 +303,6 @@ fun AppleNowPlayingOverlay(
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    // If sheet is already pulled partway down and user reverses upward, consume only remaining travel to 1f
                     if (available.y < 0f && source == NestedScrollSource.UserInput && expansion.value < 0.999f) {
                         val (nextProgress, consumedY) = AppleMotion.consumePreScrollToFull(
                             currentProgress = expansion.value,
@@ -268,7 +320,6 @@ fun AppleNowPlayingOverlay(
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    // Downward overscroll at list top (available.y > 0) pulls the sheet down 1:1
                     if (available.y > 0f && source == NestedScrollSource.UserInput) {
                         val deltaProgress = -available.y / fullHeightPx
                         scope.launch {
@@ -338,10 +389,17 @@ fun AppleNowPlayingOverlay(
                         }
                     },
                     onDragCancel = {
+                        val currentProgress = expansion.value
+                        val target = if (currentProgress >= 0.5f) 1f else 0f
+                        val damping = if (target == 0f) {
+                            AppleSheetMotion.collapseDampingFor(currentProgress, 0f)
+                        } else {
+                            androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+                        }
                         scope.launch {
                             expansion.animateTo(
-                                targetValue = if (expansion.value >= 0.5f) 1f else 0f,
-                                animationSpec = AppleMotion.SheetSpring
+                                targetValue = target,
+                                animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
                             )
                         }
                     }
@@ -351,28 +409,38 @@ fun AppleNowPlayingOverlay(
             Modifier
         }
 
-        val anchorRect = if (hasMeasuredMini) miniPillRect else miniArtRect
-
+        // Agent 2: GPU pill-to-fullscreen clipPath container (zero content scaling/squashing)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = expansion.value.coerceIn(0f, 1f)
-                    val t = AppleSheetMotion.computeSharedContainerTransform(
-                        progress = p,
-                        miniRect = anchorRect,
-                        fullWidthPx = fullWidthPx,
-                        fullHeightPx = fullHeightPx,
-                        reduceMotion = reduceMotion,
-                    )
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = t.scaleX
-                    scaleY = t.scaleY
-                    translationX = t.translationX
-                    translationY = t.translationY
-                    alpha = if (reduceMotion) p else (p * 6.0f).coerceIn(0f, 1f)
-                    shape = RoundedCornerShape(t.cornerRadiusDp.dp)
-                    clip = t.cornerRadiusDp > 0.5f
+                    alpha = AppleSheetMotion.computeContainerBackdropAlpha(expansion.value, reduceMotion)
+                }
+                .drawWithCache {
+                    val reusableClipPath = Path()
+                    onDrawWithContent {
+                        val clipRect = AppleSheetMotion.computeSharedContainerClipRect(
+                            progress = expansion.value,
+                            miniRect = anchorRect,
+                            fullWidthPx = size.width,
+                            fullHeightPx = size.height,
+                            reduceMotion = reduceMotion,
+                        )
+                        val cornerPx = clipRect.cornerRadiusDp.dp.toPx()
+                        reusableClipPath.reset()
+                        reusableClipPath.addRoundRect(
+                            RoundRect(
+                                left = clipRect.left,
+                                top = clipRect.top,
+                                right = clipRect.right,
+                                bottom = clipRect.bottom,
+                                cornerRadius = CornerRadius(cornerPx, cornerPx),
+                            )
+                        )
+                        clipPath(reusableClipPath) {
+                            this@onDrawWithContent.drawContent()
+                        }
+                    }
                 }
                 .then(dragModifier)
         ) {
@@ -388,9 +456,9 @@ fun AppleNowPlayingOverlay(
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = 24f
-                val compactY = statusBarTopDp + 16f
+                val compactY = statusBarTopDp + 14f
                 val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
-                    progress = modeHeaderProgress,
+                    progress = modeHeaderProgressProvider(),
                     fullWidthDp = fullWidthDp,
                     fullHeightDp = fullHeightDp,
                     compactX = compactX,
@@ -430,13 +498,12 @@ fun AppleNowPlayingOverlay(
                     )
                 }
             } else if (fullBleedPoster) {
-                // R4 Full-bleed feathered artwork bleeding behind status bar (top ~54%), morphing to 60dp compact slot
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = 24f
-                val compactY = statusBarTopDp + 16f
+                val compactY = statusBarTopDp + 14f
                 val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
-                    progress = modeHeaderProgress,
+                    progress = modeHeaderProgressProvider(),
                     fullWidthDp = fullWidthDp,
                     fullHeightDp = fullHeightDp,
                     compactX = compactX,
@@ -456,7 +523,7 @@ fun AppleNowPlayingOverlay(
                 EditorialArtwork(
                     track = track,
                     cornerRadius = fbFrame.cornerRadiusDp.dp,
-                    elevation = lerp(0.dp, 8.dp, modeHeaderProgress),
+                    elevation = androidx.compose.ui.unit.lerp(0.dp, 8.dp, modeHeaderProgressProvider()),
                     modifier = Modifier
                         .offset {
                             IntOffset(
@@ -482,49 +549,36 @@ fun AppleNowPlayingOverlay(
                 )
             }
 
-            // Main 1:1 Player Layout (no top grabber, no volume bar — matches 1000145678.png)
-            Column(
+            // Agent 3: Outer Box so Lyrics/Queue span full viewport underneath overlaid dock
+            // Agent 2: Expanded controls crossfade in smoothly over p = 0.22f..0.68f
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .graphicsLayer {
+                        alpha = AppleSheetMotion.computeExpandedControlsAlpha(expansion.value, reduceMotion)
+                    }
             ) {
-                // Dynamic upper content region with single shared-artwork Main <-> Lyrics <-> Up Next morph
                 BoxWithConstraints(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
+                    modifier = Modifier.fillMaxSize()
                 ) {
                     val upperWidthDp = maxWidth
                     val upperHeightDp = maxHeight
                     val gutterArtSize = (upperWidthDp - 48.dp).coerceAtLeast(240.dp)
                     val adaptiveArtSize = minOf(gutterArtSize, (viewportHeightDp - 340.dp).coerceAtLeast(240.dp))
                     val titleBandReserveDp = 88.dp
-                    val heroArtAreaHeightDp = (upperHeightDp - titleBandReserveDp).coerceAtLeast(adaptiveArtSize)
-                    val heroX = ((upperWidthDp - adaptiveArtSize) / 2f).value.coerceAtLeast(0f)
-                    val heroY = ((heroArtAreaHeightDp - adaptiveArtSize) / 2f).value.coerceAtLeast(0f)
-                    val compactX = 24f
-                    val compactY = 16f
-                    val artworkFrame = AppleModeTransitionMotion.computeArtworkFrame(
-                        progress = modeHeaderProgress,
-                        heroX = heroX,
-                        heroY = heroY,
-                        compactX = compactX,
-                        compactY = compactY,
-                    )
-                    // Respect adaptive smaller viewports when near hero mode (p=0f -> adaptiveArtSize, p=1f -> 60dp)
-                    val resolvedArtSizeDp = lerp(
-                        adaptiveArtSize,
-                        AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp,
-                        modeHeaderProgress,
-                    )
-                    val mainBodyAlpha = AppleModeTransitionMotion.computeMainBodyAlpha(modeHeaderProgress)
-                    val compactHeaderAlpha = AppleModeTransitionMotion.computeCompactHeaderContentAlpha(modeHeaderProgress)
-                    val secondaryBodyAlpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(modeHeaderProgress)
-                    val secondaryBodyOffsetYDp = AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(
-                        progress = modeHeaderProgress,
-                        reduceMotion = reduceMotion,
-                    )
+                    val heroArtAreaHeightDp = (upperHeightDp - measuredDockHeightDp - titleBandReserveDp)
+                        .coerceAtLeast(adaptiveArtSize)
+
+                    val heroXPx = with(density) { ((upperWidthDp - adaptiveArtSize) / 2f).coerceAtLeast(0.dp).toPx() }
+                    val heroYPx = with(density) { ((heroArtAreaHeightDp - adaptiveArtSize) / 2f).coerceAtLeast(0.dp).toPx() }
+                    val heroSizePx = with(density) { adaptiveArtSize.toPx() }.coerceAtLeast(1f)
+                    val compactSizePx = with(density) { AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp.toPx() }
+                    // Matches CompactPlayerTopHeader: start = 24dp, top = 6dp (outer) + 8dp (Row) = 14dp
+                    val compactXPx = with(density) { 24.dp.toPx() }
+                    val compactYPx = with(density) { 14.dp.toPx() }
+                    val compactScale = (compactSizePx / heroSizePx).coerceIn(0.05f, 1f)
 
                     if (showArtworkLayer) {
                         Column(
@@ -545,8 +599,8 @@ fun AppleNowPlayingOverlay(
                                             .onGloballyPositioned { coords ->
                                                 val b = coords.boundsInRoot()
                                                 if (b.width > 10f && expansion.value > 0.99f) {
-                                                    if (kotlin.math.abs(b.top - restingArtRect.top) > 2f ||
-                                                        kotlin.math.abs(b.width - restingArtRect.width) > 2f
+                                                    if (abs(b.top - restingArtRect.top) > 2f ||
+                                                        abs(b.width - restingArtRect.width) > 2f
                                                     ) {
                                                         restingArtRect = b
                                                     }
@@ -558,14 +612,16 @@ fun AppleNowPlayingOverlay(
                                 Spacer(Modifier.weight(1f))
                             }
 
-                            // Title / Artist / Star / More row (32dp gutters + horizontal swipe-to-skip)
+                            // Title / Artist / Star / More row (32dp left / 24dp+6dp visual right gutter + swipe-to-skip)
                             val titleHaptic = LocalHapticFeedback.current
                             val swipeSkipThresholdPx = with(density) { AppleSheetMotion.SWIPE_SKIP_THRESHOLD_DP.dp.toPx() }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer {
-                                        alpha = mainBodyAlpha
+                                        alpha = AppleModeTransitionMotion.computeMainBodyAlpha(
+                                            modeHeaderProgressProvider()
+                                        )
                                     }
                                     .pointerInput(track.id) {
                                         var totalDragX = 0f
@@ -600,7 +656,11 @@ fun AppleNowPlayingOverlay(
                                             }
                                         )
                                     }
-                                    .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = AppleRuler.TitleToScrubberGap),
+                                    .padding(
+                                        start = AppleRuler.PlayerGutter,
+                                        end = 24.dp,
+                                        bottom = measuredDockHeightDp + AppleRuler.TitleToScrubberGap
+                                    ),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -654,89 +714,97 @@ fun AppleNowPlayingOverlay(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = 74.dp)
+                                .padding(top = 82.dp) // Full CompactPlayerTopHeader height: 6 + 8 + 60 + 8 dp
                                 .graphicsLayer {
-                                    alpha = secondaryBodyAlpha
-                                    translationY = secondaryBodyOffsetYDp.dp.toPx()
+                                    val p = modeHeaderProgressProvider()
+                                    alpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(p)
+                                    translationY = AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(
+                                        progress = p,
+                                        reduceMotion = reduceMotion,
+                                    ).dp.toPx()
                                 }
                         ) {
-                            val lyricsSelected = lastSecondaryMode == PlayerMode.LYRICS
-                            val secondarySwitchState = animateFloatAsState(
-                                targetValue = if (lyricsSelected) 0f else 1f,
-                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 340f),
-                                label = "secondary_mode_switch",
-                            )
-                            val switchProgress = if (reduceMotion) (if (lyricsSelected) 0f else 1f) else secondarySwitchState.value
-                            val (lyricsAlpha, queueAlpha) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(switchProgress)
-
-                            // Keep BOTH LazyColumns mounted so switching Lyrics <-> Up Next preserves scroll state & thumbnails
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        alpha = lyricsAlpha
-                                        translationY = if (reduceMotion) 0f else (1f - lyricsAlpha) * 10.dp.toPx()
-                                    }
-                            ) {
-                                AppleLyricsBody(
-                                    track = track,
-                                    currentTimeSec = progressFraction * track.durationSec,
-                                    positionMsProvider = positionMsProvider,
-                                    dockVisible = lyricsControlsVisible || mode != PlayerMode.LYRICS,
-                                    isPlaying = isPlaying,
-                                    reduceMotion = reduceMotion,
-                                    vocalLevel = vocalLevel,
-                                    onVocalLevelChange = onVocalLevelChange,
-                                    onSeekToSec = { sec ->
-                                        onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
-                                    },
-                                    onSeekToMs = { ms ->
-                                        val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L)
-                                        if (durMs > 0L) {
-                                            onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f))
-                                        }
-                                    },
-                                    onCanvasTap = {
-                                        lyricsControlsVisible = !lyricsControlsVisible
-                                        lyricsControlsInteractionTick++
-                                    },
-                                    onUserScroll = {
-                                        lyricsControlsVisible = true
-                                        lyricsControlsInteractionTick++
-                                    },
+                            // Agent 5: Touch-isolated sequential crossfade; mount each body only while alpha > 0.01f
+                            if (showLyricsLayer) {
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .then(
-                                            if (lyricsSelected) Modifier.nestedScroll(sheetDismissNestedScroll) else Modifier
-                                        )
-                                )
+                                        .graphicsLayer {
+                                            val (lyricsAlpha, _) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(
+                                                secondarySwitchProgressProvider()
+                                            )
+                                            alpha = lyricsAlpha
+                                            translationY = if (reduceMotion) 0f else (1f - lyricsAlpha) * 10.dp.toPx()
+                                        }
+                                ) {
+                                    AppleLyricsBody(
+                                        track = track,
+                                        currentTimeSec = progressFraction * track.durationSec,
+                                        positionMsProvider = positionMsProvider,
+                                        listState = lyricsListState,
+                                        dockVisible = lyricsControlsVisible || mode != PlayerMode.LYRICS,
+                                        isPlaying = isPlaying,
+                                        reduceMotion = reduceMotion,
+                                        vocalLevel = vocalLevel,
+                                        onVocalLevelChange = onVocalLevelChange,
+                                        onSeekToSec = { sec ->
+                                            onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
+                                        },
+                                        onSeekToMs = { ms ->
+                                            val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L)
+                                            if (durMs > 0L) {
+                                                onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f))
+                                            }
+                                        },
+                                        onCanvasTap = {
+                                            lyricsControlsVisible = !lyricsControlsVisible
+                                            lyricsControlsInteractionTick++
+                                        },
+                                        onUserScroll = {
+                                            lyricsControlsVisible = true
+                                            lyricsControlsInteractionTick++
+                                        },
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (lyricsSelected) Modifier.nestedScroll(sheetDismissNestedScroll) else Modifier
+                                            )
+                                    )
+                                }
                             }
 
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        alpha = queueAlpha
-                                        translationY = if (reduceMotion) 0f else (1f - queueAlpha) * 10.dp.toPx()
-                                    }
-                            ) {
-                                AppleQueueBody(
-                                    currentTrack = track,
-                                    queue = queue,
-                                    shuffleEnabled = shuffleEnabled,
-                                    repeatMode = repeatMode,
-                                    autoplayEnabled = autoplayEnabled,
-                                    onToggleShuffle = onToggleShuffle,
-                                    onCycleRepeat = onCycleRepeat,
-                                    onToggleAutoplay = onToggleAutoplay,
-                                    onClearHistory = {},
-                                    onSelectTrack = onSelectTrack,
+                            if (showQueueLayer) {
+                                Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .then(
-                                            if (!lyricsSelected) Modifier.nestedScroll(sheetDismissNestedScroll) else Modifier
-                                        )
-                                )
+                                        .graphicsLayer {
+                                            val (_, queueAlpha) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(
+                                                secondarySwitchProgressProvider()
+                                            )
+                                            alpha = queueAlpha
+                                            translationY = if (reduceMotion) 0f else (1f - queueAlpha) * 10.dp.toPx()
+                                        }
+                                ) {
+                                    AppleQueueBody(
+                                        currentTrack = track,
+                                        queue = queue,
+                                        shuffleEnabled = shuffleEnabled,
+                                        repeatMode = repeatMode,
+                                        autoplayEnabled = autoplayEnabled,
+                                        listState = queueListState,
+                                        dockVisible = true,
+                                        onToggleShuffle = onToggleShuffle,
+                                        onCycleRepeat = onCycleRepeat,
+                                        onToggleAutoplay = onToggleAutoplay,
+                                        onClearHistory = {},
+                                        onSelectTrack = onSelectTrack,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (!lyricsSelected) Modifier.nestedScroll(sheetDismissNestedScroll) else Modifier
+                                            )
+                                    )
+                                }
                             }
                         }
 
@@ -759,31 +827,43 @@ fun AppleNowPlayingOverlay(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 6.dp)
                                 .graphicsLayer {
-                                    alpha = compactHeaderAlpha
+                                    alpha = AppleModeTransitionMotion.computeCompactHeaderContentAlpha(
+                                        modeHeaderProgressProvider()
+                                    )
                                 }
                         )
                     }
 
-                    // ONE single shared EditorialArtwork across Main (308dp) <-> Lyrics/Up Next (48dp) — zero duplicate art
+                    // ONE single shared EditorialArtwork — fixed layout size + GPU-only morph (zero relayouts)
                     if (!hasPortraitPoster && !fullBleedPoster) {
-                        val heroPlayScale = 1f + (artScaleState.value - 1f) * (1f - modeHeaderProgress)
                         EditorialArtwork(
                             track = track,
-                            cornerRadius = artworkFrame.cornerRadiusDp.dp,
-                            elevation = lerp(24.dp, 8.dp, modeHeaderProgress),
+                            cornerRadius = 0.dp, // Live scale-compensated rounding handled inside graphicsLayer
+                            elevation = 0.dp,
                             modifier = Modifier
                                 .align(Alignment.TopStart)
-                                .offset {
-                                    IntOffset(
-                                        x = artworkFrame.offsetXDp.dp.roundToPx(),
-                                        y = artworkFrame.offsetYDp.dp.roundToPx(),
-                                    )
-                                }
-                                .size(resolvedArtSizeDp)
+                                .size(adaptiveArtSize)
                                 .graphicsLayer {
+                                    val p = modeHeaderProgressProvider()
+                                    val morphScale = 1f + (compactScale - 1f) * p
+                                    val playScale = 1f + (artScaleState.value - 1f) * (1f - p)
+                                    val finalScale = (morphScale * playScale).coerceAtLeast(0.05f)
+                                    val baseX = heroXPx + (compactXPx - heroXPx) * p
+                                    val baseY = heroYPx + (compactYPx - heroYPx) * p
+                                    // Center pause-shrink only in hero mode; compact slot stays flush at (24dp, 14dp)
+                                    val pauseInsetPx = (heroSizePx * (1f - playScale) * 0.5f) * (1f - p)
+                                    val targetCornerDp = AppleModeTransitionMotion.interpolateArtworkCornerRadiusDp(p)
+                                    val targetElevationDp = 24f + (8f - 24f) * p
+
+                                    transformOrigin = TransformOrigin(0f, 0f)
+                                    scaleX = finalScale
+                                    scaleY = finalScale
+                                    translationX = baseX + pauseInsetPx
+                                    translationY = baseY + pauseInsetPx
                                     alpha = if (isFlyingArtActive) 0f else 1f
-                                    scaleX = heroPlayScale
-                                    scaleY = heroPlayScale
+                                    shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
+                                    clip = true
+                                    shadowElevation = (targetElevationDp / finalScale).dp.toPx()
                                 }
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
@@ -796,20 +876,33 @@ fun AppleNowPlayingOverlay(
                     }
                 }
 
-                // PINNED BOTTOM DOCK — Exact 1:1 1000145678.png geometry (no volume bar)
+                // OVERLAID PINNED BOTTOM DOCK — GPU alpha + slide, zero touch interception when hidden
                 PinnedPlayerBottomDock(
                     track = track,
                     isPlaying = isPlaying,
                     progressFraction = progressFraction,
                     mode = mode,
+                    interactive = isDockInteractive,
                     onTogglePlay = onTogglePlay,
+                    onHoldPlay = onHoldPlay,
                     onSkipPrev = onSkipPrev,
                     onSkipNext = onSkipNext,
                     onSeekFraction = onSeekFraction,
                     onModeChange = onModeChange,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = lyricsDockProgress
-                    }
+                    onOpenSources = onOpenSources,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .onGloballyPositioned { coords ->
+                            val hDp = with(density) { coords.size.height.toDp() }
+                            if (hDp > 0.dp && abs(hDp.value - measuredDockHeightDp.value) > 1f) {
+                                measuredDockHeightDp = hDp
+                            }
+                        }
+                        .graphicsLayer {
+                            val dockAlpha = dockAlphaProvider()
+                            alpha = dockAlpha
+                            translationY = if (reduceMotion) 0f else (1f - dockAlpha) * 24.dp.toPx()
+                        }
                 )
             }
         }
@@ -945,6 +1038,7 @@ fun PinnedPlayerBottomDock(
     onSeekFraction: (Float) -> Unit,
     onModeChange: (PlayerMode) -> Unit,
     onOpenSources: () -> Unit = {},
+    interactive: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -953,12 +1047,13 @@ fun PinnedPlayerBottomDock(
             .padding(horizontal = AppleRuler.PlayerGutter)
             .padding(bottom = AppleRuler.DockBottomPadding)
     ) {
-        // 1. Liquid Pill Scrubber (4dp clean resting pill -> 10dp swell on pointer-down inside 48dp touch hitbox)
+        // 1. Liquid Pill Scrubber (4dp clean resting pill -> 10dp swell on pointer-down inside 44dp touch hitbox)
         LiquidPillSlider(
             value = progressFraction,
             onValueChange = onSeekFraction,
             idleHeight = 4.dp,
-            activeHeight = 10.dp
+            activeHeight = 10.dp,
+            enabled = interactive
         )
 
         // Timestamp + centered Lossless/Dolby Atmos pill + remaining time
@@ -985,7 +1080,9 @@ fun PinnedPlayerBottomDock(
                         .height(AppleRuler.LosslessHeight)
                         .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
                         .background(ApplePalette.LosslessPillBg)
-                        .clickable { onOpenSources() }
+                        .then(
+                            if (interactive) Modifier.clickable { onOpenSources() } else Modifier
+                        )
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1015,7 +1112,7 @@ fun PinnedPlayerBottomDock(
 
         Spacer(Modifier.height(AppleRuler.DockTransportToModesGap))
 
-        // 2. True-Ink Transport Controls (45dp Rewind, 39dp Play/Pause, 45dp Forward)
+        // 2. True-Ink Transport Controls (44dp Rewind, 44dp Play/Pause, 44dp Forward)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1026,6 +1123,7 @@ fun PinnedPlayerBottomDock(
                 contentDescription = "Previous",
                 glyphWidth = AppleRuler.TransportSkipWidth,
                 glyphHeight = AppleRuler.TransportSkipHeight,
+                enabled = interactive,
                 onClick = onSkipPrev
             )
             TransportGlyphButton(
@@ -1033,6 +1131,7 @@ fun PinnedPlayerBottomDock(
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 glyphWidth = AppleRuler.TransportPlaySize,
                 glyphHeight = AppleRuler.TransportPlaySize,
+                enabled = interactive,
                 onClick = onTogglePlay
             )
             TransportGlyphButton(
@@ -1040,6 +1139,7 @@ fun PinnedPlayerBottomDock(
                 contentDescription = "Next",
                 glyphWidth = AppleRuler.TransportSkipWidth,
                 glyphHeight = AppleRuler.TransportSkipHeight,
+                enabled = interactive,
                 onClick = onSkipNext
             )
         }
@@ -1056,6 +1156,7 @@ fun PinnedPlayerBottomDock(
                 icon = AppleVectorIcons.LyricsBubble,
                 contentDescription = "Lyrics",
                 active = mode == PlayerMode.LYRICS,
+                enabled = interactive,
                 onClick = {
                     onModeChange(if (mode == PlayerMode.LYRICS) PlayerMode.ARTWORK else PlayerMode.LYRICS)
                 }
@@ -1064,12 +1165,14 @@ fun PinnedPlayerBottomDock(
                 icon = Icons.Rounded.Cast,
                 contentDescription = "AirPlay & Cast",
                 active = false,
+                enabled = interactive,
                 onClick = {}
             )
             PlayerModeToggleButton(
                 icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
                 contentDescription = "Up Next",
                 active = mode == PlayerMode.QUEUE,
+                enabled = interactive,
                 onClick = {
                     onModeChange(if (mode == PlayerMode.QUEUE) PlayerMode.ARTWORK else PlayerMode.QUEUE)
                 }
@@ -1079,7 +1182,7 @@ fun PinnedPlayerBottomDock(
 }
 
 /**
- * 48dp invisible hitbox scrubber that swells IMMEDIATELY on pointer-down (awaitFirstDown)
+ * 44dp invisible hitbox scrubber that swells IMMEDIATELY on pointer-down (awaitFirstDown)
  * and tracks 1:1 horizontally without waiting for drag slop.
  */
 @Composable
@@ -1088,47 +1191,53 @@ fun LiquidPillSlider(
     onValueChange: (Float) -> Unit,
     idleHeight: androidx.compose.ui.unit.Dp,
     activeHeight: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
     val targetScaleY = (activeHeight.value / idleHeight.value.coerceAtLeast(1f)).coerceAtLeast(1f)
     val swellScaleYState = animateFloatAsState(
-        targetValue = if (dragging) targetScaleY else 1f,
+        targetValue = if (dragging && enabled) targetScaleY else 1f,
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
         label = "slider_scale_y"
     )
     val displayedValue = dragFraction ?: value
+    val pointerModifier = if (enabled) {
+        Modifier.pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                dragging = true
+                val width = size.width.toFloat().coerceAtLeast(1f)
+                var latest = (down.position.x / width).coerceIn(0f, 1f)
+                dragFraction = latest
+                down.consume()
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id }
+                    if (change == null || !change.pressed) {
+                        dragging = false
+                        val commit = latest
+                        dragFraction = null
+                        onValueChange(commit)
+                        break
+                    }
+                    if (change.positionChange() != Offset.Zero) {
+                        latest = (change.position.x / width).coerceIn(0f, 1f)
+                        dragFraction = latest
+                        change.consume()
+                    }
+                }
+            }
+        }
+    } else {
+        Modifier
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(AppleRuler.ScrubberTouchHeight)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    dragging = true
-                    val width = size.width.toFloat().coerceAtLeast(1f)
-                    var latest = (down.position.x / width).coerceIn(0f, 1f)
-                    dragFraction = latest
-                    down.consume()
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null || !change.pressed) {
-                            dragging = false
-                            val commit = latest
-                            dragFraction = null
-                            onValueChange(commit)
-                            break
-                        }
-                        if (change.positionChange() != Offset.Zero) {
-                            latest = (change.position.x / width).coerceIn(0f, 1f)
-                            dragFraction = latest
-                            change.consume()
-                        }
-                    }
-                }
-            },
+            .then(pointerModifier),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
@@ -1156,12 +1265,13 @@ private fun TransportGlyphButton(
     contentDescription: String,
     glyphWidth: androidx.compose.ui.unit.Dp,
     glyphHeight: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.84f else 1f,
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.84f else 1f,
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
         label = "transport_press"
     )
@@ -1169,12 +1279,19 @@ private fun TransportGlyphButton(
         modifier = Modifier
             .size(AppleRuler.TransportTouchTarget)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val sc = scaleState.value
+                scaleX = sc
+                scaleY = sc
             }
             .clip(CircleShape)
-            .background(if (pressed) ApplePalette.TransportPressFill else Color.Transparent)
-            .clickable(interactionSource = interaction, indication = null) { onClick() },
+            .background(if (pressed && enabled) ApplePalette.TransportPressFill else Color.Transparent)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(interactionSource = interaction, indication = null) { onClick() }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
@@ -1192,12 +1309,13 @@ private fun PlayerModeToggleButton(
     contentDescription: String,
     active: Boolean,
     reduceMotion: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScaleState = animateFloatAsState(
-        targetValue = if (pressed && !reduceMotion) 0.94f else 1f,
+        targetValue = if (pressed && enabled && !reduceMotion) 0.94f else 1f,
         animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
         label = "mode_toggle_press_scale",
     )
@@ -1214,10 +1332,16 @@ private fun PlayerModeToggleButton(
     Box(
         modifier = Modifier
             .size(AppleRuler.ModeTouchTarget)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null
-            ) { onClick() },
+            .then(
+                if (enabled) {
+                    Modifier.clickable(
+                        interactionSource = interactionSource,
+                        indication = null
+                    ) { onClick() }
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(

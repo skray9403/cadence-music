@@ -3,6 +3,9 @@ package com.cadence.music.appleui
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -46,8 +49,9 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,29 +64,34 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 /**
  * Root adaptive Apple Music Compose shell:
  * - Compact Phone (< 600dp):
  *   - Per-tab BrowseRoute backstack (TabRoot -> AlbumDetail / ArtistDetail) with spring(1.0f, 0.35s) push/pop
  *     and 1:1 left-edge swipe-back
- *   - Accumulated directional scroll collapse feeding the 2-row <-> 1-row 3-pill morphing bottom chrome
+ *   - Browse tree and bottom chrome remain permanently composed so scroll state & mini bounds never drop
+ *   - GPU-only receding browse scale + rounded corners, dim scrim, and draw/pointer-phase touch gate
  *   - Anchored shared-geometry Now Playing overlay with pixel-space momentum projection
  * - Foldable Duo / iPad / Mac: existing responsive shell preserved cleanly
  */
@@ -92,8 +101,20 @@ fun AppleMusicFluidRoot(
     bridgeActions: AppleBridgeActions? = null,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
+
+    // Ensure dark-surface system bar icons remain light even when device uses Android Light Mode (F-04)
+    if (!view.isInEditMode) {
+        SideEffect {
+            val window = view.context.findActivity()?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = false
+                isAppearanceLightNavigationBars = false
+            }
+        }
+    }
 
     val fallbackTracks = remember { AppleCatalog.tracks }
     var currentIndex by remember { mutableIntStateOf(0) }
@@ -148,7 +169,7 @@ fun AppleMusicFluidRoot(
     var fullBleedPosterOverride by remember { mutableStateOf<Boolean?>(null) }
     val fullBleedActive = fullBleedPosterOverride ?: (currentTrack.posterRes != null || !currentTrack.motionPosterUrl.isNullOrBlank())
 
-    // Anchored shared-geometry bounds reported by AppleMorphingBottomChrome
+    // Anchored shared-geometry bounds reported by AppleMorphingBottomChrome (always unscaled root coords)
     var miniPillRect by remember { mutableStateOf(Rect.Zero) }
     var miniArtRect by remember { mutableStateOf(Rect.Zero) }
 
@@ -317,12 +338,30 @@ fun AppleMusicFluidRoot(
 
         when (layoutClass) {
             LayoutClass.COMPACT_PHONE -> {
-                val isSheetFullyExpanded by remember {
-                    derivedStateOf { expansion.value >= 0.99f }
-                }
-                if (!isSheetFullyExpanded) {
+                // Keep BrowseRouteHost and AppleMorphingBottomChrome permanently composed:
+                // - Preserves LazyListState scroll positions across Now Playing open/close
+                // - Eliminates first-frame drag-down inflation jank
+                // - Keeps miniPillRect / miniArtRect continuously measured in unscaled root coordinates
+                Box(
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    // Layer 1: Receding Browse surface (GPU-only layer reads; zero Composition-phase reads)
                     Box(
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val p = expansion.value.coerceIn(0f, 1f)
+                                val recedingScale = AppleSheetMotion.computeRecedingBrowseScale(p, reduceMotion)
+                                val cornerRadiusDp = AppleSheetMotion.computeRecedingBrowseRadiusDp(p, reduceMotion)
+                                scaleX = recedingScale
+                                scaleY = recedingScale
+                                shape = if (cornerRadiusDp > 0.01f) {
+                                    RoundedCornerShape(cornerRadiusDp.dp)
+                                } else {
+                                    RectangleShape
+                                }
+                                clip = cornerRadiusDp > 0.01f
+                            }
                     ) {
                         BrowseRouteHost(
                             routeStack = activeStack,
@@ -345,89 +384,107 @@ fun AppleMusicFluidRoot(
                             isSearching = bridgeState?.isSearching ?: false,
                             onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
                         )
-
-                        AppleMorphingBottomChrome(
-                            selectedTab = selectedTab,
-                            isSearchActive = isSearchActive,
-                            onSelectTab = { tab ->
-                                if (selectedTab == tab && !isSearchActive && activeStack.size > 1) {
-                                    // Tapping the active tab pops back to its root (native iOS behavior)
-                                    tabStacks[tab] = listOf(BrowseRoute.TabRoot)
-                                }
-                                isSearchActive = false
-                                selectedTab = tab
-                                scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
-                            },
-                            onSearchClick = {
-                                isSearchActive = !isSearchActive
-                                scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
-                            },
-                            currentTrack = currentTrack,
-                            isPlaying = isPlaying,
-                            expansionProvider = { expansion.value },
-                            reduceMotion = reduceMotion,
-                            onTogglePlay = ::togglePlay,
-                            onSkipNext = ::skipNext,
-                            onSkipPrev = ::skipPrev,
-                            onExpandPlayer = {
-                                scope.launch {
-                                    expansion.animateTo(1f, AppleMotion.SheetSpring)
-                                }
-                            },
-                            onMiniPlayerDragStart = {
-                                scope.launch { expansion.stop() }
-                            },
-                            onMiniPlayerDragDelta = { dragY ->
-                                scope.launch {
-                                    val next = AppleMotion.applySheetOvershootRubberband(
-                                        expansion.value - dragY / fullHeightPx
-                                    )
-                                    expansion.snapTo(next)
-                                }
-                            },
-                            onMiniPlayerDragEnd = { velY ->
-                                val target = AppleMotion.resolveSnapTargetPx(
-                                    currentProgress = expansion.value,
-                                    velocityPxPerSec = velY,
-                                    fullTravelPx = fullHeightPx
-                                )
-                                val damping = if (target == 0f) {
-                                    AppleSheetMotion.collapseDampingFor(expansion.value, velY)
-                                } else {
-                                    androidx.compose.animation.core.Spring.DampingRatioNoBouncy
-                                }
-                                scope.launch {
-                                    expansion.animateTo(
-                                        targetValue = target,
-                                        animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
-                                        initialVelocity = -velY / fullHeightPx
-                                    )
-                                }
-                            },
-                            onMiniPillBoundsChanged = { miniPillRect = it },
-                            onMiniArtBoundsChanged = { miniArtRect = it },
-                            isCollapsed = scrollCollapseState.isCollapsed,
-                            onRestoreTabs = {
-                                scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
-                            },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-
-                        // Sheet Lift receding browse dim scrim (0% -> 40% black, GPU-only zero recomposition)
-                        if (!reduceMotion) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        val p = expansion.value.coerceIn(0f, 1f)
-                                        alpha = 0.40f * p
-                                    }
-                                    .background(Color.Black)
-                            )
-                        }
                     }
+
+                    // Layer 2: Unscaled root-coordinate bottom chrome so boundsInRoot() is never skewed by receding scale
+                    AppleMorphingBottomChrome(
+                        selectedTab = selectedTab,
+                        isSearchActive = isSearchActive,
+                        onSelectTab = { tab ->
+                            if (selectedTab == tab && !isSearchActive && activeStack.size > 1) {
+                                // Tapping the active tab pops back to its root (native iOS behavior)
+                                tabStacks[tab] = listOf(BrowseRoute.TabRoot)
+                            }
+                            isSearchActive = false
+                            selectedTab = tab
+                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                        },
+                        onSearchClick = {
+                            isSearchActive = !isSearchActive
+                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                        },
+                        currentTrack = currentTrack,
+                        isPlaying = isPlaying,
+                        expansionProvider = { expansion.value },
+                        reduceMotion = reduceMotion,
+                        onTogglePlay = ::togglePlay,
+                        onSkipNext = ::skipNext,
+                        onSkipPrev = ::skipPrev,
+                        onExpandPlayer = {
+                            scope.launch {
+                                expansion.animateTo(1f, AppleMotion.SheetSpring)
+                            }
+                        },
+                        onMiniPlayerDragStart = {
+                            scope.launch { expansion.stop() }
+                        },
+                        onMiniPlayerDragDelta = { dragY ->
+                            scope.launch {
+                                val next = AppleMotion.applySheetOvershootRubberband(
+                                    expansion.value - dragY / fullHeightPx
+                                )
+                                expansion.snapTo(next)
+                            }
+                        },
+                        onMiniPlayerDragEnd = { velY ->
+                            val target = AppleMotion.resolveSnapTargetPx(
+                                currentProgress = expansion.value,
+                                velocityPxPerSec = velY,
+                                fullTravelPx = fullHeightPx
+                            )
+                            val damping = if (target == 0f) {
+                                AppleSheetMotion.collapseDampingFor(expansion.value, velY)
+                            } else {
+                                androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+                            }
+                            scope.launch {
+                                expansion.animateTo(
+                                    targetValue = target,
+                                    animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                    initialVelocity = -velY / fullHeightPx
+                                )
+                            }
+                        },
+                        onMiniPillBoundsChanged = { miniPillRect = it },
+                        onMiniArtBoundsChanged = { miniArtRect = it },
+                        isCollapsed = scrollCollapseState.isCollapsed,
+                        onRestoreTabs = {
+                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+
+                    // Layer 3: Receding browse dim scrim (0% -> 40% black, GPU-only zero recomposition)
+                    if (!reduceMotion) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val p = expansion.value.coerceIn(0f, 1f)
+                                    alpha = 0.40f * p
+                                }
+                                .background(Color.Black)
+                        )
+                    }
+
+                    // Layer 3b: Pointer-phase touch gate (active regardless of reduceMotion, zero recomposition)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Main)
+                                        if (expansion.value > 0.05f) {
+                                            event.changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                            }
+                    )
                 }
 
+                // Layer 4: Shared-geometry Now Playing overlay
                 AppleNowPlayingOverlay(
                     expansion = expansion,
                     reduceMotion = reduceMotion,
@@ -464,8 +521,6 @@ fun AppleMusicFluidRoot(
                     onOpenArtist = ::openArtistFromNowPlaying,
                     onOpenSources = { if (bridgeActions != null) showSourcesSheet = true }
                 )
-
-
 
                 if (showSourcesSheet && bridgeState != null && bridgeActions != null) {
                     AppleSourcesAndQualitySheet(
@@ -777,6 +832,9 @@ private fun BrowseRouteHost(
     val activeRoute = routeStack.lastOrNull() ?: BrowseRoute.TabRoot
     val previousRoute = if (routeStack.size > 1) routeStack[routeStack.size - 2] else null
     val canSwipeBack = !isSearchActive && routeStack.size > 1
+    val isSwipingBack by remember(canSwipeBack, previousRoute) {
+        derivedStateOf { canSwipeBack && previousRoute != null && swipeOffsetX.value > 0.5f }
+    }
 
     // Reset lingering swipe offset & swipe-pop flag when navigation settles
     LaunchedEffect(routeStack.size, activeRoute, selectedTab, isSearchActive) {
@@ -785,13 +843,13 @@ private fun BrowseRouteHost(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Underlying route revealed during interactive left-edge swipe-back
-        if (canSwipeBack && previousRoute != null && swipeOffsetX.value > 0.5f) {
-            val revealFraction = (swipeOffsetX.value / fullWidthPx).coerceIn(0f, 1f)
+        // Underlying route revealed during interactive left-edge swipe-back (zero Composition-phase reads)
+        if (isSwipingBack && previousRoute != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
+                        val revealFraction = (swipeOffsetX.value / fullWidthPx).coerceIn(0f, 1f)
                         translationX = -fullWidthPx * 0.28f * (1f - revealFraction)
                     }
             ) {
@@ -817,7 +875,13 @@ private fun BrowseRouteHost(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(ApplePalette.PushBackDim.copy(alpha = 0.5f * (1f - revealFraction)))
+                        .drawBehind {
+                            val revealFraction = (swipeOffsetX.value / fullWidthPx).coerceIn(0f, 1f)
+                            drawRect(
+                                color = ApplePalette.PushBackDim,
+                                alpha = 0.5f * (1f - revealFraction)
+                            )
+                        }
                 )
             }
         }
@@ -916,11 +980,9 @@ private fun BrowseRouteHost(
                     .pointerInput(routeStack.size, fullWidthPx) {
                         val tracker = VelocityTracker()
                         detectHorizontalDragGestures(
-                            onDragStart = { startOffset ->
-                                if (startOffset.x <= edgeWidthPx) {
-                                    tracker.resetTracking()
-                                    scope.launch { swipeOffsetX.stop() }
-                                }
+                            onDragStart = {
+                                tracker.resetTracking()
+                                scope.launch { swipeOffsetX.stop() }
                             },
                             onHorizontalDrag = { change, dragAmount ->
                                 change.consume()
@@ -1037,4 +1099,10 @@ private fun RenderRoute(
             )
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -2,10 +2,6 @@ package com.cadence.music.appleui
 
 /**
  * Pure-Kotlin motion math for the R3 shared-artwork Main <-> Lyrics <-> Up Next mode transition.
- *
- * Progress convention:
- * - 0f = Main hero artwork mode (PlayerMode.ARTWORK)
- * - 1f = Compact header mode (PlayerMode.LYRICS / PlayerMode.QUEUE)
  */
 object AppleModeTransitionMotion {
     const val HERO_ARTWORK_SIZE_DP: Float = 308f
@@ -20,6 +16,10 @@ object AppleModeTransitionMotion {
 
     const val SPRING_STIFFNESS: Float = 260f
     const val SPRING_DAMPING_RATIO: Float = 0.92f
+
+    const val SECONDARY_CROSSFADE_OUT_END: Float = 0.38f
+    const val SECONDARY_CROSSFADE_IN_START: Float = 0.42f
+    const val SECONDARY_LAYER_MOUNT_THRESHOLD: Float = 0.01f
 
     data class ModeArtworkFrame(
         val sizeDp: Float,
@@ -79,36 +79,21 @@ object AppleModeTransitionMotion {
         )
     }
 
-    /**
-     * Fades out Main hero metadata (title/artist/actions below hero art) over p = 0f..0.42f
-     * so it clears completely before incoming Lyrics/Queue content or compact header text appears.
-     */
     fun computeMainBodyAlpha(progress: Float): Float {
         val p = progress.coerceIn(0f, 1f)
         return (1f - (p / MAIN_BODY_FADE_END)).coerceIn(0f, 1f)
     }
 
-    /**
-     * Fades in compact header text and action circles over p = 0.50f..1.0f
-     * so inline title/artist/star/more never collide with the shrinking artwork.
-     */
     fun computeCompactHeaderContentAlpha(progress: Float): Float {
         val p = progress.coerceIn(0f, 1f)
         return ((p - COMPACT_HEADER_FADE_START) / (1f - COMPACT_HEADER_FADE_START)).coerceIn(0f, 1f)
     }
 
-    /**
-     * Fades in Lyrics or Up Next body content over p = 0.40f..1.0f.
-     */
     fun computeSecondaryBodyAlpha(progress: Float): Float {
         val p = progress.coerceIn(0f, 1f)
         return ((p - SECONDARY_BODY_FADE_START) / (1f - SECONDARY_BODY_FADE_START)).coerceIn(0f, 1f)
     }
 
-    /**
-     * Subtle vertical slide from 16dp to 0dp as the secondary body settles in over p = 0.40f..1.0f.
-     * Suppressed to 0dp when [reduceMotion] is true.
-     */
     fun computeSecondaryBodyOffsetYDp(progress: Float, reduceMotion: Boolean): Float {
         if (reduceMotion) return 0f
         val reveal = computeSecondaryBodyAlpha(progress)
@@ -127,10 +112,6 @@ object AppleModeTransitionMotion {
         val featherAlpha: Float,
     )
 
-    /**
-     * Interpolates edge-to-edge full-bleed poster artwork (top ~54% height, 0dp radius,
-     * featherAlpha = 1f) smoothly into the compact 48dp (8dp radius) header slot.
-     */
     fun computeFullBleedArtworkFrame(
         progress: Float,
         fullWidthDp: Float,
@@ -150,15 +131,10 @@ object AppleModeTransitionMotion {
         )
     }
 
-    /**
-     * Pure-Kotlin vertical feathering mask alpha:
-     * 100% opaque from 0f..0.60f, smooth eased fade to 0f by 1.0f.
-     */
     fun computeFullBleedFeatherStopAlpha(fractionY: Float): Float {
         val y = fractionY.coerceIn(0f, 1f)
         if (y <= FULL_BLEED_FEATHER_START) return 1f
         val t = ((y - FULL_BLEED_FEATHER_START) / (1f - FULL_BLEED_FEATHER_START)).coerceIn(0f, 1f)
-        // Smoothstep ease-out to 0
         val smooth = t * t * (3f - 2f * t)
         return (1f - smooth).coerceIn(0f, 1f)
     }
@@ -166,29 +142,21 @@ object AppleModeTransitionMotion {
     const val LYRICS_CONTROLS_AUTO_HIDE_MS: Long = 3_000L
     const val LYRICS_DOCK_FADE_DURATION_MS: Int = 450
 
-    /**
-     * Staggered non-overlapping sequential crossfade for Lyrics <-> Queue:
-     * outgoing view fades 1f -> 0f over progress [0.0f..0.38f],
-     * incoming view fades 0f -> 1f over progress [0.42f..1.0f].
-     */
     fun computeSequentialCrossfadeAlphas(transitionProgress: Float): Pair<Float, Float> {
         val p = transitionProgress.coerceIn(0f, 1f)
-        val outgoing = (1f - (p / 0.38f)).coerceIn(0f, 1f)
-        val incoming = ((p - 0.42f) / 0.58f).coerceIn(0f, 1f)
+        val outgoing = (1f - (p / SECONDARY_CROSSFADE_OUT_END)).coerceIn(0f, 1f)
+        val incoming = ((p - SECONDARY_CROSSFADE_IN_START) / (1f - SECONDARY_CROSSFADE_IN_START)).coerceIn(0f, 1f)
         return outgoing to incoming
     }
 
-    /**
-     * Target visibility (1f = visible, 0f = hidden) for the bottom scrubber/transport dock.
-     */
+    fun isSecondaryLayerMounted(alpha: Float): Boolean =
+        alpha > SECONDARY_LAYER_MOUNT_THRESHOLD
+
     fun resolveLyricsDockVisibility(
         isLyricsMode: Boolean,
         lyricsControlsVisible: Boolean,
     ): Float = if (!isLyricsMode || lyricsControlsVisible) 1f else 0f
 
-    /**
-     * True when the 3-second idle auto-hide timer should run for the Lyrics transport dock.
-     */
     fun shouldAutoHideLyricsControls(
         mode: PlayerMode,
         isPlaying: Boolean,

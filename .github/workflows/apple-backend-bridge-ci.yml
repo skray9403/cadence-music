@@ -35,7 +35,9 @@ jobs:
             --stacktrace
       - name: Record Apple UI Roborazzi Screenshots
         run: |
-          gradle :app:recordRoborazziDebug             --tests "com.cadence.music.visual.AppleNowPlayingVisualTest"             --stacktrace
+          gradle :app:recordRoborazziDebug \
+            --tests "com.cadence.music.visual.AppleNowPlayingVisualTest" \
+            --stacktrace
       - name: Upload Apple UI Screenshots
         uses: actions/upload-artifact@v4
         with:
@@ -79,48 +81,188 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
           script: |
-            set -e
-            mkdir -p emulator_captures
+            set -euo pipefail
+            PKG="com.cadence.music.m3e.beta"
+            ACT="${PKG}/com.cadence.music.MainActivity"
+            OUT="emulator_captures"
+            mkdir -p "$OUT"
+
             adb wait-for-device
-            adb shell wm size 1080x2400
-            adb shell wm density 420
-            adb install -r "$(ls benchmark_apk/*.apk | head -n 1)"
-            adb shell dumpsys gfxinfo com.cadence.music.m3e.beta reset >/dev/null 2>&1 || true
-            adb shell am start -n com.cadence.music.m3e.beta/com.cadence.music.MainActivity
+            for i in $(seq 1 60); do
+              if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then
+                break
+              fi
+              sleep 2
+            done
+
+            read -r W H < <(python3 - <<'PY'
+            import re, subprocess
+            out = subprocess.check_output(["adb", "shell", "wm", "size"], text=True)
+            matches = re.findall(r"(\d+)x(\d+)", out)
+            if not matches:
+                raise SystemExit(f"Could not parse wm size from: {out!r}")
+            w, h = matches[-1]
+            print(w, h)
+            PY
+            )
+            echo "Active emulator resolution: ${W}x${H}"
+
+            pct_x() { python3 -c "print(int(round($W * $1)))"; }
+            pct_y() { python3 -c "print(int(round($H * $1)))"; }
+
+            assert_foreground() {
+              local label="$1"
+              local resumed
+              resumed="$(adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | head -n 5 || true)"
+              echo "[$label] Foreground check: $resumed"
+              if ! echo "$resumed" | grep -q "$PKG"; then
+                echo "ERROR: [$label] $PKG is not in foreground!" >&2
+                exit 1
+              fi
+            }
+
+            dump_ui() {
+              adb shell uiautomator dump /sdcard/window_dump.xml >/dev/null 2>&1 || true
+              adb pull /sdcard/window_dump.xml "$OUT/window_dump.xml" >/dev/null 2>&1 || true
+            }
+
+            find_node_center() {
+              local mode="$1"
+              local needle="$2"
+              local y_min="${3:-0}"
+              local y_max="${4:-$H}"
+              python3 - "$OUT/window_dump.xml" "$mode" "$needle" "$y_min" "$y_max" <<'PY'
+            import re, sys, xml.etree.ElementTree as ET
+            path, mode, needle, y_min, y_max = sys.argv[1], sys.argv[2], sys.argv[3].lower(), int(sys.argv[4]), int(sys.argv[5])
+            try:
+                root = ET.parse(path).getroot()
+            except Exception:
+                sys.exit(1)
+            for node in root.iter("node"):
+                desc = (node.attrib.get("content-desc") or "").lower()
+                text = (node.attrib.get("text") or "").lower()
+                rid  = (node.attrib.get("resource-id") or "").lower()
+                bounds = node.attrib.get("bounds") or ""
+                m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+                if not m:
+                    continue
+                x1, y1, x2, y2 = map(int, m.groups())
+                cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+                if not (y_min <= cy <= y_max):
+                    continue
+                matched = (
+                    (mode == "desc" and desc == needle) or
+                    (mode == "desc_contains" and needle in desc) or
+                    (mode == "id_contains" and needle in rid) or
+                    (mode == "text_contains" and needle in text)
+                )
+                if matched:
+                    print(cx, cy)
+                    sys.exit(0)
+            sys.exit(1)
+            PY
+            }
+
+            tap_node_or_pct() {
+              local label="$1" mode="$2" needle="$3" fx="$4" fy="$5"
+              local ymin="${6:-0}" ymax="${7:-$H}"
+              dump_ui
+              local coords=""
+              if coords="$(find_node_center "$mode" "$needle" "$ymin" "$ymax")"; then
+                echo "[$label] Matched ($mode='$needle') -> tap $coords"
+                # shellcheck disable=SC2086
+                adb shell input tap $coords
+              else
+                local tx ty
+                tx="$(pct_x "$fx")"
+                ty="$(pct_y "$fy")"
+                echo "[$label] Selector ($mode='$needle') not found; fallback proportional tap $tx $ty (${fx}W, ${fy}H)"
+                adb shell input tap "$tx" "$ty"
+              fi
+            }
+
+            capture_screen() {
+              local filename="$1"
+              assert_foreground "$filename"
+              adb exec-out screencap -p > "$OUT/$filename"
+            }
+
+            APK="$(ls benchmark_apk/*.apk | head -n 1)"
+            adb install -r "$APK"
+            adb shell am start -W -n "$ACT"
             sleep 5
+
             # 01 Home
-            adb exec-out screencap -p > emulator_captures/01_home.png
-            # 02 Search (bottom-right circular search pill)
-            adb shell input tap 955 2245
+            capture_screen "01_home.png"
+
+            # 02 Search
+            tap_node_or_pct "search" "desc" "Search" 0.88 0.93 "$(pct_y 0.75)" "$H"
             sleep 2
-            adb exec-out screencap -p > emulator_captures/02_search.png
-            # Back to Home
-            adb shell input keyevent 4
+            capture_screen "02_search.png"
+
+            dump_ui
+            if coords="$(find_node_center "desc" "Close search")"; then
+              # shellcheck disable=SC2086
+              adb shell input tap $coords
+            else
+              adb shell input keyevent 4
+            fi
             sleep 2
-            # 03 Expand MiniPlayer -> Now Playing
-            adb shell input tap 480 2070
+            assert_foreground "after_search_close"
+
+            # 03 Now Playing (Artwork mode)
+            dump_ui
+            if coords="$(find_node_center "id_contains" "mini_player" "$(pct_y 0.70)" "$H")"; then
+              # shellcheck disable=SC2086
+              adb shell input tap $coords
+            elif coords="$(find_node_center "desc_contains" "cover art" "$(pct_y 0.70)" "$H")"; then
+              # shellcheck disable=SC2086
+              adb shell input tap $coords
+            else
+              adb shell input tap "$(pct_x 0.44)" "$(pct_y 0.86)"
+            fi
             sleep 2
-            adb exec-out screencap -p > emulator_captures/03_now_playing.png
-            # 04 Lyrics (bottom-left mode icon)
-            adb shell input tap 235 2245
-            sleep 2
-            adb exec-out screencap -p > emulator_captures/04_lyrics.png
-            # 05 Queue (bottom-right mode icon)
-            adb shell input tap 845 2245
-            sleep 2
-            adb exec-out screencap -p > emulator_captures/05_queue.png
-            # 06 Back to Artwork then collapse to Home
-            adb shell input tap 145 220
-            sleep 1
-            adb shell input keyevent 4
-            sleep 2
-            adb exec-out screencap -p > emulator_captures/06_back_home.png
-            adb shell dumpsys gfxinfo com.cadence.music.m3e.beta > emulator_captures/gfxinfo.txt || true
-            ls -lh emulator_captures/
+            capture_screen "03_now_playing_artwork.png"
+
+            adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
+
+            dump_ui
+            if coords="$(find_node_center "desc" "Play" "$(pct_y 0.55)" "$H")"; then
+              echo "[play] Starting playback for lyrics auto-hide test -> tap $coords"
+              # shellcheck disable=SC2086
+              adb shell input tap $coords
+              sleep 1
+            fi
+
+            # 04 Now Playing (Lyrics mode — Dock Visible)
+            tap_node_or_pct "lyrics_mode" "desc" "Lyrics" 0.22 0.93 "$(pct_y 0.75)" "$H"
+            sleep 0.6
+            capture_screen "04_now_playing_lyrics_dock_visible.png"
+
+            # 05 Now Playing (Lyrics mode — Dock Auto-Hidden after 4s)
+            sleep 4
+            capture_screen "05_now_playing_lyrics_dock_hidden.png"
+
+            # Wake dock back up before switching to Queue
+            adb shell input tap "$(pct_x 0.50)" "$(pct_y 0.88)"
+            sleep 0.5
+
+            # 06 Now Playing (Queue / Up Next mode)
+            tap_node_or_pct "queue_mode" "desc" "Up Next" 0.78 0.93 "$(pct_y 0.75)" "$H"
+            sleep 1.5
+            capture_screen "06_now_playing_queue.png"
+
+            adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.70)" "$(pct_x 0.50)" "$(pct_y 0.30)" 350
+            sleep 0.8
+            adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.30)" "$(pct_x 0.50)" "$(pct_y 0.70)" 350
+            sleep 0.8
+
+            adb shell dumpsys gfxinfo "$PKG" framestats > "$OUT/gfxinfo_framestats.txt" || true
+            rm -f "$OUT/window_dump.xml"
+            ls -lh "$OUT/"
       - name: Upload Emulator Real Screenshots & gfxinfo
         uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cadence-emulator-real-screenshots
           path: emulator_captures/
-

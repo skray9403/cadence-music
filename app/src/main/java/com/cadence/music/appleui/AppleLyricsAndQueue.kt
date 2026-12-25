@@ -83,6 +83,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
@@ -212,10 +219,15 @@ fun PlayerActionCircle(
     }
 }
 
+
 /**
  * 1:1 Lyrics screen matching 1000145671.png & vid3 #5-#9:
- * 32sp Bold word-by-word glow, tap-to-seek highlight pill, vertical alpha edge masks,
- * and right-edge floating Sing vocal slider pill.
+ * - Externally hoistable [listState] so callers (AppleNowPlayingSheet) can unmount the inactive
+ *   Lyrics layer without losing scroll position.
+ * - Zero 120Hz Composition-phase reads: activeLineIndex is isolated inside derivedStateOf and
+ *   live positionMsProvider ticks are read strictly inside ActiveKaraokeLyricLine's frame clock.
+ * - Smoothly animated contentPadding and vertical alpha edge masks for the full-height overlay dock.
+ * - Right-edge floating Sing vocal slider pill restoring vocalLevel control.
  */
 @Composable
 fun AppleLyricsBody(
@@ -232,21 +244,67 @@ fun AppleLyricsBody(
     positionMsProvider: (() -> Long)? = null,
     dockVisible: Boolean = true,
     currentTimeMs: Long? = null,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
     var tappedIndex by remember { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
     var userScrollCooldownActive by remember { mutableStateOf(false) }
 
-    val polledTimeMs = currentTimeMs ?: positionMsProvider?.invoke() ?: (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
-    val activeLineIndex = remember(track.id, track.lyrics, polledTimeMs, isPlaying) {
-        LyricsClock.resolveActiveLineIndex(
-            lineStartTimesMs = track.lyrics.map { it.startMs },
-            polledTimeMs = polledTimeMs,
-            isPlaying = isPlaying,
-        )
+    val latestCurrentTimeMs by rememberUpdatedState(currentTimeMs)
+    val latestPositionMsProvider by rememberUpdatedState(positionMsProvider)
+    val latestCurrentTimeSec by rememberUpdatedState(currentTimeSec)
+    val latestIsPlaying by rememberUpdatedState(isPlaying)
+
+    val lineStartTimesMs = remember(track.id, track.lyrics) {
+        track.lyrics.map { it.startMs }
     }
+
+    // Isolate live playback position reads inside derivedStateOf so AppleLyricsBody
+    // only recomposes when the active line index actually changes.
+    val activeLineIndex by remember(track.id, lineStartTimesMs) {
+        derivedStateOf {
+            val timeMs = latestCurrentTimeMs
+                ?: latestPositionMsProvider?.invoke()
+                ?: (latestCurrentTimeSec * 1000f).toLong().coerceAtLeast(0L)
+            LyricsClock.resolveActiveLineIndex(
+                lineStartTimesMs = lineStartTimesMs,
+                polledTimeMs = timeMs,
+                isPlaying = latestIsPlaying,
+            )
+        }
+    }
+
+    // Lambda passed into the active karaoke line so live ticks never invalidate parent composition.
+    val resolveLivePositionMs = remember {
+        {
+            latestCurrentTimeMs
+                ?: latestPositionMsProvider?.invoke()
+                ?: (latestCurrentTimeSec * 1000f).toLong().coerceAtLeast(0L)
+        }
+    }
+
+    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val targetBottomPadding = if (dockVisible) 220.dp else 64.dp + navBottomInset
+    val bottomPadding by animateDpAsState(
+        targetValue = targetBottomPadding,
+        animationSpec = if (reduceMotion) {
+            spring(dampingRatio = 1.0f, stiffness = 10_000f)
+        } else {
+            AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f)
+        },
+        label = "lyrics_bottom_padding",
+    )
+
+    val bottomFadeStartState = animateFloatAsState(
+        targetValue = if (dockVisible) 0.70f else 0.90f,
+        animationSpec = if (reduceMotion) {
+            spring(dampingRatio = 1.0f, stiffness = 10_000f)
+        } else {
+            AppleMotion.springSpec(dampingRatio = 1.0f, responseSec = 0.30f)
+        },
+        label = "lyrics_bottom_fade_start",
+    )
 
     // Pause auto-scroll during manual drag and for 3.5s after scrolling ends.
     LaunchedEffect(listState.isScrollInProgress) {
@@ -259,7 +317,7 @@ fun AppleLyricsBody(
         }
     }
 
-    LaunchedEffect(activeLineIndex, reduceMotion, userScrollCooldownActive) {
+    LaunchedEffect(track.id, activeLineIndex, reduceMotion, userScrollCooldownActive) {
         if (track.lyrics.isNotEmpty() && activeLineIndex >= 0 && !userScrollCooldownActive) {
             val targetIdx = activeLineIndex
             val viewportHeight = listState.layoutInfo.viewportSize.height
@@ -270,7 +328,7 @@ fun AppleLyricsBody(
                 if (abs(delta) > 4f) {
                     listState.animateScrollBy(
                         value = delta,
-                        animationSpec = androidx.compose.animation.core.spring(
+                        animationSpec = spring(
                             dampingRatio = 1.0f,
                             stiffness = 220f,
                         ),
@@ -310,23 +368,21 @@ fun AppleLyricsBody(
                 start = AppleRuler.PlayerGutter,
                 end = if (singExpanded) 68.dp else AppleRuler.PlayerGutter,
                 top = 56.dp,
-                bottom = if (dockVisible) 220.dp else 48.dp
+                bottom = bottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(26.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithCache {
+                .drawWithContent {
+                    drawContent()
                     val fadeBrush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
                         0.08f to Color.Black,
-                        (if (dockVisible) 0.70f else 0.90f) to Color.Black,
+                        bottomFadeStartState.value.coerceIn(0.10f, 0.98f) to Color.Black,
                         1.0f to Color.Transparent,
                     )
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
-                    }
+                    drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
                 }
         ) {
             if (track.lyrics.isEmpty()) {
@@ -348,7 +404,8 @@ fun AppleLyricsBody(
                 val isActive = activeLineIndex >= 0 && index == activeLineIndex
                 val isPast = activeLineIndex >= 0 && index < activeLineIndex
                 val distance = if (activeLineIndex >= 0) abs(index - activeLineIndex) else index + 1
-                val nextStartMs = track.lyrics.getOrNull(index + 1)?.startMs ?: (line.endMs.coerceAtLeast(line.startMs + 4500L))
+                val nextStartMs = track.lyrics.getOrNull(index + 1)?.startMs
+                    ?: line.endMs.coerceAtLeast(line.startMs + 4500L)
                 val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
                 val scale by animateFloatAsState(
@@ -394,6 +451,8 @@ fun AppleLyricsBody(
                             indication = null
                         ) {
                             tappedIndex = index
+                            // Clear manual scroll cooldown so the tapped line recenters promptly
+                            userScrollCooldownActive = false
                             if (onSeekToMs != null) {
                                 onSeekToMs(line.startMs)
                             } else {
@@ -414,7 +473,7 @@ fun AppleLyricsBody(
                             ActiveKaraokeLyricLine(
                                 line = line,
                                 lineEndMs = effectiveEndMs,
-                                polledTimeMs = polledTimeMs,
+                                resolvePositionMs = resolveLivePositionMs,
                                 isPlaying = isPlaying,
                                 reduceMotion = reduceMotion,
                             )
@@ -442,14 +501,267 @@ fun AppleLyricsBody(
                 }
             }
         }
+
+        // Right-edge floating Apple Music Sing vocal slider pill
+        val singBottomClearance by animateDpAsState(
+            targetValue = if (dockVisible) 228.dp else 72.dp + navBottomInset,
+            animationSpec = if (reduceMotion) {
+                spring(dampingRatio = 1.0f, stiffness = 10_000f)
+            } else {
+                AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f)
+            },
+            label = "sing_pill_clearance",
+        )
+        SingVocalSliderPill(
+            expanded = singExpanded,
+            vocalLevel = vocalLevel,
+            onToggleExpanded = { singExpanded = !singExpanded },
+            onVocalLevelChange = onVocalLevelChange,
+            reduceMotion = reduceMotion,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = singBottomClearance),
+        )
     }
 }
 
 /**
- * 1:1 Up Next / Queue screen matching 1000145670.png:
- * 3 equal-width 38dp capsule pills (Shuffle, Repeat, Autoplay), History / Clear row,
- * Continue Playing subtitle, 48dp artwork rows on 60dp pitch with drag handles.
+ * Right-edge floating Apple Music Sing vocal volume pill.
+ * Collapsed: 42dp circle mic toggle. Expanded: 42x180dp vertical drag slider.
  */
+@Composable
+private fun SingVocalSliderPill(
+    expanded: Boolean,
+    vocalLevel: Float,
+    onToggleExpanded: () -> Unit,
+    onVocalLevelChange: (Float) -> Unit,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val safeLevel = vocalLevel.coerceIn(0f, 1f)
+    val latestLevel by rememberUpdatedState(safeLevel)
+    val latestOnChange by rememberUpdatedState(onVocalLevelChange)
+
+    val pillHeight by animateDpAsState(
+        targetValue = if (expanded) 180.dp else AppleRuler.SingPillWidth,
+        animationSpec = if (reduceMotion) {
+            spring(dampingRatio = 1.0f, stiffness = 10_000f)
+        } else {
+            AppleMotion.springSpec<Dp>(dampingRatio = 0.90f, responseSec = 0.30f)
+        },
+        label = "sing_pill_height",
+    )
+    val activeBg by animateColorAsState(
+        targetValue = if (expanded) ApplePalette.SingPillActiveBg else ApplePalette.SingPillSurface,
+        label = "sing_pill_bg",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (expanded) ApplePalette.SingPillActiveInk else ApplePalette.VibrancyPrimary,
+        label = "sing_pill_ink",
+    )
+
+    Box(
+        modifier = modifier
+            .width(AppleRuler.SingPillWidth)
+            .height(pillHeight)
+            .clip(CircleShape)
+            .background(activeBg)
+            .border(1.dp, ApplePalette.SingPillBorder, CircleShape)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onToggleExpanded,
+            )
+            .then(
+                if (expanded) {
+                    Modifier.pointerInput(Unit) {
+                        detectVerticalDragGestures { change, dragAmount ->
+                            change.consume()
+                            val trackPx = (size.height - 56.dp.toPx()).coerceAtLeast(1f)
+                            val next = (latestLevel - dragAmount / trackPx).coerceIn(0f, 1f)
+                            latestOnChange(next)
+                        }
+                    }
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        if (expanded) {
+            Box(
+                modifier = Modifier
+                    .padding(bottom = 44.dp, top = 14.dp)
+                    .width(6.dp)
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(ApplePalette.SingPillActiveInk.copy(alpha = 0.22f)),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight(safeLevel)
+                        .clip(CircleShape)
+                        .background(ApplePalette.SingPillActiveInk)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(AppleRuler.SingPillWidth)
+                .align(Alignment.BottomCenter),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (safeLevel <= 0.02f) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                contentDescription = if (expanded) "Collapse vocal slider" else "Apple Music Sing vocal control",
+                tint = iconTint,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+/**
+ * R2 Apple Music smooth continuous word-to-word karaoke sweep:
+ * - Scopes the 60/120Hz withFrameNanos clock inside the active line only (zero parent LazyColumn churn)
+ * - Reads live position via [resolvePositionMs] strictly inside the frame loop
+ * - Groups contiguous syllable tokens into whole-word clusters inside a FlowRow (never splits words mid-glyph)
+ * - Delegates per-word lift & feathered gradient sweep to [KaraokeWordCluster]
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveKaraokeLyricLine(
+    line: AppleLyricLine,
+    lineEndMs: Long,
+    resolvePositionMs: () -> Long,
+    isPlaying: Boolean,
+    reduceMotion: Boolean,
+) {
+    val latestResolvePositionMs by rememberUpdatedState(resolvePositionMs)
+    var displayedTimeMs by remember(line.startMs, line.words) {
+        val initial = resolvePositionMs().coerceAtLeast(0L)
+        mutableLongStateOf(if (!isPlaying && initial <= 0L) 0L else initial)
+    }
+
+    LaunchedEffect(line.startMs, isPlaying) {
+        if (!isPlaying) {
+            displayedTimeMs = latestResolvePositionMs().coerceAtLeast(0L)
+            return@LaunchedEffect
+        }
+        var lastFrameNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                val deltaMs = if (lastFrameNanos == 0L) 16L else (frameNanos - lastFrameNanos) / 1_000_000L
+                lastFrameNanos = frameNanos
+                val polledMs = latestResolvePositionMs().coerceAtLeast(0L)
+                displayedTimeMs = LyricsClock.stepPositionMs(
+                    displayedMs = displayedTimeMs,
+                    polledMs = polledMs,
+                    frameDeltaMs = deltaMs,
+                    isPlaying = true,
+                )
+            }
+        }
+    }
+
+    val clusters = remember(line.words, line.wordTimings, line.startMs, lineEndMs) {
+        LyricsClock.groupIntoWordClustersWithTimings(
+            words = line.words,
+            wordTimings = line.wordTimings,
+            lineStartMs = line.startMs,
+            lineEndMs = lineEndMs,
+        )
+    }
+
+    val baseStyle = remember {
+        TextStyle(
+            fontSize = AppleRuler.LyricFontSize,
+            lineHeight = AppleRuler.LyricLineHeight,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.56).sp,
+            color = Color.White,
+        )
+    }
+
+    val displayedTimeMsProvider = remember { { displayedTimeMs } }
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        clusters.forEach { cluster ->
+            KaraokeWordCluster(
+                cluster = cluster,
+                displayedTimeMsProvider = displayedTimeMsProvider,
+                baseStyle = baseStyle,
+                reduceMotion = reduceMotion,
+            )
+        }
+    }
+}
+
+/**
+ * Individual word cluster for [ActiveKaraokeLyricLine].
+ * Reads [displayedTimeMsProvider] exclusively inside Layout/Draw phases (graphicsLayer & drawWithContent)
+ * so 120Hz karaoke sweeps never recompose the FlowRow or Text nodes.
+ */
+@Composable
+private fun KaraokeWordCluster(
+    cluster: LyricsClock.WordClusterTiming,
+    displayedTimeMsProvider: () -> Long,
+    baseStyle: TextStyle,
+    reduceMotion: Boolean,
+) {
+    val activeWhite = Color.White
+    val upcomingWhite = Color.White.copy(alpha = 0.38f)
+
+    Text(
+        text = cluster.text,
+        style = baseStyle,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier
+            .graphicsLayer {
+                val progress = LyricsClock.computeClusterWordProgress(displayedTimeMsProvider(), cluster)
+                val liftDp = if (progress > 0f) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
+                translationY = liftDp.dp.toPx()
+                compositingStrategy = if (progress > 0f && progress < 1f) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
+            }
+            .drawWithContent {
+                val progress = LyricsClock.computeClusterWordProgress(displayedTimeMsProvider(), cluster)
+                drawContent()
+                when {
+                    progress >= 1f -> Unit
+                    progress <= 0f -> {
+                        drawRect(
+                            color = upcomingWhite,
+                            blendMode = BlendMode.SrcIn,
+                        )
+                    }
+                    else -> {
+                        val stops = LyricsClock.computeFeatheredStops(progress)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                0f to activeWhite,
+                                stops.solidEnd to activeWhite,
+                                stops.featherEnd to upcomingWhite,
+                                1f to upcomingWhite,
+                            ),
+                            blendMode = BlendMode.SrcIn,
+                        )
+                    }
+                }
+            },
+    )
+}
+
 @Composable
 fun AppleQueueBody(
     currentTrack: AppleTrack,
@@ -463,6 +775,9 @@ fun AppleQueueBody(
     onClearHistory: () -> Unit,
     onSelectTrack: (AppleTrack) -> Unit,
     history: List<AppleTrack> = emptyList(),
+    dockVisible: Boolean = true,
+    bottomContentPadding: Dp = if (dockVisible) 220.dp else 48.dp,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
     val activePillTint = remember(currentTrack.id, currentTrack.accentColor) {
@@ -473,7 +788,6 @@ fun AppleQueueBody(
     }
     Column(modifier = modifier.fillMaxSize()) {
         Spacer(Modifier.height(16.dp))
-        // 3 equal-width 38dp capsule pills
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -506,7 +820,6 @@ fun AppleQueueBody(
             )
         }
 
-        // History / Clear header row — hidden unless history is non-empty
         if (history.isNotEmpty()) {
             Row(
                 modifier = Modifier
@@ -531,7 +844,6 @@ fun AppleQueueBody(
             }
         }
 
-        // Continue Playing header (no fake AI subtitle)
         Text(
             text = "Continue Playing",
             color = ApplePalette.VibrancyPrimary,
@@ -544,8 +856,9 @@ fun AppleQueueBody(
 
         Spacer(Modifier.height(4.dp))
 
-        // Queue list with 48dp artwork on 60dp row pitch
+        val fadeHoldStop = if (dockVisible) 0.70f else 0.84f
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
@@ -553,7 +866,7 @@ fun AppleQueueBody(
                 .drawWithCache {
                     val queueFadeBrush = Brush.verticalGradient(
                         0.0f to Color.Black,
-                        0.84f to Color.Black,
+                        fadeHoldStop to Color.Black,
                         1.0f to Color.Transparent,
                     )
                     onDrawWithContent {
@@ -561,7 +874,7 @@ fun AppleQueueBody(
                         drawRect(brush = queueFadeBrush, blendMode = BlendMode.DstIn)
                     }
                 },
-            contentPadding = PaddingValues(bottom = 28.dp)
+            contentPadding = PaddingValues(bottom = bottomContentPadding)
         ) {
             itemsIndexed(
                 items = upcomingQueue,
@@ -600,7 +913,6 @@ fun AppleQueueBody(
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    // Subtle 3-bar drag handle (~32% white) matching Apple Music Android
                     Column(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -660,116 +972,3 @@ private fun QueueModePill(
  *   and the sweeping word with a ~18% feathered left-to-right Brush.horizontalGradient, subtle glow, and -2dp lift.
  */
 @OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ActiveKaraokeLyricLine(
-    line: AppleLyricLine,
-    lineEndMs: Long,
-    polledTimeMs: Long,
-    isPlaying: Boolean,
-    reduceMotion: Boolean,
-) {
-    val latestPolledMs by rememberUpdatedState(polledTimeMs)
-    var displayedTimeMs by remember(line.startMs, line.words) {
-        mutableLongStateOf(if (!isPlaying && polledTimeMs <= 0L) 0L else polledTimeMs)
-    }
-
-    LaunchedEffect(line.startMs, isPlaying) {
-        if (!isPlaying) {
-            displayedTimeMs = latestPolledMs.coerceAtLeast(0L)
-            return@LaunchedEffect
-        }
-        var lastFrameNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                val deltaMs = if (lastFrameNanos == 0L) 16L else (frameNanos - lastFrameNanos) / 1_000_000L
-                lastFrameNanos = frameNanos
-                displayedTimeMs = LyricsClock.stepPositionMs(
-                    displayedMs = displayedTimeMs,
-                    polledMs = latestPolledMs,
-                    frameDeltaMs = deltaMs,
-                    isPlaying = true,
-                )
-            }
-        }
-    }
-
-    // Snap immediately when user seeks or playback pauses
-    LaunchedEffect(polledTimeMs, isPlaying) {
-        if (!isPlaying || abs(polledTimeMs - displayedTimeMs) > LyricsClock.SEEK_JUMP_THRESHOLD_MS) {
-            displayedTimeMs = polledTimeMs
-        }
-    }
-
-    val clusters = remember(line.words, line.wordTimings, line.startMs, lineEndMs) {
-        LyricsClock.groupIntoWordClustersWithTimings(
-            words = line.words,
-            wordTimings = line.wordTimings,
-            lineStartMs = line.startMs,
-            lineEndMs = lineEndMs,
-        )
-    }
-
-    val activeWhite = Color.White
-    val upcomingWhite = Color.White.copy(alpha = 0.38f)
-    val baseStyle = remember {
-        TextStyle(
-            fontSize = AppleRuler.LyricFontSize,
-            lineHeight = AppleRuler.LyricLineHeight,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = (-0.56).sp,
-            color = activeWhite,
-        )
-    }
-
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        clusters.forEach { cluster ->
-            val progress = LyricsClock.computeClusterWordProgress(displayedTimeMs, cluster)
-            val liftDp = if (progress > 0f) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
-
-            Text(
-                text = cluster.text,
-                style = baseStyle,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .graphicsLayer {
-                        translationY = liftDp.dp.toPx()
-                        compositingStrategy = if (progress > 0f && progress < 1f) {
-                            CompositingStrategy.Offscreen
-                        } else {
-                            CompositingStrategy.Auto
-                        }
-                    }
-                    .drawWithContent {
-                        drawContent()
-                        when {
-                            progress >= 1f -> Unit
-                            progress <= 0f -> {
-                                drawRect(
-                                    color = upcomingWhite,
-                                    blendMode = BlendMode.SrcIn,
-                                )
-                            }
-                            else -> {
-                                val stops = LyricsClock.computeFeatheredStops(progress)
-                                drawRect(
-                                    brush = Brush.horizontalGradient(
-                                        0f to activeWhite,
-                                        stops.solidEnd to activeWhite,
-                                        stops.featherEnd to upcomingWhite,
-                                        1f to upcomingWhite,
-                                    ),
-                                    blendMode = BlendMode.SrcIn,
-                                )
-                            }
-                        }
-                    },
-            )
-        }
-    }
-}
-

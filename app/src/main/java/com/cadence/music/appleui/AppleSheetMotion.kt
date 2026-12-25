@@ -21,12 +21,20 @@ data class SharedContainerClipRect(
     val cornerRadiusDp: Float,
 )
 
+data class FlyingArtworkTransform(
+    val scale: Float,
+    val translationX: Float,
+    val translationY: Float,
+    val cornerRadiusDp: Float,
+)
+
 /**
  * Critically damped GPU sheet physics and swipe-to-skip thresholds:
- * - SLIDE_STIFFNESS = 195f (~0.45s critically damped response)
+ * - SLIDE_STIFFNESS = 340f critically damped response
  * - Velocity/fraction-adaptive collapse damping
  * - Clean horizontal swipe-to-skip threshold for MiniPlayer & Now Playing header
- * - Pure shared-container morph, receding browse card, and MiniPlayer dissolve helpers
+ * - Pure shared-container clip morph, flying artwork handoff, receding browse card,
+ *   and MiniPlayer dissolve helpers
  */
 object AppleSheetMotion {
     const val SLIDE_STIFFNESS: Float = 340f
@@ -34,6 +42,8 @@ object AppleSheetMotion {
     const val SWIPE_SKIP_THRESHOLD_DP: Float = 44f
     const val SWIPE_SKIP_VELOCITY_PX: Float = 650f
     const val FAST_FLICK_COLLAPSE_DAMPING: Float = 0.84f
+    const val FLYING_ART_HANDOFF_PROGRESS: Float = 0.995f
+    const val CONTAINER_FADE_IN_END_PROGRESS: Float = 0.14f
 
     enum class SwipeSkipDirection { NONE, NEXT, PREVIOUS }
 
@@ -82,6 +92,16 @@ object AppleSheetMotion {
 
     fun computeMiniPlayerDissolveAlpha(progress: Float): Float {
         return (1f - progress.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Rapidly fades in the full-screen container backdrop surface out of the MiniPlayer pill
+     * over p = 0.00f..0.14f while the rounded-rect clip expands from 56dp pill to full screen.
+     */
+    fun computeContainerBackdropAlpha(progress: Float, reduceMotion: Boolean): Float {
+        val p = progress.coerceIn(0f, 1f)
+        if (reduceMotion) return p
+        return (p / CONTAINER_FADE_IN_END_PROGRESS).coerceIn(0f, 1f)
     }
 
     /**
@@ -158,6 +178,62 @@ object AppleSheetMotion {
             right = miniRect.right + (w - miniRect.right) * p,
             bottom = miniRect.bottom + (h - miniRect.bottom) * p,
             cornerRadiusDp = 28f * (1f - p),
+        )
+    }
+
+    /**
+     * Returns true while the shared-geometry flying artwork overlay should own rendering in place
+     * of the resting hero artwork so both layers swap atomically with zero double-art flicker.
+     */
+    fun shouldUseFlyingArtHandoff(
+        progress: Float,
+        hasMeasuredMiniArt: Boolean,
+        hasFullBleedOrPoster: Boolean,
+        isArtworkMode: Boolean,
+        reduceMotion: Boolean,
+    ): Boolean {
+        if (reduceMotion) return false
+        if (!hasMeasuredMiniArt) return false
+        if (hasFullBleedOrPoster) return false
+        if (!isArtworkMode) return false
+        return progress < FLYING_ART_HANDOFF_PROGRESS
+    }
+
+    /**
+     * GPU-only transform for the flying artwork overlay (TransformOrigin(0f, 0f)) interpolating
+     * [miniArtRect] -> [targetArtRect] with play/pause [targetEndScale] centering and visual
+     * corner-radius interpolation.
+     */
+    fun computeFlyingArtworkTransform(
+        progress: Float,
+        miniArtRect: Rect,
+        targetArtRect: Rect,
+        targetEndScale: Float = 1f,
+        startCornerRadiusDp: Float = 8f,
+        endCornerRadiusDp: Float = 12f,
+        reduceMotion: Boolean = false,
+    ): FlyingArtworkTransform {
+        val p = progress.coerceIn(0f, 1f)
+        val endScale = targetEndScale.coerceIn(0.5f, 1.2f)
+        val targetSize = targetArtRect.width.coerceAtLeast(1f)
+        val centeredTargetLeft = targetArtRect.left + (targetSize * (1f - endScale)) / 2f
+        val centeredTargetTop = targetArtRect.top + (targetSize * (1f - endScale)) / 2f
+        if (reduceMotion) {
+            return FlyingArtworkTransform(
+                scale = endScale,
+                translationX = centeredTargetLeft,
+                translationY = centeredTargetTop,
+                cornerRadiusDp = endCornerRadiusDp,
+            )
+        }
+        val startScale = (miniArtRect.width / targetSize).coerceIn(0.05f, 1f)
+        val currentScale = startScale + (endScale - startScale) * p
+        val cornerRadiusDp = startCornerRadiusDp + (endCornerRadiusDp - startCornerRadiusDp) * p
+        return FlyingArtworkTransform(
+            scale = currentScale,
+            translationX = miniArtRect.left + (centeredTargetLeft - miniArtRect.left) * p,
+            translationY = miniArtRect.top + (centeredTargetTop - miniArtRect.top) * p,
+            cornerRadiusDp = cornerRadiusDp,
         )
     }
 

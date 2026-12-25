@@ -23,6 +23,16 @@ object AppleRuler {
     val CompactArtRadius = 8.dp
     val DetailCoverSize = 220.dp
 
+    // Browse cards & list geometry
+    val HeroCardWidth = 236.dp
+    val HeroCardHeight = 292.dp
+    val AlbumCardSize = 156.dp
+    val ArtistAvatarSize = 92.dp
+    val ArtistAvatarColumnWidth = 96.dp
+    val TrackRowArtSize = 52.dp
+    val SearchFieldHeight = 56.dp
+    val HairlineWidth = 0.5.dp
+
     // Title / Action circles (visual 28dp inside 44dp invisible touch target)
     val ActionCircleSize = 32.dp
     val ActionCircleTouchTarget = 44.dp
@@ -179,6 +189,65 @@ data class AppleTrack(
     val backendTrackId: Long? = null,
 )
 
+private val PlaceholderSourceLabels = setOf(
+    "yt music",
+    "youtube music",
+    "youtube",
+    "lossless",
+    "hi-res lossless",
+    "dolby atmos",
+    "spatial audio",
+    "motion artwork",
+    "unknown",
+    "unknown album",
+    "unknown artist",
+)
+
+fun isPlaceholderSourceLabel(raw: String): Boolean {
+    val normalized = raw.trim().lowercase()
+    return normalized.isEmpty() || normalized in PlaceholderSourceLabels
+}
+
+val AppleTrack.displayAlbum: String
+    get() = album.trim().takeUnless { isPlaceholderSourceLabel(it) } ?: title
+
+val AppleTrack.displayGenre: String?
+    get() = genre.trim().takeUnless { isPlaceholderSourceLabel(it) }
+
+val AppleTrack.displayYear: String?
+    get() = albumYear.trim().takeIf { it.length == 4 && it.all(Char::isDigit) }
+
+val AppleTrack.displayBadgeLabel: String?
+    get() = badgeLabel.trim().takeUnless { isPlaceholderSourceLabel(it) }
+
+val AppleTrack.heroEyebrow: String?
+    get() = displayGenre?.uppercase() ?: displayYear
+
+val AppleTrack.trackSubtitle: String
+    get() {
+        val cleanArtist = artist.trim().takeUnless { isPlaceholderSourceLabel(it) }
+            ?: primaryArtist.trim().takeUnless { isPlaceholderSourceLabel(it) }
+            ?: "Unknown Artist"
+        val cleanAlbum = displayAlbum.takeUnless { it.equals(title.trim(), ignoreCase = true) }
+        return if (cleanAlbum != null) "$cleanArtist · $cleanAlbum" else cleanArtist
+    }
+
+val AppleTrack.detailMetaLine: String
+    get() {
+        val parts = mutableListOf<String>()
+        displayGenre?.let { parts.add(it.uppercase()) }
+        displayYear?.let { parts.add(it) }
+        if (parts.isEmpty() && durationSec > 0) {
+            parts.add(formatTimeSeconds(durationSec))
+        }
+        return parts.joinToString("  ·  ")
+    }
+
+val AppleTrack.albumGridSubtitle: String
+    get() = listOfNotNull(displayYear, displayGenre)
+        .joinToString(" · ")
+        .ifBlank { primaryArtist.trim().ifBlank { "" } }
+
 object AppleCatalog {
     val tracks: List<AppleTrack> = listOf(
         AppleTrack(
@@ -191,7 +260,7 @@ object AppleCatalog {
             releaseDate = "17 July 2026",
             copyright = "℗ 2026 Solis Studio Recordings Pvt. Ltd.",
             genre = "Cinematic Pop",
-            badgeLabel = "Lossless",
+            badgeLabel = "",
             durationSec = 268,
             artRes = R.drawable.art_solar_drift,
             blurBgRes = R.drawable.bg_solar_drift,
@@ -214,12 +283,12 @@ object AppleCatalog {
             title = "Midnight Velvet",
             artist = "Clara Vance & The Echoes",
             primaryArtist = "Clara Vance",
-            album = "After Rain (Dolby Atmos Edition)",
+            album = "After Rain",
             albumYear = "2026",
             releaseDate = "04 October 2026",
             copyright = "℗ 2026 Velvet Signal Records",
             genre = "Electronic",
-            badgeLabel = "Dolby Atmos",
+            badgeLabel = "",
             durationSec = 233,
             artRes = R.drawable.art_midnight_velvet,
             blurBgRes = R.drawable.bg_midnight_velvet,
@@ -227,7 +296,7 @@ object AppleCatalog {
             accentColor = Color(0xFFD94FA8),
             warmPillTint = Color(0xFFF3B8DC),
             editorialNote = "Rain-soaked analog synths and spatial vocal harmonies built for late-night drives.",
-            artistBio = "Clara Vance crafts nocturnal analog synth landscapes mixed natively in Spatial Audio, pairing Juno arpeggios with intimate close-mic vocals.",
+            artistBio = "Clara Vance crafts nocturnal analog synth landscapes, pairing Juno arpeggios with intimate close-mic vocals.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("City", "lights", "dissolve", "into", "the", "rain")),
                 AppleLyricLine(12, listOf("Silver", "reflections", "on", "the", "windowpane")),
@@ -247,7 +316,7 @@ object AppleCatalog {
             releaseDate = "12 May 2026",
             copyright = "℗ 2026 Pacific Tape Collective",
             genre = "Ambient",
-            badgeLabel = "Hi-Res Lossless",
+            badgeLabel = "",
             durationSec = 249,
             artRes = R.drawable.art_azure_tide,
             blurBgRes = R.drawable.bg_azure_tide,
@@ -255,7 +324,7 @@ object AppleCatalog {
             accentColor = Color(0xFF39B2C6),
             warmPillTint = Color(0xFFB5E6EE),
             editorialNote = "Oceanic field recordings layered over crystalline Rhodes chords and sub-bass tides.",
-            artistBio = "Tokyo-born composer Mina Kurosawa captures coastal hydrophone recordings and weaves them into meditative Hi-Res electronic suites.",
+            artistBio = "Tokyo-born composer Mina Kurosawa captures coastal hydrophone recordings and weaves them into meditative electronic suites.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Salt", "and", "horizon", "folding", "into", "blue")),
                 AppleLyricLine(14, listOf("Basalt", "shorelines", "breathing", "with", "the", "swell")),
@@ -273,7 +342,7 @@ object AppleCatalog {
             releaseDate = "28 November 2025",
             copyright = "℗ 2025 Cedar & Tape Music",
             genre = "Indie Folk",
-            badgeLabel = "Lossless",
+            badgeLabel = "",
             durationSec = 214,
             artRes = R.drawable.art_emerald_pulse,
             blurBgRes = R.drawable.bg_emerald_pulse,
@@ -299,14 +368,14 @@ object AppleCatalog {
             releaseDate = "09 September 2025",
             copyright = "℗ 2025 Horizon Soundscapes",
             genre = "Alternative",
-            badgeLabel = "Dolby Atmos",
+            badgeLabel = "",
             durationSec = 256,
             artRes = R.drawable.art_crimson_horizon,
             blurBgRes = R.drawable.bg_crimson_horizon,
             posterRes = R.drawable.poster_crimson_horizon,
             accentColor = Color(0xFFD65E5E),
             warmPillTint = Color(0xFFF4C1BE),
-            editorialNote = "Widescreen desert guitars and crescent-moon percussion mixed for Spatial Audio.",
+            editorialNote = "Widescreen desert guitars and crescent-moon percussion shaped for open-highway listening.",
             artistBio = "Copenhagen duo Soren Lind & Kora fuse baritone desert guitars with hypnotic percussion built for open-highway listening.",
             lyrics = listOf(
                 AppleLyricLine(0, listOf("Red", "sand", "shifting", "under", "crescent", "skies")),
@@ -324,7 +393,7 @@ object AppleCatalog {
             releaseDate = "19 December 2025",
             copyright = "℗ 2025 Nordic Chamber Classics",
             genre = "Modern Classical",
-            badgeLabel = "Hi-Res Lossless",
+            badgeLabel = "",
             durationSec = 281,
             artRes = R.drawable.art_silver_echo,
             blurBgRes = R.drawable.bg_silver_echo,

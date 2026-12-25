@@ -2,11 +2,13 @@ package com.cadence.music.appleui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -34,14 +36,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -59,19 +62,45 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private const val BOUNDS_EPSILON_PX = 1f
+private const val SHEET_BOUNDS_FREEZE_PROGRESS = 0.01f
+private const val MAX_SWIPE_FEEDBACK_PX = 24f
+
+private enum class MiniDragAxis { UNDECIDED, HORIZONTAL, VERTICAL }
+
+private fun Rect.isValidAnchor(): Boolean =
+    this != Rect.Zero &&
+        width > BOUNDS_EPSILON_PX &&
+        height > BOUNDS_EPSILON_PX &&
+        left.isFinite() &&
+        top.isFinite() &&
+        right.isFinite() &&
+        bottom.isFinite()
+
+private fun Rect.differsFrom(other: Rect?, epsilonPx: Float = BOUNDS_EPSILON_PX): Boolean {
+    if (other == null) return true
+    return abs(left - other.left) > epsilonPx ||
+        abs(top - other.top) > epsilonPx ||
+        abs(right - other.right) > epsilonPx ||
+        abs(bottom - other.bottom) > epsilonPx
+}
 
 fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
     AppleNavTab.Home -> Icons.Rounded.Home
@@ -82,10 +111,11 @@ fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
 
 /**
  * Crisp solid elevated 2-row <-> 1-row 3-pill morphing bottom chrome (zero Haze/glass):
- * - Sliding active capsule inside the 4-tab pill with Apple-style 1:1 press-and-drag scrubbing + haptic tick
- * - Interruptible state-driven expand tap (enabled = isCollapsed)
- * - Continuous lerp artwork radius, graphicsLayer Next exit, 44dp hit targets
- * - Reports exact miniPillRect / miniArtRect for shared-geometry Now Playing morph
+ * - Zero per-frame composition reads: morph and tab capsule animations execute strictly in layout/draw phases
+ * - Sliding active capsule inside the 4-tab pill with 1:1 press-and-drag scrubbing + haptic tick
+ * - Axis-locked unified gesture handler for MiniPlayer horizontal swipe-to-skip and vertical drag-up-to-expand
+ * - >= 48dp touch targets for Play/Pause and Next controls
+ * - Jitter-free miniPillRect / miniArtRect reporting (> 1px delta, ignores Rect.Zero & expanding sheet)
  */
 @Composable
 fun AppleMorphingBottomChrome(
@@ -114,33 +144,70 @@ fun AppleMorphingBottomChrome(
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
-    // Critically damped morph spring (no unwarranted bounce on UI chrome)
-    val morph by animateFloatAsState(
+    // Keep latest callbacks/state for long-lived pointerInput coroutines without restarting mid-gesture
+    val latestSelectedTab by rememberUpdatedState(selectedTab)
+    val latestIsSearchActive by rememberUpdatedState(isSearchActive)
+    val latestOnSelectTab by rememberUpdatedState(onSelectTab)
+    val latestOnSkipNext by rememberUpdatedState(onSkipNext)
+    val latestOnSkipPrev by rememberUpdatedState(onSkipPrev)
+    val latestOnMiniDragStart by rememberUpdatedState(onMiniPlayerDragStart)
+    val latestOnMiniDragDelta by rememberUpdatedState(onMiniPlayerDragDelta)
+    val latestOnMiniDragEnd by rememberUpdatedState(onMiniPlayerDragEnd)
+    val latestExpansionProvider by rememberUpdatedState(expansionProvider)
+    val latestOnMiniPillBoundsChanged by rememberUpdatedState(onMiniPillBoundsChanged)
+    val latestOnMiniArtBoundsChanged by rememberUpdatedState(onMiniArtBoundsChanged)
+
+    // Last-emitted anchor bounds refs (no State read/write -> zero recomposition)
+    val lastPillBoundsRef = remember { arrayOfNulls<Rect>(1) }
+    val lastArtBoundsRef = remember { arrayOfNulls<Rect>(1) }
+
+    // Critically damped morph spring — keep as State<Float> so composition never reads per-frame values
+    val morphState = animateFloatAsState(
         targetValue = if (isCollapsed) 1f else 0f,
-        animationSpec = AppleMotion.springSpec(dampingRatio = 1.0f, responseSec = 0.36f),
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(dampingRatio = 1.0f, responseSec = 0.36f),
         label = "bottom_chrome_morph"
     )
 
-    // Sliding tab capsule state: single Animatable snapped 1:1 during drag, sprung on release (zero jump)
+    // Derived threshold booleans recompose only once when crossing visibility cutoffs
+    val showExpandedTabs by remember {
+        derivedStateOf { (1f - morphState.value * 2.1f) > 0.01f }
+    }
+    val showCollapsedIcon by remember {
+        derivedStateOf { ((morphState.value - 0.45f) * 2.1f) > 0.01f }
+    }
+    val showArtist by remember {
+        derivedStateOf { morphState.value < 0.45f }
+    }
+    val showNextButton by remember {
+        derivedStateOf { (1f - morphState.value * 2.2f) > 0.02f }
+    }
+
+    // Sliding tab capsule state: single Animatable snapped 1:1 during drag, sprung on release (layout phase only)
     val tabs = AppleNavTab.entries
     val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
     var isScrubbingTab by remember { mutableStateOf(false) }
     val tabCapsuleAnim = remember { Animatable(selectedIndex.toFloat()) }
 
-    LaunchedEffect(selectedIndex, isScrubbingTab) {
+    LaunchedEffect(selectedIndex, isScrubbingTab, reduceMotion) {
         if (!isScrubbingTab) {
-            tabCapsuleAnim.animateTo(
-                targetValue = selectedIndex.toFloat(),
-                animationSpec = AppleMotion.springSpec(1.0f, 0.26f)
-            )
+            if (reduceMotion) {
+                tabCapsuleAnim.snapTo(selectedIndex.toFloat())
+            } else {
+                tabCapsuleAnim.animateTo(
+                    targetValue = selectedIndex.toFloat(),
+                    animationSpec = AppleMotion.springSpec(1.0f, 0.26f)
+                )
+            }
         }
     }
-    val displayTabIndex = tabCapsuleAnim.value
-    val capsuleLiftScale by animateFloatAsState(
-        targetValue = if (isScrubbingTab) 1.05f else 1f,
-        animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+    val capsuleLiftScaleState = animateFloatAsState(
+        targetValue = if (isScrubbingTab && !reduceMotion) 1.05f else 1f,
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.16f),
         label = "tab_capsule_lift"
     )
+
+    // Subtle GPU-only swipe feedback offset for MiniPlayer horizontal skip
+    val swipeFeedbackPx = remember { Animatable(0f) }
 
     Box(modifier = modifier.fillMaxWidth()) {
         // Bottom edge fade scrim eliminates scrolling list bleed behind floating pills
@@ -169,34 +236,46 @@ fun AppleMorphingBottomChrome(
             val totalWidth = maxWidth
             val circleSize = AppleRuler.NavPillHeight // 56.dp
             val gap = AppleRuler.NavSearchGap // 10.dp
+            val expandedTabWidth = (totalWidth - circleSize - gap).coerceAtLeast(circleSize)
+
+            val totalWidthPx = with(density) { totalWidth.toPx() }
+            val circleSizePx = with(density) { circleSize.toPx() }
+            val gapPx = with(density) { gap.toPx() }
+            val expandedTabWidthPx = with(density) { expandedTabWidth.toPx() }
+            val miniExpandedHeightPx = with(density) { AppleRuler.MiniPlayerExpandedHeight.toPx() }
+            val miniRowGapPx = with(density) { AppleRuler.MiniPlayerRowGap.toPx() }
+            val miniExpandedArtPx = with(density) { 38.dp.toPx() }
+            val miniCollapsedArtPx = with(density) { 34.dp.toPx() }
+            val miniExpandedArtRadiusPx = with(density) { 7.dp.toPx() }
+            val miniCollapsedArtRadiusPx = with(density) { 17.dp.toPx() }
+            val nextButtonExpandedWidthPx = with(density) { 48.dp.toPx() }
+            val miniCollapsedWidthPx = (totalWidthPx - (circleSizePx + gapPx) * 2f)
+                .coerceAtLeast(with(density) { 120.dp.toPx() })
+
+            val pillClipPath = remember { Path() }
+            val artClipPath = remember { Path() }
 
             // 1. Left 4-Tab Pill (morphs from 4-tab capsule -> 56dp active-tab circle via GPU clip mask, zero relayout)
-            val expandedTabWidth = (totalWidth - circleSize - gap).coerceAtLeast(circleSize)
-            val circleSizePx = with(density) { circleSize.toPx() }
-            val expandedTabWidthPx = with(density) { expandedTabWidth.toPx() }
-            val pillClipPath = remember { Path() }
-
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .width(expandedTabWidth)
                     .height(circleSize)
-                    .graphicsLayer {
-                        clip = false
-                    }
                     .drawWithCache {
                         val borderStroke = Stroke(width = 1.dp.toPx())
                         val fillColor = ApplePalette.FloatingTranslucentBar
                         val borderColor = ApplePalette.SolidPillBorder
                         onDrawWithContent {
-                            val currentWidthPx = expandedTabWidthPx + (circleSizePx - expandedTabWidthPx) * morph
+                            val m = morphState.value
+                            val currentWidthPx = (expandedTabWidthPx + (circleSizePx - expandedTabWidthPx) * m)
+                                .coerceIn(size.height, size.width)
                             val radiusPx = size.height * 0.5f
                             pillClipPath.rewind()
                             pillClipPath.addRoundRect(
                                 RoundRect(
                                     left = 0f,
                                     top = 0f,
-                                    right = currentWidthPx.coerceIn(size.height, size.width),
+                                    right = currentWidthPx,
                                     bottom = size.height,
                                     cornerRadius = CornerRadius(radiusPx, radiusPx),
                                 )
@@ -208,7 +287,7 @@ fun AppleMorphingBottomChrome(
                             drawRoundRect(
                                 color = borderColor,
                                 topLeft = Offset.Zero,
-                                size = Size(currentWidthPx.coerceIn(size.height, size.width), size.height),
+                                size = Size(currentWidthPx, size.height),
                                 cornerRadius = CornerRadius(radiusPx, radiusPx),
                                 style = borderStroke,
                             )
@@ -218,13 +297,14 @@ fun AppleMorphingBottomChrome(
                 contentAlignment = Alignment.CenterStart
             ) {
                 // Expanded 4-tab row with sliding active capsule + 1:1 press-and-drag scrubbing
-                val tabsAlpha = (1f - morph * 2.1f).coerceIn(0f, 1f)
-                if (tabsAlpha > 0.01f) {
+                if (showExpandedTabs) {
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 5.dp, vertical = 4.dp)
-                            .graphicsLayer { alpha = tabsAlpha }
+                            .graphicsLayer {
+                                alpha = (1f - morphState.value * 2.1f).coerceIn(0f, 1f)
+                            }
                             .pointerInput(isCollapsed) {
                                 if (isCollapsed) return@pointerInput
                                 val tabCount = tabs.size
@@ -236,9 +316,9 @@ fun AppleMorphingBottomChrome(
                                             .coerceIn(0f, (tabCount - 1).toFloat())
                                         scope.launch { tabCapsuleAnim.snapTo(idxF) }
                                         val target = tabs[idxF.roundToInt().coerceIn(0, tabCount - 1)]
-                                        if (target != selectedTab) {
+                                        if (target != latestSelectedTab || latestIsSearchActive) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onSelectTab(target)
+                                            latestOnSelectTab(target)
                                         }
                                     },
                                     onHorizontalDrag = { change, _ ->
@@ -248,9 +328,9 @@ fun AppleMorphingBottomChrome(
                                             .coerceIn(0f, (tabCount - 1).toFloat())
                                         scope.launch { tabCapsuleAnim.snapTo(idxF) }
                                         val target = tabs[idxF.roundToInt().coerceIn(0, tabCount - 1)]
-                                        if (target != selectedTab || isSearchActive) {
+                                        if (target != latestSelectedTab || latestIsSearchActive) {
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            onSelectTab(target)
+                                            latestOnSelectTab(target)
                                         }
                                     },
                                     onDragEnd = { isScrubbingTab = false },
@@ -261,16 +341,17 @@ fun AppleMorphingBottomChrome(
                         val slotWidth = maxWidth / tabs.size
                         val slotWidthPx = with(density) { slotWidth.toPx() }
 
-                        // Single sliding active capsule indicator
+                        // Single sliding active capsule indicator (layout + draw phase only)
                         if (!isSearchActive) {
                             Box(
                                 modifier = Modifier
-                                    .offset { IntOffset((displayTabIndex * slotWidthPx).roundToInt(), 0) }
+                                    .offset { IntOffset((tabCapsuleAnim.value * slotWidthPx).roundToInt(), 0) }
                                     .width(slotWidth)
                                     .fillMaxHeight()
                                     .graphicsLayer {
-                                        scaleX = capsuleLiftScale
-                                        scaleY = capsuleLiftScale
+                                        val s = capsuleLiftScaleState.value
+                                        scaleX = s
+                                        scaleY = s
                                     }
                                     .clip(CircleShape)
                                     .background(ApplePalette.SolidPillActiveCapsule)
@@ -285,9 +366,9 @@ fun AppleMorphingBottomChrome(
                                 val selected = !isSearchActive && tab == selectedTab
                                 val interaction = remember { MutableInteractionSource() }
                                 val pressed by interaction.collectIsPressedAsState()
-                                val pressScale by animateFloatAsState(
-                                    targetValue = if (pressed) 0.94f else 1f,
-                                    animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+                                val pressScaleState = animateFloatAsState(
+                                    targetValue = if (pressed && !reduceMotion) 0.94f else 1f,
+                                    animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.16f),
                                     label = "tab_press"
                                 )
                                 Box(
@@ -295,8 +376,9 @@ fun AppleMorphingBottomChrome(
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .graphicsLayer {
-                                            scaleX = pressScale
-                                            scaleY = pressScale
+                                            val s = pressScaleState.value
+                                            scaleX = s
+                                            scaleY = s
                                         }
                                         .clip(CircleShape)
                                         .clickable(
@@ -327,8 +409,7 @@ fun AppleMorphingBottomChrome(
                 }
 
                 // Collapsed single active-tab icon (centered in the left 56dp circle)
-                val iconAlpha = ((morph - 0.45f) * 2.1f).coerceIn(0f, 1f)
-                if (iconAlpha > 0.01f) {
+                if (showCollapsedIcon) {
                     Box(
                         modifier = Modifier.size(circleSize),
                         contentAlignment = Alignment.Center,
@@ -339,7 +420,9 @@ fun AppleMorphingBottomChrome(
                             tint = ApplePalette.BrandRedOnPill,
                             modifier = Modifier
                                 .size(24.dp)
-                                .graphicsLayer { alpha = iconAlpha }
+                                .graphicsLayer {
+                                    alpha = ((morphState.value - 0.45f) * 2.1f).coerceIn(0f, 1f)
+                                }
                         )
                     }
                 }
@@ -348,9 +431,9 @@ fun AppleMorphingBottomChrome(
             // 2. Right Detached Circular Search Pill (anchored)
             val searchInteraction = remember { MutableInteractionSource() }
             val searchPressed by searchInteraction.collectIsPressedAsState()
-            val searchScale by animateFloatAsState(
-                targetValue = if (searchPressed) 0.92f else 1f,
-                animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+            val searchScaleState = animateFloatAsState(
+                targetValue = if (searchPressed && !reduceMotion) 0.92f else 1f,
+                animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.16f),
                 label = "search_press"
             )
             Box(
@@ -358,10 +441,16 @@ fun AppleMorphingBottomChrome(
                     .align(Alignment.BottomEnd)
                     .size(circleSize)
                     .graphicsLayer {
-                        scaleX = searchScale
-                        scaleY = searchScale
+                        val s = searchScaleState.value
+                        scaleX = s
+                        scaleY = s
                     }
-                    .shadow(14.dp, CircleShape, ambientColor = ApplePalette.ShadowAmbient, spotColor = ApplePalette.ShadowAmbient)
+                    .shadow(
+                        14.dp,
+                        CircleShape,
+                        ambientColor = ApplePalette.ShadowAmbient,
+                        spotColor = ApplePalette.ShadowAmbient
+                    )
                     .clip(CircleShape)
                     .background(
                         if (isSearchActive) ApplePalette.SolidPillActiveCapsule else ApplePalette.SolidPillDark
@@ -382,95 +471,172 @@ fun AppleMorphingBottomChrome(
             }
 
             // 3. Solid Non-Glass Mini-Player Pill (drops from Row 1 into Row 2 center gap on scroll)
-            val miniStart = lerp(0.dp, circleSize + gap, morph)
-            val miniWidth = lerp(totalWidth, (totalWidth - (circleSize + gap) * 2).coerceAtLeast(120.dp), morph)
-            val miniHeight = lerp(AppleRuler.MiniPlayerExpandedHeight, circleSize, morph)
-            val miniYOffsetDp = lerp(-(circleSize + AppleRuler.MiniPlayerRowGap), 0.dp, morph)
-            val miniArtSize = lerp(38.dp, 34.dp, morph)
-            val miniArtRadius = lerp(7.dp, 17.dp, morph)
-            val nextButtonAlpha = (1f - morph * 2.2f).coerceIn(0f, 1f)
-
             val miniInteraction = remember { MutableInteractionSource() }
             val miniPressed by miniInteraction.collectIsPressedAsState()
-            val miniScale by animateFloatAsState(
+            val miniScaleState = animateFloatAsState(
                 targetValue = if (miniPressed && !reduceMotion) 0.98f else 1f,
-                animationSpec = AppleMotion.PressSpring,
+                animationSpec = if (reduceMotion) snap() else AppleMotion.PressSpring,
                 label = "mini_press"
             )
-
 
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .offset { IntOffset(miniStart.roundToPx(), miniYOffsetDp.roundToPx()) }
-                    .width(miniWidth)
-                    .height(miniHeight)
+                    // Layout-phase position: zero recomposition per morph frame
+                    .offset {
+                        val m = morphState.value
+                        val x = ((circleSizePx + gapPx) * m).roundToInt()
+                        val y = (-(circleSizePx + miniRowGapPx) * (1f - m)).roundToInt()
+                        IntOffset(x, y)
+                    }
+                    // Layout-phase sizing: zero recomposition per morph frame
+                    .layout { measurable, _ ->
+                        val m = morphState.value
+                        val w = (totalWidthPx + (miniCollapsedWidthPx - totalWidthPx) * m)
+                            .roundToInt()
+                            .coerceAtLeast(0)
+                        val h = (miniExpandedHeightPx + (circleSizePx - miniExpandedHeightPx) * m)
+                            .roundToInt()
+                            .coerceAtLeast(0)
+                        val placeable = measurable.measure(Constraints.fixed(w, h))
+                        layout(w, h) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
                     .onGloballyPositioned { coords ->
-                        onMiniPillBoundsChanged(coords.boundsInRoot())
+                        if (latestExpansionProvider() > SHEET_BOUNDS_FREEZE_PROGRESS) return@onGloballyPositioned
+                        val rect = coords.boundsInRoot()
+                        if (rect.isValidAnchor() && rect.differsFrom(lastPillBoundsRef[0])) {
+                            lastPillBoundsRef[0] = rect
+                            latestOnMiniPillBoundsChanged(rect)
+                        }
                     }
                     .graphicsLayer {
-                        scaleX = miniScale
-                        scaleY = miniScale
-                        alpha = AppleSheetMotion.computeMiniPlayerDissolveAlpha(expansionProvider())
+                        val s = miniScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = AppleSheetMotion.computeMiniPlayerDissolveAlpha(latestExpansionProvider())
                     }
-                    .shadow(16.dp, CircleShape, ambientColor = ApplePalette.ShadowElevated, spotColor = ApplePalette.ShadowElevated)
+                    .shadow(
+                        16.dp,
+                        CircleShape,
+                        ambientColor = ApplePalette.ShadowElevated,
+                        spotColor = ApplePalette.ShadowElevated
+                    )
                     .clip(CircleShape)
                     .background(ApplePalette.FloatingTranslucentMini)
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
+                    // Unified axis-locked drag gesture: zero race between vertical expand and horizontal swipe-to-skip
                     .pointerInput(Unit) {
-                        val tracker = VelocityTracker()
-                        detectVerticalDragGestures(
-                            onDragStart = {
-                                tracker.resetTracking()
-                                onMiniPlayerDragStart()
-                            },
-                            onVerticalDrag = { change, dragAmount ->
-                                change.consume()
-                                tracker.addPosition(change.uptimeMillis, change.position)
-                                onMiniPlayerDragDelta(dragAmount)
-                            },
-                            onDragEnd = {
-                                onMiniPlayerDragEnd(tracker.calculateVelocity().y)
-                            },
-                            onDragCancel = {
-                                onMiniPlayerDragEnd(0f)
-                            }
-                        )
-                    }
-                    .pointerInput(currentTrack.id) {
+                        val touchSlop = viewConfiguration.touchSlop
                         val swipeThresholdPx = AppleSheetMotion.SWIPE_SKIP_THRESHOLD_DP.dp.toPx()
-                        var totalDragX = 0f
-                        val hTracker = VelocityTracker()
-                        detectHorizontalDragGestures(
-                            onDragStart = {
-                                totalDragX = 0f
-                                hTracker.resetTracking()
-                            },
-                            onHorizontalDrag = { change, dragAmount ->
-                                change.consume()
-                                totalDragX += dragAmount
-                                hTracker.addPosition(change.uptimeMillis, change.position)
-                            },
-                            onDragEnd = {
-                                when (
-                                    AppleSheetMotion.resolveHorizontalSwipeSkip(
-                                        totalDragX = totalDragX,
-                                        velocityX = hTracker.calculateVelocity().x,
-                                        thresholdPx = swipeThresholdPx,
-                                    )
-                                ) {
-                                    AppleSheetMotion.SwipeSkipDirection.NEXT -> {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSkipNext()
+                        val tracker = VelocityTracker()
+
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var axis = MiniDragAxis.UNDECIDED
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            var verticalStarted = false
+                            tracker.resetTracking()
+                            tracker.addPosition(down.uptimeMillis, down.position)
+
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+
+                                if (!change.pressed) {
+                                    when (axis) {
+                                        MiniDragAxis.VERTICAL -> {
+                                            if (verticalStarted) {
+                                                latestOnMiniDragEnd(tracker.calculateVelocity().y)
+                                            }
+                                        }
+                                        MiniDragAxis.HORIZONTAL -> {
+                                            val direction = AppleSheetMotion.resolveHorizontalSwipeSkip(
+                                                totalDragX = totalDx,
+                                                velocityX = tracker.calculateVelocity().x,
+                                                thresholdPx = swipeThresholdPx,
+                                            )
+                                            when (direction) {
+                                                AppleSheetMotion.SwipeSkipDirection.NEXT -> {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    latestOnSkipNext()
+                                                }
+                                                AppleSheetMotion.SwipeSkipDirection.PREVIOUS -> {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    latestOnSkipPrev()
+                                                }
+                                                AppleSheetMotion.SwipeSkipDirection.NONE -> Unit
+                                            }
+                                            if (swipeFeedbackPx.value != 0f) {
+                                                scope.launch {
+                                                    if (reduceMotion) {
+                                                        swipeFeedbackPx.snapTo(0f)
+                                                    } else {
+                                                        swipeFeedbackPx.animateTo(
+                                                            0f,
+                                                            AppleMotion.springSpec(1.0f, 0.24f)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        MiniDragAxis.UNDECIDED -> Unit
                                     }
-                                    AppleSheetMotion.SwipeSkipDirection.PREVIOUS -> {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSkipPrev()
+                                    break
+                                }
+
+                                val delta = change.positionChange()
+                                totalDx += delta.x
+                                totalDy += delta.y
+                                tracker.addPosition(change.uptimeMillis, change.position)
+
+                                if (axis == MiniDragAxis.UNDECIDED) {
+                                    if (abs(totalDx) > touchSlop || abs(totalDy) > touchSlop) {
+                                        axis = if (abs(totalDy) >= abs(totalDx)) {
+                                            MiniDragAxis.VERTICAL
+                                        } else {
+                                            MiniDragAxis.HORIZONTAL
+                                        }
+                                        if (axis == MiniDragAxis.VERTICAL) {
+                                            verticalStarted = true
+                                            latestOnMiniDragStart()
+                                            change.consume()
+                                            latestOnMiniDragDelta(totalDy)
+                                        } else {
+                                            change.consume()
+                                            if (!reduceMotion) {
+                                                val visualDx = (totalDx * 0.28f)
+                                                    .coerceIn(-MAX_SWIPE_FEEDBACK_PX, MAX_SWIPE_FEEDBACK_PX)
+                                                scope.launch { swipeFeedbackPx.snapTo(visualDx) }
+                                            }
+                                        }
                                     }
-                                    AppleSheetMotion.SwipeSkipDirection.NONE -> Unit
+                                } else if (axis == MiniDragAxis.VERTICAL) {
+                                    if (change.isConsumed) {
+                                        latestOnMiniDragEnd(0f)
+                                        verticalStarted = false
+                                        break
+                                    }
+                                    change.consume()
+                                    latestOnMiniDragDelta(delta.y)
+                                } else {
+                                    if (change.isConsumed) {
+                                        if (swipeFeedbackPx.value != 0f) {
+                                            scope.launch { swipeFeedbackPx.snapTo(0f) }
+                                        }
+                                        break
+                                    }
+                                    change.consume()
+                                    if (!reduceMotion) {
+                                        val visualDx = (totalDx * 0.28f)
+                                            .coerceIn(-MAX_SWIPE_FEEDBACK_PX, MAX_SWIPE_FEEDBACK_PX)
+                                        scope.launch { swipeFeedbackPx.snapTo(visualDx) }
+                                    }
                                 }
                             }
-                        )
+                        }
                     }
                     .clickable(
                         interactionSource = miniInteraction,
@@ -480,16 +646,64 @@ fun AppleMorphingBottomChrome(
                 contentAlignment = Alignment.CenterStart
             ) {
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            translationX = swipeFeedbackPx.value
+                        },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Layout-phase sized + draw-phase corner-radius-morphed artwork (zero recomposition)
                     EditorialArtwork(
                         track = currentTrack,
-                        cornerRadius = miniArtRadius,
+                        cornerRadius = 0.dp,
                         modifier = Modifier
-                            .size(miniArtSize)
+                            .layout { measurable, _ ->
+                                val m = morphState.value
+                                val artPx = (miniExpandedArtPx + (miniCollapsedArtPx - miniExpandedArtPx) * m)
+                                    .roundToInt()
+                                    .coerceAtLeast(0)
+                                val placeable = measurable.measure(Constraints.fixed(artPx, artPx))
+                                layout(artPx, artPx) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                            .drawWithCache {
+                                val borderStroke = Stroke(width = 0.5.dp.toPx())
+                                val borderColor = ApplePalette.SpecularBorder
+                                onDrawWithContent {
+                                    val m = morphState.value
+                                    val r = miniExpandedArtRadiusPx +
+                                        (miniCollapsedArtRadiusPx - miniExpandedArtRadiusPx) * m
+                                    artClipPath.rewind()
+                                    artClipPath.addRoundRect(
+                                        RoundRect(
+                                            left = 0f,
+                                            top = 0f,
+                                            right = size.width,
+                                            bottom = size.height,
+                                            cornerRadius = CornerRadius(r, r),
+                                        )
+                                    )
+                                    clipPath(artClipPath) {
+                                        this@onDrawWithContent.drawContent()
+                                    }
+                                    drawRoundRect(
+                                        color = borderColor,
+                                        topLeft = Offset.Zero,
+                                        size = size,
+                                        cornerRadius = CornerRadius(r, r),
+                                        style = borderStroke,
+                                    )
+                                }
+                            }
                             .onGloballyPositioned { coords ->
-                                onMiniArtBoundsChanged(coords.boundsInRoot())
+                                if (latestExpansionProvider() > SHEET_BOUNDS_FREEZE_PROGRESS) return@onGloballyPositioned
+                                val rect = coords.boundsInRoot()
+                                if (rect.isValidAnchor() && rect.differsFrom(lastArtBoundsRef[0])) {
+                                    lastArtBoundsRef[0] = rect
+                                    latestOnMiniArtBoundsChanged(rect)
+                                }
                             }
                     )
                     Spacer(Modifier.width(10.dp))
@@ -502,21 +716,23 @@ fun AppleMorphingBottomChrome(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        if (morph < 0.45f) {
+                        if (showArtist) {
                             Text(
                                 text = currentTrack.artist,
                                 color = ApplePalette.VibrancySecondary,
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.alpha((1f - morph * 2.5f).coerceIn(0f, 1f))
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = (1f - morphState.value * 2.5f).coerceIn(0f, 1f)
+                                }
                             )
                         }
                     }
-                    // 44dp hit target for Play/Pause
+                    // 48dp accessible hit target for Play/Pause
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -531,15 +747,27 @@ fun AppleMorphingBottomChrome(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                    if (nextButtonAlpha > 0.02f) {
+                    if (showNextButton) {
                         Box(
                             modifier = Modifier
-                                .width(lerp(0.dp, 40.dp, nextButtonAlpha))
+                                // Layout-phase width collapse to 48dp target when expanded
+                                .layout { measurable, constraints ->
+                                    val nextAlpha = (1f - morphState.value * 2.2f).coerceIn(0f, 1f)
+                                    val w = (nextButtonExpandedWidthPx * nextAlpha)
+                                        .roundToInt()
+                                        .coerceAtLeast(0)
+                                    val h = constraints.maxHeight
+                                    val placeable = measurable.measure(Constraints.fixed(w, h))
+                                    layout(w, h) {
+                                        placeable.placeRelative(0, 0)
+                                    }
+                                }
                                 .fillMaxHeight()
                                 .graphicsLayer {
-                                    alpha = nextButtonAlpha
-                                    scaleX = 0.7f + 0.3f * nextButtonAlpha
-                                    scaleY = 0.7f + 0.3f * nextButtonAlpha
+                                    val nextAlpha = (1f - morphState.value * 2.2f).coerceIn(0f, 1f)
+                                    alpha = nextAlpha
+                                    scaleX = 0.7f + 0.3f * nextAlpha
+                                    scaleY = 0.7f + 0.3f * nextAlpha
                                 }
                                 .clip(CircleShape)
                                 .clickable(
