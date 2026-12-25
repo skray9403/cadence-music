@@ -130,7 +130,7 @@ class AppleNowPlayingVisualTest {
                 track = brightTrack,
                 queue = AppleCatalog.tracks,
                 isPlaying = false,
-                progressFraction = 11.5f / 241f,
+                progressFraction = 13.25f / 241f,
                 mode = PlayerMode.LYRICS,
                 isFavorite = true,
                 shuffleEnabled = false,
@@ -153,7 +153,7 @@ class AppleNowPlayingVisualTest {
                 onToggleFullBleedPoster = {},
                 onSelectTrack = {},
                 onOpenArtist = {},
-                reduceMotion = true,
+                reduceMotion = false,
             )
         }
         composeRule.mainClock.advanceTimeBy(500L)

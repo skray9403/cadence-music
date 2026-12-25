@@ -1,0 +1,111 @@
+package com.cadence.music.appleui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LyricsClockR2Test {
+
+    @Test
+    fun wordClustersGroupSyllablesWithoutSplittingWords() {
+        val words = listOf("I ", "don't ", "want ", "a ", "lot ", "for ", "Christ", "mas")
+        val timings = listOf(
+            10_000L to "I ",
+            10_400L to "don't ",
+            10_900L to "want ",
+            11_400L to "a ",
+            11_800L to "lot ",
+            12_200L to "for ",
+            12_700L to "Christ",
+            13_300L to "mas",
+        )
+        val clusters = LyricsClock.groupIntoWordClustersWithTimings(
+            words = words,
+            wordTimings = timings,
+            lineStartMs = 10_000L,
+            lineEndMs = 14_000L,
+        )
+        assertEquals(7, clusters.size)
+        val last = clusters.last()
+        assertEquals("Christmas", last.text)
+        assertEquals(12_700L, last.startMs)
+        assertEquals(14_000L, last.endMs)
+    }
+
+    @Test
+    fun clusterWordProgressInterpolatesContinuouslyMidWord() {
+        val cluster = LyricsClock.WordClusterTiming(
+            text = "Christmas",
+            startMs = 12_700L,
+            endMs = 14_000L,
+        )
+        assertEquals(0f, LyricsClock.computeClusterWordProgress(12_600L, cluster), 0.001f)
+        assertEquals(0f, LyricsClock.computeClusterWordProgress(12_700L, cluster), 0.001f)
+        val mid = LyricsClock.computeClusterWordProgress(13_250L, cluster)
+        assertTrue("Expected partial mid-word progress in (0, 1), got $mid", mid > 0.35f && mid < 0.50f)
+        assertEquals(1f, LyricsClock.computeClusterWordProgress(14_000L, cluster), 0.001f)
+        assertEquals(1f, LyricsClock.computeClusterWordProgress(15_000L, cluster), 0.001f)
+    }
+
+    @Test
+    fun featheredStopsClampCleanlyAroundMidWord() {
+        val start = LyricsClock.computeFeatheredStops(-0.2f)
+        assertEquals(0f, start.solidEnd, 0.001f)
+        assertEquals(0f, start.featherEnd, 0.001f)
+
+        val mid = LyricsClock.computeFeatheredStops(0.50f)
+        assertEquals(0.41f, mid.solidEnd, 0.001f)
+        assertEquals(0.59f, mid.featherEnd, 0.001f)
+        assertEquals(0.18f, mid.featherEnd - mid.solidEnd, 0.001f)
+
+        val edge = LyricsClock.computeFeatheredStops(0.04f)
+        assertEquals(0f, edge.solidEnd, 0.001f)
+        assertEquals(0.13f, edge.featherEnd, 0.001f)
+
+        val end = LyricsClock.computeFeatheredStops(1.3f)
+        assertEquals(1f, end.solidEnd, 0.001f)
+        assertEquals(1f, end.featherEnd, 0.001f)
+    }
+
+    @Test
+    fun activeWordLiftAndGlowRespectReduceMotion() {
+        assertEquals(0f, LyricsClock.computeActiveWordLiftDp(0f, reduceMotion = false), 0.001f)
+        assertEquals(-2.0f, LyricsClock.computeActiveWordLiftDp(0.5f, reduceMotion = false), 0.01f)
+        assertEquals(0f, LyricsClock.computeActiveWordLiftDp(1f, reduceMotion = false), 0.001f)
+        assertEquals(0f, LyricsClock.computeActiveWordLiftDp(0.5f, reduceMotion = true), 0.001f)
+
+        assertEquals(0f, LyricsClock.computeActiveWordGlowAlpha(0f), 0.001f)
+        assertEquals(0.28f, LyricsClock.computeActiveWordGlowAlpha(0.5f), 0.01f)
+        assertEquals(0f, LyricsClock.computeActiveWordGlowAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun stepPositionMsClampsForwardDriftAndSnapsOnSeekOrPause() {
+        // Stalled poll at 10_000ms must never drift past 10_350ms
+        val clamped = LyricsClock.stepPositionMs(
+            displayedMs = 10_340L,
+            polledMs = 10_000L,
+            frameDeltaMs = 50L,
+            isPlaying = true,
+        )
+        assertEquals(10_350L, clamped)
+
+        // Pause snaps immediately to polled position
+        val paused = LyricsClock.stepPositionMs(
+            displayedMs = 10_280L,
+            polledMs = 10_000L,
+            frameDeltaMs = 16L,
+            isPlaying = false,
+        )
+        assertEquals(10_000L, paused)
+
+        // Large seek snaps immediately
+        val sought = LyricsClock.stepPositionMs(
+            displayedMs = 10_000L,
+            polledMs = 45_000L,
+            frameDeltaMs = 16L,
+            isPlaying = true,
+        )
+        assertEquals(45_000L, sought)
+    }
+}

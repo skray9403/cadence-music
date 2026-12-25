@@ -11,6 +11,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,10 +64,12 @@ import android.os.Build
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -216,36 +220,9 @@ fun AppleLyricsBody(
     var tappedIndex by remember { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
 
-    val hasWordSyncedLyrics = remember(track.id, track.lyrics) {
-        track.lyrics.any { it.wordTimings.size == it.words.size && it.wordTimings.isNotEmpty() }
-    }
-    val polledTimeMs by rememberUpdatedState((currentTimeSec * 1000f).toLong())
-    var displayedTimeMs by remember(track.id) { mutableLongStateOf(polledTimeMs) }
-
-    // Only run the 60/120fps frame clock when real per-word timestamps exist (avoids 120Hz GC churn on line-synced LRC)
-    LaunchedEffect(track.id, isPlaying, hasWordSyncedLyrics) {
-        if (!isPlaying || !hasWordSyncedLyrics) {
-            displayedTimeMs = polledTimeMs
-            return@LaunchedEffect
-        }
-        var lastFrameNanos = 0L
-        while (true) {
-            withFrameNanos { frameNanos ->
-                val deltaMs = if (lastFrameNanos == 0L) 16L else (frameNanos - lastFrameNanos) / 1_000_000L
-                lastFrameNanos = frameNanos
-                displayedTimeMs = LyricsClock.stepPositionMs(
-                    displayedMs = displayedTimeMs,
-                    polledMs = polledTimeMs,
-                    frameDeltaMs = deltaMs,
-                    isPlaying = true,
-                )
-            }
-        }
-    }
-
-    val effectiveTimeMs = if (hasWordSyncedLyrics) displayedTimeMs else polledTimeMs
-    val activeLineIndex = remember(track.id, effectiveTimeMs) {
-        val idx = track.lyrics.indexOfLast { effectiveTimeMs >= it.startMs }
+    val polledTimeMs = (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
+    val activeLineIndex = remember(track.id, polledTimeMs) {
+        val idx = track.lyrics.indexOfLast { polledTimeMs >= it.startMs }
         idx.coerceAtLeast(0)
     }
 
@@ -376,30 +353,12 @@ fun AppleLyricsBody(
                 ) {
                     Column {
                         if (isActive && lineHasWordTimings) {
-                            val annotated = buildAnnotatedString {
-                                line.words.forEachIndexed { wIdx, word ->
-                                    val rawFill = LyricsClock.computeWordFillProgress(
-                                        displayedTimeMs = effectiveTimeMs,
-                                        lineStartMs = line.startMs,
-                                        lineEndMs = effectiveEndMs,
-                                        words = line.words,
-                                        wordIndex = wIdx,
-                                        wordTimings = line.wordTimings,
-                                    )
-                                    val easedFill = FastOutSlowInEasing.transform(rawFill)
-                                    val wordColor = lerp(ApplePalette.VibrancyTertiary, ApplePalette.VibrancyPrimary, easedFill)
-                                    withStyle(SpanStyle(color = wordColor)) {
-                                        append(word)
-                                        if (!usesRawSyllableSpaces && wIdx < line.words.lastIndex) append(" ")
-                                    }
-                                }
-                            }
-                            Text(
-                                text = annotated,
-                                fontSize = AppleRuler.LyricFontSize,
-                                lineHeight = AppleRuler.LyricLineHeight,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = (-0.56).sp
+                            ActiveKaraokeLyricLine(
+                                line = line,
+                                lineEndMs = effectiveEndMs,
+                                polledTimeMs = polledTimeMs,
+                                isPlaying = isPlaying,
+                                reduceMotion = reduceMotion,
                             )
                         } else {
                             Text(
@@ -694,3 +653,115 @@ private fun QueueModePill(
         )
     }
 }
+
+/**
+ * R2 Apple Music smooth continuous word-to-word karaoke sweep:
+ * - Scopes the 60/120Hz withFrameNanos clock inside the active line only (zero parent LazyColumn churn)
+ * - Groups contiguous syllable tokens into whole-word clusters inside a FlowRow (never splits words mid-glyph)
+ * - Renders completed words pure white (1.0f), upcoming words clean dim white (0.38f, unblurred),
+ *   and the sweeping word with a ~18% feathered left-to-right Brush.horizontalGradient, subtle glow, and -2dp lift.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ActiveKaraokeLyricLine(
+    line: AppleLyricLine,
+    lineEndMs: Long,
+    polledTimeMs: Long,
+    isPlaying: Boolean,
+    reduceMotion: Boolean,
+) {
+    val latestPolledMs by rememberUpdatedState(polledTimeMs)
+    var displayedTimeMs by remember(line.startMs) { mutableLongStateOf(polledTimeMs) }
+
+    LaunchedEffect(line.startMs, isPlaying) {
+        if (!isPlaying) {
+            displayedTimeMs = latestPolledMs
+            return@LaunchedEffect
+        }
+        var lastFrameNanos = 0L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                val deltaMs = if (lastFrameNanos == 0L) 16L else (frameNanos - lastFrameNanos) / 1_000_000L
+                lastFrameNanos = frameNanos
+                displayedTimeMs = LyricsClock.stepPositionMs(
+                    displayedMs = displayedTimeMs,
+                    polledMs = latestPolledMs,
+                    frameDeltaMs = deltaMs,
+                    isPlaying = true,
+                )
+            }
+        }
+    }
+
+    // Snap immediately when user seeks or playback pauses
+    LaunchedEffect(polledTimeMs, isPlaying) {
+        if (!isPlaying || abs(polledTimeMs - displayedTimeMs) > LyricsClock.SEEK_JUMP_THRESHOLD_MS) {
+            displayedTimeMs = polledTimeMs
+        }
+    }
+
+    val clusters = remember(line.words, line.wordTimings, line.startMs, lineEndMs) {
+        LyricsClock.groupIntoWordClustersWithTimings(
+            words = line.words,
+            wordTimings = line.wordTimings,
+            lineStartMs = line.startMs,
+            lineEndMs = lineEndMs,
+        )
+    }
+
+    val activeWhite = Color.White
+    val upcomingWhite = Color.White.copy(alpha = 0.38f)
+
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        clusters.forEach { cluster ->
+            val progress = LyricsClock.computeClusterWordProgress(displayedTimeMs, cluster)
+            val isSweeping = progress > 0f && progress < 1f
+            val liftDp = if (isSweeping) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
+            val glowAlpha = if (isSweeping) LyricsClock.computeActiveWordGlowAlpha(progress) else 0f
+
+            val baseStyle = TextStyle(
+                fontSize = AppleRuler.LyricFontSize,
+                lineHeight = AppleRuler.LyricLineHeight,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.56).sp,
+            )
+
+            val wordStyle = when {
+                progress >= 1f -> baseStyle.copy(color = activeWhite)
+                progress <= 0f -> baseStyle.copy(color = upcomingWhite)
+                else -> {
+                    val stops = LyricsClock.computeFeatheredStops(progress)
+                    val sweepBrush = Brush.horizontalGradient(
+                        0f to activeWhite,
+                        stops.solidEnd to activeWhite,
+                        stops.featherEnd to upcomingWhite,
+                        1f to upcomingWhite,
+                    )
+                    baseStyle.copy(
+                        brush = sweepBrush,
+                        shadow = Shadow(
+                            color = Color.White.copy(alpha = glowAlpha),
+                            offset = Offset.Zero,
+                            blurRadius = LyricsClock.ACTIVE_WORD_GLOW_BLUR_RADIUS,
+                        ),
+                    )
+                }
+            }
+
+            Text(
+                text = cluster.text,
+                style = wordStyle,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.graphicsLayer {
+                    translationY = liftDp.dp.toPx()
+                },
+            )
+        }
+    }
+}
+
