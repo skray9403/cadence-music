@@ -133,6 +133,16 @@ object AppleSheetMotion {
         )
     }
 
+    /**
+     * Delays full-screen player controls fade-in until the rising shared artwork has cleared the
+     * lower title/scrubber band (p >= 0.46f), preventing text/artwork overlap mid-expansion.
+     */
+    fun computeExpandedControlsAlpha(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        return ((p - 0.46f) / 0.40f).coerceIn(0f, 1f)
+    }
+
     fun computeHeaderMorphProgress(isCompactMode: Boolean): Float = if (isCompactMode) 1f else 0f
 
     fun computeModeBodyReveal(morphProgress: Float, reduceMotion: Boolean): Pair<Float, Float> {

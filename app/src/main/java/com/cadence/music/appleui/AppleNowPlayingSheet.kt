@@ -400,7 +400,7 @@ fun AppleNowPlayingOverlay(
                     .navigationBarsPadding()
                     .graphicsLayer {
                         val p = expansion.value.coerceIn(0f, 1f)
-                        alpha = if (reduceMotion) 1f else ((p - 0.12f) / 0.42f).coerceIn(0f, 1f)
+                        alpha = AppleSheetMotion.computeExpandedControlsAlpha(p, reduceMotion)
                         translationY = if (usePillClipMorph) (1f - p) * 36.dp.toPx() else 0f
                     }
             ) {
@@ -444,7 +444,7 @@ fun AppleNowPlayingOverlay(
                                                     val b = coords.boundsInRoot()
                                                     if (b.width > 10f) {
                                                         val p = expansion.value.coerceIn(0f, 1f)
-                                                        val ty = if (usePillClipMorph) 0f else AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
+                                                        val ty = if (usePillClipMorph) with(density) { ((1f - p) * 36.dp.toPx()) } else AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
                                                         val nextRect = Rect(
                                                             left = b.left,
                                                             top = b.top - ty,

@@ -164,4 +164,15 @@ class AppleSheetMotionTest {
         assertEquals(2400f, end.bottom, 1e-3f)
         assertEquals(0f, end.cornerRadiusDp, 1e-3f)
     }
+
+    @Test
+    fun expandedControlsStayHiddenMidExpansionToAvoidFlyingArtworkOverlap() {
+        assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.0f, reduceMotion = false), 0.001f)
+        assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.32f, reduceMotion = false), 0.001f)
+        assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.46f, reduceMotion = false), 0.001f)
+        assertTrue(AppleSheetMotion.computeExpandedControlsAlpha(0.66f, reduceMotion = false) in 0.45f..0.55f)
+        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.90f, reduceMotion = false), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(1.0f, reduceMotion = false), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.32f, reduceMotion = true), 0.001f)
+    }
 }
