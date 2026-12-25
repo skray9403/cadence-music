@@ -247,9 +247,9 @@ fun AppleLyricsBody(
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
-    var tappedIndex by remember { mutableIntStateOf(-1) }
+    var tappedIndex by remember(track.id) { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
-    var userScrollCooldownActive by remember { mutableStateOf(false) }
+    var userScrollCooldownActive by remember(track.id) { mutableStateOf(false) }
 
     val latestCurrentTimeMs by rememberUpdatedState(currentTimeMs)
     val latestPositionMsProvider by rememberUpdatedState(positionMsProvider)
@@ -284,8 +284,9 @@ fun AppleLyricsBody(
         }
     }
 
-    val navBottomInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val targetBottomPadding = if (dockVisible) 220.dp else 64.dp + navBottomInset
+    // Parent Box in AppleNowPlayingSheet already applies navigationBarsPadding().
+    // PinnedPlayerBottomDock total layout height is 268dp (active scrubber pill top = 251dp).
+    val targetBottomPadding = if (dockVisible) 276.dp else 64.dp
     val bottomPadding by animateDpAsState(
         targetValue = targetBottomPadding,
         animationSpec = if (reduceMotion) {
@@ -296,14 +297,16 @@ fun AppleLyricsBody(
         label = "lyrics_bottom_padding",
     )
 
-    val bottomFadeStartState = animateFloatAsState(
-        targetValue = if (dockVisible) 0.70f else 0.90f,
+    // Physical dp clearance from the bottom of the Lyrics viewport to above the 251dp active scrubber pill.
+    // Snapshot-tracked inside drawWithCache so the Brush rebuilds ONLY when size or clearance changes.
+    val bottomFadeClearanceDpState = animateDpAsState(
+        targetValue = if (dockVisible) 256.dp else 8.dp,
         animationSpec = if (reduceMotion) {
             spring(dampingRatio = 1.0f, stiffness = 10_000f)
         } else {
-            AppleMotion.springSpec(dampingRatio = 1.0f, responseSec = 0.30f)
+            AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f)
         },
-        label = "lyrics_bottom_fade_start",
+        label = "lyrics_bottom_fade_clearance",
     )
 
     // Pause auto-scroll during manual drag and for 3.5s after scrolling ends.
@@ -374,15 +377,24 @@ fun AppleLyricsBody(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithContent {
-                    drawContent()
+                .drawWithCache {
+                    val h = size.height.coerceAtLeast(1f)
+                    val clearancePx = bottomFadeClearanceDpState.value.toPx()
+                    val featherPx = 84.dp.toPx()
+                    val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.14f, 0.99f)
+                    val fadeStartStop = ((h - clearancePx - featherPx) / h)
+                        .coerceIn(0.09f, (fadeEndStop - 0.02f).coerceAtLeast(0.09f))
                     val fadeBrush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.08f to Color.Black,
-                        bottomFadeStartState.value.coerceIn(0.10f, 0.98f) to Color.Black,
+                        0.07f to Color.Black,
+                        fadeStartStop to Color.Black,
+                        fadeEndStop to Color.Transparent,
                         1.0f to Color.Transparent,
                     )
-                    drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
+                    onDrawWithContent {
+                        drawContent()
+                        drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
+                    }
                 }
         ) {
             if (track.lyrics.isEmpty()) {
@@ -398,7 +410,7 @@ fun AppleLyricsBody(
             }
             itemsIndexed(
                 items = track.lyrics,
-                key = { idx, line -> "${line.startMs}_$idx" },
+                key = { idx, line -> "${track.id}_${line.startMs}_$idx" },
                 contentType = { _, line -> if (line.wordTimings.isNotEmpty()) "lyric_word" else "lyric_line" },
             ) { index, line ->
                 val isActive = activeLineIndex >= 0 && index == activeLineIndex
@@ -504,7 +516,7 @@ fun AppleLyricsBody(
 
         // Right-edge floating Apple Music Sing vocal slider pill
         val singBottomClearance by animateDpAsState(
-            targetValue = if (dockVisible) 228.dp else 72.dp + navBottomInset,
+            targetValue = if (dockVisible) 276.dp else 72.dp,
             animationSpec = if (reduceMotion) {
                 spring(dampingRatio = 1.0f, stiffness = 10_000f)
             } else {
@@ -776,7 +788,7 @@ fun AppleQueueBody(
     onSelectTrack: (AppleTrack) -> Unit,
     history: List<AppleTrack> = emptyList(),
     dockVisible: Boolean = true,
-    bottomContentPadding: Dp = if (dockVisible) 220.dp else 48.dp,
+    bottomContentPadding: Dp = if (dockVisible) 276.dp else 48.dp,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
@@ -856,7 +868,11 @@ fun AppleQueueBody(
 
         Spacer(Modifier.height(4.dp))
 
-        val fadeHoldStop = if (dockVisible) 0.70f else 0.84f
+        val queueClearanceDpState = animateDpAsState(
+            targetValue = if (dockVisible) 256.dp else 8.dp,
+            animationSpec = AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f),
+            label = "queue_bottom_fade_clearance",
+        )
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -864,9 +880,16 @@ fun AppleQueueBody(
                 .fillMaxWidth()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithCache {
+                    val h = size.height.coerceAtLeast(1f)
+                    val clearancePx = queueClearanceDpState.value.toPx()
+                    val featherPx = 72.dp.toPx()
+                    val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.15f, 0.99f)
+                    val fadeStartStop = ((h - clearancePx - featherPx) / h)
+                        .coerceIn(0.05f, (fadeEndStop - 0.02f).coerceAtLeast(0.05f))
                     val queueFadeBrush = Brush.verticalGradient(
                         0.0f to Color.Black,
-                        fadeHoldStop to Color.Black,
+                        fadeStartStop to Color.Black,
+                        fadeEndStop to Color.Transparent,
                         1.0f to Color.Transparent,
                     )
                     onDrawWithContent {

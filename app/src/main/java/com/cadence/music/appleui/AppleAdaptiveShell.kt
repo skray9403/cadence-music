@@ -75,6 +75,8 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -338,12 +340,31 @@ fun AppleMusicFluidRoot(
 
         when (layoutClass) {
             LayoutClass.COMPACT_PHONE -> {
+                // Only mount the pointer blocker when the Now Playing sheet is actually open/dragging
+                // so BrowseRouteHost and AppleMorphingBottomChrome receive 100% of touches when closed.
+                val isSheetBlocking by remember(expansion) {
+                    derivedStateOf {
+                        val isClosingPassthrough = expansion.targetValue == 0f && expansion.value < 0.25f
+                        expansion.value > 0.05f && !isClosingPassthrough
+                    }
+                }
+                val isSheetFullyOpen by remember(expansion) {
+                    derivedStateOf { expansion.value > 0.95f }
+                }
                 // Keep BrowseRouteHost and AppleMorphingBottomChrome permanently composed:
                 // - Preserves LazyListState scroll positions across Now Playing open/close
                 // - Eliminates first-frame drag-down inflation jank
                 // - Keeps miniPillRect / miniArtRect continuously measured in unscaled root coordinates
                 Box(
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (isSheetFullyOpen) {
+                                Modifier.semantics { hideFromAccessibility() }
+                            } else {
+                                Modifier
+                            }
+                        )
                 ) {
                     // Layer 1: Receding Browse surface (GPU-only layer reads; zero Composition-phase reads)
                     Box(
@@ -461,27 +482,29 @@ fun AppleMusicFluidRoot(
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     val p = expansion.value.coerceIn(0f, 1f)
-                                    alpha = 0.40f * p
+                                    alpha = AppleSheetMotion.STORK_ALPHA_DIM * p
                                 }
                                 .background(Color.Black)
                         )
                     }
 
-                    // Layer 3b: Pointer-phase touch gate (active regardless of reduceMotion, zero recomposition)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Main)
-                                        if (expansion.value > 0.05f) {
+                    // Layer 3b: Pointer-phase touch gate — ONLY mounted while sheet is open/dragging
+                    // (An always-mounted sibling Box with pointerInput blocks Compose hit-testing to
+                    // Layer 1/2 even when events are not consumed.)
+                    if (isSheetBlocking) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val event = awaitPointerEvent(PointerEventPass.Main)
                                             event.changes.forEach { it.consume() }
                                         }
                                     }
                                 }
-                            }
-                    )
+                        )
+                    }
                 }
 
                 // Layer 4: Shared-geometry Now Playing overlay

@@ -14,9 +14,37 @@ data class ScrollCollapseState(
 )
 
 /**
- * Apple WWDC "Designing Fluid Interfaces" spring, pixel-space momentum projection,
- * rubber-banding, and accumulated scroll-collapse helpers.
+ * Clean-room Jetpack Compose port of jtrivedi/Wave (MIT, MotionBook):
+ * designer-friendly (dampingRatio, response) spring presets, interruptible retargeting,
+ * velocity momentum projection, and boundary rubber-banding.
  */
+data class WaveSpring(
+    val dampingRatio: Float,
+    val response: Float,
+) {
+    val stiffness: Float
+        get() = AppleMotion.stiffnessFromResponse(response)
+
+    fun <T> toSpringSpec(visibilityThreshold: T? = null): SpringSpec<T> =
+        AppleMotion.springSpec(
+            dampingRatio = dampingRatio,
+            responseSec = response,
+            visibilityThreshold = visibilityThreshold,
+        )
+
+    companion object {
+        /** Wave `Spring.defaultAnimated`: smooth non-interactive transitions. */
+        val DefaultAnimated = WaveSpring(dampingRatio = 0.82f, response = 0.35f)
+        /** Wave `Spring.defaultInteractive`: tight 1:1 gesture tracking & release handoff. */
+        val DefaultInteractive = WaveSpring(dampingRatio = 0.80f, response = 0.20f)
+        /** Wave `Spring.defaultNonAnimated`: instant critically damped settle (Reduce Motion). */
+        val DefaultNonAnimated = WaveSpring(dampingRatio = 1.0f, response = 0.05f)
+        /** Critically damped Apple Music sheet & header spring presets. */
+        val Sheet = WaveSpring(dampingRatio = 1.0f, response = 0.44f)
+        val HeaderMorph = WaveSpring(dampingRatio = 1.0f, response = 0.34f)
+        val Press = WaveSpring(dampingRatio = 1.0f, response = 0.16f)
+    }
+}
 /**
  * Classification for BrowseRouteHost transitions so cross-tab switches never
  * misfire a detail push/pop slide and interactive swipe-back never double-pops.
@@ -30,9 +58,10 @@ enum class BrowseTransitionKind {
 }
 
 object AppleMotion {
-    val SheetSpring: SpringSpec<Float> = springSpec(dampingRatio = 1.0f, responseSec = 0.44f)
-    val HeaderMorphSpring: SpringSpec<Float> = springSpec(dampingRatio = 1.0f, responseSec = 0.34f)
-    val PressSpring: SpringSpec<Float> = springSpec(dampingRatio = 1.0f, responseSec = 0.16f)
+    val SheetSpring: SpringSpec<Float> = WaveSpring.Sheet.toSpringSpec()
+    val HeaderMorphSpring: SpringSpec<Float> = WaveSpring.HeaderMorph.toSpringSpec()
+    val PressSpring: SpringSpec<Float> = WaveSpring.Press.toSpringSpec()
+    val InteractiveSpring: SpringSpec<Float> = WaveSpring.DefaultInteractive.toSpringSpec()
     const val ModeFadeDurationMs: Int = 220
 
     /**

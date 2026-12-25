@@ -29,12 +29,12 @@ data class FlyingArtworkTransform(
 )
 
 /**
- * Critically damped GPU sheet physics and swipe-to-skip thresholds:
- * - SLIDE_STIFFNESS = 340f critically damped response
- * - Velocity/fraction-adaptive collapse damping
- * - Clean horizontal swipe-to-skip threshold for MiniPlayer & Now Playing header
- * - Pure shared-container clip morph, flying artwork handoff, receding browse card,
- *   and MiniPlayer dissolve helpers
+ * Clean-room Jetpack Compose port of ivanvorobei/SPStorkController (MIT, MotionBook)
+ * paired with jtrivedi/Wave (MIT) spring retargeting:
+ * - SPStorkController modal sheet presentation constants (translateForDismiss = 240dp,
+ *   cornerRadius = 10dp, receding parent card scale, scroll-to-dismiss handoff)
+ * - Critically damped GPU sheet physics (SLIDE_STIFFNESS = 340f) + velocity-adaptive collapse
+ * - Shared-container clip morph, flying artwork handoff, and MiniPlayer dissolve helpers
  */
 object AppleSheetMotion {
     const val SLIDE_STIFFNESS: Float = 340f
@@ -44,6 +44,12 @@ object AppleSheetMotion {
     const val FAST_FLICK_COLLAPSE_DAMPING: Float = 0.84f
     const val FLYING_ART_HANDOFF_PROGRESS: Float = 0.995f
     const val CONTAINER_FADE_IN_END_PROGRESS: Float = 0.14f
+    /** SPStorkController default downward drag distance (dp) that commits dismiss. */
+    const val STORK_TRANSLATE_FOR_DISMISS_DP: Float = 240f
+    /** SPStorkController default modal sheet corner radius (dp). */
+    const val STORK_CORNER_RADIUS_DP: Float = 10f
+    /** SPStorkController receding background dim alpha at full expansion. */
+    const val STORK_ALPHA_DIM: Float = 0.40f
 
     enum class SwipeSkipDirection { NONE, NEXT, PREVIOUS }
 
