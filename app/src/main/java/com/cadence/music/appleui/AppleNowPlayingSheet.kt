@@ -427,8 +427,8 @@ fun AppleNowPlayingOverlay(
                 )
             } else if (fullBleedPoster) {
                 // R4 Full-bleed feathered artwork bleeding behind status bar (top ~54%), morphing to 48dp compact slot
-                val fullWidthDp = maxWidth.value
-                val fullHeightDp = maxHeight.value
+                val fullWidthDp = this@BoxWithConstraints.maxWidth.value
+                val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = AppleRuler.PlayerGutter.value
                 val compactY = 42f
                 val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(

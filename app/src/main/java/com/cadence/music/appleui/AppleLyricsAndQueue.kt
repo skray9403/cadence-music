@@ -225,6 +225,7 @@ fun AppleLyricsBody(
     vocalLevel: Float,
     onVocalLevelChange: (Float) -> Unit,
     onSeekToSec: (Int) -> Unit,
+    onCanvasTap: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
