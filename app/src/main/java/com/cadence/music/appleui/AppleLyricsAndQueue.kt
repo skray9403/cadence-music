@@ -80,6 +80,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -96,6 +97,8 @@ fun CompactPlayerTopHeader(
     onOpenMore: () -> Unit,
     onTapArtwork: () -> Unit,
     onTapArtist: () -> Unit = {},
+    showArtwork: Boolean = true,
+    artworkSize: Dp = AppleRuler.CompactArtSize,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -104,14 +107,22 @@ fun CompactPlayerTopHeader(
             .padding(start = AppleRuler.PlayerGutter, end = 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        EditorialArtwork(
-            track = track,
-            cornerRadius = AppleRuler.CompactArtRadius,
-            elevation = 8.dp,
-            modifier = Modifier
-                .size(AppleRuler.CompactArtSize)
-                .clickable { onTapArtwork() }
-        )
+        if (showArtwork) {
+            EditorialArtwork(
+                track = track,
+                cornerRadius = AppleRuler.CompactArtRadius,
+                elevation = 8.dp,
+                modifier = Modifier
+                    .size(artworkSize)
+                    .clickable { onTapArtwork() }
+            )
+        } else {
+            Spacer(
+                modifier = Modifier
+                    .size(artworkSize)
+                    .clickable { onTapArtwork() }
+            )
+        }
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
             FadingMarqueeText(

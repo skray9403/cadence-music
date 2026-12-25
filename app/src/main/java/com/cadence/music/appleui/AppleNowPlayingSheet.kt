@@ -7,6 +7,7 @@ import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -140,6 +141,7 @@ fun AppleNowPlayingOverlay(
     onOpenArtist: (String) -> Unit,
     onOpenSources: () -> Unit = {},
     reduceMotion: Boolean = false,
+    forcedModeHeaderProgress: Float? = null,
     modifier: Modifier = Modifier
 ) {
     val isSheetMounted by remember {
@@ -162,10 +164,20 @@ fun AppleNowPlayingOverlay(
         animationSpec = tween(durationMillis = AppleMotion.ModeFadeDurationMs, easing = FastOutSlowInEasing),
         label = "poster_mode_alpha"
     )
-    val headerMorphState = animateFloatAsState(
-        targetValue = AppleSheetMotion.computeHeaderMorphProgress(mode != PlayerMode.ARTWORK),
-        animationSpec = AppleMotion.HeaderMorphSpring,
+    val targetModeHeaderProgress = AppleModeTransitionMotion.resolveTargetProgress(mode)
+    val animatedHeaderMorphState = animateFloatAsState(
+        targetValue = targetModeHeaderProgress,
+        animationSpec = spring(
+            stiffness = AppleModeTransitionMotion.SPRING_STIFFNESS,
+            dampingRatio = AppleModeTransitionMotion.SPRING_DAMPING_RATIO,
+        ),
         label = "header_morph"
+    )
+    val modeHeaderProgress = AppleModeTransitionMotion.resolveProgress(
+        animatedProgress = animatedHeaderMorphState.value,
+        targetProgress = targetModeHeaderProgress,
+        reduceMotion = reduceMotion,
+        forcedProgress = forcedModeHeaderProgress,
     )
     val artScaleState = animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.90f,
@@ -177,8 +189,8 @@ fun AppleNowPlayingOverlay(
         lastSecondaryMode = mode
     }
     val showPosterLayer by remember { derivedStateOf { posterModeAlphaState.value > 0.01f } }
-    val showArtworkLayer by remember { derivedStateOf { headerMorphState.value < 0.99f } }
-    val showSecondaryLayer by remember { derivedStateOf { headerMorphState.value > 0.01f } }
+    val showArtworkLayer = modeHeaderProgress < 0.99f
+    val showSecondaryLayer = modeHeaderProgress > 0.01f
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
@@ -404,167 +416,176 @@ fun AppleNowPlayingOverlay(
                         translationY = if (usePillClipMorph) (1f - p) * 36.dp.toPx() else 0f
                     }
             ) {
-                // Dynamic upper content region with shared-element Artwork <-> Lyrics/Queue header morph
-                Box(
+                // Dynamic upper content region with single shared-artwork Main <-> Lyrics <-> Up Next morph
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                    val upperWidthDp = maxWidth
+                    val upperHeightDp = maxHeight
+                    val adaptiveArtSize = (viewportHeightDp - 420.dp)
+                        .coerceIn(240.dp, AppleModeTransitionMotion.HERO_ARTWORK_SIZE_DP.dp)
+                    val titleBandReserveDp = 88.dp
+                    val heroArtAreaHeightDp = (upperHeightDp - titleBandReserveDp).coerceAtLeast(adaptiveArtSize)
+                    val heroX = ((upperWidthDp - adaptiveArtSize) / 2f).value.coerceAtLeast(0f)
+                    val heroY = ((heroArtAreaHeightDp - adaptiveArtSize) / 2f).value.coerceAtLeast(0f)
+                    val compactX = AppleRuler.PlayerGutter.value
+                    val compactY = 14f
+                    val artworkFrame = AppleModeTransitionMotion.computeArtworkFrame(
+                        progress = modeHeaderProgress,
+                        heroX = heroX,
+                        heroY = heroY,
+                        compactX = compactX,
+                        compactY = compactY,
+                    )
+                    // Respect adaptive smaller viewports when near hero mode (p=0f -> adaptiveArtSize, p=1f -> 48dp)
+                    val resolvedArtSizeDp = lerp(
+                        adaptiveArtSize,
+                        AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp,
+                        modeHeaderProgress,
+                    )
+                    val mainBodyAlpha = AppleModeTransitionMotion.computeMainBodyAlpha(modeHeaderProgress)
+                    val compactHeaderAlpha = AppleModeTransitionMotion.computeCompactHeaderContentAlpha(modeHeaderProgress)
+                    val secondaryBodyAlpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(modeHeaderProgress)
+                    val secondaryBodyOffsetYDp = AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(
+                        progress = modeHeaderProgress,
+                        reduceMotion = reduceMotion,
+                    )
+
                     if (showArtworkLayer) {
                         Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val m = headerMorphState.value
-                                    if (!reduceMotion) {
-                                        val sc = 1f - 0.08f * m
-                                        scaleX = sc
-                                        scaleY = sc
-                                        translationY = (-28.dp.toPx()) * m
-                                    }
-                                    alpha = (1f - m).coerceIn(0f, 1f)
-                                },
+                            modifier = Modifier.fillMaxSize(),
                             verticalArrangement = Arrangement.Bottom
                         ) {
-                                if (!hasPortraitPoster) {
-                                    // 1:1 Pixel 8a rounded-square artwork card (308dp)
-                                    val adaptiveArtSize = (viewportHeightDp - 420.dp)
-                                        .coerceIn(240.dp, AppleRuler.ArtworkSize)
+                            if (!hasPortraitPoster) {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    // Invisible slot anchor measuring exact resting hero bounds for R1 pill expansion flying artwork
                                     Box(
                                         modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth(),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        // Measure exact resting slot bounds even on Frame 1 by subtracting sheetTranslationY
-                                        Box(
-                                            modifier = Modifier
-                                                .size(adaptiveArtSize)
-                                                .onGloballyPositioned { coords ->
-                                                    val b = coords.boundsInRoot()
-                                                    if (b.width > 10f) {
-                                                        val p = expansion.value.coerceIn(0f, 1f)
-                                                        val ty = if (usePillClipMorph) with(density) { ((1f - p) * 36.dp.toPx()) } else AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
-                                                        val nextRect = Rect(
-                                                            left = b.left,
-                                                            top = b.top - ty,
-                                                            right = b.right,
-                                                            bottom = b.bottom - ty,
-                                                        )
-                                                        if (kotlin.math.abs(nextRect.top - restingArtRect.top) > 2f ||
-                                                            kotlin.math.abs(nextRect.width - restingArtRect.width) > 2f
-                                                        ) {
-                                                            restingArtRect = nextRect
-                                                        }
+                                            .size(adaptiveArtSize)
+                                            .onGloballyPositioned { coords ->
+                                                val b = coords.boundsInRoot()
+                                                if (b.width > 10f) {
+                                                    val p = expansion.value.coerceIn(0f, 1f)
+                                                    val ty = if (usePillClipMorph) {
+                                                        with(density) { ((1f - p) * 36.dp.toPx()) }
+                                                    } else {
+                                                        AppleSheetMotion.computeSheetTranslationY(p, fullHeightPx, reduceMotion)
                                                     }
-                                                },
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            EditorialArtwork(
-                                                track = track,
-                                                cornerRadius = AppleRuler.ArtworkRadius,
-                                                elevation = 24.dp,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .graphicsLayer {
-                                                        alpha = if (isFlyingArtActive) 0f else 1f
-                                                        val sc = artScaleState.value
-                                                        scaleX = sc
-                                                        scaleY = sc
-                                                    }
-                                            )
-                                        }
-                                    }
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-
-                                // Title / Artist / Star / More row (32dp gutters + horizontal swipe-to-skip)
-                                val titleHaptic = LocalHapticFeedback.current
-                                val swipeSkipThresholdPx = with(density) { AppleSheetMotion.SWIPE_SKIP_THRESHOLD_DP.dp.toPx() }
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .pointerInput(track.id) {
-                                            var totalDragX = 0f
-                                            val hTracker = VelocityTracker()
-                                            detectHorizontalDragGestures(
-                                                onDragStart = {
-                                                    totalDragX = 0f
-                                                    hTracker.resetTracking()
-                                                },
-                                                onHorizontalDrag = { change, dragAmount ->
-                                                    change.consume()
-                                                    totalDragX += dragAmount
-                                                    hTracker.addPosition(change.uptimeMillis, change.position)
-                                                },
-                                                onDragEnd = {
-                                                    val dir = AppleSheetMotion.resolveHorizontalSwipeSkip(
-                                                        totalDragX = totalDragX,
-                                                        velocityX = hTracker.calculateVelocity().x,
-                                                        thresholdPx = swipeSkipThresholdPx,
+                                                    val nextRect = Rect(
+                                                        left = b.left,
+                                                        top = b.top - ty,
+                                                        right = b.right,
+                                                        bottom = b.bottom - ty,
                                                     )
-                                                    when (dir) {
-                                                        AppleSheetMotion.SwipeSkipDirection.NEXT -> {
-                                                            titleHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            onSkipNext()
-                                                        }
-                                                        AppleSheetMotion.SwipeSkipDirection.PREVIOUS -> {
-                                                            titleHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            onSkipPrev()
-                                                        }
-                                                        AppleSheetMotion.SwipeSkipDirection.NONE -> Unit
+                                                    if (kotlin.math.abs(nextRect.top - restingArtRect.top) > 2f ||
+                                                        kotlin.math.abs(nextRect.width - restingArtRect.width) > 2f
+                                                    ) {
+                                                        restingArtRect = nextRect
                                                     }
                                                 }
-                                            )
-                                        }
-                                        .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = AppleRuler.TitleToScrubberGap),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        FadingMarqueeText(
-                                            text = track.title,
-                                            style = TextStyle(
-                                                fontSize = 22.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                letterSpacing = (-0.4).sp
-                                            ),
-                                            color = ApplePalette.VibrancyPrimary
-                                        )
-                                        Spacer(Modifier.height(2.dp))
-                                        FadingMarqueeText(
-                                            text = track.artist,
-                                            style = TextStyle(
-                                                fontSize = 20.sp,
-                                                fontWeight = FontWeight.Normal,
-                                                letterSpacing = (-0.2).sp
-                                            ),
-                                            color = ApplePalette.VibrancySecondary,
-                                            modifier = Modifier.clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) {
-                                                scope.launch {
-                                                    expansion.animateTo(0f, AppleMotion.SheetSpring)
+                                            }
+                                    )
+                                }
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+
+                            // Title / Artist / Star / More row (32dp gutters + horizontal swipe-to-skip)
+                            val titleHaptic = LocalHapticFeedback.current
+                            val swipeSkipThresholdPx = with(density) { AppleSheetMotion.SWIPE_SKIP_THRESHOLD_DP.dp.toPx() }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        alpha = mainBodyAlpha
+                                    }
+                                    .pointerInput(track.id) {
+                                        var totalDragX = 0f
+                                        val hTracker = VelocityTracker()
+                                        detectHorizontalDragGestures(
+                                            onDragStart = {
+                                                totalDragX = 0f
+                                                hTracker.resetTracking()
+                                            },
+                                            onHorizontalDrag = { change, dragAmount ->
+                                                change.consume()
+                                                totalDragX += dragAmount
+                                                hTracker.addPosition(change.uptimeMillis, change.position)
+                                            },
+                                            onDragEnd = {
+                                                val dir = AppleSheetMotion.resolveHorizontalSwipeSkip(
+                                                    totalDragX = totalDragX,
+                                                    velocityX = hTracker.calculateVelocity().x,
+                                                    thresholdPx = swipeSkipThresholdPx,
+                                                )
+                                                when (dir) {
+                                                    AppleSheetMotion.SwipeSkipDirection.NEXT -> {
+                                                        titleHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onSkipNext()
+                                                    }
+                                                    AppleSheetMotion.SwipeSkipDirection.PREVIOUS -> {
+                                                        titleHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        onSkipPrev()
+                                                    }
+                                                    AppleSheetMotion.SwipeSkipDirection.NONE -> Unit
                                                 }
-                                                onOpenArtist(track.primaryArtist)
                                             }
                                         )
                                     }
-                                    Spacer(Modifier.width(4.dp))
-                                    PlayerActionCircle(
-                                        icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                                        contentDescription = "Favorite",
-                                        tint = ApplePalette.VibrancyPrimary,
-                                        onClick = onToggleFavorite
+                                    .padding(start = AppleRuler.PlayerGutter, end = 24.dp, bottom = AppleRuler.TitleToScrubberGap),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    FadingMarqueeText(
+                                        text = track.title,
+                                        style = TextStyle(
+                                            fontSize = 22.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = (-0.4).sp
+                                        ),
+                                        color = ApplePalette.VibrancyPrimary
                                     )
-                                    PlayerActionCircle(
-                                        icon = Icons.Rounded.MoreVert,
-                                        contentDescription = "More",
-                                        tint = ApplePalette.VibrancyPrimary,
-                                        onClick = { showMoreSheet = true }
+                                    Spacer(Modifier.height(2.dp))
+                                    FadingMarqueeText(
+                                        text = track.artist,
+                                        style = TextStyle(
+                                            fontSize = 20.sp,
+                                            fontWeight = FontWeight.Normal,
+                                            letterSpacing = (-0.2).sp
+                                        ),
+                                        color = ApplePalette.VibrancySecondary,
+                                        modifier = Modifier.clickable(
+                                            interactionSource = remember { MutableInteractionSource() },
+                                            indication = null
+                                        ) {
+                                            scope.launch {
+                                                expansion.animateTo(0f, AppleMotion.SheetSpring)
+                                            }
+                                            onOpenArtist(track.primaryArtist)
+                                        }
                                     )
                                 }
+                                Spacer(Modifier.width(4.dp))
+                                PlayerActionCircle(
+                                    icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    contentDescription = "Favorite",
+                                    tint = ApplePalette.VibrancyPrimary,
+                                    onClick = onToggleFavorite
+                                )
+                                PlayerActionCircle(
+                                    icon = Icons.Rounded.MoreVert,
+                                    contentDescription = "More",
+                                    tint = ApplePalette.VibrancyPrimary,
+                                    onClick = { showMoreSheet = true }
+                                )
+                            }
                         }
                     }
 
@@ -574,9 +595,8 @@ fun AppleNowPlayingOverlay(
                                 .fillMaxSize()
                                 .padding(top = 74.dp)
                                 .graphicsLayer {
-                                    val (bodyAlpha, bodyTyDp) = AppleSheetMotion.computeModeBodyReveal(headerMorphState.value, reduceMotion)
-                                    alpha = bodyAlpha
-                                    translationY = bodyTyDp.dp.toPx()
+                                    alpha = secondaryBodyAlpha
+                                    translationY = secondaryBodyOffsetYDp.dp.toPx()
                                 }
                         ) {
                             Crossfade(
@@ -621,10 +641,8 @@ fun AppleNowPlayingOverlay(
                                 }
                             }
                         }
-                    }
 
-                    // Shared-element morphing compact header (glides smoothly into top slot; rock-steady on Lyrics <-> Queue)
-                    if (showSecondaryLayer) {
+                        // Compact header text & action circles (artwork slot reserved for the single shared artwork below)
                         CompactPlayerTopHeader(
                             track = track,
                             isFavorite = isFavorite,
@@ -637,13 +655,44 @@ fun AppleNowPlayingOverlay(
                                 }
                                 onOpenArtist(track.primaryArtist)
                             },
+                            showArtwork = false,
+                            artworkSize = AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
                                 .padding(top = 6.dp)
                                 .graphicsLayer {
-                                    val m = headerMorphState.value
-                                    alpha = m
-                                    translationY = if (reduceMotion) 0f else (28.dp.toPx()) * (1f - m)
+                                    alpha = compactHeaderAlpha
+                                }
+                        )
+                    }
+
+                    // ONE single shared EditorialArtwork across Main (308dp) <-> Lyrics/Up Next (48dp) — zero duplicate art
+                    if (!hasPortraitPoster) {
+                        val heroPlayScale = 1f + (artScaleState.value - 1f) * (1f - modeHeaderProgress)
+                        EditorialArtwork(
+                            track = track,
+                            cornerRadius = artworkFrame.cornerRadiusDp.dp,
+                            elevation = lerp(24.dp, 8.dp, modeHeaderProgress),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .offset {
+                                    IntOffset(
+                                        x = artworkFrame.offsetXDp.dp.roundToPx(),
+                                        y = artworkFrame.offsetYDp.dp.roundToPx(),
+                                    )
+                                }
+                                .size(resolvedArtSizeDp)
+                                .graphicsLayer {
+                                    alpha = if (isFlyingArtActive) 0f else 1f
+                                    scaleX = heroPlayScale
+                                    scaleY = heroPlayScale
+                                }
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = mode != PlayerMode.ARTWORK,
+                                ) {
+                                    onModeChange(PlayerMode.ARTWORK)
                                 }
                         )
                     }

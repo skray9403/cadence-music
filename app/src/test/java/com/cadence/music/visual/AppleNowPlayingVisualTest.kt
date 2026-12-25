@@ -243,4 +243,47 @@ class AppleNowPlayingVisualTest {
         composeRule.mainClock.advanceTimeBy(100L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_mid_expansion.png")
     }
+
+    @Test
+    fun renderNowPlayingModeMorphMidTransition() {
+        val brightTrack = brightSnowTrack()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(1f),
+                miniPillRect = Rect.Zero,
+                miniArtRect = Rect.Zero,
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 13.25f / 241f,
+                mode = PlayerMode.LYRICS,
+                isFavorite = true,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = false,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = false,
+                forcedModeHeaderProgress = 0.5f,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(200L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_mode_morph.png")
+    }
 }

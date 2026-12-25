@@ -1,0 +1,115 @@
+package com.cadence.music.appleui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AppleModeTransitionMotionTest {
+
+    @Test
+    fun artworkFrameInterpolatesSizeRadiusAndOffsetAcrossBounds() {
+        val start = AppleModeTransitionMotion.computeArtworkFrame(
+            progress = 0f,
+            heroX = 51.5f,
+            heroY = 80f,
+            compactX = 32f,
+            compactY = 14f,
+        )
+        assertEquals(308f, start.sizeDp, 0.001f)
+        assertEquals(14f, start.cornerRadiusDp, 0.001f)
+        assertEquals(51.5f, start.offsetXDp, 0.001f)
+        assertEquals(80f, start.offsetYDp, 0.001f)
+
+        val mid = AppleModeTransitionMotion.computeArtworkFrame(
+            progress = 0.5f,
+            heroX = 51.5f,
+            heroY = 80f,
+            compactX = 32f,
+            compactY = 14f,
+        )
+        assertEquals(178f, mid.sizeDp, 0.001f)
+        assertEquals(11f, mid.cornerRadiusDp, 0.001f)
+        assertEquals(41.75f, mid.offsetXDp, 0.001f)
+        assertEquals(47f, mid.offsetYDp, 0.001f)
+
+        val end = AppleModeTransitionMotion.computeArtworkFrame(
+            progress = 1f,
+            heroX = 51.5f,
+            heroY = 80f,
+            compactX = 32f,
+            compactY = 14f,
+        )
+        assertEquals(48f, end.sizeDp, 0.001f)
+        assertEquals(8f, end.cornerRadiusDp, 0.001f)
+        assertEquals(32f, end.offsetXDp, 0.001f)
+        assertEquals(14f, end.offsetYDp, 0.001f)
+    }
+
+    @Test
+    fun mainBodyAndCompactHeaderAlphaWindowsNeverOverlap() {
+        // p = 0f: main fully visible, compact hidden
+        assertEquals(1f, AppleModeTransitionMotion.computeMainBodyAlpha(0f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0f), 0.001f)
+
+        // Mid-fade gap [0.42f, 0.50f]: both completely hidden to prevent text/artwork collision
+        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.42f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.42f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.50f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.50f), 0.001f)
+
+        // After 0.50f: compact fades in cleanly while main stays at 0
+        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.75f), 0.001f)
+        assertEquals(0.5f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.75f), 0.001f)
+        assertEquals(1f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun secondaryBodyFadesAndSlidesFrom16DpTo0Dp() {
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(0f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.40f), 0.001f)
+        assertEquals(16f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.40f, reduceMotion = false), 0.001f)
+
+        val midAlpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.70f)
+        assertEquals(0.5f, midAlpha, 0.001f)
+        assertEquals(8f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.70f, reduceMotion = false), 0.001f)
+
+        assertEquals(1f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(1f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(1f, reduceMotion = false), 0.001f)
+
+        // reduceMotion suppresses slide offset
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.50f, reduceMotion = true), 0.001f)
+    }
+
+    @Test
+    fun reduceMotionSnapsAndForcedProgressOverrides() {
+        assertEquals(0f, AppleModeTransitionMotion.resolveTargetProgress(PlayerMode.ARTWORK), 0.001f)
+        assertEquals(1f, AppleModeTransitionMotion.resolveTargetProgress(PlayerMode.LYRICS), 0.001f)
+        assertEquals(1f, AppleModeTransitionMotion.resolveTargetProgress(PlayerMode.QUEUE), 0.001f)
+
+        // reduceMotion snaps immediately to targetProgress
+        assertEquals(
+            1f,
+            AppleModeTransitionMotion.resolveProgress(
+                animatedProgress = 0.25f,
+                targetProgress = 1f,
+                reduceMotion = true,
+            ),
+            0.001f,
+        )
+
+        // forcedProgress overrides and clamps to 0f..1f
+        assertEquals(
+            0.5f,
+            AppleModeTransitionMotion.resolveProgress(
+                animatedProgress = 0.9f,
+                targetProgress = 1f,
+                reduceMotion = true,
+                forcedProgress = 0.5f,
+            ),
+            0.001f,
+        )
+        assertTrue(
+            AppleModeTransitionMotion.resolveProgress(0.2f, 0f, false, forcedProgress = 2.0f) == 1f
+        )
+    }
+}
