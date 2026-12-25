@@ -53,6 +53,30 @@ object AppleSheetMotion {
 
     enum class SwipeSkipDirection { NONE, NEXT, PREVIOUS }
 
+    /**
+     * SPStorkController (MIT) + Wave (MIT) dismiss decision:
+     * Dismisses (0f) if the user dragged down >= STORK_TRANSLATE_FOR_DISMISS_DP (240dp)
+     * without an upward flick, OR if Wave's exponential momentum projection lands on 0f.
+     */
+    fun resolveStorkDismissTarget(
+        currentProgress: Float,
+        velocityPxPerSec: Float,
+        fullTravelPx: Float,
+        densityScale: Float,
+    ): Float {
+        val travel = fullTravelPx.coerceAtLeast(1f)
+        val draggedDownPx = (1f - currentProgress.coerceIn(0f, 1f)) * travel
+        val storkThresholdPx = STORK_TRANSLATE_FOR_DISMISS_DP * densityScale.coerceAtLeast(1f)
+        if (draggedDownPx >= storkThresholdPx && velocityPxPerSec >= -100f) {
+            return 0f
+        }
+        return AppleMotion.resolveSnapTargetPx(
+            currentProgress = currentProgress,
+            velocityPxPerSec = velocityPxPerSec,
+            fullTravelPx = travel,
+        )
+    }
+
     fun collapseDampingFor(progress: Float, velocityPxPerSec: Float): Float {
         val clamped = progress.coerceIn(0f, 1f)
         return if (abs(velocityPxPerSec) > 450f && clamped > 0.25f) {

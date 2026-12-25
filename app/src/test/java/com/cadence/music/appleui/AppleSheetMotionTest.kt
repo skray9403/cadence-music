@@ -215,4 +215,25 @@ class AppleSheetMotionTest {
         assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(1.0f, reduceMotion = false), 0.001f)
         assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.10f, reduceMotion = true), 0.001f)
     }
+
+    @Test
+    fun storkDismissTargetCommitsAt240DpAndCancelsOnUpwardFlick() {
+        // Dragged down 250dp on 915dp@2.625x viewport with zero velocity -> dismiss (0f)
+        val slowDismiss = AppleSheetMotion.resolveStorkDismissTarget(
+            currentProgress = 0.727f,
+            velocityPxPerSec = 0f,
+            fullTravelPx = 2400f,
+            densityScale = 2.625f,
+        )
+        assertEquals(0f, slowDismiss, 0.001f)
+
+        // Same drag distance but user flicks back UP -> stays open (1f)
+        val upwardCancel = AppleSheetMotion.resolveStorkDismissTarget(
+            currentProgress = 0.727f,
+            velocityPxPerSec = -400f,
+            fullTravelPx = 2400f,
+            densityScale = 2.625f,
+        )
+        assertEquals(1f, upwardCancel, 0.001f)
+    }
 }

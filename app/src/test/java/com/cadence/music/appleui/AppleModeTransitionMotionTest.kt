@@ -276,4 +276,12 @@ class AppleModeTransitionMotionTest {
         )
         assertEquals(AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP, tiny.heightDp, 0.01f)
     }
+
+    @Test
+    fun heroArcOffsetPeaksAtMidpointAndZeroesAtEndpointsAndReduceMotion() {
+        assertEquals(0f, AppleModeTransitionMotion.computeHeroArcOffsetDp(0f), 0.001f)
+        assertEquals(-10f, AppleModeTransitionMotion.computeHeroArcOffsetDp(0.5f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeHeroArcOffsetDp(1f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeHeroArcOffsetDp(0.5f, reduceMotion = true), 0.001f)
+    }
 }

@@ -1,7 +1,10 @@
 package com.cadence.music.appleui
 
+import androidx.compose.animation.core.SpringSpec
+
 /**
- * Pure-Kotlin motion math for the R3 shared-artwork Main <-> Lyrics <-> Up Next mode transition.
+ * Clean-room Jetpack Compose port of HeroTransitions/Hero (MIT, MotionBook) paired with
+ * jtrivedi/Wave (MIT) retargetable springs for Main <-> Lyrics <-> Up Next shared-artwork transitions.
  */
 object AppleModeTransitionMotion {
     const val HERO_ARTWORK_SIZE_DP: Float = 308f
@@ -16,6 +19,29 @@ object AppleModeTransitionMotion {
 
     const val SPRING_STIFFNESS: Float = 260f
     const val SPRING_DAMPING_RATIO: Float = 0.92f
+
+    /** Hero + Wave retargetable shared-element spring for Artwork <-> Lyrics/Queue morph. */
+    val HeroArtworkSpring: SpringSpec<Float> =
+        WaveSpring(dampingRatio = SPRING_DAMPING_RATIO, response = 0.39f).toSpringSpec()
+
+    /** Wave interactive spring for Lyrics <-> Queue sequential crossfade. */
+    val HeroSecondarySwitchSpring: SpringSpec<Float> =
+        WaveSpring.DefaultInteractive.toSpringSpec()
+
+    /** Apple Music play/pause artwork scale spring via Wave. */
+    val HeroPlayScaleSpring: SpringSpec<Float> =
+        WaveSpring(dampingRatio = 0.94f, response = 0.28f).toSpringSpec()
+
+    /** Hero parabolic arc lift (dp) for shared-element artwork flight (0 at endpoints & reduceMotion). */
+    fun computeHeroArcOffsetDp(
+        progress: Float,
+        arcHeightDp: Float = -10f,
+        reduceMotion: Boolean = false,
+    ): Float {
+        if (reduceMotion) return 0f
+        val p = progress.coerceIn(0f, 1f)
+        return 4f * p * (1f - p) * arcHeightDp
+    }
 
     const val SECONDARY_CROSSFADE_OUT_END: Float = 0.38f
     const val SECONDARY_CROSSFADE_IN_START: Float = 0.42f

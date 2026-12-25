@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -95,6 +96,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -164,7 +166,7 @@ fun AppleNowPlayingOverlay(
     var restingArtRect by remember { mutableStateOf(Rect.Zero) }
     var lyricsControlsVisible by remember { mutableStateOf(true) }
     var lyricsControlsInteractionTick by remember { mutableIntStateOf(0) }
-    var measuredDockHeightDp by remember { mutableStateOf(210.dp) }
+    var measuredDockHeightDp by remember { mutableStateOf(268.dp) }
 
     // Agent 5 / F-18: Hoist LazyListStates and secondary crossfade ABOVE if (showSecondaryLayer)
     // so scroll position and transition state survive Artwork <-> Lyrics/Queue round-trips.
@@ -177,7 +179,7 @@ fun AppleNowPlayingOverlay(
     val lyricsSelected = lastSecondaryMode == PlayerMode.LYRICS
     val secondarySwitchState = animateFloatAsState(
         targetValue = if (lyricsSelected) 0f else 1f,
-        animationSpec = spring(dampingRatio = 1.0f, stiffness = 340f),
+        animationSpec = AppleModeTransitionMotion.HeroSecondarySwitchSpring,
         label = "secondary_mode_switch",
     )
     val secondarySwitchProgressProvider: () -> Float = {
@@ -237,10 +239,7 @@ fun AppleNowPlayingOverlay(
     val targetModeHeaderProgress = AppleModeTransitionMotion.resolveTargetProgress(mode)
     val animatedHeaderMorphState = animateFloatAsState(
         targetValue = targetModeHeaderProgress,
-        animationSpec = spring(
-            stiffness = AppleModeTransitionMotion.SPRING_STIFFNESS,
-            dampingRatio = AppleModeTransitionMotion.SPRING_DAMPING_RATIO,
-        ),
+        animationSpec = AppleModeTransitionMotion.HeroArtworkSpring,
         label = "header_morph"
     )
     val modeHeaderProgressProvider: () -> Float = {
@@ -253,7 +252,7 @@ fun AppleNowPlayingOverlay(
     }
     val artScaleState = animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.86f,
-        animationSpec = AppleMotion.springSpec(0.94f, 0.28f),
+        animationSpec = if (reduceMotion) snap() else AppleModeTransitionMotion.HeroPlayScaleSpring,
         label = "art_play_scale"
     )
     val showPosterLayer = hasPortraitPoster
@@ -297,20 +296,41 @@ fun AppleNowPlayingOverlay(
             }
         }
 
-        // NestedScrollConnection for scroll-top pull-to-dismiss + mid-pull upward reversal in Lyrics & Up Next
-        val sheetDismissNestedScroll = remember(fullHeightPx) {
+        val densityScale = density.density
+        // SPStorkController scroll-to-dismiss handoff with race-free snap Job & self-clearing pendingProgress
+        val sheetDismissNestedScroll = remember(fullHeightPx, densityScale, reduceMotion) {
             object : NestedScrollConnection {
+                private var pendingProgress: Float = Float.NaN
+                private var snapGen: Int = 0
+                private var snapJob: Job? = null
+
+                private fun currentProgress(): Float =
+                    if (pendingProgress.isNaN()) expansion.value else pendingProgress
+
+                private fun enqueueSnap(target: Float) {
+                    pendingProgress = target
+                    val gen = ++snapGen
+                    snapJob?.cancel()
+                    snapJob = scope.launch {
+                        expansion.snapTo(target)
+                        if (snapGen == gen) {
+                            pendingProgress = Float.NaN
+                        }
+                    }
+                }
+
                 override fun onPreScroll(
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    if (available.y < 0f && source == NestedScrollSource.UserInput && expansion.value < 0.999f) {
+                    val cur = currentProgress()
+                    if (available.y < 0f && source == NestedScrollSource.UserInput && cur < 0.999f) {
                         val (nextProgress, consumedY) = AppleMotion.consumePreScrollToFull(
-                            currentProgress = expansion.value,
+                            currentProgress = cur,
                             availableY = available.y,
                             fullTravelPx = fullHeightPx
                         )
-                        scope.launch { expansion.snapTo(nextProgress) }
+                        enqueueSnap(nextProgress)
                         return Offset(0f, consumedY)
                     }
                     return Offset.Zero
@@ -321,31 +341,37 @@ fun AppleNowPlayingOverlay(
                     available: Offset,
                     source: NestedScrollSource
                 ): Offset {
-                    if (available.y > 0f && source == NestedScrollSource.UserInput) {
-                        val deltaProgress = -available.y / fullHeightPx
-                        scope.launch {
-                            expansion.snapTo((expansion.value + deltaProgress).coerceIn(0f, 1f))
-                        }
+                    val cur = currentProgress()
+                    if (available.y > 0f && source == NestedScrollSource.UserInput && cur > 0f) {
+                        val nextProgress = (cur - available.y / fullHeightPx).coerceIn(0f, 1f)
+                        enqueueSnap(nextProgress)
                         return Offset(0f, available.y)
                     }
                     return Offset.Zero
                 }
 
                 override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                    if (expansion.value < 0.995f) {
-                        val target = AppleMotion.resolveSnapTargetPx(
-                            currentProgress = expansion.value,
+                    val settledProgress = currentProgress()
+                    // Cancel any queued snapTo so it can never interrupt animateTo via MutatorMutex
+                    snapGen++
+                    snapJob?.cancel()
+                    snapJob = null
+                    pendingProgress = Float.NaN
+                    if (settledProgress < 0.995f) {
+                        val target = AppleSheetMotion.resolveStorkDismissTarget(
+                            currentProgress = settledProgress,
                             velocityPxPerSec = available.y,
-                            fullTravelPx = fullHeightPx
+                            fullTravelPx = fullHeightPx,
+                            densityScale = densityScale,
                         )
                         val damping = if (target == 0f) {
-                            AppleSheetMotion.collapseDampingFor(expansion.value, available.y)
+                            AppleSheetMotion.collapseDampingFor(settledProgress, available.y)
                         } else {
                             androidx.compose.animation.core.Spring.DampingRatioNoBouncy
                         }
                         expansion.animateTo(
                             targetValue = target,
-                            animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                            animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
                             initialVelocity = -available.y / fullHeightPx
                         )
                     }
@@ -355,52 +381,59 @@ fun AppleNowPlayingOverlay(
         }
 
         val dragModifier = if (!isClosingPassthrough) {
-            Modifier.pointerInput(fullHeightPx) {
+            Modifier.pointerInput(fullHeightPx, densityScale, reduceMotion) {
                 val tracker = VelocityTracker()
+                var rawProgress = 1f
+                var adjustedProgress = 1f
                 detectVerticalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
+                        rawProgress = expansion.value
+                        adjustedProgress = rawProgress
                         scope.launch { expansion.stop() }
                     },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
                         tracker.addPosition(change.uptimeMillis, change.position)
-                        val deltaProgress = -dragAmount / fullHeightPx
-                        val adjusted = AppleMotion.applySheetOvershootRubberband(expansion.value + deltaProgress)
-                        scope.launch { expansion.snapTo(adjusted) }
+                        // Track linear rawProgress separately so rubberband never compounds frame-to-frame
+                        rawProgress -= dragAmount / fullHeightPx
+                        adjustedProgress = AppleMotion.applySheetOvershootRubberband(rawProgress)
+                        val snapTarget = adjustedProgress
+                        scope.launch { expansion.snapTo(snapTarget) }
                     },
                     onDragEnd = {
                         val vY = tracker.calculateVelocity().y
-                        val target = AppleMotion.resolveSnapTargetPx(
-                            currentProgress = expansion.value,
+                        val target = AppleSheetMotion.resolveStorkDismissTarget(
+                            currentProgress = adjustedProgress,
                             velocityPxPerSec = vY,
-                            fullTravelPx = fullHeightPx
+                            fullTravelPx = fullHeightPx,
+                            densityScale = densityScale,
                         )
                         val damping = if (target == 0f) {
-                            AppleSheetMotion.collapseDampingFor(expansion.value, vY)
+                            AppleSheetMotion.collapseDampingFor(adjustedProgress, vY)
                         } else {
                             androidx.compose.animation.core.Spring.DampingRatioNoBouncy
                         }
                         scope.launch {
                             expansion.animateTo(
                                 targetValue = target,
-                                animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
                                 initialVelocity = -vY / fullHeightPx
                             )
                         }
                     },
                     onDragCancel = {
-                        val currentProgress = expansion.value
-                        val target = if (currentProgress >= 0.5f) 1f else 0f
+                        // System-cancelled drag restores cleanly by midpoint (never commits early dismiss)
+                        val target = if (adjustedProgress >= 0.5f) 1f else 0f
                         val damping = if (target == 0f) {
-                            AppleSheetMotion.collapseDampingFor(currentProgress, 0f)
+                            AppleSheetMotion.collapseDampingFor(adjustedProgress, 0f)
                         } else {
                             androidx.compose.animation.core.Spring.DampingRatioNoBouncy
                         }
                         scope.launch {
                             expansion.animateTo(
                                 targetValue = target,
-                                animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
                             )
                         }
                     }
@@ -860,7 +893,11 @@ fun AppleNowPlayingOverlay(
                                     scaleX = finalScale
                                     scaleY = finalScale
                                     translationX = baseX + pauseInsetPx
-                                    translationY = baseY + pauseInsetPx
+                                    val heroArcPx = AppleModeTransitionMotion.computeHeroArcOffsetDp(
+                                        progress = p,
+                                        reduceMotion = reduceMotion,
+                                    ).dp.toPx()
+                                    translationY = (baseY + pauseInsetPx + heroArcPx).coerceAtLeast(0f)
                                     alpha = if (isFlyingArtActive) 0f else 1f
                                     shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
                                     clip = true
