@@ -187,9 +187,9 @@ fun AppleNowPlayingOverlay(
     )
     val animatedLyricsDockState = animateFloatAsState(
         targetValue = targetLyricsDockVisibility,
-        animationSpec = spring(
-            stiffness = AppleModeTransitionMotion.SPRING_STIFFNESS,
-            dampingRatio = AppleModeTransitionMotion.SPRING_DAMPING_RATIO,
+        animationSpec = tween(
+            durationMillis = AppleModeTransitionMotion.LYRICS_DOCK_FADE_DURATION_MS,
+            easing = FastOutSlowInEasing,
         ),
         label = "lyrics_dock_visibility"
     )
@@ -217,7 +217,7 @@ fun AppleNowPlayingOverlay(
         forcedProgress = forcedModeHeaderProgress,
     )
     val artScaleState = animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.90f,
+        targetValue = if (isPlaying) 1.0f else 0.86f,
         animationSpec = AppleMotion.springSpec(0.94f, 0.28f),
         label = "art_play_scale"
     )
@@ -351,7 +351,7 @@ fun AppleNowPlayingOverlay(
             Modifier
         }
 
-        val anchorRect = if (hasMeasuredMiniArt) miniArtRect else miniPillRect
+        val anchorRect = if (hasMeasuredMini) miniPillRect else miniArtRect
 
         Box(
             modifier = Modifier
@@ -376,19 +376,19 @@ fun AppleNowPlayingOverlay(
                 }
                 .then(dragModifier)
         ) {
-            // Cover-sampled pre-blurred mesh backdrop with pause-safe drift & anti-banding noise
+            // Original Cadence Beta Pear palette + fluid backdrop (zero dark-clamped desaturated mesh)
             PreBlurredTrackBackdrop(
                 track = track,
                 backgroundMotionEnabled = backgroundMotionEnabled,
                 isPlaying = isPlaying,
             )
 
-            // Full-bleed motion poster / portrait cover morphing directly into the 48dp compact header slot
+            // Full-bleed motion poster / portrait cover morphing directly into the 60dp compact header slot
             if (showPosterLayer && hasPortraitPoster) {
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
-                val compactX = AppleRuler.PlayerGutter.value
-                val compactY = statusBarTopDp + 14f
+                val compactX = 24f
+                val compactY = statusBarTopDp + 16f
                 val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
                     progress = modeHeaderProgress,
                     fullWidthDp = fullWidthDp,
@@ -430,11 +430,11 @@ fun AppleNowPlayingOverlay(
                     )
                 }
             } else if (fullBleedPoster) {
-                // R4 Full-bleed feathered artwork bleeding behind status bar (top ~54%), morphing to 48dp compact slot
+                // R4 Full-bleed feathered artwork bleeding behind status bar (top ~54%), morphing to 60dp compact slot
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
-                val compactX = AppleRuler.PlayerGutter.value
-                val compactY = statusBarTopDp + 14f
+                val compactX = 24f
+                val compactY = statusBarTopDp + 16f
                 val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
                     progress = modeHeaderProgress,
                     fullWidthDp = fullWidthDp,
@@ -497,14 +497,14 @@ fun AppleNowPlayingOverlay(
                 ) {
                     val upperWidthDp = maxWidth
                     val upperHeightDp = maxHeight
-                    val adaptiveArtSize = (viewportHeightDp - 420.dp)
-                        .coerceIn(240.dp, AppleModeTransitionMotion.HERO_ARTWORK_SIZE_DP.dp)
+                    val gutterArtSize = (upperWidthDp - 48.dp).coerceAtLeast(240.dp)
+                    val adaptiveArtSize = minOf(gutterArtSize, (viewportHeightDp - 340.dp).coerceAtLeast(240.dp))
                     val titleBandReserveDp = 88.dp
                     val heroArtAreaHeightDp = (upperHeightDp - titleBandReserveDp).coerceAtLeast(adaptiveArtSize)
                     val heroX = ((upperWidthDp - adaptiveArtSize) / 2f).value.coerceAtLeast(0f)
                     val heroY = ((heroArtAreaHeightDp - adaptiveArtSize) / 2f).value.coerceAtLeast(0f)
-                    val compactX = AppleRuler.PlayerGutter.value
-                    val compactY = 14f
+                    val compactX = 24f
+                    val compactY = 16f
                     val artworkFrame = AppleModeTransitionMotion.computeArtworkFrame(
                         progress = modeHeaderProgress,
                         heroX = heroX,
@@ -512,7 +512,7 @@ fun AppleNowPlayingOverlay(
                         compactX = compactX,
                         compactY = compactY,
                     )
-                    // Respect adaptive smaller viewports when near hero mode (p=0f -> adaptiveArtSize, p=1f -> 48dp)
+                    // Respect adaptive smaller viewports when near hero mode (p=0f -> adaptiveArtSize, p=1f -> 60dp)
                     val resolvedArtSizeDp = lerp(
                         adaptiveArtSize,
                         AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp,
@@ -661,18 +661,13 @@ fun AppleNowPlayingOverlay(
                                 }
                         ) {
                             val lyricsSelected = lastSecondaryMode == PlayerMode.LYRICS
-                            val lyricsLayerAlphaState = animateFloatAsState(
-                                targetValue = if (lyricsSelected) 1f else 0f,
-                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 380f),
-                                label = "lyrics_layer_alpha",
-                            )
-                            val queueLayerAlphaState = animateFloatAsState(
+                            val secondarySwitchState = animateFloatAsState(
                                 targetValue = if (lyricsSelected) 0f else 1f,
-                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 380f),
-                                label = "queue_layer_alpha",
+                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 340f),
+                                label = "secondary_mode_switch",
                             )
-                            val lyricsAlpha = if (reduceMotion) (if (lyricsSelected) 1f else 0f) else lyricsLayerAlphaState.value
-                            val queueAlpha = if (reduceMotion) (if (lyricsSelected) 0f else 1f) else queueLayerAlphaState.value
+                            val switchProgress = if (reduceMotion) (if (lyricsSelected) 0f else 1f) else secondarySwitchState.value
+                            val (lyricsAlpha, queueAlpha) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(switchProgress)
 
                             // Keep BOTH LazyColumns mounted so switching Lyrics <-> Up Next preserves scroll state & thumbnails
                             Box(
@@ -680,32 +675,26 @@ fun AppleNowPlayingOverlay(
                                     .fillMaxSize()
                                     .graphicsLayer {
                                         alpha = lyricsAlpha
-                                        translationY = if (reduceMotion) 0f else (1f - lyricsAlpha) * 14.dp.toPx()
+                                        translationY = if (reduceMotion) 0f else (1f - lyricsAlpha) * 10.dp.toPx()
                                     }
-                                    .then(
-                                        if (lyricsAlpha < 0.05f) {
-                                            Modifier.pointerInput(Unit) {
-                                                awaitPointerEventScope {
-                                                    while (true) {
-                                                        awaitPointerEvent()
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
                             ) {
                                 AppleLyricsBody(
                                     track = track,
                                     currentTimeSec = progressFraction * track.durationSec,
-                                    currentTimeMs = positionMsProvider?.invoke(),
+                                    positionMsProvider = positionMsProvider,
+                                    dockVisible = lyricsControlsVisible || mode != PlayerMode.LYRICS,
                                     isPlaying = isPlaying,
                                     reduceMotion = reduceMotion,
                                     vocalLevel = vocalLevel,
                                     onVocalLevelChange = onVocalLevelChange,
                                     onSeekToSec = { sec ->
                                         onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
+                                    },
+                                    onSeekToMs = { ms ->
+                                        val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L)
+                                        if (durMs > 0L) {
+                                            onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f))
+                                        }
                                     },
                                     onCanvasTap = {
                                         lyricsControlsVisible = !lyricsControlsVisible
@@ -728,21 +717,8 @@ fun AppleNowPlayingOverlay(
                                     .fillMaxSize()
                                     .graphicsLayer {
                                         alpha = queueAlpha
-                                        translationY = if (reduceMotion) 0f else (1f - queueAlpha) * 14.dp.toPx()
+                                        translationY = if (reduceMotion) 0f else (1f - queueAlpha) * 10.dp.toPx()
                                     }
-                                    .then(
-                                        if (queueAlpha < 0.05f) {
-                                            Modifier.pointerInput(Unit) {
-                                                awaitPointerEventScope {
-                                                    while (true) {
-                                                        awaitPointerEvent()
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            Modifier
-                                        }
-                                    )
                             ) {
                                 AppleQueueBody(
                                     currentTrack = track,
@@ -833,7 +809,6 @@ fun AppleNowPlayingOverlay(
                     onModeChange = onModeChange,
                     modifier = Modifier.graphicsLayer {
                         alpha = lyricsDockProgress
-                        translationY = if (reduceMotion) 0f else (1f - lyricsDockProgress) * 120.dp.toPx()
                     }
                 )
             }
@@ -1003,28 +978,31 @@ fun PinnedPlayerBottomDock(
                 fontWeight = FontWeight.Medium,
                 style = TextStyle(fontFeatureSettings = "tnum")
             )
-            Row(
-                modifier = Modifier
-                    .height(AppleRuler.LosslessHeight)
-                    .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
-                    .background(ApplePalette.LosslessPillBg)
-                    .clickable { onOpenSources() }
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = ApplePalette.VibrancySecondary,
-                    modifier = Modifier.size(12.dp)
-                )
-                Text(
-                    text = track.badgeLabel,
-                    color = ApplePalette.VibrancySecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+            val showLosslessBadge = track.badgeLabel.contains("Lossless", ignoreCase = true)
+            if (showLosslessBadge) {
+                Row(
+                    modifier = Modifier
+                        .height(AppleRuler.LosslessHeight)
+                        .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
+                        .background(ApplePalette.LosslessPillBg)
+                        .clickable { onOpenSources() }
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.GraphicEq,
+                        contentDescription = null,
+                        tint = ApplePalette.VibrancySecondary,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "Lossless",
+                        color = ApplePalette.VibrancySecondary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
             Text(
                 text = "-${formatTimeSeconds(remaining)}",

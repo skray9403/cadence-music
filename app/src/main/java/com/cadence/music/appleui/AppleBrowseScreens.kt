@@ -184,6 +184,7 @@ fun AppleBrowseContent(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = AppleRuler.BrowseGutter)
+                                .height(56.dp)
                         )
                     }
                     if (isSearching && activeQuery.isNotBlank()) {
@@ -231,7 +232,7 @@ fun AppleBrowseContent(
                         AppleNavTab.Home -> {
                             // Top Picks editorial hero carousel -> opens Album Detail
                             item {
-                                SectionHeader(title = "Top Picks for You", subtitle = "Spatial Audio & Motion Artwork")
+                                SectionHeader(title = "Top Picks for You", subtitle = "")
                                 Spacer(Modifier.height(12.dp))
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
@@ -248,7 +249,7 @@ fun AppleBrowseContent(
 
                             // Recently Played square carousel -> opens Album Detail
                             item {
-                                SectionHeader(title = "Recently Played", subtitle = "Jump right back in")
+                                SectionHeader(title = "Recently Played", subtitle = "")
                                 Spacer(Modifier.height(12.dp))
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
@@ -265,7 +266,7 @@ fun AppleBrowseContent(
 
                             // Featured Artists circular rail -> opens Artist Detail
                             item {
-                                SectionHeader(title = "Featured Artists", subtitle = "Tap any artist to explore")
+                                SectionHeader(title = "Featured Artists", subtitle = "")
                                 Spacer(Modifier.height(12.dp))
                                 LazyRow(
                                     contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
@@ -282,7 +283,7 @@ fun AppleBrowseContent(
 
                             // New Releases in Atmos -> tap song to play immediately
                             item {
-                                SectionHeader(title = "New Releases in Atmos", subtitle = "Curated by Apple Music Editors")
+                                SectionHeader(title = "New Releases", subtitle = "")
                                 Spacer(Modifier.height(12.dp))
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     tracks.forEachIndexed { idx, track ->
@@ -431,7 +432,7 @@ fun AppleBrowseContent(
                                                     )
                                                     Spacer(Modifier.height(8.dp))
                                                     Text(
-                                                        text = track.album,
+                                                        text = track.title,
                                                         color = ApplePalette.VibrancyPrimary,
                                                         fontSize = 14.sp,
                                                         fontWeight = FontWeight.SemiBold,
@@ -583,7 +584,7 @@ private fun FeaturedHeroCard(
             )
             Spacer(Modifier.height(3.dp))
             Text(
-                text = track.album,
+                text = track.title,
                 color = ApplePalette.VibrancyPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
@@ -618,7 +619,7 @@ private fun SquareAlbumCard(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = track.album,
+            text = track.title,
             color = ApplePalette.VibrancyPrimary,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold,

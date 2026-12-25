@@ -141,7 +141,7 @@ fun AppleAlbumDetailScreen(
                     )
                     Spacer(Modifier.height(18.dp))
                     Text(
-                        text = track.album,
+                        text = if (track.album.equals("YouTube Music", ignoreCase = true)) track.title else track.album,
                         color = ApplePalette.VibrancyPrimary,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
@@ -313,7 +313,7 @@ fun AppleAlbumDetailScreen(
 
         // Fixed Top Navigation Bar with smooth title fade-in
         DetailTopBar(
-            title = track.album,
+            title = if (track.album.equals("YouTube Music", ignoreCase = true)) track.title else track.album,
             titleAlpha = topBarTitleAlpha,
             onBack = onBack,
             onMore = { onOpenArtist(track.primaryArtist) }

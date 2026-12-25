@@ -27,7 +27,7 @@ class AppleModeTransitionMotionTest {
             compactX = 32f,
             compactY = 14f,
         )
-        assertEquals(178f, mid.sizeDp, 0.001f)
+        assertEquals(184f, mid.sizeDp, 0.001f)
         assertEquals(11f, mid.cornerRadiusDp, 0.001f)
         assertEquals(41.75f, mid.offsetXDp, 0.001f)
         assertEquals(47f, mid.offsetYDp, 0.001f)
@@ -39,7 +39,7 @@ class AppleModeTransitionMotionTest {
             compactX = 32f,
             compactY = 14f,
         )
-        assertEquals(48f, end.sizeDp, 0.001f)
+        assertEquals(60f, end.sizeDp, 0.001f)
         assertEquals(8f, end.cornerRadiusDp, 0.001f)
         assertEquals(32f, end.offsetXDp, 0.001f)
         assertEquals(14f, end.offsetYDp, 0.001f)
@@ -139,7 +139,7 @@ class AppleModeTransitionMotionTest {
             compactX = 32f,
             compactY = 42f,
         )
-        assertEquals(229.5f, mid.widthDp, 0.01f)
+        assertEquals(235.5f, mid.widthDp, 0.01f)
         assertEquals(4f, mid.cornerRadiusDp, 0.01f)
         assertEquals(0.5f, mid.featherAlpha, 0.001f)
 
@@ -150,8 +150,8 @@ class AppleModeTransitionMotionTest {
             compactX = 32f,
             compactY = 42f,
         )
-        assertEquals(48f, end.widthDp, 0.01f)
-        assertEquals(48f, end.heightDp, 0.01f)
+        assertEquals(60f, end.widthDp, 0.01f)
+        assertEquals(60f, end.heightDp, 0.01f)
         assertEquals(8f, end.cornerRadiusDp, 0.01f)
         assertEquals(32f, end.offsetXDp, 0.01f)
         assertEquals(42f, end.offsetYDp, 0.01f)
@@ -205,12 +205,34 @@ class AppleModeTransitionMotionTest {
             compactX = compactX,
             compactY = compactY,
         )
-        assertEquals(48f, lyricsFrame.widthDp, 0.01f)
-        assertEquals(48f, lyricsFrame.heightDp, 0.01f)
+        assertEquals(60f, lyricsFrame.widthDp, 0.01f)
+        assertEquals(60f, lyricsFrame.heightDp, 0.01f)
         assertEquals(8f, lyricsFrame.cornerRadiusDp, 0.01f)
         assertEquals(compactX, lyricsFrame.offsetXDp, 0.01f)
         assertEquals(compactY, lyricsFrame.offsetYDp, 0.01f)
         assertEquals(0f, lyricsFrame.featherAlpha, 0.001f)
         assertEquals(lyricsFrame, queueFrame)
+    }
+
+    @Test
+    fun sequentialCrossfadeNeverOverlapsLyricsAndQueue() {
+        val (outStart, inStart) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0f)
+        assertEquals(1f, outStart, 0.001f)
+        assertEquals(0f, inStart, 0.001f)
+
+        val (outGap, inGap) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.40f)
+        assertEquals(0f, outGap, 0.001f)
+        assertEquals(0f, inGap, 0.001f)
+
+        val (outEnd, inEnd) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(1f)
+        assertEquals(0f, outEnd, 0.001f)
+        assertEquals(1f, inEnd, 0.001f)
+
+        // Verify zero overlap across entire sweep
+        for (step in 0..20) {
+            val p = step / 20f
+            val (o, i) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(p)
+            assertTrue("Expected zero double-exposure overlap at p=$p (out=$o, in=$i)", o == 0f || i == 0f)
+        }
     }
 }

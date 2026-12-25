@@ -59,6 +59,8 @@ import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.cadence.music.R
+import com.cadence.music.ui.components.AgslFluidNowPlayingBackdrop
+import com.cadence.music.ui.components.rememberPearArtworkPalette
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -122,129 +124,54 @@ fun PreBlurredTrackBackdrop(
     isPlaying: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    var sampledMesh by remember { mutableStateOf<Pair<String, ImageBitmap>?>(null) }
-
-    LaunchedEffect(track.artUrl) {
-        val url = track.artUrl
-        if (url.isNullOrBlank()) {
-            sampledMesh = null
-            return@LaunchedEffect
-        }
-        val bitmap: Bitmap? = withContext(Dispatchers.IO) {
-            runCatching {
-                val request = ImageRequest.Builder(context)
-                    .data(url)
-                    .allowHardware(false)
-                    .size(96)
-                    .build()
-                val result = SingletonImageLoader.get(context).execute(request)
-                (result as? SuccessResult)?.image?.toBitmap()
-            }.getOrNull()
-        }
-        if (bitmap != null) {
-            val mesh = withContext(Dispatchers.Default) {
-                ArtworkMeshSampler.buildBlurredMeshBitmap(bitmap).asImageBitmap()
-            }
-            sampledMesh = url to mesh
+    val palette = rememberPearArtworkPalette(
+        artUri = track.artUrl,
+        paletteKey = track.id,
+    )
+    val isMotionHero = !track.motionPosterUrl.isNullOrBlank()
+    val motionBgColor = remember(track.motionBgColorHex, track.motionPosterUrl) {
+        if (isMotionHero) {
+            AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)?.let { Color(it) }
+        } else {
+            null
         }
     }
-
-    val phaseRadState = remember { mutableFloatStateOf(0f) }
+    val effectiveBottomColor = if (isMotionHero && motionBgColor != null) motionBgColor else palette.bottom
 
     val noiseBrush = remember {
         val noiseImg = ArtworkMeshSampler.buildNoiseBitmap().asImageBitmap()
         ShaderBrush(ImageShader(noiseImg, TileMode.Repeated, TileMode.Repeated))
     }
 
-    val activeMesh = sampledMesh?.takeIf { it.first == track.artUrl }?.second
-    val motionBgArgb = remember(track.motionBgColorHex, track.motionPosterUrl) {
-        if (!track.motionPosterUrl.isNullOrBlank()) {
-            AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)
-                ?.let { AppleBackdropUtils.clampBackdropForWhiteText(it) }
-        } else {
-            null
-        }
-    }
-    val effectiveBackdropBase = motionBgArgb?.let { Color(it) } ?: ApplePalette.BackdropBase
-
-    LaunchedEffect(backgroundMotionEnabled, isPlaying, motionBgArgb == null) {
-        if (!backgroundMotionEnabled || !isPlaying || motionBgArgb != null) return@LaunchedEffect
-        var lastNanos = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (lastNanos != 0L) {
-                    phaseRadState.floatValue = ArtworkMeshSampler.advancePhase(
-                        currentPhaseRad = phaseRadState.floatValue,
-                        deltaNanos = now - lastNanos,
-                        speedRadPerSec = 0.24f,
-                        isActive = true,
-                    )
-                }
-                lastNanos = now
-            }
-        }
-    }
-
-    Box(modifier = modifier.fillMaxSize().background(effectiveBackdropBase)) {
-        if (motionBgArgb == null) Crossfade(
-            targetState = activeMesh ?: track.blurBgRes,
-            animationSpec = tween(durationMillis = 500),
-            label = "blur_backdrop_crossfade"
-        ) { target ->
-            when (target) {
-                is ImageBitmap -> {
-                    Image(
-                        bitmap = target,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val phase = phaseRadState.floatValue
-                                val sc = if (backgroundMotionEnabled) 1.09f + 0.05f * sin(phase) else 1.04f
-                                scaleX = sc
-                                scaleY = sc
-                                translationX = if (backgroundMotionEnabled) 18f * cos(phase * 0.7f) else 0f
-                                translationY = if (backgroundMotionEnabled) 14f * sin(phase * 0.9f) else 0f
-                            }
-                    )
-                }
-                is Int -> {
-                    Image(
-                        painter = painterResource(id = target),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val phase = phaseRadState.floatValue
-                                val sc = if (backgroundMotionEnabled) 1.09f + 0.05f * sin(phase) else 1.04f
-                                scaleX = sc
-                                scaleY = sc
-                                translationX = if (backgroundMotionEnabled) 18f * cos(phase * 0.7f) else 0f
-                                translationY = if (backgroundMotionEnabled) 14f * sin(phase * 0.9f) else 0f
-                            }
-                    )
-                }
-            }
-        }
+    Box(modifier = modifier.fillMaxSize().background(effectiveBottomColor)) {
+        AgslFluidNowPlayingBackdrop(
+            topColor = if (isMotionHero) effectiveBottomColor else palette.top,
+            bottomColor = effectiveBottomColor,
+            accentColor = if (isMotionHero) effectiveBottomColor else palette.tint,
+            isPlaying = isPlaying,
+            animateMotion = backgroundMotionEnabled && !isMotionHero,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = if (isMotionHero) 0.48f else if (backgroundMotionEnabled) 0.76f else 0.48f
+                },
+        )
 
         // Subtle 64x64 anti-banding dither noise
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(brush = noiseBrush)
         }
 
-        // Contrast-preserving vertical vignette
+        // Subtle localized bottom contrast gradient behind transport controls only
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to ApplePalette.VignetteTop,
-                        0.38f to ApplePalette.VignetteMid,
-                        0.76f to ApplePalette.VignetteLower,
-                        1.0f to ApplePalette.VignetteBottom
+                        0.0f to Color.Transparent,
+                        0.68f to Color.Transparent,
+                        0.86f to ApplePalette.VignetteLower,
+                        1.0f to ApplePalette.VignetteBottom,
                     )
                 )
         )
@@ -341,7 +268,7 @@ fun PortraitFullBleedPoster(
             .fillMaxHeight(0.66f)
     }
 
-    val baseBoxMod = if (fadeBaseColor != null || clampedFeather <= 0.01f) {
+    val baseBoxMod = if (clampedFeather <= 0.01f) {
         sizedModifier
     } else {
         sizedModifier
@@ -351,9 +278,9 @@ fun PortraitFullBleedPoster(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Black,
-                        0.66f to Color.Black,
-                        0.82f to Color.Black.copy(alpha = 1f - clampedFeather * 0.58f),
-                        0.93f to Color.Black.copy(alpha = 1f - clampedFeather * 0.92f),
+                        0.42f to Color.Black,
+                        0.56f to Color.Black.copy(alpha = 1f - clampedFeather * 0.52f),
+                        0.68f to Color.Black.copy(alpha = 1f - clampedFeather),
                         1.0f to Color.Black.copy(alpha = 1f - clampedFeather),
                     ),
                     blendMode = BlendMode.DstIn
@@ -408,24 +335,6 @@ fun PortraitFullBleedPoster(
                         }
                 )
             }
-        }
-
-        // Seamless legibility-clamped bottom feather into the backdrop (zero razor-sharp cutoff behind title)
-        if (fadeBaseColor != null && clampedFeather > 0.01f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(0.56f)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to Color.Transparent,
-                            0.32f to fadeBaseColor.copy(alpha = 0.48f * clampedFeather),
-                            0.66f to fadeBaseColor.copy(alpha = 0.88f * clampedFeather),
-                            1.0f to fadeBaseColor.copy(alpha = clampedFeather),
-                        )
-                    )
-            )
         }
 
         // Soft top scrim so white status-bar icons stay readable over bright/white covers

@@ -9,7 +9,7 @@ package com.cadence.music.appleui
  */
 object AppleModeTransitionMotion {
     const val HERO_ARTWORK_SIZE_DP: Float = 308f
-    const val COMPACT_ARTWORK_SIZE_DP: Float = 48f
+    const val COMPACT_ARTWORK_SIZE_DP: Float = 60f
     const val HERO_CORNER_RADIUS_DP: Float = 14f
     const val COMPACT_CORNER_RADIUS_DP: Float = 8f
 
@@ -18,8 +18,8 @@ object AppleModeTransitionMotion {
     const val SECONDARY_BODY_FADE_START: Float = 0.40f
     const val SECONDARY_BODY_SLIDE_DP: Float = 14f
 
-    const val SPRING_STIFFNESS: Float = 420f
-    const val SPRING_DAMPING_RATIO: Float = 0.88f
+    const val SPRING_STIFFNESS: Float = 260f
+    const val SPRING_DAMPING_RATIO: Float = 0.92f
 
     data class ModeArtworkFrame(
         val sizeDp: Float,
@@ -164,6 +164,19 @@ object AppleModeTransitionMotion {
     }
 
     const val LYRICS_CONTROLS_AUTO_HIDE_MS: Long = 3_000L
+    const val LYRICS_DOCK_FADE_DURATION_MS: Int = 450
+
+    /**
+     * Staggered non-overlapping sequential crossfade for Lyrics <-> Queue:
+     * outgoing view fades 1f -> 0f over progress [0.0f..0.38f],
+     * incoming view fades 0f -> 1f over progress [0.42f..1.0f].
+     */
+    fun computeSequentialCrossfadeAlphas(transitionProgress: Float): Pair<Float, Float> {
+        val p = transitionProgress.coerceIn(0f, 1f)
+        val outgoing = (1f - (p / 0.38f)).coerceIn(0f, 1f)
+        val incoming = ((p - 0.42f) / 0.58f).coerceIn(0f, 1f)
+        return outgoing to incoming
+    }
 
     /**
      * Target visibility (1f = visible, 0f = hidden) for the bottom scrubber/transport dock.

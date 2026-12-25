@@ -19,7 +19,7 @@ object AppleRuler {
     // Now Playing standard artwork & framing (1000145678.png)
     val ArtworkSize = 308.dp
     val ArtworkRadius = 12.dp
-    val CompactArtSize = 58.dp
+    val CompactArtSize = 60.dp
     val CompactArtRadius = 8.dp
     val DetailCoverSize = 220.dp
 
@@ -52,7 +52,7 @@ object AppleRuler {
 
     // Lyrics & Up Next
     val LyricFontSize = 28.sp
-    val LyricLineHeight = 34.sp
+    val LyricLineHeight = 33.sp
     val SingPillWidth = 42.dp
     val UpNextPillHeight = 38.dp
     val UpNextPillGap = 12.dp

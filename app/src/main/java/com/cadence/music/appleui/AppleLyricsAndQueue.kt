@@ -105,7 +105,7 @@ fun CompactPlayerTopHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = AppleRuler.PlayerGutter, end = 24.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showArtwork) {
@@ -228,6 +228,9 @@ fun AppleLyricsBody(
     onSeekToSec: (Int) -> Unit,
     onCanvasTap: (() -> Unit)? = null,
     onUserScroll: (() -> Unit)? = null,
+    onSeekToMs: ((Long) -> Unit)? = null,
+    positionMsProvider: (() -> Long)? = null,
+    dockVisible: Boolean = true,
     currentTimeMs: Long? = null,
     modifier: Modifier = Modifier
 ) {
@@ -236,7 +239,7 @@ fun AppleLyricsBody(
     var singExpanded by remember { mutableStateOf(false) }
     var userScrollCooldownActive by remember { mutableStateOf(false) }
 
-    val polledTimeMs = currentTimeMs ?: (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
+    val polledTimeMs = currentTimeMs ?: positionMsProvider?.invoke() ?: (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
     val activeLineIndex = remember(track.id, track.lyrics, polledTimeMs, isPlaying) {
         LyricsClock.resolveActiveLineIndex(
             lineStartTimesMs = track.lyrics.map { it.startMs },
@@ -260,7 +263,7 @@ fun AppleLyricsBody(
         if (track.lyrics.isNotEmpty() && activeLineIndex >= 0 && !userScrollCooldownActive) {
             val targetIdx = activeLineIndex
             val viewportHeight = listState.layoutInfo.viewportSize.height
-            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.26f).toInt() else 140
+            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.20f).toInt() else 140
             val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIdx }
             if (visibleItem != null && !reduceMotion) {
                 val delta = (visibleItem.offset - desiredOffset).toFloat()
@@ -307,9 +310,9 @@ fun AppleLyricsBody(
                 start = AppleRuler.PlayerGutter,
                 end = if (singExpanded) 68.dp else AppleRuler.PlayerGutter,
                 top = 56.dp,
-                bottom = 180.dp
+                bottom = if (dockVisible) 220.dp else 48.dp
             ),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(26.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -317,7 +320,7 @@ fun AppleLyricsBody(
                     val fadeBrush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
                         0.08f to Color.Black,
-                        0.84f to Color.Black,
+                        (if (dockVisible) 0.70f else 0.90f) to Color.Black,
                         1.0f to Color.Transparent,
                     )
                     onDrawWithContent {
@@ -391,7 +394,11 @@ fun AppleLyricsBody(
                             indication = null
                         ) {
                             tappedIndex = index
-                            onSeekToSec(line.timeSec)
+                            if (onSeekToMs != null) {
+                                onSeekToMs(line.startMs)
+                            } else {
+                                onSeekToSec(line.timeSec)
+                            }
                         }
                         .padding(vertical = 4.dp, horizontal = 2.dp)
                         .graphicsLayer {
@@ -455,12 +462,17 @@ fun AppleQueueBody(
     onToggleAutoplay: () -> Unit,
     onClearHistory: () -> Unit,
     onSelectTrack: (AppleTrack) -> Unit,
+    history: List<AppleTrack> = emptyList(),
     modifier: Modifier = Modifier
 ) {
     val activePillTint = remember(currentTrack.id, currentTrack.accentColor) {
         lerp(currentTrack.accentColor, Color.White, 0.56f)
     }
+    val upcomingQueue = remember(queue, currentTrack.id) {
+        queue.filterNot { it.id == currentTrack.id }
+    }
     Column(modifier = modifier.fillMaxSize()) {
+        Spacer(Modifier.height(16.dp))
         // 3 equal-width 38dp capsule pills
         Row(
             modifier = Modifier
@@ -494,49 +506,43 @@ fun AppleQueueBody(
             )
         }
 
-        // History / Clear header row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "History",
-                color = ApplePalette.VibrancyPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Clear",
-                color = activePillTint,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable { onClearHistory() }
-            )
+        // History / Clear header row — hidden unless history is non-empty
+        if (history.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppleRuler.PlayerGutter, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "History",
+                    color = ApplePalette.VibrancyPrimary,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Clear",
+                    color = activePillTint,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable { onClearHistory() }
+                )
+            }
         }
 
-        // Continue Playing + subtitle
-        Column(
+        // Continue Playing header (no fake AI subtitle)
+        Text(
+            text = "Continue Playing",
+            color = ApplePalette.VibrancyPrimary,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 4.dp)
-        ) {
-            Text(
-                text = "Continue Playing",
-                color = ApplePalette.VibrancyPrimary,
-                fontSize = 17.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = if (autoplayEnabled) "Autoplaying similar music" else "Up next in queue",
-                color = ApplePalette.VibrancySecondary,
-                fontSize = 13.sp
-            )
-        }
+                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 8.dp)
+        )
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
 
         // Queue list with 48dp artwork on 60dp row pitch
         LazyColumn(
@@ -558,7 +564,7 @@ fun AppleQueueBody(
             contentPadding = PaddingValues(bottom = 28.dp)
         ) {
             itemsIndexed(
-                items = queue,
+                items = upcomingQueue,
                 key = { _, t -> t.id },
                 contentType = { _, _ -> "queue_track_row" },
             ) { _, track ->

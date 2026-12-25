@@ -317,109 +317,114 @@ fun AppleMusicFluidRoot(
 
         when (layoutClass) {
             LayoutClass.COMPACT_PHONE -> {
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    BrowseRouteHost(
-                        routeStack = activeStack,
-                        selectedTab = selectedTab,
-                        isSearchActive = isSearchActive,
-                        reduceMotion = reduceMotion,
-                        tracks = tracks,
-                        currentTrack = currentTrack,
-                        backgroundMotionEnabled = backgroundMotionEnabled,
-                        fullWidthPx = fullWidthPx,
-                        onToggleBackgroundMotion = { backgroundMotionEnabled = it },
-                        onSelectTrack = ::selectTrack,
-                        onOpenAlbum = { trackId -> pushRoute(BrowseRoute.AlbumDetail(trackId)) },
-                        onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
-                        onPopRoute = ::popRoute,
-                        onScrollCollapseSignal = ::handleScrollCollapse,
-                        bottomContentPadding = AppleRuler.BrowseBottomPadding,
-                        searchQuery = bridgeState?.searchQuery ?: "",
-                        searchResults = bridgeState?.searchResults ?: emptyList(),
-                        isSearching = bridgeState?.isSearching ?: false,
-                        onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
-                    )
-
-                    AppleMorphingBottomChrome(
-                        selectedTab = selectedTab,
-                        isSearchActive = isSearchActive,
-                        onSelectTab = { tab ->
-                            if (selectedTab == tab && !isSearchActive && activeStack.size > 1) {
-                                // Tapping the active tab pops back to its root (native iOS behavior)
-                                tabStacks[tab] = listOf(BrowseRoute.TabRoot)
-                            }
-                            isSearchActive = false
-                            selectedTab = tab
-                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
-                        },
-                        onSearchClick = {
-                            isSearchActive = !isSearchActive
-                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
-                        },
-                        currentTrack = currentTrack,
-                        isPlaying = isPlaying,
-                        expansionProvider = { expansion.value },
-                        reduceMotion = reduceMotion,
-                        onTogglePlay = ::togglePlay,
-                        onSkipNext = ::skipNext,
-                        onSkipPrev = ::skipPrev,
-                        onExpandPlayer = {
-                            scope.launch {
-                                expansion.animateTo(1f, AppleMotion.SheetSpring)
-                            }
-                        },
-                        onMiniPlayerDragStart = {
-                            scope.launch { expansion.stop() }
-                        },
-                        onMiniPlayerDragDelta = { dragY ->
-                            scope.launch {
-                                val next = AppleMotion.applySheetOvershootRubberband(
-                                    expansion.value - dragY / fullHeightPx
-                                )
-                                expansion.snapTo(next)
-                            }
-                        },
-                        onMiniPlayerDragEnd = { velY ->
-                            val target = AppleMotion.resolveSnapTargetPx(
-                                currentProgress = expansion.value,
-                                velocityPxPerSec = velY,
-                                fullTravelPx = fullHeightPx
-                            )
-                            val damping = if (target == 0f) {
-                                AppleSheetMotion.collapseDampingFor(expansion.value, velY)
-                            } else {
-                                androidx.compose.animation.core.Spring.DampingRatioNoBouncy
-                            }
-                            scope.launch {
-                                expansion.animateTo(
-                                    targetValue = target,
-                                    animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
-                                    initialVelocity = -velY / fullHeightPx
-                                )
-                            }
-                        },
-                        onMiniPillBoundsChanged = { miniPillRect = it },
-                        onMiniArtBoundsChanged = { miniArtRect = it },
-                        isCollapsed = scrollCollapseState.isCollapsed,
-                        onRestoreTabs = {
-                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
-                        },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
-
-                    // Sheet Lift receding browse dim scrim (0% -> 40% black, GPU-only zero recomposition)
-                    if (!reduceMotion) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    val p = expansion.value.coerceIn(0f, 1f)
-                                    alpha = 0.40f * p
-                                }
-                                .background(Color.Black)
+                val isSheetFullyExpanded by remember {
+                    derivedStateOf { expansion.value >= 0.99f }
+                }
+                if (!isSheetFullyExpanded) {
+                    Box(
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        BrowseRouteHost(
+                            routeStack = activeStack,
+                            selectedTab = selectedTab,
+                            isSearchActive = isSearchActive,
+                            reduceMotion = reduceMotion,
+                            tracks = tracks,
+                            currentTrack = currentTrack,
+                            backgroundMotionEnabled = backgroundMotionEnabled,
+                            fullWidthPx = fullWidthPx,
+                            onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                            onSelectTrack = ::selectTrack,
+                            onOpenAlbum = { trackId -> pushRoute(BrowseRoute.AlbumDetail(trackId)) },
+                            onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
+                            onPopRoute = ::popRoute,
+                            onScrollCollapseSignal = ::handleScrollCollapse,
+                            bottomContentPadding = AppleRuler.BrowseBottomPadding,
+                            searchQuery = bridgeState?.searchQuery ?: "",
+                            searchResults = bridgeState?.searchResults ?: emptyList(),
+                            isSearching = bridgeState?.isSearching ?: false,
+                            onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
                         )
+
+                        AppleMorphingBottomChrome(
+                            selectedTab = selectedTab,
+                            isSearchActive = isSearchActive,
+                            onSelectTab = { tab ->
+                                if (selectedTab == tab && !isSearchActive && activeStack.size > 1) {
+                                    // Tapping the active tab pops back to its root (native iOS behavior)
+                                    tabStacks[tab] = listOf(BrowseRoute.TabRoot)
+                                }
+                                isSearchActive = false
+                                selectedTab = tab
+                                scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                            },
+                            onSearchClick = {
+                                isSearchActive = !isSearchActive
+                                scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                            },
+                            currentTrack = currentTrack,
+                            isPlaying = isPlaying,
+                            expansionProvider = { expansion.value },
+                            reduceMotion = reduceMotion,
+                            onTogglePlay = ::togglePlay,
+                            onSkipNext = ::skipNext,
+                            onSkipPrev = ::skipPrev,
+                            onExpandPlayer = {
+                                scope.launch {
+                                    expansion.animateTo(1f, AppleMotion.SheetSpring)
+                                }
+                            },
+                            onMiniPlayerDragStart = {
+                                scope.launch { expansion.stop() }
+                            },
+                            onMiniPlayerDragDelta = { dragY ->
+                                scope.launch {
+                                    val next = AppleMotion.applySheetOvershootRubberband(
+                                        expansion.value - dragY / fullHeightPx
+                                    )
+                                    expansion.snapTo(next)
+                                }
+                            },
+                            onMiniPlayerDragEnd = { velY ->
+                                val target = AppleMotion.resolveSnapTargetPx(
+                                    currentProgress = expansion.value,
+                                    velocityPxPerSec = velY,
+                                    fullTravelPx = fullHeightPx
+                                )
+                                val damping = if (target == 0f) {
+                                    AppleSheetMotion.collapseDampingFor(expansion.value, velY)
+                                } else {
+                                    androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+                                }
+                                scope.launch {
+                                    expansion.animateTo(
+                                        targetValue = target,
+                                        animationSpec = AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                        initialVelocity = -velY / fullHeightPx
+                                    )
+                                }
+                            },
+                            onMiniPillBoundsChanged = { miniPillRect = it },
+                            onMiniArtBoundsChanged = { miniArtRect = it },
+                            isCollapsed = scrollCollapseState.isCollapsed,
+                            onRestoreTabs = {
+                                scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                            },
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+
+                        // Sheet Lift receding browse dim scrim (0% -> 40% black, GPU-only zero recomposition)
+                        if (!reduceMotion) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        val p = expansion.value.coerceIn(0f, 1f)
+                                        alpha = 0.40f * p
+                                    }
+                                    .background(Color.Black)
+                            )
+                        }
                     }
                 }
 

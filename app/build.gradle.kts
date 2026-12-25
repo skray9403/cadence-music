@@ -50,6 +50,7 @@ android {
         }
         create("benchmark") {
             initWith(getByName("release"))
+            applicationIdSuffix = ".beta"
             isDebuggable = false
             isProfileable = true
             isMinifyEnabled = true
