@@ -227,33 +227,52 @@ fun AppleLyricsBody(
     onVocalLevelChange: (Float) -> Unit,
     onSeekToSec: (Int) -> Unit,
     onCanvasTap: (() -> Unit)? = null,
+    currentTimeMs: Long? = null,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     var tappedIndex by remember { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
+    var userScrollCooldownActive by remember { mutableStateOf(false) }
 
-    val polledTimeMs = (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
+    val polledTimeMs = currentTimeMs ?: (currentTimeSec * 1000f).toLong().coerceAtLeast(0L)
     val activeLineIndex = remember(track.id, polledTimeMs) {
-        val idx = track.lyrics.indexOfLast { polledTimeMs >= it.startMs }
-        idx.coerceAtLeast(0)
+        if (track.lyrics.isEmpty() || polledTimeMs < track.lyrics.first().startMs) {
+            -1
+        } else {
+            track.lyrics.indexOfLast { polledTimeMs >= it.startMs }
+        }
     }
 
-    LaunchedEffect(activeLineIndex, reduceMotion) {
-        if (track.lyrics.isNotEmpty()) {
-            val targetIdx = activeLineIndex.coerceAtLeast(0)
+    // Pause auto-scroll during manual drag and for 3.5s after scrolling ends.
+    LaunchedEffect(listState.isScrollInProgress) {
+        if (listState.isScrollInProgress) {
+            userScrollCooldownActive = true
+        } else if (userScrollCooldownActive) {
+            delay(3500L)
+            userScrollCooldownActive = false
+        }
+    }
+
+    LaunchedEffect(activeLineIndex, reduceMotion, userScrollCooldownActive) {
+        if (track.lyrics.isNotEmpty() && activeLineIndex >= 0 && !userScrollCooldownActive) {
+            val targetIdx = activeLineIndex
+            val viewportHeight = listState.layoutInfo.viewportSize.height
+            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.26f).toInt() else 140
             val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIdx }
             if (visibleItem != null && !reduceMotion) {
-                val desiredOffset = 140
                 val delta = (visibleItem.offset - desiredOffset).toFloat()
                 if (abs(delta) > 4f) {
                     listState.animateScrollBy(
                         value = delta,
-                        animationSpec = AppleMotion.springSpec(1.0f, 0.36f),
+                        animationSpec = androidx.compose.animation.core.spring(
+                            dampingRatio = 1.0f,
+                            stiffness = 220f,
+                        ),
                     )
                 }
             } else {
-                listState.animateScrollToItem(index = targetIdx, scrollOffset = -140)
+                listState.animateScrollToItem(index = targetIdx, scrollOffset = -desiredOffset)
             }
         }
     }
@@ -321,10 +340,9 @@ fun AppleLyricsBody(
                 key = { idx, line -> "${line.startMs}_$idx" },
                 contentType = { _, line -> if (line.wordTimings.isNotEmpty()) "lyric_word" else "lyric_line" },
             ) { index, line ->
-                val isActive = index == activeLineIndex
-                val isPast = index < activeLineIndex
-                val distance = abs(index - activeLineIndex)
-                val lineHasWordTimings = line.wordTimings.size == line.words.size && line.wordTimings.isNotEmpty()
+                val isActive = activeLineIndex >= 0 && index == activeLineIndex
+                val isPast = activeLineIndex >= 0 && index < activeLineIndex
+                val distance = if (activeLineIndex >= 0) abs(index - activeLineIndex) else index + 1
                 val nextStartMs = track.lyrics.getOrNull(index + 1)?.startMs ?: (line.endMs.coerceAtLeast(line.startMs + 4500L))
                 val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
@@ -383,7 +401,7 @@ fun AppleLyricsBody(
                         }
                 ) {
                     Column {
-                        if (isActive && lineHasWordTimings) {
+                        if (isActive) {
                             ActiveKaraokeLyricLine(
                                 line = line,
                                 lineEndMs = effectiveEndMs,
@@ -683,6 +701,15 @@ private fun ActiveKaraokeLyricLine(
 
     val activeWhite = Color.White
     val upcomingWhite = Color.White.copy(alpha = 0.38f)
+    val baseStyle = remember {
+        TextStyle(
+            fontSize = AppleRuler.LyricFontSize,
+            lineHeight = AppleRuler.LyricLineHeight,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.56).sp,
+            color = activeWhite,
+        )
+    }
 
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -691,47 +718,46 @@ private fun ActiveKaraokeLyricLine(
     ) {
         clusters.forEach { cluster ->
             val progress = LyricsClock.computeClusterWordProgress(displayedTimeMs, cluster)
-            val isSweeping = progress > 0f && progress < 1f
-            val liftDp = if (isSweeping) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
-            val glowAlpha = if (isSweeping) LyricsClock.computeActiveWordGlowAlpha(progress) else 0f
-
-            val baseStyle = TextStyle(
-                fontSize = AppleRuler.LyricFontSize,
-                lineHeight = AppleRuler.LyricLineHeight,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.56).sp,
-            )
-
-            val wordStyle = when {
-                progress >= 1f -> baseStyle.copy(color = activeWhite)
-                progress <= 0f -> baseStyle.copy(color = upcomingWhite)
-                else -> {
-                    val stops = LyricsClock.computeFeatheredStops(progress)
-                    val sweepBrush = Brush.horizontalGradient(
-                        0f to activeWhite,
-                        stops.solidEnd to activeWhite,
-                        stops.featherEnd to upcomingWhite,
-                        1f to upcomingWhite,
-                    )
-                    baseStyle.copy(
-                        brush = sweepBrush,
-                        shadow = Shadow(
-                            color = Color.White.copy(alpha = glowAlpha),
-                            offset = Offset.Zero,
-                            blurRadius = LyricsClock.ACTIVE_WORD_GLOW_BLUR_RADIUS,
-                        ),
-                    )
-                }
-            }
+            val liftDp = if (progress > 0f) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
 
             Text(
                 text = cluster.text,
-                style = wordStyle,
+                style = baseStyle,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.graphicsLayer {
-                    translationY = liftDp.dp.toPx()
-                },
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationY = liftDp.dp.toPx()
+                        compositingStrategy = if (progress > 0f && progress < 1f) {
+                            CompositingStrategy.Offscreen
+                        } else {
+                            CompositingStrategy.Auto
+                        }
+                    }
+                    .drawWithContent {
+                        drawContent()
+                        when {
+                            progress >= 1f -> Unit
+                            progress <= 0f -> {
+                                drawRect(
+                                    color = upcomingWhite,
+                                    blendMode = BlendMode.SrcIn,
+                                )
+                            }
+                            else -> {
+                                val stops = LyricsClock.computeFeatheredStops(progress)
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        0f to activeWhite,
+                                        stops.solidEnd to activeWhite,
+                                        stops.featherEnd to upcomingWhite,
+                                        1f to upcomingWhite,
+                                    ),
+                                    blendMode = BlendMode.SrcIn,
+                                )
+                            }
+                        }
+                    },
             )
         }
     }

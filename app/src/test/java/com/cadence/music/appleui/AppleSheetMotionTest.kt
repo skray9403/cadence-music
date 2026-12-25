@@ -76,9 +76,13 @@ class AppleSheetMotionTest {
         assertEquals(18f, AppleSheetMotion.computeRecedingBrowseRadiusDp(1f, false), 1e-3f)
         assertEquals(0f, AppleSheetMotion.computeRecedingBrowseRadiusDp(1f, true), 1e-3f)
 
+        assertEquals(340f, AppleSheetMotion.SLIDE_STIFFNESS, 1e-3f)
+        assertEquals(0.84f, AppleSheetMotion.collapseDampingFor(0.5f, 800f), 1e-3f)
+        assertEquals(1.0f, AppleSheetMotion.collapseDampingFor(0.5f, 100f), 1e-3f)
+
         assertEquals(1f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0f), 1e-3f)
-        assertEquals(0.5f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.09f), 1e-2f)
-        assertEquals(0f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.18f), 1e-3f)
+        assertEquals(0.5f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.14f), 1e-2f)
+        assertEquals(0f, AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.28f), 1e-3f)
     }
 
     @Test
@@ -167,13 +171,15 @@ class AppleSheetMotionTest {
     }
 
     @Test
-    fun expandedControlsStayHiddenMidExpansionToAvoidFlyingArtworkOverlap() {
+    fun expandedControlsOverlapMiniDissolveForContinuousMorph() {
         assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.0f, reduceMotion = false), 0.001f)
-        assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.32f, reduceMotion = false), 0.001f)
-        assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.46f, reduceMotion = false), 0.001f)
-        assertTrue(AppleSheetMotion.computeExpandedControlsAlpha(0.66f, reduceMotion = false) in 0.45f..0.55f)
-        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.90f, reduceMotion = false), 0.001f)
+        assertEquals(0f, AppleSheetMotion.computeExpandedControlsAlpha(0.22f, reduceMotion = false), 0.001f)
+        val miniAt25 = AppleSheetMotion.computeMiniPlayerDissolveAlpha(0.25f)
+        val controlsAt25 = AppleSheetMotion.computeExpandedControlsAlpha(0.25f, reduceMotion = false)
+        assertTrue("Expected mini dissolve + controls overlap > 0 at p=0.25", miniAt25 > 0f && controlsAt25 > 0f)
+        assertTrue(AppleSheetMotion.computeExpandedControlsAlpha(0.45f, reduceMotion = false) in 0.45f..0.55f)
+        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.68f, reduceMotion = false), 0.001f)
         assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(1.0f, reduceMotion = false), 0.001f)
-        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.32f, reduceMotion = true), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeExpandedControlsAlpha(0.10f, reduceMotion = true), 0.001f)
     }
 }

@@ -71,12 +71,29 @@ class LyricsClockR2Test {
     fun activeWordLiftAndGlowRespectReduceMotion() {
         assertEquals(0f, LyricsClock.computeActiveWordLiftDp(0f, reduceMotion = false), 0.001f)
         assertEquals(-2.0f, LyricsClock.computeActiveWordLiftDp(0.5f, reduceMotion = false), 0.01f)
-        assertEquals(0f, LyricsClock.computeActiveWordLiftDp(1f, reduceMotion = false), 0.001f)
+        assertEquals(-2.0f, LyricsClock.computeActiveWordLiftDp(0.8f, reduceMotion = false), 0.01f)
+        assertEquals(-2.0f, LyricsClock.computeActiveWordLiftDp(1f, reduceMotion = false), 0.01f)
         assertEquals(0f, LyricsClock.computeActiveWordLiftDp(0.5f, reduceMotion = true), 0.001f)
 
         assertEquals(0f, LyricsClock.computeActiveWordGlowAlpha(0f), 0.001f)
         assertEquals(0.28f, LyricsClock.computeActiveWordGlowAlpha(0.5f), 0.01f)
         assertEquals(0f, LyricsClock.computeActiveWordGlowAlpha(1f), 0.001f)
+    }
+
+    @Test
+    fun syntheticLrcClustersDistributeCharWeightedTimingsWhenWordTimingsEmpty() {
+        val clusters = LyricsClock.groupIntoWordClustersWithTimings(
+            words = listOf("Soft", "lights", "glow"),
+            wordTimings = emptyList(),
+            lineStartMs = 20_000L,
+            lineEndMs = 24_000L,
+        )
+        assertEquals(3, clusters.size)
+        assertEquals("Soft", clusters[0].text)
+        assertEquals(20_000L, clusters[0].startMs)
+        assertEquals("glow", clusters[2].text)
+        assertEquals(24_000L, clusters[2].endMs)
+        assertTrue(clusters[1].endMs - clusters[1].startMs > clusters[0].endMs - clusters[0].startMs)
     }
 
     @Test

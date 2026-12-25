@@ -29,17 +29,18 @@ data class SharedContainerClipRect(
  * - Pure shared-container morph, receding browse card, and MiniPlayer dissolve helpers
  */
 object AppleSheetMotion {
-    const val SLIDE_STIFFNESS: Float = 195f
+    const val SLIDE_STIFFNESS: Float = 340f
     const val SLIDE_SETTLED_PX: Float = 0.5f
     const val SWIPE_SKIP_THRESHOLD_DP: Float = 44f
     const val SWIPE_SKIP_VELOCITY_PX: Float = 650f
+    const val FAST_FLICK_COLLAPSE_DAMPING: Float = 0.84f
 
     enum class SwipeSkipDirection { NONE, NEXT, PREVIOUS }
 
     fun collapseDampingFor(progress: Float, velocityPxPerSec: Float): Float {
         val clamped = progress.coerceIn(0f, 1f)
         return if (abs(velocityPxPerSec) > 450f && clamped > 0.25f) {
-            Spring.DampingRatioLowBouncy
+            FAST_FLICK_COLLAPSE_DAMPING
         } else {
             Spring.DampingRatioNoBouncy
         }
@@ -80,7 +81,7 @@ object AppleSheetMotion {
     }
 
     fun computeMiniPlayerDissolveAlpha(progress: Float): Float {
-        return (1f - progress.coerceIn(0f, 1f) / 0.18f).coerceIn(0f, 1f)
+        return (1f - progress.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 1f)
     }
 
     fun computeSharedContainerTransform(
@@ -134,13 +135,13 @@ object AppleSheetMotion {
     }
 
     /**
-     * Delays full-screen player controls fade-in until the rising shared artwork has cleared the
-     * lower title/scrubber band (p >= 0.46f), preventing text/artwork overlap mid-expansion.
+     * Fades full-screen player controls in over p = 0.22f..0.68f so they overlap smoothly with
+     * the dissolving MiniPlayer pill (0.00f..0.28f) with zero dead content gap.
      */
     fun computeExpandedControlsAlpha(progress: Float, reduceMotion: Boolean): Float {
         if (reduceMotion) return 1f
         val p = progress.coerceIn(0f, 1f)
-        return ((p - 0.46f) / 0.40f).coerceIn(0f, 1f)
+        return ((p - 0.22f) / 0.46f).coerceIn(0f, 1f)
     }
 
     fun computeHeaderMorphProgress(isCompactMode: Boolean): Float = if (isCompactMode) 1f else 0f

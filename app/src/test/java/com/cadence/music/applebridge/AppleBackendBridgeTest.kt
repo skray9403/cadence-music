@@ -137,4 +137,38 @@ class AppleBackendBridgeTest {
         assertNull(AppleBackdropUtils.parseHexColorOrNull("bad"))
         assertEquals("t1|https://a", AppleBackdropUtils.posterPlayerKey("t1", "https://a"))
     }
+
+    @Test
+    fun exactMillisecondPositionPropagatesWithoutDurationSecTruncation() {
+        val track = Track(
+            id = 77L,
+            title = "Precise Sync",
+            artist = "Cadence",
+            album = "Wave 3A",
+            albumId = 1L,
+            durationMs = 239_950L,
+            contentUri = null,
+            artUri = null,
+        )
+        val playerState = PlayerUiState(
+            currentTrack = track,
+            tracks = listOf(track),
+            isPlaying = true,
+            durationMs = 239_950L,
+        )
+        val mapped = AppleBackendMapper.mapUiState(
+            player = playerState,
+            positionMs = 239_900L,
+            durationMs = 239_950L,
+            waitForBestSource = false,
+            preferOnlineLossless = false,
+            sourceStatuses = emptyMap(),
+        )
+        assertEquals(239_900L, mapped.positionMs)
+        assertEquals(239_950L, mapped.durationMs)
+        assertEquals(239_900L, mapped.positionMsProvider())
+        assertEquals(239_950L, mapped.durationMsProvider())
+        // Confirm integer-second truncation would have lost 900ms compared to exact ms provider
+        assertEquals(239, mapped.currentTrack?.durationSec)
+    }
 }

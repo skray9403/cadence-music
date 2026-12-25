@@ -50,6 +50,8 @@ data class AppleBridgeUiState(
     val searchQuery: String = "",
     val searchResults: List<AppleTrack> = emptyList(),
     val isSearching: Boolean = false,
+    val positionMsProvider: () -> Long = { positionMs },
+    val durationMsProvider: () -> Long = { durationMs },
 )
 
 interface AppleBridgeActions {

@@ -5,9 +5,9 @@ import com.cadence.music.catalog.AppleMusicMatcher
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
 import com.cadence.music.appleui.AppleCatalog
 import com.cadence.music.appleui.AppleLyricLine
@@ -288,11 +288,11 @@ fun rememberAppleBackendBridge(
     viewModel: PlayerViewModel,
     context: Context,
 ): Pair<AppleBridgeUiState, AppleBridgeActions> {
-    val playerState by viewModel.uiState.collectAsState()
-    val playbackPos by viewModel.playbackPosition.collectAsState()
-    val waitForBest by CadenceFeaturePrefs.waitForBestSource.collectAsState()
-    val preferOnlineLossless by CadenceFeaturePrefs.preferOnlineLosslessOverDownloads.collectAsState()
-    val sourceStatuses by SourceHealthTracker.statuses.collectAsState()
+    val playerState by viewModel.uiState.collectAsStateWithLifecycle()
+    val playbackPosState = viewModel.playbackPosition.collectAsStateWithLifecycle()
+    val waitForBest by CadenceFeaturePrefs.waitForBestSource.collectAsStateWithLifecycle()
+    val preferOnlineLossless by CadenceFeaturePrefs.preferOnlineLosslessOverDownloads.collectAsStateWithLifecycle()
+    val sourceStatuses by SourceHealthTracker.statuses.collectAsStateWithLifecycle()
 
     val rawTrackIndex = remember(
         playerState.tracks,
@@ -306,13 +306,13 @@ fun rememberAppleBackendBridge(
             .associateBy { it.ytVideoId ?: "cadence_${it.id}" }
     }
 
-    val baseBridgeState = remember(
+    val bridgeState = remember(
         playerState,
         waitForBest,
         preferOnlineLossless,
         sourceStatuses,
     ) {
-        AppleBackendMapper.mapUiState(
+        val base = AppleBackendMapper.mapUiState(
             player = playerState,
             positionMs = 0L,
             durationMs = playerState.durationMs,
@@ -321,19 +321,11 @@ fun rememberAppleBackendBridge(
             sourceStatuses = sourceStatuses,
             openSubsonicEnabled = AudioSourceModulePrefs.openSubsonicEnabled,
         )
-    }
-    val bridgeState = remember(baseBridgeState, playbackPos) {
-        val effectiveDuration = playbackPos.durationMs.takeIf { it > 0L } ?: baseBridgeState.durationMs
-        val effectivePos = playbackPos.positionMs.coerceAtLeast(0L)
-        val fraction = if (effectiveDuration > 0L) {
-            (effectivePos.toFloat() / effectiveDuration.toFloat()).coerceIn(0f, 1f)
-        } else {
-            0f
-        }
-        baseBridgeState.copy(
-            positionMs = effectivePos,
-            durationMs = effectiveDuration,
-            progressFraction = fraction,
+        base.copy(
+            positionMsProvider = { playbackPosState.value.positionMs.coerceAtLeast(0L) },
+            durationMsProvider = {
+                playbackPosState.value.durationMs.takeIf { it > 0L } ?: base.durationMs
+            },
         )
     }
 

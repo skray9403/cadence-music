@@ -146,6 +146,8 @@ fun AppleNowPlayingOverlay(
     reduceMotion: Boolean = false,
     forcedModeHeaderProgress: Float? = null,
     fullBleedPoster: Boolean = false,
+    positionMsProvider: (() -> Long)? = null,
+    durationMsProvider: (() -> Long)? = null,
     modifier: Modifier = Modifier
 ) {
     val isSheetMounted by remember {
@@ -349,10 +351,11 @@ fun AppleNowPlayingOverlay(
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
                     if (usePillClipMorph) {
+                        val riseOffsetPx = (1f - p) * (miniPillRect.top.coerceAtLeast(0f) * 0.16f)
                         scaleX = 1f
                         scaleY = 1f
                         translationX = 0f
-                        translationY = 0f
+                        translationY = riseOffsetPx
                         alpha = (p * 5.0f).coerceIn(0f, 1f)
                     } else {
                         val t = AppleSheetMotion.computeSharedContainerTransform(
@@ -375,6 +378,7 @@ fun AppleNowPlayingOverlay(
                 .drawWithContent {
                     val p = expansion.value.coerceIn(0f, 1f)
                     if (usePillClipMorph && p < 0.998f) {
+                        val riseOffsetPx = (1f - p) * (miniPillRect.top.coerceAtLeast(0f) * 0.16f)
                         val c = AppleSheetMotion.computeSharedContainerClipRect(
                             progress = p,
                             miniRect = miniPillRect,
@@ -387,9 +391,9 @@ fun AppleNowPlayingOverlay(
                         morphClipPath.addRoundRect(
                             RoundRect(
                                 left = c.left,
-                                top = c.top,
+                                top = c.top - riseOffsetPx,
                                 right = c.right,
-                                bottom = c.bottom,
+                                bottom = c.bottom - riseOffsetPx,
                                 cornerRadius = CornerRadius(rPx, rPx),
                             )
                         )
@@ -666,49 +670,102 @@ fun AppleNowPlayingOverlay(
                                     translationY = secondaryBodyOffsetYDp.dp.toPx()
                                 }
                         ) {
-                            Crossfade(
-                                targetState = lastSecondaryMode,
-                                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                                label = "lyrics_queue_crossfade"
-                            ) { secMode ->
-                                when (secMode) {
-                                    PlayerMode.LYRICS -> {
-                                        AppleLyricsBody(
-                                            track = track,
-                                            currentTimeSec = progressFraction * track.durationSec,
-                                            isPlaying = isPlaying,
-                                            reduceMotion = reduceMotion,
-                                            vocalLevel = vocalLevel,
-                                            onVocalLevelChange = onVocalLevelChange,
-                                            onSeekToSec = { sec ->
-                                                onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
-                                            },
-                                            onCanvasTap = {
-                                                lyricsControlsVisible = !lyricsControlsVisible
-                                            },
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .nestedScroll(sheetDismissNestedScroll)
-                                        )
+                            val lyricsSelected = lastSecondaryMode == PlayerMode.LYRICS
+                            val lyricsLayerAlphaState = animateFloatAsState(
+                                targetValue = if (lyricsSelected) 1f else 0f,
+                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 380f),
+                                label = "lyrics_layer_alpha",
+                            )
+                            val queueLayerAlphaState = animateFloatAsState(
+                                targetValue = if (lyricsSelected) 0f else 1f,
+                                animationSpec = spring(dampingRatio = 1.0f, stiffness = 380f),
+                                label = "queue_layer_alpha",
+                            )
+                            val lyricsAlpha = if (reduceMotion) (if (lyricsSelected) 1f else 0f) else lyricsLayerAlphaState.value
+                            val queueAlpha = if (reduceMotion) (if (lyricsSelected) 0f else 1f) else queueLayerAlphaState.value
+
+                            // Keep BOTH LazyColumns mounted so switching Lyrics <-> Up Next preserves scroll state & thumbnails
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = lyricsAlpha
+                                        translationY = if (reduceMotion) 0f else (1f - lyricsAlpha) * 14.dp.toPx()
                                     }
-                                    else -> {
-                                        AppleQueueBody(
-                                            currentTrack = track,
-                                            queue = queue,
-                                            shuffleEnabled = shuffleEnabled,
-                                            repeatMode = repeatMode,
-                                            autoplayEnabled = autoplayEnabled,
-                                            onToggleShuffle = onToggleShuffle,
-                                            onCycleRepeat = onCycleRepeat,
-                                            onToggleAutoplay = onToggleAutoplay,
-                                            onClearHistory = {},
-                                            onSelectTrack = onSelectTrack,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .nestedScroll(sheetDismissNestedScroll)
+                                    .then(
+                                        if (lyricsAlpha < 0.05f) {
+                                            Modifier.pointerInput(Unit) {
+                                                awaitPointerEventScope {
+                                                    while (true) {
+                                                        awaitPointerEvent()
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                AppleLyricsBody(
+                                    track = track,
+                                    currentTimeSec = progressFraction * track.durationSec,
+                                    currentTimeMs = positionMsProvider?.invoke(),
+                                    isPlaying = isPlaying,
+                                    reduceMotion = reduceMotion,
+                                    vocalLevel = vocalLevel,
+                                    onVocalLevelChange = onVocalLevelChange,
+                                    onSeekToSec = { sec ->
+                                        onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f))
+                                    },
+                                    onCanvasTap = {
+                                        lyricsControlsVisible = !lyricsControlsVisible
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (lyricsSelected) Modifier.nestedScroll(sheetDismissNestedScroll) else Modifier
                                         )
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        alpha = queueAlpha
+                                        translationY = if (reduceMotion) 0f else (1f - queueAlpha) * 14.dp.toPx()
                                     }
-                                }
+                                    .then(
+                                        if (queueAlpha < 0.05f) {
+                                            Modifier.pointerInput(Unit) {
+                                                awaitPointerEventScope {
+                                                    while (true) {
+                                                        awaitPointerEvent()
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                            ) {
+                                AppleQueueBody(
+                                    currentTrack = track,
+                                    queue = queue,
+                                    shuffleEnabled = shuffleEnabled,
+                                    repeatMode = repeatMode,
+                                    autoplayEnabled = autoplayEnabled,
+                                    onToggleShuffle = onToggleShuffle,
+                                    onCycleRepeat = onCycleRepeat,
+                                    onToggleAutoplay = onToggleAutoplay,
+                                    onClearHistory = {},
+                                    onSelectTrack = onSelectTrack,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (!lyricsSelected) Modifier.nestedScroll(sheetDismissNestedScroll) else Modifier
+                                        )
+                                )
                             }
                         }
 
@@ -1161,14 +1218,31 @@ private fun PlayerModeToggleButton(
     icon: ImageVector,
     contentDescription: String,
     active: Boolean,
+    reduceMotion: Boolean = false,
     onClick: () -> Unit
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScaleState = animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) 0.94f else 1f,
+        animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing),
+        label = "mode_toggle_press_scale",
+    )
+    val activeProgressState = animateFloatAsState(
+        targetValue = if (active) 1f else 0f,
+        animationSpec = if (reduceMotion) {
+            tween(durationMillis = 120, easing = FastOutSlowInEasing)
+        } else {
+            spring(dampingRatio = 1.0f, stiffness = 420f)
+        },
+        label = "mode_toggle_active_progress",
+    )
     // 44dp invisible touch hitbox around 34x28dp visual pill
     Box(
         modifier = Modifier
             .size(AppleRuler.ModeTouchTarget)
             .clickable(
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = interactionSource,
                 indication = null
             ) { onClick() },
         contentAlignment = Alignment.Center
@@ -1176,14 +1250,27 @@ private fun PlayerModeToggleButton(
         Box(
             modifier = Modifier
                 .size(width = AppleRuler.ModePillWidth, height = AppleRuler.ModePillHeight)
+                .graphicsLayer {
+                    val sc = pressScaleState.value
+                    scaleX = sc
+                    scaleY = sc
+                }
                 .clip(RoundedCornerShape(AppleRuler.ModePillRadius))
-                .background(if (active) ApplePalette.ActiveModePillBg else Color.Transparent),
+                .background(
+                    ApplePalette.ActiveModePillBg.copy(
+                        alpha = ApplePalette.ActiveModePillBg.alpha * activeProgressState.value.coerceIn(0f, 1f)
+                    )
+                ),
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (active) ApplePalette.ActiveModePillInk else ApplePalette.VibrancySecondary,
+                tint = androidx.compose.ui.graphics.lerp(
+                    ApplePalette.VibrancySecondary,
+                    ApplePalette.ActiveModePillInk,
+                    activeProgressState.value.coerceIn(0f, 1f),
+                ),
                 modifier = Modifier.size(AppleRuler.ModeIconSize)
             )
         }

@@ -43,10 +43,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -162,21 +170,52 @@ fun AppleMorphingBottomChrome(
             val circleSize = AppleRuler.NavPillHeight // 56.dp
             val gap = AppleRuler.NavSearchGap // 10.dp
 
-            // 1. Left 4-Tab Pill (morphs from 4-tab capsule -> 56dp active-tab circle)
+            // 1. Left 4-Tab Pill (morphs from 4-tab capsule -> 56dp active-tab circle via GPU clip mask, zero relayout)
             val expandedTabWidth = (totalWidth - circleSize - gap).coerceAtLeast(circleSize)
-            val tabPillWidth = lerp(expandedTabWidth, circleSize, morph)
+            val circleSizePx = with(density) { circleSize.toPx() }
+            val expandedTabWidthPx = with(density) { expandedTabWidth.toPx() }
+            val pillClipPath = remember { Path() }
 
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .width(tabPillWidth)
+                    .width(expandedTabWidth)
                     .height(circleSize)
-                    .shadow(14.dp, CircleShape, ambientColor = ApplePalette.ShadowAmbient, spotColor = ApplePalette.ShadowAmbient)
-                    .clip(CircleShape)
-                    .background(ApplePalette.FloatingTranslucentBar)
-                    .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
+                    .graphicsLayer {
+                        clip = false
+                    }
+                    .drawWithCache {
+                        val borderStroke = Stroke(width = 1.dp.toPx())
+                        val fillColor = ApplePalette.FloatingTranslucentBar
+                        val borderColor = ApplePalette.SolidPillBorder
+                        onDrawWithContent {
+                            val currentWidthPx = expandedTabWidthPx + (circleSizePx - expandedTabWidthPx) * morph
+                            val radiusPx = size.height * 0.5f
+                            pillClipPath.rewind()
+                            pillClipPath.addRoundRect(
+                                RoundRect(
+                                    left = 0f,
+                                    top = 0f,
+                                    right = currentWidthPx.coerceIn(size.height, size.width),
+                                    bottom = size.height,
+                                    cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                )
+                            )
+                            clipPath(pillClipPath) {
+                                drawRect(color = fillColor)
+                                this@onDrawWithContent.drawContent()
+                            }
+                            drawRoundRect(
+                                color = borderColor,
+                                topLeft = Offset.Zero,
+                                size = Size(currentWidthPx.coerceIn(size.height, size.width), size.height),
+                                cornerRadius = CornerRadius(radiusPx, radiusPx),
+                                style = borderStroke,
+                            )
+                        }
+                    }
                     .clickable(enabled = isCollapsed) { onRestoreTabs() },
-                contentAlignment = Alignment.Center
+                contentAlignment = Alignment.CenterStart
             ) {
                 // Expanded 4-tab row with sliding active capsule + 1:1 press-and-drag scrubbing
                 val tabsAlpha = (1f - morph * 2.1f).coerceIn(0f, 1f)
@@ -185,7 +224,7 @@ fun AppleMorphingBottomChrome(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 5.dp, vertical = 4.dp)
-                            .alpha(tabsAlpha)
+                            .graphicsLayer { alpha = tabsAlpha }
                             .pointerInput(isCollapsed) {
                                 if (isCollapsed) return@pointerInput
                                 val tabCount = tabs.size
@@ -287,17 +326,22 @@ fun AppleMorphingBottomChrome(
                     }
                 }
 
-                // Collapsed single active-tab icon
+                // Collapsed single active-tab icon (centered in the left 56dp circle)
                 val iconAlpha = ((morph - 0.45f) * 2.1f).coerceIn(0f, 1f)
                 if (iconAlpha > 0.01f) {
-                    Icon(
-                        imageVector = tabIcon(selectedTab),
-                        contentDescription = "Expand navigation",
-                        tint = ApplePalette.BrandRedOnPill,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .alpha(iconAlpha)
-                    )
+                    Box(
+                        modifier = Modifier.size(circleSize),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = tabIcon(selectedTab),
+                            contentDescription = "Expand navigation",
+                            tint = ApplePalette.BrandRedOnPill,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer { alpha = iconAlpha }
+                        )
+                    }
                 }
             }
 

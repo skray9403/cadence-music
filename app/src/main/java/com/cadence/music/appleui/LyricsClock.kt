@@ -172,8 +172,27 @@ object LyricsClock {
         lineStartMs: Long,
         lineEndMs: Long,
     ): List<WordClusterTiming> {
-        if (words.isEmpty() || wordTimings.size != words.size) return emptyList()
+        if (words.isEmpty()) return emptyList()
         val safeEnd = lineEndMs.coerceAtLeast(lineStartMs + 400L)
+        if (wordTimings.size != words.size || wordTimings.isEmpty()) {
+            val grouped = groupIntoWordClusters(words)
+            if (grouped.isEmpty()) return emptyList()
+            val weights = grouped.map { it.length.coerceAtLeast(2).toFloat() }
+            val totalWeight = weights.sum().coerceAtLeast(1f)
+            val lineDur = (safeEnd - lineStartMs).coerceAtLeast(400L).toFloat()
+            var cursor = lineStartMs.toFloat()
+            return grouped.mapIndexed { idx, word ->
+                val span = (weights[idx] / totalWeight) * lineDur
+                val start = cursor.toLong()
+                val end = if (idx == grouped.lastIndex) safeEnd else (cursor + span).toLong().coerceAtLeast(start + 80L)
+                cursor += span
+                WordClusterTiming(
+                    text = word,
+                    startMs = start,
+                    endMs = end,
+                )
+            }
+        }
         val clusters = mutableListOf<WordClusterTiming>()
         val textBuilder = StringBuilder()
         var clusterStart = wordTimings.first().first
@@ -249,8 +268,8 @@ object LyricsClock {
     }
 
     /**
-     * Subtle upward lift (0dp to -2dp) eased smoothly over an active word sweep.
-     * Suppressed to 0dp when [reduceMotion] is true.
+     * Subtle upward lift (0dp to -2dp) with smooth cubic ease-out that gently holds through
+     * the active word instead of bouncing down mid-word. Suppressed to 0dp when [reduceMotion] is true.
      */
     fun computeActiveWordLiftDp(
         wordProgress: Float,
@@ -258,8 +277,11 @@ object LyricsClock {
     ): Float {
         if (reduceMotion) return 0f
         val p = wordProgress.coerceIn(0f, 1f)
-        if (p <= 0f || p >= 1f) return 0f
-        return -ACTIVE_WORD_MAX_LIFT_DP * sin(p * PI).toFloat()
+        if (p <= 0f) return 0f
+        val t = (p / 0.45f).coerceIn(0f, 1f)
+        val inv = 1f - t
+        val eased = 1f - inv * inv * inv
+        return -ACTIVE_WORD_MAX_LIFT_DP * eased
     }
 
     /**

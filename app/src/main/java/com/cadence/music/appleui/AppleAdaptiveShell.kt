@@ -442,6 +442,8 @@ fun AppleMusicFluidRoot(
                     queue = queue,
                     isPlaying = isPlaying,
                     progressFraction = progressFraction,
+                    positionMsProvider = bridgeState?.positionMsProvider,
+                    durationMsProvider = bridgeState?.durationMsProvider,
                     mode = playerMode,
                     isFavorite = isFavorite,
                     shuffleEnabled = shuffleEnabled,
@@ -687,6 +689,7 @@ fun AppleMusicFluidRoot(
                             AppleLyricsBody(
                                 track = currentTrack,
                                 currentTimeSec = progressFraction * currentTrack.durationSec,
+                                currentTimeMs = bridgeState?.positionMsProvider?.invoke(),
                                 vocalLevel = vocalLevel,
                                 onVocalLevelChange = { vocalLevel = it },
                                 onSeekToSec = { sec ->
@@ -708,6 +711,8 @@ fun AppleMusicFluidRoot(
                     queue = queue,
                     isPlaying = isPlaying,
                     progressFraction = progressFraction,
+                    positionMsProvider = bridgeState?.positionMsProvider,
+                    durationMsProvider = bridgeState?.durationMsProvider,
                     mode = playerMode,
                     isFavorite = isFavorite,
                     shuffleEnabled = shuffleEnabled,

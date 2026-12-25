@@ -247,6 +247,48 @@ class AppleNowPlayingVisualTest {
     }
 
     @Test
+    fun renderNowPlayingMidMorph35() {
+        val brightTrack = brightSnowTrack()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppleNowPlayingOverlay(
+                expansion = Animatable(0.35f),
+                miniPillRect = Rect(left = 42f, top = 2220f, right = 1191f, bottom = 2388f),
+                miniArtRect = Rect(left = 72f, top = 2244f, right = 192f, bottom = 2364f),
+                track = brightTrack,
+                queue = AppleCatalog.tracks,
+                isPlaying = true,
+                progressFraction = 0.08f,
+                mode = PlayerMode.ARTWORK,
+                isFavorite = false,
+                shuffleEnabled = false,
+                repeatMode = AppleRepeatMode.OFF,
+                autoplayEnabled = true,
+                vocalLevel = 0.85f,
+                backgroundMotionEnabled = false,
+                fullBleedPosterEnabled = false,
+                onTogglePlay = {},
+                onSkipPrev = {},
+                onSkipNext = {},
+                onSeekFraction = {},
+                onModeChange = {},
+                onToggleFavorite = {},
+                onToggleShuffle = {},
+                onCycleRepeat = {},
+                onToggleAutoplay = {},
+                onVocalLevelChange = {},
+                onToggleBackgroundMotion = {},
+                onToggleFullBleedPoster = {},
+                onSelectTrack = {},
+                onOpenArtist = {},
+                reduceMotion = false,
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(100L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_mid_morph_35.png")
+    }
+
+    @Test
     fun renderNowPlayingModeMorphMidTransition() {
         val brightTrack = brightSnowTrack()
         composeRule.mainClock.autoAdvance = false
