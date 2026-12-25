@@ -30,9 +30,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.LibraryMusic
+import com.slapps.cupertino.icons.outlined.MusicNoteList
+import com.slapps.cupertino.icons.outlined.Sparkles
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -454,7 +453,7 @@ fun AppleBrowseContent(
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.BlurOn,
+                                            imageVector = CupertinoIcons.Outlined.Sparkles,
                                             contentDescription = null,
                                             tint = ApplePalette.BrandRed,
                                             modifier = Modifier.size(22.dp)
@@ -671,7 +670,7 @@ private fun BrowseEmptyState(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            imageVector = Icons.Rounded.LibraryMusic,
+            imageVector = CupertinoIcons.Outlined.MusicNoteList,
             contentDescription = null,
             tint = ApplePalette.VibrancyTertiary,
             modifier = Modifier.size(40.dp)

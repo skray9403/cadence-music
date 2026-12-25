@@ -40,12 +40,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Search
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.filled.Backward
+import com.slapps.cupertino.icons.filled.Forward
+import com.slapps.cupertino.icons.filled.Pause
+import com.slapps.cupertino.icons.filled.Play
+import com.slapps.cupertino.icons.outlined.MagnifyingGlass
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -631,7 +631,7 @@ fun AppleMusicFluidRoot(
                             horizontalArrangement = if (layoutClass == LayoutClass.FOLDABLE_DUO) Arrangement.Center else Arrangement.Start
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Search,
+                                imageVector = CupertinoIcons.Outlined.MagnifyingGlass,
                                 contentDescription = "Search",
                                 tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                 modifier = Modifier.size(21.dp)
@@ -656,9 +656,9 @@ fun AppleMusicFluidRoot(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.FastRewind, "Prev", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(22.dp).clickable { skipPrev() })
-                                    Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(28.dp).clickable { togglePlay() })
-                                    Icon(Icons.Rounded.FastForward, "Next", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(22.dp).clickable { skipNext() })
+                                    Icon(CupertinoIcons.Filled.Backward, "Prev", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(22.dp).clickable { skipPrev() })
+                                    Icon(if (isPlaying) CupertinoIcons.Filled.Pause else CupertinoIcons.Filled.Play, "Play", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(28.dp).clickable { togglePlay() })
+                                    Icon(CupertinoIcons.Filled.Forward, "Next", tint = ApplePalette.VibrancyPrimary, modifier = Modifier.size(22.dp).clickable { skipNext() })
                                 }
                                 Row(
                                     modifier = Modifier
@@ -731,14 +731,14 @@ fun AppleMusicFluidRoot(
                                         Text(currentTrack.artist, color = ApplePalette.VibrancySecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                     Icon(
-                                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                        imageVector = if (isPlaying) CupertinoIcons.Filled.Pause else CupertinoIcons.Filled.Play,
                                         contentDescription = "Play",
                                         tint = ApplePalette.VibrancyPrimary,
                                         modifier = Modifier.size(26.dp).clickable { togglePlay() }
                                     )
                                     Spacer(Modifier.width(12.dp))
                                     Icon(
-                                        imageVector = Icons.Rounded.FastForward,
+                                        imageVector = CupertinoIcons.Filled.Forward,
                                         contentDescription = "Next",
                                         tint = ApplePalette.VibrancyPrimary,
                                         modifier = Modifier.size(24.dp).clickable { skipNext() }

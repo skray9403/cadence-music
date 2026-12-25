@@ -26,12 +26,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Podcasts
-import androidx.compose.material.icons.rounded.Search
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.filled.House
+import com.slapps.cupertino.icons.outlined.DotRadiowavesLeftAndRight
+import com.slapps.cupertino.icons.outlined.Grid
+import com.slapps.cupertino.icons.outlined.MagnifyingGlass
+import com.slapps.cupertino.icons.outlined.MusicNoteList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,10 +103,10 @@ private fun Rect.differsFrom(other: Rect?, epsilonPx: Float = BOUNDS_EPSILON_PX)
 }
 
 fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
-    AppleNavTab.Home -> Icons.Rounded.Home
-    AppleNavTab.New -> Icons.Rounded.GridView
-    AppleNavTab.Radio -> Icons.Rounded.Podcasts
-    AppleNavTab.Library -> Icons.Rounded.LibraryMusic
+    AppleNavTab.Home -> CupertinoIcons.Filled.House
+    AppleNavTab.New -> CupertinoIcons.Outlined.Grid
+    AppleNavTab.Radio -> CupertinoIcons.Outlined.DotRadiowavesLeftAndRight
+    AppleNavTab.Library -> CupertinoIcons.Outlined.MusicNoteList
 }
 
 /**
@@ -463,7 +463,7 @@ fun AppleMorphingBottomChrome(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Search,
+                    imageVector = CupertinoIcons.Outlined.MagnifyingGlass,
                     contentDescription = "Search",
                     tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                     modifier = Modifier.size(23.dp)

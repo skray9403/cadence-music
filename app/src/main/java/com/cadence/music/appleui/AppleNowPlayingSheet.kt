@@ -8,6 +8,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -45,7 +49,12 @@ import com.slapps.cupertino.icons.CupertinoIcons
 import com.slapps.cupertino.icons.filled.Star
 import com.slapps.cupertino.icons.outlined.Airplayaudio
 import com.slapps.cupertino.icons.outlined.Ellipsis
+import com.slapps.cupertino.CupertinoBottomSheetDefaults
+import com.slapps.cupertino.ExperimentalCupertinoApi
+import com.slapps.cupertino.icons.outlined.ChevronForward
 import com.slapps.cupertino.icons.outlined.ListBullet
+import com.slapps.cupertino.section.SectionItem
+import com.slapps.cupertino.theme.CupertinoTheme
 import com.slapps.cupertino.icons.outlined.Star
 import com.slapps.cupertino.icons.outlined.Waveform
 import androidx.compose.material3.Text
@@ -89,6 +98,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -108,7 +119,7 @@ import kotlin.math.roundToInt
  * - Hoisted scroll states & touch-isolated secondary crossfade (Agent 5)
  * - P1/P2 polish: dead state removed, zero Composition-phase press delegates, consistent collapse damping (Agent 9)
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalCupertinoApi::class)
 @Composable
 fun AppleNowPlayingOverlay(
     expansion: Animatable<Float, AnimationVector1D>,
@@ -976,83 +987,94 @@ fun AppleNowPlayingOverlay(
     }
 
     if (showMoreSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showMoreSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = ApplePalette.DarkSurface,
-            contentColor = ApplePalette.VibrancyPrimary
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    text = "Player Appearance",
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = ApplePalette.VibrancyPrimary
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Background Motion", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                        Text(
-                            text = "Subtle breathing motion on pre-blurred artwork",
-                            fontSize = 12.sp,
-                            color = ApplePalette.VibrancySecondary
-                        )
-                    }
-                    AppleCupertinoSwitch(
-                        checked = backgroundMotionEnabled,
-                        onCheckedChange = onToggleBackgroundMotion,
+        CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
+            ModalBottomSheet(
+                onDismissRequest = { showMoreSheet = false },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                containerColor = ApplePalette.SolidPillElevated,
+                contentColor = ApplePalette.VibrancyPrimary,
+                shape = CupertinoBottomSheetDefaults.shape,
+                dragHandle = {
+                    CupertinoBottomSheetDefaults.DragHandle(
+                        color = ApplePalette.VibrancyTertiary,
                     )
-                }
-                if (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("3:4 Portrait Artwork", fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                            Text(
-                                text = "Use dedicated 3:4 portrait poster for this track",
-                                fontSize = 12.sp,
-                                color = ApplePalette.VibrancySecondary
-                            )
-                        }
-                        AppleCupertinoSwitch(
-                            checked = fullBleedPosterEnabled,
-                            onCheckedChange = onToggleFullBleedPoster,
-                        )
-                    }
-                }
-                Row(
+                },
+            ) {
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(ApplePalette.SolidPillElevated)
-                        .clickable {
-                            showMoreSheet = false
-                            scope.launch {
-                                expansion.animateTo(0f, AppleMotion.SheetSpring)
-                            }
-                            onOpenArtist(track.primaryArtist)
-                        }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                        .verticalScroll(rememberScrollState())
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text("Go to Artist", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(track.primaryArtist, fontSize = 13.sp, color = ApplePalette.VibrancySecondary)
+                    Text(
+                        text = "Player Appearance",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = ApplePalette.VibrancyPrimary,
+                    )
+                    AppleCupertinoSection(title = "APPEARANCE") {
+                        SectionToggleItem(
+                            title = "Background Motion",
+                            subtitle = "Subtle breathing motion on pre-blurred artwork",
+                            checked = backgroundMotionEnabled,
+                            onCheckedChange = onToggleBackgroundMotion,
+                        )
+                        if (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) {
+                            SectionToggleItem(
+                                title = "3:4 Portrait Artwork",
+                                subtitle = "Use dedicated 3:4 portrait poster for this track",
+                                checked = fullBleedPosterEnabled,
+                                onCheckedChange = onToggleFullBleedPoster,
+                            )
+                        }
+                    }
+                    AppleCupertinoSection(title = "TRACK") {
+                        SectionItem(
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                showMoreSheet = false
+                                scope.launch {
+                                    expansion.animateTo(0f, AppleMotion.SheetSpring)
+                                }
+                                onOpenArtist(track.primaryArtist)
+                            },
+                            paddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            trailingContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.widthIn(max = 160.dp),
+                                ) {
+                                    Text(
+                                        text = track.primaryArtist,
+                                        fontSize = 13.sp,
+                                        color = ApplePalette.VibrancySecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Icon(
+                                        imageVector = CupertinoIcons.Outlined.ChevronForward,
+                                        contentDescription = null,
+                                        tint = ApplePalette.VibrancyTertiary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = "Go to Artist",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ApplePalette.VibrancyPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
                 }
-                Spacer(Modifier.height(12.dp))
             }
         }
     }

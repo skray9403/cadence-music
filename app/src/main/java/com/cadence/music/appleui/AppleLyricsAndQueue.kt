@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,20 +29,30 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AllInclusive
-import androidx.compose.material.icons.rounded.DragHandle
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.MicOff
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.animateTo
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.CompositionLocalProvider
+import com.slapps.cupertino.CupertinoSwipeBox
+import com.slapps.cupertino.ExperimentalCupertinoApi
+import com.slapps.cupertino.LocalContainerColor
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.filled.Mic
+import com.slapps.cupertino.icons.filled.MicSlash
+import com.slapps.cupertino.icons.filled.Play
+import com.slapps.cupertino.icons.filled.Star
+import com.slapps.cupertino.icons.outlined.Ellipsis
+import com.slapps.cupertino.icons.outlined.Infinity
+import com.slapps.cupertino.icons.outlined.Repeat
+import com.slapps.cupertino.icons.outlined.Shuffle
+import com.slapps.cupertino.icons.outlined.Star
+import com.slapps.cupertino.swipebox.CupertinoSwipeBoxItem
+import com.slapps.cupertino.swipebox.SwipeBoxStates
+import com.slapps.cupertino.swipebox.rememberCupertinoSwipeBoxState
+import kotlinx.coroutines.launch
+import com.slapps.cupertino.theme.CupertinoTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -159,13 +170,13 @@ fun CompactPlayerTopHeader(
         }
         Spacer(Modifier.width(4.dp))
         PlayerActionCircle(
-            icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+            icon = if (isFavorite) CupertinoIcons.Filled.Star else CupertinoIcons.Outlined.Star,
             contentDescription = "Favorite",
             tint = ApplePalette.VibrancyPrimary,
             onClick = onToggleFavorite
         )
         PlayerActionCircle(
-            icon = Icons.Rounded.MoreVert,
+            icon = CupertinoIcons.Outlined.Ellipsis,
             contentDescription = "More options",
             tint = ApplePalette.VibrancyPrimary,
             onClick = onOpenMore
@@ -626,7 +637,7 @@ private fun SingVocalSliderPill(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = if (safeLevel <= 0.02f) Icons.Rounded.MicOff else Icons.Rounded.Mic,
+                imageVector = if (safeLevel <= 0.02f) CupertinoIcons.Filled.MicSlash else CupertinoIcons.Filled.Mic,
                 contentDescription = if (expanded) "Collapse vocal slider" else "Apple Music Sing vocal control",
                 tint = iconTint,
                 modifier = Modifier.size(20.dp),
@@ -774,6 +785,7 @@ private fun KaraokeWordCluster(
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class, ExperimentalCupertinoApi::class)
 @Composable
 fun AppleQueueBody(
     currentTrack: AppleTrack,
@@ -807,7 +819,7 @@ fun AppleQueueBody(
             horizontalArrangement = Arrangement.spacedBy(AppleRuler.UpNextPillGap)
         ) {
             QueueModePill(
-                icon = Icons.Rounded.Shuffle,
+                icon = CupertinoIcons.Outlined.Shuffle,
                 contentDescription = "Shuffle",
                 active = shuffleEnabled,
                 activeTint = activePillTint,
@@ -815,15 +827,16 @@ fun AppleQueueBody(
                 modifier = Modifier.weight(1f)
             )
             QueueModePill(
-                icon = if (repeatMode == AppleRepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                contentDescription = "Repeat",
+                icon = CupertinoIcons.Outlined.Repeat,
+                contentDescription = if (repeatMode == AppleRepeatMode.ONE) "Repeat One" else "Repeat",
                 active = repeatMode != AppleRepeatMode.OFF,
                 activeTint = activePillTint,
+                badgeText = if (repeatMode == AppleRepeatMode.ONE) "1" else null,
                 onClick = onCycleRepeat,
                 modifier = Modifier.weight(1f)
             )
             QueueModePill(
-                icon = Icons.Rounded.AllInclusive,
+                icon = CupertinoIcons.Outlined.Infinity,
                 contentDescription = "Autoplay",
                 active = autoplayEnabled,
                 activeTint = activePillTint,
@@ -868,87 +881,140 @@ fun AppleQueueBody(
 
         Spacer(Modifier.height(4.dp))
 
+        val swipeCoroutineScope = rememberCoroutineScope()
+        val sharedOpenSwipeBoxState = remember {
+            mutableStateOf<AnchoredDraggableState<SwipeBoxStates>?>(null)
+        }
         val queueClearanceDpState = animateDpAsState(
             targetValue = if (dockVisible) 256.dp else 8.dp,
             animationSpec = AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f),
             label = "queue_bottom_fade_clearance",
         )
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithCache {
-                    val h = size.height.coerceAtLeast(1f)
-                    val clearancePx = queueClearanceDpState.value.toPx()
-                    val featherPx = 72.dp.toPx()
-                    val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.15f, 0.99f)
-                    val fadeStartStop = ((h - clearancePx - featherPx) / h)
-                        .coerceIn(0.05f, (fadeEndStop - 0.02f).coerceAtLeast(0.05f))
-                    val queueFadeBrush = Brush.verticalGradient(
-                        0.0f to Color.Black,
-                        fadeStartStop to Color.Black,
-                        fadeEndStop to Color.Transparent,
-                        1.0f to Color.Transparent,
-                    )
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(brush = queueFadeBrush, blendMode = BlendMode.DstIn)
-                    }
-                },
-            contentPadding = PaddingValues(bottom = bottomContentPadding)
-        ) {
-            itemsIndexed(
-                items = upcomingQueue,
-                key = { _, t -> t.id },
-                contentType = { _, _ -> "queue_track_row" },
-            ) { _, track ->
-                Row(
+        CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
+            CompositionLocalProvider(LocalContainerColor provides Color.Transparent) {
+                LazyColumn(
+                    state = listState,
                     modifier = Modifier
+                        .weight(1f)
                         .fillMaxWidth()
-                        .height(AppleRuler.QueueRowPitch)
-                        .clickable { onSelectTrack(track) }
-                        .padding(horizontal = AppleRuler.PlayerGutter),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    EditorialArtwork(
-                        track = track,
-                        cornerRadius = AppleRuler.QueueArtRadius,
-                        modifier = Modifier.size(AppleRuler.QueueArtSize)
-                    )
-                    Spacer(Modifier.width(14.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.title,
-                            color = ApplePalette.VibrancyPrimary,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = track.artist,
-                            color = ApplePalette.VibrancySecondary,
-                            fontSize = 13.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 2.dp),
-                    ) {
-                        repeat(3) {
-                            Box(
-                                modifier = Modifier
-                                    .width(18.dp)
-                                    .height(1.8.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.32f))
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithCache {
+                            val h = size.height.coerceAtLeast(1f)
+                            val clearancePx = queueClearanceDpState.value.toPx()
+                            val featherPx = 72.dp.toPx()
+                            val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.15f, 0.99f)
+                            val fadeStartStop = ((h - clearancePx - featherPx) / h)
+                                .coerceIn(0.05f, (fadeEndStop - 0.02f).coerceAtLeast(0.05f))
+                            val queueFadeBrush = Brush.verticalGradient(
+                                0.0f to Color.Black,
+                                fadeStartStop to Color.Black,
+                                fadeEndStop to Color.Transparent,
+                                1.0f to Color.Transparent,
                             )
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(brush = queueFadeBrush, blendMode = BlendMode.DstIn)
+                            }
+                        },
+                    contentPadding = PaddingValues(bottom = bottomContentPadding)
+                ) {
+                    itemsIndexed(
+                        items = upcomingQueue,
+                        key = { _, t -> t.id },
+                        contentType = { _, _ -> "queue_track_row" },
+                    ) { _, track ->
+                        val swipeState = rememberCupertinoSwipeBoxState(
+                            key = track.id,
+                            scrollableState = listState,
+                            openSwipeBoxState = sharedOpenSwipeBoxState,
+                        )
+                        DisposableEffect(swipeState) {
+                            onDispose {
+                                if (sharedOpenSwipeBoxState.value === swipeState) {
+                                    sharedOpenSwipeBoxState.value = null
+                                }
+                            }
+                        }
+                        CupertinoSwipeBox(
+                            state = swipeState,
+                            height = AppleRuler.QueueRowPitch,
+                            startToEndFullSwipeEnabled = false,
+                            endToStartFullSwipeEnabled = false,
+                            actionItemBuilder = {
+                                start(key = "play_${track.id}") {
+                                    CupertinoSwipeBoxItem(
+                                        color = ApplePalette.BrandRed,
+                                        icon = CupertinoIcons.Filled.Play,
+                                        label = "Play",
+                                        onClick = {
+                                            if (sharedOpenSwipeBoxState.value === swipeState) {
+                                                sharedOpenSwipeBoxState.value = null
+                                            }
+                                            onSelectTrack(track)
+                                        },
+                                    )
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(AppleRuler.QueueRowPitch),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable {
+                                        val open = sharedOpenSwipeBoxState.value
+                                        if (open != null && open.currentValue != SwipeBoxStates.Resting) {
+                                            swipeCoroutineScope.launch {
+                                                open.animateTo(SwipeBoxStates.Resting)
+                                            }
+                                        } else {
+                                            onSelectTrack(track)
+                                        }
+                                    }
+                                    .padding(horizontal = (AppleRuler.PlayerGutter - 18.dp).coerceAtLeast(0.dp)),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EditorialArtwork(
+                                    track = track,
+                                    cornerRadius = AppleRuler.QueueArtRadius,
+                                    modifier = Modifier.size(AppleRuler.QueueArtSize)
+                                )
+                                Spacer(Modifier.width(14.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.title,
+                                        color = ApplePalette.VibrancyPrimary,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = track.artist,
+                                        color = ApplePalette.VibrancySecondary,
+                                        fontSize = 13.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                ) {
+                                    repeat(3) {
+                                        Box(
+                                            modifier = Modifier
+                                                .width(18.dp)
+                                                .height(1.8.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White.copy(alpha = 0.32f))
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -964,12 +1030,14 @@ private fun QueueModePill(
     active: Boolean,
     activeTint: Color,
     onClick: () -> Unit,
+    badgeText: String? = null,
     modifier: Modifier = Modifier
 ) {
     val bg by animateColorAsState(
         targetValue = if (active) activeTint else ApplePalette.VibrancyFill,
         label = "queue_pill_bg"
     )
+    val ink = if (active) ApplePalette.ActiveModePillInk else ApplePalette.VibrancyPrimary
     Box(
         modifier = modifier
             .height(AppleRuler.UpNextPillHeight)
@@ -978,11 +1046,24 @@ private fun QueueModePill(
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = if (active) ApplePalette.ActiveModePillInk else ApplePalette.VibrancyPrimary,
-            modifier = Modifier.size(21.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = ink,
+                modifier = Modifier.size(21.dp)
+            )
+            if (badgeText != null) {
+                Text(
+                    text = badgeText,
+                    color = ink,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 3.dp, y = (-3).dp),
+                )
+            }
+        }
     }
 }
