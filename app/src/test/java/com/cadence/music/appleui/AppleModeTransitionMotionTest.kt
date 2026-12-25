@@ -64,20 +64,24 @@ class AppleModeTransitionMotionTest {
     }
 
     @Test
-    fun secondaryBodyFadesAndSlidesFrom16DpTo0Dp() {
+    fun secondaryBodyFadesAndSlidesFrom24DpTo0Dp() {
         assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(0f), 0.001f)
-        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.40f), 0.001f)
-        assertEquals(16f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.40f, reduceMotion = false), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.50f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.62f), 0.001f)
+        assertEquals(24f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.62f, reduceMotion = false), 0.001f)
 
-        val midAlpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.70f)
+        val alphaAt75 = AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.75f)
+        assertTrue("Expected secondaryBodyAlpha > 0 at p=0.75, got $alphaAt75", alphaAt75 > 0f && alphaAt75 < 1f)
+
+        val midAlpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(0.81f)
         assertEquals(0.5f, midAlpha, 0.001f)
-        assertEquals(8f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.70f, reduceMotion = false), 0.001f)
+        assertEquals(12f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.81f, reduceMotion = false), 0.001f)
 
         assertEquals(1f, AppleModeTransitionMotion.computeSecondaryBodyAlpha(1f), 0.001f)
         assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(1f, reduceMotion = false), 0.001f)
 
         // reduceMotion suppresses slide offset
-        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.50f, reduceMotion = true), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(0.75f, reduceMotion = true), 0.001f)
     }
 
     @Test

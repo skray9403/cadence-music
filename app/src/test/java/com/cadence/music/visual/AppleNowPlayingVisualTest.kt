@@ -38,6 +38,8 @@ class AppleNowPlayingVisualTest {
         durationSec = 241,
         motionPosterUrl = null,
         motionBgColorHex = "#FFFFFF",
+        accentColor = Color(0xFF4F88B8),
+        warmPillTint = Color(0xFFBDDDF5),
         lyrics = listOf(
             AppleLyricLine(
                 timeSec = 10,

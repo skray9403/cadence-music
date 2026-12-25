@@ -395,75 +395,6 @@ fun AppleLyricsBody(
                 }
             }
         }
-
-        // Floating right-edge Apple Music Sing vocal-slider pill (only when lyrics exist)
-        if (track.lyrics.isNotEmpty()) Column(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 12.dp)
-                .width(AppleRuler.SingPillWidth)
-                .clip(RoundedCornerShape(21.dp))
-                .background(ApplePalette.SingPillSurface)
-                .border(0.75.dp, ApplePalette.SingPillBorder, RoundedCornerShape(21.dp))
-                .padding(vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(CircleShape)
-                    .background(if (singExpanded) ApplePalette.SingPillActiveBg else Color.Transparent)
-                    .clickable { singExpanded = !singExpanded },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (vocalLevel > 0.05f) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-                    contentDescription = "Apple Music Sing",
-                    tint = if (singExpanded) ApplePalette.SingPillActiveInk else ApplePalette.VibrancyPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            if (singExpanded) {
-                Box(
-                    modifier = Modifier
-                        .width(12.dp)
-                        .height(116.dp)
-                        .clip(CircleShape)
-                        .background(ApplePalette.VibrancyFaint)
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures { change, _ ->
-                                change.consume()
-                                val pct = 1f - (change.position.y / size.height.toFloat()).coerceIn(0f, 1f)
-                                onVocalLevelChange(pct)
-                            }
-                        },
-                    contentAlignment = Alignment.BottomCenter
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .fillMaxHeight(vocalLevel.coerceIn(0.05f, 1f))
-                            .clip(CircleShape)
-                            .background(ApplePalette.VibrancyPrimary)
-                    )
-                }
-
-                Icon(
-                    imageVector = Icons.Rounded.Translate,
-                    contentDescription = "Lyrics translation",
-                    tint = ApplePalette.VibrancySecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = "Vocal level",
-                    tint = ApplePalette.VibrancySecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
     }
 }
 
@@ -486,6 +417,9 @@ fun AppleQueueBody(
     onSelectTrack: (AppleTrack) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activePillTint = remember(currentTrack.id, currentTrack.accentColor) {
+        lerp(currentTrack.accentColor, Color.White, 0.56f)
+    }
     Column(modifier = modifier.fillMaxSize()) {
         // 3 equal-width 38dp capsule pills
         Row(
@@ -498,7 +432,7 @@ fun AppleQueueBody(
                 icon = Icons.Rounded.Shuffle,
                 contentDescription = "Shuffle",
                 active = shuffleEnabled,
-                activeTint = currentTrack.warmPillTint,
+                activeTint = activePillTint,
                 onClick = onToggleShuffle,
                 modifier = Modifier.weight(1f)
             )
@@ -506,7 +440,7 @@ fun AppleQueueBody(
                 icon = if (repeatMode == AppleRepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
                 contentDescription = "Repeat",
                 active = repeatMode != AppleRepeatMode.OFF,
-                activeTint = currentTrack.warmPillTint,
+                activeTint = activePillTint,
                 onClick = onCycleRepeat,
                 modifier = Modifier.weight(1f)
             )
@@ -514,7 +448,7 @@ fun AppleQueueBody(
                 icon = Icons.Rounded.AllInclusive,
                 contentDescription = "Autoplay",
                 active = autoplayEnabled,
-                activeTint = currentTrack.warmPillTint,
+                activeTint = activePillTint,
                 onClick = onToggleAutoplay,
                 modifier = Modifier.weight(1f)
             )
@@ -536,7 +470,7 @@ fun AppleQueueBody(
             )
             Text(
                 text = "Clear",
-                color = currentTrack.warmPillTint,
+                color = activePillTint,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.clickable { onClearHistory() }
@@ -575,15 +509,15 @@ fun AppleQueueBody(
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.0f to Color.Black,
-                            0.88f to Color.Black,
+                            0.84f to Color.Black,
                             1.0f to Color.Transparent
                         ),
                         blendMode = BlendMode.DstIn
                     )
                 },
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(bottom = 28.dp)
         ) {
-            itemsIndexed(queue, key = { _, t -> t.id }) { idx, track ->
+            itemsIndexed(queue, key = { _, t -> t.id }) { _, track ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -616,19 +550,22 @@ fun AppleQueueBody(
                         )
                     }
                     Spacer(Modifier.width(10.dp))
-                    Icon(
-                        imageVector = Icons.Rounded.DragHandle,
-                        contentDescription = "Reorder",
-                        tint = ApplePalette.VibrancyTertiary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                if (idx < queue.lastIndex) {
-                    HorizontalDivider(
-                        color = ApplePalette.HairlineDark,
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(start = AppleRuler.PlayerGutter + 62.dp, end = AppleRuler.PlayerGutter)
-                    )
+                    // Subtle 3-bar drag handle (~32% white) matching Apple Music Android
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 2.dp),
+                    ) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height(1.8.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.32f))
+                            )
+                        }
+                    }
                 }
             }
         }

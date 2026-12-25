@@ -852,12 +852,12 @@ fun PinnedPlayerBottomDock(
             .padding(horizontal = AppleRuler.PlayerGutter)
             .padding(bottom = AppleRuler.DockBottomPadding)
     ) {
-        // 1. Liquid Pill Scrubber (7dp -> 12dp instant pointer-down swell inside 48dp touch hitbox)
+        // 1. Liquid Pill Scrubber (4dp clean resting pill -> 10dp swell on pointer-down inside 48dp touch hitbox)
         LiquidPillSlider(
             value = progressFraction,
             onValueChange = onSeekFraction,
-            idleHeight = AppleRuler.ScrubberHeight,
-            activeHeight = AppleRuler.ScrubberActiveHeight
+            idleHeight = 4.dp,
+            activeHeight = 10.dp
         )
 
         // Timestamp + centered Lossless/Dolby Atmos pill + remaining time

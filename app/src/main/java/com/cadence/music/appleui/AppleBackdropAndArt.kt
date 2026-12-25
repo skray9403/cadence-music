@@ -531,7 +531,8 @@ fun FadingMarqueeText(
         style = style,
         color = color,
         maxLines = 1,
-        overflow = TextOverflow.Clip,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         onTextLayout = { layout ->
             overflows = layout.hasVisualOverflow
         },
@@ -542,13 +543,12 @@ fun FadingMarqueeText(
                         .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithContent {
                             drawContent()
-                            val fadePx = AppleRuler.MarqueeFadeWidth.toPx().coerceAtMost(size.width * 0.16f)
+                            val fadePx = AppleRuler.MarqueeFadeWidth.toPx().coerceAtMost(size.width * 0.14f)
                             if (fadePx > 1f) {
                                 drawRect(
                                     brush = Brush.horizontalGradient(
-                                        0f to Color.Transparent,
-                                        (fadePx / size.width).coerceIn(0.01f, 0.2f) to Color.Black,
-                                        (1f - fadePx / size.width).coerceIn(0.8f, 0.99f) to Color.Black,
+                                        0f to Color.Black,
+                                        (1f - fadePx / size.width).coerceIn(0.82f, 0.99f) to Color.Black,
                                         1f to Color.Transparent
                                     ),
                                     blendMode = BlendMode.DstIn
