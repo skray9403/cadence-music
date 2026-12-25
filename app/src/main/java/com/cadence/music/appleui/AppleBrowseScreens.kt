@@ -29,21 +29,24 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BlurOn
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import com.slapps.cupertino.CupertinoActivityIndicator
+import com.slapps.cupertino.CupertinoHorizontalDivider
+import com.slapps.cupertino.CupertinoSearchTextField
+import com.slapps.cupertino.CupertinoSearchTextFieldDefaults
+import com.slapps.cupertino.rememberCupertinoSearchTextFieldState
+import com.slapps.cupertino.ExperimentalCupertinoApi
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.outlined.ChevronForward
+import com.slapps.cupertino.icons.outlined.MagnifyingGlass
+import com.slapps.cupertino.icons.outlined.Waveform
+import com.slapps.cupertino.theme.CupertinoTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -62,6 +65,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +83,7 @@ import androidx.compose.ui.unit.sp
  * - Direct Album Detail & Artist Detail drill-down wiring
  * - Clean real metadata only (no debug/source-branding badge leaks)
  */
+@OptIn(ExperimentalCupertinoApi::class)
 @Composable
 fun AppleBrowseContent(
     selectedTab: AppleNavTab,
@@ -164,6 +169,8 @@ fun AppleBrowseContent(
         }
 
         val activeTab = AppleNavTab.entries.firstOrNull { it.name == activeKey }
+        val focusManager = LocalFocusManager.current
+        val searchFieldState = rememberCupertinoSearchTextFieldState()
         val headerTitle = if (activeKey == "search") "Search" else (activeTab?.label ?: "Home")
 
         Box(
@@ -185,39 +192,42 @@ fun AppleBrowseContent(
             ) {
                 if (activeKey == "search") {
                     item(key = "search_input") {
-                        OutlinedTextField(
-                            value = activeQuery,
-                            onValueChange = updateQuery,
-                            placeholder = {
-                                Text(
-                                    "Artists, Songs, Lyrics, and More",
-                                    color = ApplePalette.VibrancyTertiary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    Icons.Rounded.Search,
-                                    contentDescription = null,
-                                    tint = ApplePalette.VibrancySecondary
-                                )
-                            },
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = ApplePalette.DarkSurface,
-                                unfocusedContainerColor = ApplePalette.DarkSurface,
-                                focusedBorderColor = ApplePalette.FocusedFieldBorder,
-                                unfocusedBorderColor = Color.Transparent,
-                                focusedTextColor = ApplePalette.VibrancyPrimary,
-                                unfocusedTextColor = ApplePalette.VibrancyPrimary
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = AppleRuler.BrowseGutter)
-                                .height(AppleRuler.SearchFieldHeight)
-                        )
+                        CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
+                            CupertinoSearchTextField(
+                                value = activeQuery,
+                                onValueChange = updateQuery,
+                                state = searchFieldState,
+                                placeholder = {
+                                    Text(
+                                        "Artists, Songs, Lyrics, and More",
+                                        color = ApplePalette.VibrancyTertiary,
+                                        fontSize = 16.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                textStyle = LocalTextStyle.current.copy(fontSize = 16.sp),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = { focusManager.clearFocus(true) }
+                                ),
+                                paddingValues = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = CupertinoSearchTextFieldDefaults.colors(
+                                    focusedTextColor = ApplePalette.VibrancyPrimary,
+                                    unfocusedTextColor = ApplePalette.VibrancyPrimary,
+                                    focusedContainerColor = ApplePalette.DarkSurface,
+                                    unfocusedContainerColor = ApplePalette.DarkSurface,
+                                    cursorColor = ApplePalette.BrandRed,
+                                    focusedLeadingIconColor = ApplePalette.VibrancySecondary,
+                                    unfocusedLeadingIconColor = ApplePalette.VibrancySecondary,
+                                    focusedTrailingIconColor = ApplePalette.VibrancySecondary,
+                                    unfocusedTrailingIconColor = ApplePalette.VibrancySecondary,
+                                    focusedPlaceholderColor = ApplePalette.VibrancyTertiary,
+                                    unfocusedPlaceholderColor = ApplePalette.VibrancyTertiary,
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
 
                     if (isSearching && activeQuery.isNotBlank()) {
@@ -229,10 +239,9 @@ fun AppleBrowseContent(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                CircularProgressIndicator(
-                                    color = ApplePalette.BrandRed,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
+                                CupertinoActivityIndicator(
+                                    color = ApplePalette.VibrancySecondary,
+                                    size = 18.dp
                                 )
                                 Text(
                                     text = "Searching…",
@@ -258,7 +267,7 @@ fun AppleBrowseContent(
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Search,
+                                    imageVector = CupertinoIcons.Outlined.MagnifyingGlass,
                                     contentDescription = null,
                                     tint = ApplePalette.VibrancyTertiary,
                                     modifier = Modifier.size(36.dp)
@@ -368,7 +377,7 @@ fun AppleBrowseContent(
                                             onOpenAlbum = { onOpenAlbum(track.id) }
                                         )
                                         if (idx < tracks.lastIndex) {
-                                            HorizontalDivider(
+                                            CupertinoHorizontalDivider(
                                                 color = ApplePalette.HairlineDark,
                                                 thickness = AppleRuler.HairlineWidth,
                                                 modifier = Modifier.padding(
@@ -413,7 +422,7 @@ fun AppleBrowseContent(
                                             onOpenAlbum = { onOpenAlbum(track.id) }
                                         )
                                         if (idx < tracks.lastIndex) {
-                                            HorizontalDivider(
+                                            CupertinoHorizontalDivider(
                                                 color = ApplePalette.HairlineDark,
                                                 thickness = AppleRuler.HairlineWidth,
                                                 modifier = Modifier.padding(
@@ -465,10 +474,9 @@ fun AppleBrowseContent(
                                             )
                                         }
                                     }
-                                    Switch(
+                                    AppleCupertinoSwitch(
                                         checked = backgroundMotionEnabled,
                                         onCheckedChange = onToggleBackgroundMotion,
-                                        colors = SwitchDefaults.colors(checkedTrackColor = ApplePalette.BrandRed)
                                     )
                                 }
                             }
@@ -642,7 +650,7 @@ private fun SectionHeader(
         }
         if (showChevron) {
             Icon(
-                imageVector = Icons.Rounded.ChevronRight,
+                imageVector = CupertinoIcons.Outlined.ChevronForward,
                 contentDescription = null,
                 tint = ApplePalette.VibrancyTertiary,
                 modifier = Modifier.size(22.dp)
@@ -877,7 +885,7 @@ private fun CompactTrackRow(
         Spacer(Modifier.width(10.dp))
         if (isActive) {
             Icon(
-                imageVector = Icons.Rounded.GraphicEq,
+                imageVector = CupertinoIcons.Outlined.Waveform,
                 contentDescription = "Playing",
                 tint = ApplePalette.BrandRed,
                 modifier = Modifier.size(20.dp)

@@ -23,13 +23,13 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.HorizontalDivider
+import com.slapps.cupertino.CupertinoHorizontalDivider
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.filled.Play
+import com.slapps.cupertino.icons.outlined.ChevronBackward
+import com.slapps.cupertino.icons.outlined.Ellipsis
+import com.slapps.cupertino.icons.outlined.Shuffle
+import com.slapps.cupertino.icons.outlined.Waveform
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -189,13 +189,13 @@ fun AppleAlbumDetailScreen(
                     ) {
                         DetailActionPill(
                             label = "Play",
-                            icon = Icons.Rounded.PlayArrow,
+                            icon = CupertinoIcons.Filled.Play,
                             onClick = { onSelectTrack(track, true) },
                             modifier = Modifier.weight(1f)
                         )
                         DetailActionPill(
                             label = "Shuffle",
-                            icon = Icons.Rounded.Shuffle,
+                            icon = CupertinoIcons.Outlined.Shuffle,
                             onClick = { onSelectTrack(albumTracks.random(), true) },
                             modifier = Modifier.weight(1f)
                         )
@@ -212,7 +212,7 @@ fun AppleAlbumDetailScreen(
                         )
                     }
                     Spacer(Modifier.height(18.dp))
-                    HorizontalDivider(color = ApplePalette.HairlineDark, thickness = AppleRuler.HairlineWidth)
+                    CupertinoHorizontalDivider(color = ApplePalette.HairlineDark, thickness = AppleRuler.HairlineWidth)
                 }
             }
 
@@ -232,7 +232,7 @@ fun AppleAlbumDetailScreen(
                         ) {
                             if (isActive) {
                                 Icon(
-                                    imageVector = Icons.Rounded.GraphicEq,
+                                    imageVector = CupertinoIcons.Outlined.Waveform,
                                     contentDescription = "Playing",
                                     tint = ApplePalette.BrandRed,
                                     modifier = Modifier.size(18.dp)
@@ -283,14 +283,14 @@ fun AppleAlbumDetailScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.MoreVert,
+                                imageVector = CupertinoIcons.Outlined.Ellipsis,
                                 contentDescription = "Track options",
                                 tint = ApplePalette.VibrancySecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    HorizontalDivider(
+                    CupertinoHorizontalDivider(
                         color = ApplePalette.HairlineDark,
                         thickness = AppleRuler.HairlineWidth,
                         modifier = Modifier.padding(
@@ -470,7 +470,7 @@ fun AppleArtistDetailScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
+                                imageVector = CupertinoIcons.Filled.Play,
                                 contentDescription = "Play $artistName",
                                 tint = ApplePalette.VibrancyPrimary,
                                 modifier = Modifier.size(28.dp)
@@ -540,7 +540,7 @@ fun AppleArtistDetailScreen(
                                 Spacer(Modifier.width(8.dp))
                                 if (isActive) {
                                     Icon(
-                                        imageVector = Icons.Rounded.GraphicEq,
+                                        imageVector = CupertinoIcons.Outlined.Waveform,
                                         contentDescription = "Playing",
                                         tint = ApplePalette.BrandRed,
                                         modifier = Modifier.size(20.dp)
@@ -555,7 +555,7 @@ fun AppleArtistDetailScreen(
                                 }
                             }
                             if (idx < topSongs.lastIndex) {
-                                HorizontalDivider(
+                                CupertinoHorizontalDivider(
                                     color = ApplePalette.HairlineDark,
                                     thickness = AppleRuler.HairlineWidth,
                                     modifier = Modifier.padding(
@@ -713,7 +713,7 @@ private fun DetailTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = CupertinoIcons.Outlined.ChevronBackward,
                     contentDescription = "Back",
                     tint = ApplePalette.BrandRed,
                     modifier = Modifier.size(20.dp)
@@ -753,7 +753,7 @@ private fun DetailTopBar(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.MoreVert,
+                    imageVector = CupertinoIcons.Outlined.Ellipsis,
                     contentDescription = "More",
                     tint = ApplePalette.BrandRed,
                     modifier = Modifier.size(18.dp)

@@ -38,18 +38,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.filled.Star
+import com.slapps.cupertino.icons.outlined.Airplayaudio
+import com.slapps.cupertino.icons.outlined.Ellipsis
+import com.slapps.cupertino.icons.outlined.ListBullet
+import com.slapps.cupertino.icons.outlined.Star
+import com.slapps.cupertino.icons.outlined.Waveform
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -729,13 +727,13 @@ fun AppleNowPlayingOverlay(
                                 }
                                 Spacer(Modifier.width(4.dp))
                                 PlayerActionCircle(
-                                    icon = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                    icon = if (isFavorite) CupertinoIcons.Filled.Star else CupertinoIcons.Outlined.Star,
                                     contentDescription = "Favorite",
                                     tint = ApplePalette.VibrancyPrimary,
                                     onClick = onToggleFavorite
                                 )
                                 PlayerActionCircle(
-                                    icon = Icons.Rounded.MoreVert,
+                                    icon = CupertinoIcons.Outlined.Ellipsis,
                                     contentDescription = "More",
                                     tint = ApplePalette.VibrancyPrimary,
                                     onClick = { showMoreSheet = true }
@@ -1010,10 +1008,9 @@ fun AppleNowPlayingOverlay(
                             color = ApplePalette.VibrancySecondary
                         )
                     }
-                    Switch(
+                    AppleCupertinoSwitch(
                         checked = backgroundMotionEnabled,
                         onCheckedChange = onToggleBackgroundMotion,
-                        colors = SwitchDefaults.colors(checkedTrackColor = ApplePalette.BrandRed)
                     )
                 }
                 if (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) {
@@ -1030,10 +1027,9 @@ fun AppleNowPlayingOverlay(
                                 color = ApplePalette.VibrancySecondary
                             )
                         }
-                        Switch(
+                        AppleCupertinoSwitch(
                             checked = fullBleedPosterEnabled,
                             onCheckedChange = onToggleFullBleedPoster,
-                            colors = SwitchDefaults.colors(checkedTrackColor = ApplePalette.BrandRed)
                         )
                     }
                 }
@@ -1126,7 +1122,7 @@ fun PinnedPlayerBottomDock(
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.GraphicEq,
+                        imageVector = CupertinoIcons.Outlined.Waveform,
                         contentDescription = null,
                         tint = ApplePalette.VibrancySecondary,
                         modifier = Modifier.size(12.dp)
@@ -1200,14 +1196,14 @@ fun PinnedPlayerBottomDock(
                 }
             )
             PlayerModeToggleButton(
-                icon = Icons.Rounded.Cast,
+                icon = CupertinoIcons.Outlined.Airplayaudio,
                 contentDescription = "AirPlay & Cast",
                 active = false,
                 enabled = interactive,
                 onClick = {}
             )
             PlayerModeToggleButton(
-                icon = Icons.AutoMirrored.Rounded.FormatListBulleted,
+                icon = CupertinoIcons.Outlined.ListBullet,
                 contentDescription = "Up Next",
                 active = mode == PlayerMode.QUEUE,
                 enabled = interactive,

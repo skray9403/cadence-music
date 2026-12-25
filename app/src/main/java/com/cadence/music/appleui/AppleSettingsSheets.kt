@@ -17,9 +17,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
+import com.slapps.cupertino.CupertinoSwitch
+import com.slapps.cupertino.CupertinoSwitchDefaults
+import com.slapps.cupertino.theme.CupertinoTheme
+import com.slapps.cupertino.theme.darkColorScheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -315,15 +318,9 @@ private fun SheetToggleRow(
             Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             Text(subtitle, color = ApplePalette.VibrancySecondary, fontSize = 12.sp)
         }
-        Switch(
+        AppleCupertinoSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = ApplePalette.BrandRed,
-                uncheckedThumbColor = Color.White,
-                uncheckedTrackColor = ApplePalette.SolidPillDark,
-            ),
         )
     }
 }
@@ -347,6 +344,37 @@ private fun OptionPill(
             color = Color.White,
             fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
+    }
+}
+
+
+/** Hoisted dark Cupertino color scheme (zero per-recomposition allocation). */
+internal val AppleCupertinoDarkColorScheme = darkColorScheme(accent = ApplePalette.BrandRed)
+
+/** iOS HIG dark-mode unchecked switch track (systemFill, ~32% #787880 — high contrast on #1C1C1E). */
+private val AppleCupertinoSwitchUncheckedTrack = Color(0x52787880)
+
+/**
+ * Shared Compose Cupertino switch with >=48dp touch target and deduplicated drag callbacks
+ * (guards against upstream CupertinoSwitch emitting repeated identical values during thumb drag).
+ */
+@Composable
+internal fun AppleCupertinoSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
+        CupertinoSwitch(
+            checked = checked,
+            onCheckedChange = { next -> if (next != checked) onCheckedChange(next) },
+            colors = CupertinoSwitchDefaults.colors(
+                thumbColor = Color.White,
+                checkedTrackColor = ApplePalette.BrandRed,
+                uncheckedTrackColor = AppleCupertinoSwitchUncheckedTrack,
+            ),
+            modifier = modifier.minimumInteractiveComponentSize(),
         )
     }
 }
