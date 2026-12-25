@@ -283,14 +283,15 @@ fun AppleNowPlayingOverlay(
             hasMeasuredMiniArt,
             hasPortraitPoster,
             fullBleedPoster,
+            mode,
             reduceMotion,
         ) {
             derivedStateOf {
                 AppleSheetMotion.shouldUseFlyingArtHandoff(
                     progress = expansion.value,
                     hasMeasuredMiniArt = hasMeasuredMiniArt,
-                    hasPortraitPoster = hasPortraitPoster,
-                    fullBleedPoster = fullBleedPoster,
+                    hasFullBleedOrPoster = hasPortraitPoster || fullBleedPoster,
+                    isArtworkMode = mode == PlayerMode.ARTWORK,
                     reduceMotion = reduceMotion,
                 )
             }

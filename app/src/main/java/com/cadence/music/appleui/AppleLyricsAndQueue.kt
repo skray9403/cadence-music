@@ -963,12 +963,3 @@ private fun QueueModePill(
         )
     }
 }
-
-/**
- * R2 Apple Music smooth continuous word-to-word karaoke sweep:
- * - Scopes the 60/120Hz withFrameNanos clock inside the active line only (zero parent LazyColumn churn)
- * - Groups contiguous syllable tokens into whole-word clusters inside a FlowRow (never splits words mid-glyph)
- * - Renders completed words pure white (1.0f), upcoming words clean dim white (0.38f, unblurred),
- *   and the sweeping word with a ~18% feathered left-to-right Brush.horizontalGradient, subtle glow, and -2dp lift.
- */
-@OptIn(ExperimentalLayoutApi::class)
