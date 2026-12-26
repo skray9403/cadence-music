@@ -51,15 +51,15 @@ class AppleModeTransitionMotionTest {
         assertEquals(1f, AppleModeTransitionMotion.computeMainBodyAlpha(0f), 0.001f)
         assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0f), 0.001f)
 
-        // Mid-fade gap [0.42f, 0.50f]: both completely hidden to prevent text/artwork collision
+        // Mid-fade gap [0.42f, 0.68f]: both completely hidden to prevent text/artwork collision
         assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.42f), 0.001f)
         assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.42f), 0.001f)
-        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.50f), 0.001f)
-        assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.50f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.68f), 0.001f)
+        assertEquals(0f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.68f), 0.001f)
 
-        // After 0.50f: compact fades in cleanly while main stays at 0
-        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.75f), 0.001f)
-        assertEquals(0.5f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.75f), 0.001f)
+        // After 0.68f: compact fades in cleanly while main stays at 0
+        assertEquals(0f, AppleModeTransitionMotion.computeMainBodyAlpha(0.84f), 0.001f)
+        assertEquals(0.5f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(0.84f), 0.001f)
         assertEquals(1f, AppleModeTransitionMotion.computeCompactHeaderContentAlpha(1f), 0.001f)
     }
 

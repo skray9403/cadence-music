@@ -70,7 +70,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -385,17 +384,10 @@ fun AppleMusicFluidRoot(
                                 }
                             )
                             .graphicsLayer {
-                                val p = expansion.value.coerceIn(0f, 1f)
-                                val recedingScale = AppleSheetMotion.computeRecedingBrowseScale(p, reduceMotion)
-                                val cornerRadiusDp = AppleSheetMotion.computeRecedingBrowseRadiusDp(p, reduceMotion)
-                                scaleX = recedingScale
-                                scaleY = recedingScale
-                                shape = if (cornerRadiusDp > 0.01f) {
-                                    RoundedCornerShape(cornerRadiusDp.dp)
-                                } else {
-                                    RectangleShape
-                                }
-                                clip = cornerRadiusDp > 0.01f
+                                // Apple Music Android (1000146810.mp4): Home stays flat behind the rising sheet
+                                // with zero receding-card shrink or corner-clip bounce.
+                                scaleX = 1f
+                                scaleY = 1f
                             }
                     ) {
                         BrowseRouteHost(

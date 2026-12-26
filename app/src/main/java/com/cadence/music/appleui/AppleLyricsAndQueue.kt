@@ -70,7 +70,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.graphics.lerp
 import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -260,6 +259,7 @@ fun AppleLyricsBody(
     onSeekToMs: ((Long) -> Unit)? = null,
     positionMsProvider: (() -> Long)? = null,
     dockVisible: Boolean = true,
+    dockAlphaProvider: (() -> Float)? = null,
     currentTimeMs: Long? = null,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
@@ -267,6 +267,7 @@ fun AppleLyricsBody(
     var tappedIndex by remember(track.id) { mutableIntStateOf(-1) }
     var singExpanded by remember { mutableStateOf(false) }
     var userScrollCooldownActive by remember(track.id) { mutableStateOf(false) }
+    var lastAutoScrolledLine by remember(track.id) { mutableIntStateOf(-1) }
 
     val latestCurrentTimeMs by rememberUpdatedState(currentTimeMs)
     val latestPositionMsProvider by rememberUpdatedState(positionMsProvider)
@@ -337,11 +338,19 @@ fun AppleLyricsBody(
         }
     }
 
-    LaunchedEffect(track.id, activeLineIndex, reduceMotion, userScrollCooldownActive) {
-        if (track.lyrics.isNotEmpty() && activeLineIndex >= 0 && !userScrollCooldownActive) {
+    LaunchedEffect(track.id, activeLineIndex, isPlaying, reduceMotion, userScrollCooldownActive) {
+        val lineChanged = activeLineIndex != lastAutoScrolledLine
+        if (
+            track.lyrics.isNotEmpty() &&
+            activeLineIndex >= 0 &&
+            !userScrollCooldownActive &&
+            (isPlaying || lineChanged)
+        ) {
+            lastAutoScrolledLine = activeLineIndex
             val targetIdx = activeLineIndex
             val viewportHeight = listState.layoutInfo.viewportSize.height
-            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.20f).toInt() else 140
+            // Apple Music Android (1000146867.mp4): anchor active lyric near top (~10% down)
+            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.10f).toInt() else 72
             val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIdx }
             if (visibleItem != null && !reduceMotion) {
                 val delta = (visibleItem.offset - desiredOffset).toFloat()
@@ -387,7 +396,7 @@ fun AppleLyricsBody(
             contentPadding = PaddingValues(
                 start = AppleRuler.PlayerGutter,
                 end = if (singExpanded) 68.dp else AppleRuler.PlayerGutter,
-                top = 56.dp,
+                top = 20.dp,
                 bottom = bottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(26.dp),
@@ -396,7 +405,13 @@ fun AppleLyricsBody(
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithCache {
                     val h = size.height.coerceAtLeast(1f)
-                    val clearancePx = bottomFadeClearanceDpState.value.toPx()
+                    val liveDockAlpha = dockAlphaProvider?.invoke()?.coerceIn(0f, 1f)
+                    val clearanceDp = if (liveDockAlpha != null) {
+                        8.dp + 248.dp * liveDockAlpha
+                    } else {
+                        bottomFadeClearanceDpState.value
+                    }
+                    val clearancePx = clearanceDp.toPx()
                     val featherPx = 84.dp.toPx()
                     val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.14f, 0.99f)
                     val fadeStartStop = ((h - clearancePx - featherPx) / h)
@@ -878,9 +893,9 @@ fun AppleQueueBody(
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
 ) {
-    val activePillTint = remember(currentTrack.id, currentTrack.accentColor) {
-        lerp(currentTrack.accentColor, Color.White, 0.56f)
-    }
+    // Apple Music Android (1000146867.mp4): active Queue mode pills use neutral translucent white,
+    // never a static cobalt accent tint.
+    val activePillTint = ApplePalette.ActiveModePillBg
     val upcomingQueue = remember(queue, currentTrack.id) {
         queue.filterNot { it.id == currentTrack.id }.distinctBy { it.id }
     }

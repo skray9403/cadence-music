@@ -238,8 +238,8 @@ fun AppleNowPlayingOverlay(
         ),
         label = "lyrics_dock_visibility"
     )
-    val dockAlphaProvider: () -> Float = {
-        if (reduceMotion) targetLyricsDockVisibility else animatedLyricsDockState.value
+    val dockAlphaProvider: () -> Float = remember(reduceMotion, targetLyricsDockVisibility, animatedLyricsDockState) {
+        { if (reduceMotion) targetLyricsDockVisibility else animatedLyricsDockState.value }
     }
     val isDockInteractive by remember(mode, lyricsControlsVisible, reduceMotion, targetLyricsDockVisibility) {
         derivedStateOf {
@@ -270,6 +270,14 @@ fun AppleNowPlayingOverlay(
         label = "art_play_scale"
     )
     val showPosterLayer = hasPortraitPoster
+    val posterRevealAlphaState = animateFloatAsState(
+        targetValue = if (hasPortraitPoster) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "portrait_poster_reveal_alpha",
+    )
+    val keepSquareDuringPosterReveal by remember(hasPortraitPoster) {
+        derivedStateOf { !hasPortraitPoster || posterRevealAlphaState.value < 0.99f }
+    }
     val showArtworkLayer by remember(reduceMotion, targetModeHeaderProgress, forcedModeHeaderProgress) {
         derivedStateOf { modeHeaderProgressProvider() < 0.99f }
     }
@@ -528,6 +536,7 @@ fun AppleNowPlayingOverlay(
                                 fullHeightPx = fullHeightPx,
                                 reduceMotion = reduceMotion,
                             )
+                            alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
                             clip = true
                         }
@@ -626,7 +635,7 @@ fun AppleNowPlayingOverlay(
                             fullHeightPx = fullHeightPx,
                             reduceMotion = reduceMotion,
                         )
-                        val lockstepFactor = if (hasPortraitPoster || fullBleedPoster || mode != PlayerMode.ARTWORK) 1f else 0.28f
+                        val lockstepFactor = if (hasPortraitPoster || fullBleedPoster || mode != PlayerMode.ARTWORK) 1f else 0.12f
                         translationY = sheetShiftY * lockstepFactor
                     }
             ) {
@@ -813,6 +822,7 @@ fun AppleNowPlayingOverlay(
                                         positionMsProvider = positionMsProvider,
                                         listState = lyricsListState,
                                         dockVisible = lyricsControlsVisible || mode != PlayerMode.LYRICS,
+                                        dockAlphaProvider = dockAlphaProvider,
                                         isPlaying = isPlaying,
                                         reduceMotion = reduceMotion,
                                         vocalLevel = vocalLevel,
@@ -831,8 +841,10 @@ fun AppleNowPlayingOverlay(
                                             lyricsControlsInteractionTick++
                                         },
                                         onUserScroll = {
-                                            lyricsControlsVisible = true
-                                            lyricsControlsInteractionTick++
+                                            // Keep dock state stable during scroll; only refresh hide timer if already visible
+                                            if (lyricsControlsVisible) {
+                                                lyricsControlsInteractionTick++
+                                            }
                                         },
                                         modifier = Modifier
                                             .fillMaxSize()
@@ -905,14 +917,19 @@ fun AppleNowPlayingOverlay(
                     }
 
                     // ONE single shared hero artwork — fixed layout size + GPU-only morph (zero relayouts)
-                    if (!hasPortraitPoster && !fullBleedPoster) {
+                    if (keepSquareDuringPosterReveal && !fullBleedPoster) {
                         val heroArtMod = Modifier
                             .align(Alignment.TopStart)
                             .size(adaptiveArtSize)
                             .graphicsLayer {
                                 val p = modeHeaderProgressProvider()
                                 val morphScale = 1f + (compactScale - 1f) * p
-                                val playScale = 1f + (artScaleState.value - 1f) * (1f - p)
+                                val targetPlayScale = if (expansion.value < AppleSheetMotion.FLYING_ART_HANDOFF_PROGRESS) {
+                                    if (isPlaying) 1.0f else 0.86f
+                                } else {
+                                    artScaleState.value
+                                }
+                                val playScale = 1f + (targetPlayScale - 1f) * (1f - p)
                                 val finalScale = (morphScale * playScale).coerceAtLeast(0.05f)
                                 val baseX = heroXPx + (compactXPx - heroXPx) * p
                                 val baseY = heroYPx + (compactYPx - heroYPx) * p
@@ -1011,7 +1028,7 @@ fun AppleNowPlayingOverlay(
                     .size(targetArtSizeDp)
                     .graphicsLayer {
                         val p = expansion.value.coerceIn(0f, 1f)
-                        val endScale = artScaleState.value
+                        val endScale = if (isPlaying) 1.0f else 0.86f
                         val currentScale = startScale + (endScale - startScale) * p
                         val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) / 2f
                         val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) / 2f
@@ -1266,6 +1283,7 @@ fun PinnedPlayerBottomDock(
                 icon = AppleVectorIcons.LyricsBubble,
                 contentDescription = "Lyrics",
                 active = mode == PlayerMode.LYRICS,
+                reduceMotion = reduceMotion,
                 enabled = interactive,
                 onClick = {
                     onModeChange(if (mode == PlayerMode.LYRICS) PlayerMode.ARTWORK else PlayerMode.LYRICS)
@@ -1275,6 +1293,7 @@ fun PinnedPlayerBottomDock(
                 icon = CupertinoIcons.Outlined.Airplayaudio,
                 contentDescription = "AirPlay & Cast",
                 active = false,
+                reduceMotion = reduceMotion,
                 enabled = interactive,
                 onClick = {}
             )
@@ -1282,6 +1301,7 @@ fun PinnedPlayerBottomDock(
                 icon = CupertinoIcons.Outlined.ListBullet,
                 contentDescription = "Up Next",
                 active = mode == PlayerMode.QUEUE,
+                reduceMotion = reduceMotion,
                 enabled = interactive,
                 onClick = {
                     onModeChange(if (mode == PlayerMode.QUEUE) PlayerMode.ARTWORK else PlayerMode.QUEUE)
@@ -1419,13 +1439,15 @@ fun LiquidPillSlider(
                 .clip(CircleShape)
                 .background(ApplePalette.ScrubberTrack)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(displayedValue.coerceIn(0.02f, 1f))
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(if (dragging && enabled) ApplePalette.ScrubberActiveFill else ApplePalette.ScrubberIdleFill)
-            )
+            if (displayedValue > 0.001f || dragging) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(displayedValue.coerceIn(0.01f, 1f))
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(if (dragging && enabled) ApplePalette.ScrubberActiveFill else ApplePalette.ScrubberIdleFill)
+                )
+            }
         }
     }
 }
@@ -1531,14 +1553,16 @@ private fun PlayerModeToggleButton(
                 ),
             contentAlignment = Alignment.Center
         ) {
+            // Crisp contrast switch at 0.5f prevents mid-transition grey-on-grey glyph disappearance
+            val iconInk = if (activeProgressState.value >= 0.5f) {
+                ApplePalette.ActiveModePillInk
+            } else {
+                ApplePalette.VibrancySecondary
+            }
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = androidx.compose.ui.graphics.lerp(
-                    ApplePalette.VibrancySecondary,
-                    ApplePalette.ActiveModePillInk,
-                    activeProgressState.value.coerceIn(0f, 1f),
-                ),
+                tint = iconInk,
                 modifier = Modifier.size(AppleRuler.ModeIconSize)
             )
         }
