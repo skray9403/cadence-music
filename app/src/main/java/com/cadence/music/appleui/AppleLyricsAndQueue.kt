@@ -53,6 +53,8 @@ import com.slapps.cupertino.swipebox.SwipeBoxStates
 import com.slapps.cupertino.swipebox.rememberCupertinoSwipeBoxState
 import kotlinx.coroutines.launch
 import com.slapps.cupertino.theme.CupertinoTheme
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,6 +87,8 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -800,6 +804,8 @@ fun AppleQueueBody(
     onSelectTrack: (AppleTrack) -> Unit,
     history: List<AppleTrack> = emptyList(),
     dockVisible: Boolean = true,
+    reduceMotion: Boolean = false,
+    onReorderUpcoming: ((List<AppleTrack>) -> Unit)? = null,
     bottomContentPadding: Dp = if (dockVisible) 276.dp else 48.dp,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
@@ -808,7 +814,30 @@ fun AppleQueueBody(
         lerp(currentTrack.accentColor, Color.White, 0.56f)
     }
     val upcomingQueue = remember(queue, currentTrack.id) {
-        queue.filterNot { it.id == currentTrack.id }
+        queue.filterNot { it.id == currentTrack.id }.distinctBy { it.id }
+    }
+    val upcomingIds = remember(upcomingQueue) { upcomingQueue.map { it.id } }
+    var localUpcomingOrder by remember { mutableStateOf(upcomingQueue) }
+    val hapticFeedback = LocalHapticFeedback.current
+    val reorderableLazyListState = rememberReorderableLazyListState(
+        lazyListState = listState,
+        scrollThresholdPadding = PaddingValues(bottom = if (dockVisible) 256.dp else 0.dp),
+    ) { from, to ->
+        val fromIndex = localUpcomingOrder.indexOfFirst { it.id == from.key }
+        val toIndex = localUpcomingOrder.indexOfFirst { it.id == to.key }
+        if (fromIndex >= 0 && toIndex >= 0 && fromIndex != toIndex) {
+            val updated = localUpcomingOrder.toMutableList().apply {
+                add(toIndex, removeAt(fromIndex))
+            }
+            localUpcomingOrder = updated
+            onReorderUpcoming?.invoke(updated)
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+    LaunchedEffect(currentTrack.id, upcomingIds, reorderableLazyListState.isAnyItemDragging) {
+        if (!reorderableLazyListState.isAnyItemDragging) {
+            localUpcomingOrder = upcomingQueue
+        }
     }
     Column(modifier = modifier.fillMaxSize()) {
         Spacer(Modifier.height(16.dp))
@@ -919,99 +948,158 @@ fun AppleQueueBody(
                     contentPadding = PaddingValues(bottom = bottomContentPadding)
                 ) {
                     itemsIndexed(
-                        items = upcomingQueue,
+                        items = localUpcomingOrder,
                         key = { _, t -> t.id },
                         contentType = { _, _ -> "queue_track_row" },
                     ) { _, track ->
-                        val swipeState = rememberCupertinoSwipeBoxState(
+                        ReorderableItem(
+                            state = reorderableLazyListState,
                             key = track.id,
-                            scrollableState = listState,
-                            openSwipeBoxState = sharedOpenSwipeBoxState,
-                        )
-                        DisposableEffect(swipeState) {
-                            onDispose {
-                                if (sharedOpenSwipeBoxState.value === swipeState) {
-                                    sharedOpenSwipeBoxState.value = null
+                        ) { isDragging ->
+                            val dragScale by animateFloatAsState(
+                                targetValue = if (isDragging && !reduceMotion) 1.015f else 1f,
+                                animationSpec = if (reduceMotion) {
+                                    spring(dampingRatio = 1.0f, stiffness = 10_000f)
+                                } else {
+                                    AppleMotion.springSpec<Float>(
+                                        dampingRatio = 0.90f,
+                                        responseSec = 0.22f
+                                    )
+                                },
+                                label = "queue_drag_scale",
+                            )
+                            val swipeState = rememberCupertinoSwipeBoxState(
+                                key = track.id,
+                                scrollableState = listState,
+                                openSwipeBoxState = sharedOpenSwipeBoxState,
+                            )
+                            DisposableEffect(swipeState) {
+                                onDispose {
+                                    if (sharedOpenSwipeBoxState.value === swipeState) {
+                                        sharedOpenSwipeBoxState.value = null
+                                    }
                                 }
                             }
-                        }
-                        CupertinoSwipeBox(
-                            state = swipeState,
-                            height = AppleRuler.QueueRowPitch,
-                            startToEndFullSwipeEnabled = false,
-                            endToStartFullSwipeEnabled = false,
-                            actionItemBuilder = {
-                                start(key = "play_${track.id}") {
-                                    CupertinoSwipeBoxItem(
-                                        color = ApplePalette.BrandRed,
-                                        icon = CupertinoIcons.Filled.Play,
-                                        label = "Play",
-                                        onClick = {
-                                            if (sharedOpenSwipeBoxState.value === swipeState) {
-                                                sharedOpenSwipeBoxState.value = null
-                                            }
-                                            onSelectTrack(track)
-                                        },
-                                    )
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(AppleRuler.QueueRowPitch),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable {
-                                        val open = sharedOpenSwipeBoxState.value
-                                        if (open != null && open.currentValue != SwipeBoxStates.Resting) {
-                                            swipeCoroutineScope.launch {
-                                                open.animateTo(SwipeBoxStates.Resting)
-                                            }
-                                        } else {
-                                            onSelectTrack(track)
-                                        }
-                                    }
-                                    .padding(horizontal = (AppleRuler.PlayerGutter - 18.dp).coerceAtLeast(0.dp)),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                EditorialArtwork(
-                                    track = track,
-                                    cornerRadius = AppleRuler.QueueArtRadius,
-                                    modifier = Modifier.size(AppleRuler.QueueArtSize)
-                                )
-                                Spacer(Modifier.width(14.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = track.title,
-                                        color = ApplePalette.VibrancyPrimary,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = track.artist,
-                                        color = ApplePalette.VibrancySecondary,
-                                        fontSize = 13.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
-                                ) {
-                                    repeat(3) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(18.dp)
-                                                .height(1.8.dp)
-                                                .clip(CircleShape)
-                                                .background(Color.White.copy(alpha = 0.32f))
+                            CupertinoSwipeBox(
+                                state = swipeState,
+                                height = AppleRuler.QueueRowPitch,
+                                startToEndFullSwipeEnabled = false,
+                                endToStartFullSwipeEnabled = false,
+                                actionItemBuilder = {
+                                    start(key = "play_${track.id}") {
+                                        CupertinoSwipeBoxItem(
+                                            color = ApplePalette.BrandRed,
+                                            icon = CupertinoIcons.Filled.Play,
+                                            label = "Play",
+                                            onClick = {
+                                                if (sharedOpenSwipeBoxState.value === swipeState) {
+                                                    sharedOpenSwipeBoxState.value = null
+                                                }
+                                                onSelectTrack(track)
+                                            },
                                         )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(AppleRuler.QueueRowPitch)
+                                    .graphicsLayer {
+                                        scaleY = dragScale
+                                    }
+                                    .then(
+                                        if (isDragging) {
+                                            Modifier
+                                                .padding(horizontal = 6.dp)
+                                                .clip(RoundedCornerShape(12.dp))
+                                                .background(ApplePalette.VibrancyFill)
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clickable {
+                                            val open = sharedOpenSwipeBoxState.value
+                                            if (open != null && open.currentValue != SwipeBoxStates.Resting) {
+                                                swipeCoroutineScope.launch {
+                                                    open.animateTo(SwipeBoxStates.Resting)
+                                                }
+                                            } else {
+                                                onSelectTrack(track)
+                                            }
+                                        }
+                                        .padding(
+                                            start = (AppleRuler.PlayerGutter - 18.dp).coerceAtLeast(0.dp),
+                                            end = (AppleRuler.PlayerGutter - 13.dp).coerceAtLeast(0.dp),
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    EditorialArtwork(
+                                        track = track,
+                                        cornerRadius = AppleRuler.QueueArtRadius,
+                                        modifier = Modifier.size(AppleRuler.QueueArtSize)
+                                    )
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = track.title,
+                                            color = ApplePalette.VibrancyPrimary,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = track.artist,
+                                            color = ApplePalette.VibrancySecondary,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(44.dp)
+                                            .clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null,
+                                                onClick = {},
+                                            )
+                                            .draggableHandle(
+                                                onDragStarted = {
+                                                    val open = sharedOpenSwipeBoxState.value
+                                                    if (open != null && open.currentValue != SwipeBoxStates.Resting) {
+                                                        sharedOpenSwipeBoxState.value = null
+                                                        swipeCoroutineScope.launch {
+                                                            open.animateTo(SwipeBoxStates.Resting)
+                                                        }
+                                                    }
+                                                    hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                            ),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            repeat(3) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .width(18.dp)
+                                                        .height(1.8.dp)
+                                                        .clip(CircleShape)
+                                                        .background(
+                                                            Color.White.copy(
+                                                                alpha = if (isDragging) 0.72f else 0.32f
+                                                            )
+                                                        )
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }

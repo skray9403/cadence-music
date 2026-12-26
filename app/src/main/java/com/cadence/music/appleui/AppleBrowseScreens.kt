@@ -46,6 +46,15 @@ import com.slapps.cupertino.icons.outlined.ChevronForward
 import com.slapps.cupertino.icons.outlined.MagnifyingGlass
 import com.slapps.cupertino.icons.outlined.Waveform
 import com.slapps.cupertino.theme.CupertinoTheme
+import com.valentinilk.shimmer.ShimmerBounds
+import com.valentinilk.shimmer.defaultShimmerTheme
+import com.valentinilk.shimmer.rememberShimmer
+import com.valentinilk.shimmer.shimmer
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -56,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -171,6 +181,7 @@ fun AppleBrowseContent(
         val focusManager = LocalFocusManager.current
         val searchFieldState = rememberCupertinoSearchTextFieldState()
         val headerTitle = if (activeKey == "search") "Search" else (activeTab?.label ?: "Home")
+        val hazeState = rememberHazeState()
 
         Box(
             modifier = Modifier
@@ -182,6 +193,7 @@ fun AppleBrowseContent(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    .hazeSource(state = hazeState)
                     .then(if (activeKey == "search") Modifier.imePadding() else Modifier),
                 contentPadding = PaddingValues(
                     top = 112.dp,
@@ -247,6 +259,55 @@ fun AppleBrowseContent(
                                     color = ApplePalette.VibrancySecondary,
                                     fontSize = 14.sp
                                 )
+                            }
+                        }
+                        if (displayedSearchResults.isEmpty()) {
+                            item(key = "search_shimmer_skeletons") {
+                                val searchShimmer = rememberShimmer(
+                                    shimmerBounds = ShimmerBounds.View,
+                                    theme = AppleSearchShimmerTheme,
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .shimmer(searchShimmer)
+                                        .padding(horizontal = AppleRuler.BrowseGutter),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    repeat(6) { index ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(52.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color.White.copy(alpha = 0.22f))
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(7.dp),
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.56f)
+                                                        .height(14.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(Color.White.copy(alpha = 0.24f))
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(if (index % 2 == 0) 0.42f else 0.48f)
+                                                        .height(11.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
+                                                        .background(Color.White.copy(alpha = 0.15f))
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -559,27 +620,37 @@ fun AppleBrowseContent(
                 }
             }
 
-            // Collapsing Top Bar Header: Draw/Placement-phase translationY + alpha inside graphicsLayer (F-08)
+            // Collapsing Top Bar Header: Pinned hazeEffect backdrop (zero drift) + draw-phase inner Row translationY (F-08)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
+                    .hazeEffect(state = hazeState, style = AppleBrowseHeaderHazeStyle) {
                         val hidden = (-headerOffsetPx / maxHeaderOffsetPx).coerceIn(0f, 1f)
-                        translationY = headerOffsetPx
                         alpha = 1f - hidden
+                        mask = AppleBrowseHeaderMask
                     }
-                    .background(
-                        Brush.verticalGradient(
-                            0.0f to ApplePalette.TopNavScrim,
-                            0.72f to ApplePalette.BottomScrimMid,
+                    .drawWithCache {
+                        val scrimBrush = Brush.verticalGradient(
+                            0.0f to ApplePalette.DarkBackground.copy(alpha = 0.24f),
+                            0.72f to ApplePalette.DarkBackground.copy(alpha = 0.10f),
                             1.0f to Color.Transparent
                         )
-                    )
+                        onDrawBehind {
+                            val hidden = (-headerOffsetPx / maxHeaderOffsetPx).coerceIn(0f, 1f)
+                            drawRect(brush = scrimBrush, alpha = 1f - hidden)
+                        }
+                    }
                     .statusBarsPadding()
                     .padding(horizontal = AppleRuler.BrowseGutter, vertical = 14.dp)
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            val hidden = (-headerOffsetPx / maxHeaderOffsetPx).coerceIn(0f, 1f)
+                            translationY = headerOffsetPx
+                            alpha = 1f - hidden
+                        },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -899,3 +970,26 @@ private fun CompactTrackRow(
         }
     }
 }
+
+private val AppleBrowseHeaderHazeStyle = HazeStyle(
+    backgroundColor = ApplePalette.DarkBackground,
+    tint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.60f)),
+    blurRadius = 20.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.64f)),
+)
+
+private val AppleBrowseHeaderMask = Brush.verticalGradient(
+    0.0f to Color.Black,
+    0.72f to Color.Black.copy(alpha = 0.65f),
+    1.0f to Color.Transparent,
+)
+
+private val AppleSearchShimmerTheme = defaultShimmerTheme.copy(
+    shimmerWidth = 320.dp,
+    shaderColors = listOf(
+        Color.White.copy(alpha = 0.45f),
+        Color.White.copy(alpha = 1.0f),
+        Color.White.copy(alpha = 0.45f),
+    ),
+)

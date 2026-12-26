@@ -28,6 +28,12 @@ import com.slapps.cupertino.icons.CupertinoIcons
 import com.slapps.cupertino.icons.filled.Play
 import com.slapps.cupertino.icons.outlined.ChevronBackward
 import com.slapps.cupertino.icons.outlined.Ellipsis
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import com.slapps.cupertino.icons.outlined.Shuffle
 import com.slapps.cupertino.icons.outlined.Waveform
 import androidx.compose.material3.Icon
@@ -105,6 +111,7 @@ fun AppleAlbumDetailScreen(
     }
     val albumTitle = track.displayAlbum
     val metaLine = track.detailMetaLine
+    val hazeState = rememberHazeState()
 
     Box(
         modifier = modifier
@@ -114,7 +121,9 @@ fun AppleAlbumDetailScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
             contentPadding = PaddingValues(
                 top = 88.dp,
                 bottom = bottomContentPadding
@@ -336,6 +345,7 @@ fun AppleAlbumDetailScreen(
         DetailTopBar(
             title = albumTitle,
             topBarTitleAlphaProvider = { topBarTitleAlpha },
+            hazeState = hazeState,
             onBack = onBack,
             onMore = { onOpenArtist(track.primaryArtist) }
         )
@@ -393,6 +403,7 @@ fun AppleArtistDetailScreen(
         artistTracks.distinctBy { it.displayAlbum.lowercase() }
     }
     val heroTrack = artistTracks.firstOrNull() ?: currentTrack
+    val hazeState = rememberHazeState()
 
     Box(
         modifier = modifier
@@ -402,7 +413,9 @@ fun AppleArtistDetailScreen(
     ) {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(state = hazeState),
             contentPadding = PaddingValues(bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
@@ -666,6 +679,7 @@ fun AppleArtistDetailScreen(
         DetailTopBar(
             title = artistName,
             topBarTitleAlphaProvider = { topBarTitleAlpha },
+            hazeState = hazeState,
             onBack = onBack,
             onMore = { onOpenAlbum(heroTrack.id) }
         )
@@ -676,21 +690,27 @@ fun AppleArtistDetailScreen(
 private fun DetailTopBar(
     title: String,
     topBarTitleAlphaProvider: () -> Float,
+    hazeState: HazeState,
     onBack: () -> Unit,
     onMore: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .hazeEffect(state = hazeState, style = AppleDetailTopBarHazeStyle) {
+                val t = topBarTitleAlphaProvider().coerceIn(0f, 1f)
+                alpha = 0.32f + 0.68f * t
+                mask = AppleDetailTopBarMask
+            }
             .drawWithCache {
                 val scrimBrush = Brush.verticalGradient(
-                    0.0f to ApplePalette.TopNavScrim,
-                    0.78f to ApplePalette.BottomScrimMid,
+                    0.0f to ApplePalette.DarkBackground.copy(alpha = 0.24f),
+                    0.78f to ApplePalette.DarkBackground.copy(alpha = 0.12f),
                     1.0f to Color.Transparent
                 )
                 onDrawBehind {
                     val t = topBarTitleAlphaProvider().coerceIn(0f, 1f)
-                    drawRect(brush = scrimBrush, alpha = 0.72f + 0.28f * t)
+                    drawRect(brush = scrimBrush, alpha = 0.55f + 0.45f * t)
                 }
             }
             .statusBarsPadding()
@@ -795,3 +815,17 @@ private fun DetailActionPill(
         )
     }
 }
+
+private val AppleDetailTopBarHazeStyle = HazeStyle(
+    backgroundColor = ApplePalette.DarkBackground,
+    tint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.62f)),
+    blurRadius = 20.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.66f)),
+)
+
+private val AppleDetailTopBarMask = Brush.verticalGradient(
+    0.0f to Color.Black,
+    0.78f to Color.Black.copy(alpha = 0.68f),
+    1.0f to Color.Transparent,
+)

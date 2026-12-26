@@ -134,6 +134,9 @@ dependencies {
     implementation(libs.androidx.compose.material3.adaptive)
     implementation(libs.compose.cupertino)
     implementation(libs.compose.cupertino.icons.extended)
+    implementation(libs.reorderable)
+    implementation(libs.compose.shimmer)
+    implementation(libs.haze)
 
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
