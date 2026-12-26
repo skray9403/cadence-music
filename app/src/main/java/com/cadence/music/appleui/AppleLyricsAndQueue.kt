@@ -755,7 +755,7 @@ private fun ActiveKaraokeLyricLine(
         mutableLongStateOf(if (!isPlaying && initial <= 0L) 0L else initial)
     }
 
-    LaunchedEffect(line.startMs, isPlaying) {
+    LaunchedEffect(line.startMs, line.words, isPlaying) {
         if (!isPlaying) {
             displayedTimeMs = latestResolvePositionMs().coerceAtLeast(0L)
             return@LaunchedEffect
@@ -795,7 +795,7 @@ private fun ActiveKaraokeLyricLine(
         )
     }
 
-    val displayedTimeMsProvider = remember { { displayedTimeMs } }
+    val displayedTimeMsProvider = remember(line.startMs, line.words) { { displayedTimeMs } }
 
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -838,28 +838,23 @@ private fun KaraokeWordCluster(
                 val progress = LyricsClock.computeClusterWordProgress(displayedTimeMsProvider(), cluster)
                 val liftDp = if (progress > 0f) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
                 translationY = liftDp.dp.toPx()
-                compositingStrategy = if (progress > 0f && progress < 1f) {
-                    CompositingStrategy.Offscreen
-                } else {
-                    CompositingStrategy.Auto
-                }
+                // Keep Offscreen compositing steady for active-line words so BlendMode.SrcIn
+                // never toggles GPU offscreen layers at every word boundary.
+                compositingStrategy = CompositingStrategy.Offscreen
+                alpha = if (progress <= 0f) 0.38f else 1f
             }
             .drawWithContent {
                 val progress = LyricsClock.computeClusterWordProgress(displayedTimeMsProvider(), cluster)
                 drawContent()
                 when {
-                    progress >= 1f -> Unit
-                    progress <= 0f -> {
-                        drawRect(
-                            color = upcomingWhite,
-                            blendMode = BlendMode.SrcIn,
-                        )
-                    }
+                    progress >= 1f || progress <= 0f -> Unit
                     else -> {
                         val stops = LyricsClock.computeFeatheredStops(progress)
+                        val leadAlpha = (0.38f + 0.62f * (progress / (LyricsClock.DEFAULT_FEATHER_WIDTH * 0.5f)).coerceIn(0f, 1f))
+                        val leadColor = Color.White.copy(alpha = leadAlpha)
                         drawRect(
                             brush = Brush.horizontalGradient(
-                                0f to activeWhite,
+                                0f to leadColor,
                                 stops.solidEnd to activeWhite,
                                 stops.featherEnd to upcomingWhite,
                                 1f to upcomingWhite,

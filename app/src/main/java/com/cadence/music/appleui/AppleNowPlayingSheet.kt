@@ -8,6 +8,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import com.cadence.music.R
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -74,19 +79,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -96,7 +97,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -175,7 +175,6 @@ fun AppleNowPlayingOverlay(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     var showMoreSheet by remember { mutableStateOf(false) }
-    var restingArtRect by remember { mutableStateOf(Rect.Zero) }
     var lyricsControlsVisible by remember { mutableStateOf(true) }
     var lyricsControlsInteractionTick by remember { mutableIntStateOf(0) }
     var measuredDockHeightDp by remember { mutableStateOf(268.dp) }
@@ -288,16 +287,25 @@ fun AppleNowPlayingOverlay(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
         val fullHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        val viewportWidthDp = maxWidth
         val viewportHeightDp = maxHeight
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
+        val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+        val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
+        val innerUpperHeightDp = (viewportHeightDp - statusBarTopDp.dp - navBarBottomDp.dp).coerceAtLeast(240.dp)
+        val unifiedAdaptiveArtSize = minOf(
+            (viewportWidthDp - 48.dp).coerceAtLeast(240.dp),
+            (viewportHeightDp - 340.dp).coerceAtLeast(240.dp),
+        )
+        val unifiedTitleBandReserveDp = 88.dp
+        val unifiedHeroAreaHeightDp = (innerUpperHeightDp - measuredDockHeightDp - unifiedTitleBandReserveDp)
+            .coerceAtLeast(unifiedAdaptiveArtSize)
+        val unifiedHeroSizePx = with(density) { unifiedAdaptiveArtSize.toPx() }.coerceAtLeast(1f)
+        val unifiedHeroLeftPx = (fullWidthPx - unifiedHeroSizePx) * 0.5f
+        val unifiedHeroTopPx = statusBarTopPx +
+            with(density) { ((unifiedHeroAreaHeightDp - unifiedAdaptiveArtSize) * 0.5f).coerceAtLeast(0.dp).toPx() }
 
-        LaunchedEffect(fullWidthPx, fullHeightPx) {
-            restingArtRect = Rect.Zero
-        }
-
-        val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
         val hasMeasuredMiniArt = miniArtRect != Rect.Zero && miniArtRect.width > 10f && miniArtRect.height > 10f
-        val anchorRect = if (hasMeasuredMini) miniPillRect else miniArtRect
 
         // Agent 2: Flying artwork handoff active during pill <-> fullscreen morph (square hero art mode)
         val isFlyingArtActive by remember(
@@ -465,38 +473,13 @@ fun AppleNowPlayingOverlay(
             Modifier
         }
 
-        // Agent 2: GPU pill-to-fullscreen clipPath container (zero content scaling/squashing)
+        // Slice 10: Decoupled full-width tinted backdrop fading smoothly over p = 0.08..0.82
+        // (zero narrow 4-edge pill clipPath shutter slicing controls or 3:4 portrait posters)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     alpha = AppleSheetMotion.computeContainerBackdropAlpha(expansion.value, reduceMotion)
-                }
-                .drawWithCache {
-                    val reusableClipPath = Path()
-                    onDrawWithContent {
-                        val clipRect = AppleSheetMotion.computeSharedContainerClipRect(
-                            progress = expansion.value,
-                            miniRect = anchorRect,
-                            fullWidthPx = size.width,
-                            fullHeightPx = size.height,
-                            reduceMotion = reduceMotion,
-                        )
-                        val cornerPx = clipRect.cornerRadiusDp.dp.toPx()
-                        reusableClipPath.reset()
-                        reusableClipPath.addRoundRect(
-                            RoundRect(
-                                left = clipRect.left,
-                                top = clipRect.top,
-                                right = clipRect.right,
-                                bottom = clipRect.bottom,
-                                cornerRadius = CornerRadius(cornerPx, cornerPx),
-                            )
-                        )
-                        clipPath(reusableClipPath) {
-                            this@onDrawWithContent.drawContent()
-                        }
-                    }
                 }
                 .then(dragModifier)
         ) {
@@ -530,12 +513,8 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
-                            translationY = AppleSheetMotion.computeSheetContentTranslationY(
-                                progress = expansion.value,
-                                miniRect = anchorRect,
-                                fullHeightPx = fullHeightPx,
-                                reduceMotion = reduceMotion,
-                            )
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx * 0.14f
                             alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
                             clip = true
@@ -596,13 +575,9 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
+                            val p = expansion.value.coerceIn(0f, 1f)
                             compositingStrategy = CompositingStrategy.Offscreen
-                            translationY = AppleSheetMotion.computeSheetContentTranslationY(
-                                progress = expansion.value,
-                                miniRect = anchorRect,
-                                fullHeightPx = fullHeightPx,
-                                reduceMotion = reduceMotion,
-                            )
+                            translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx * 0.14f
                         }
                         .drawWithContent {
                             drawContent()
@@ -629,14 +604,12 @@ fun AppleNowPlayingOverlay(
                     .navigationBarsPadding()
                     .graphicsLayer {
                         alpha = AppleSheetMotion.computeSheetBodyRevealAlpha(expansion.value, reduceMotion)
-                        val sheetShiftY = AppleSheetMotion.computeSheetContentTranslationY(
-                            progress = expansion.value,
-                            miniRect = anchorRect,
-                            fullHeightPx = fullHeightPx,
-                            reduceMotion = reduceMotion,
-                        )
-                        val lockstepFactor = if (hasPortraitPoster || fullBleedPoster || mode != PlayerMode.ARTWORK) 1f else 0.12f
-                        translationY = sheetShiftY * lockstepFactor
+                        val p = expansion.value.coerceIn(0f, 1f)
+                        translationY = when {
+                            reduceMotion -> 0f
+                            hasPortraitPoster || fullBleedPoster -> (1f - p) * fullHeightPx * 0.14f
+                            else -> 0f
+                        }
                     }
             ) {
                 BoxWithConstraints(
@@ -671,21 +644,7 @@ fun AppleNowPlayingOverlay(
                                         .fillMaxWidth(),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    // Invisible slot anchor measuring exact resting hero bounds for R1 pill expansion flying artwork
-                                    Box(
-                                        modifier = Modifier
-                                            .size(adaptiveArtSize)
-                                            .onGloballyPositioned { coords ->
-                                                val b = coords.boundsInRoot()
-                                                if (b.width > 10f && expansion.value > 0.99f) {
-                                                    if (abs(b.top - restingArtRect.top) > 2f ||
-                                                        abs(b.width - restingArtRect.width) > 2f
-                                                    ) {
-                                                        restingArtRect = b
-                                                    }
-                                                }
-                                            }
-                                    )
+                                    Spacer(modifier = Modifier.size(adaptiveArtSize))
                                 }
                             } else {
                                 Spacer(Modifier.weight(1f))
@@ -924,11 +883,7 @@ fun AppleNowPlayingOverlay(
                             .graphicsLayer {
                                 val p = modeHeaderProgressProvider()
                                 val morphScale = 1f + (compactScale - 1f) * p
-                                val targetPlayScale = if (expansion.value < AppleSheetMotion.FLYING_ART_HANDOFF_PROGRESS) {
-                                    if (isPlaying) 1.0f else 0.86f
-                                } else {
-                                    artScaleState.value
-                                }
+                                val targetPlayScale = artScaleState.value
                                 val playScale = 1f + (targetPlayScale - 1f) * (1f - p)
                                 val finalScale = (morphScale * playScale).coerceAtLeast(0.05f)
                                 val baseX = heroXPx + (compactXPx - heroXPx) * p
@@ -1010,33 +965,36 @@ fun AppleNowPlayingOverlay(
             }
         }
 
-        // Zero-recomposition GPU-only shared-geometry flying artwork (miniArtRect -> restingArtRect)
+        // Slice 10: Unified single-formula flying artwork landing at exact resting hero coordinates (0.0px handoff delta)
         if (isFlyingArtActive) {
-            val hasMeasuredTarget = restingArtRect != Rect.Zero && restingArtRect.width > 10f
-            val fallbackSizeDp = (viewportHeightDp - 420.dp).coerceIn(240.dp, AppleRuler.ArtworkSize)
-            val targetArtSizePx = if (hasMeasuredTarget) restingArtRect.width else with(density) { fallbackSizeDp.toPx() }
-            val targetArtSizeDp = with(density) { targetArtSizePx.toDp() }
-            val targetLeft = if (hasMeasuredTarget) restingArtRect.left else (fullWidthPx - targetArtSizePx) / 2f
-            val targetTop = if (hasMeasuredTarget) restingArtRect.top else with(density) { 112.dp.toPx() }
+            val targetArtSizePx = unifiedHeroSizePx
+            val targetArtSizeDp = unifiedAdaptiveArtSize
+            val targetLeft = unifiedHeroLeftPx
+            val targetTop = unifiedHeroTopPx
             val startScale = (miniArtRect.width / targetArtSizePx.coerceAtLeast(1f)).coerceIn(0.05f, 1f)
 
             EditorialArtwork(
                 track = track,
-                cornerRadius = AppleRuler.ArtworkRadius,
-                elevation = 20.dp,
+                cornerRadius = 0.dp,
+                elevation = 0.dp,
                 modifier = Modifier
                     .size(targetArtSizeDp)
                     .graphicsLayer {
-                        val p = expansion.value.coerceIn(0f, 1f)
-                        val endScale = if (isPlaying) 1.0f else 0.86f
-                        val currentScale = startScale + (endScale - startScale) * p
-                        val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) / 2f
-                        val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) / 2f
+                        val flyP = (expansion.value / AppleSheetMotion.FLYING_ART_HANDOFF_PROGRESS).coerceIn(0f, 1f)
+                        val endScale = artScaleState.value
+                        val currentScale = (startScale + (endScale - startScale) * flyP).coerceAtLeast(0.05f)
+                        val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) * 0.5f
+                        val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) * 0.5f
+                        val cornerDp = 7f + (AppleModeTransitionMotion.HERO_CORNER_RADIUS_DP - 7f) * flyP
+                        val elevationDp = 4f + (24f - 4f) * flyP
                         transformOrigin = TransformOrigin(0f, 0f)
                         scaleX = currentScale
                         scaleY = currentScale
-                        translationX = miniArtRect.left + (centeredTargetLeft - miniArtRect.left) * p
-                        translationY = miniArtRect.top + (centeredTargetTop - miniArtRect.top) * p
+                        translationX = miniArtRect.left + (centeredTargetLeft - miniArtRect.left) * flyP
+                        translationY = miniArtRect.top + (centeredTargetTop - miniArtRect.top) * flyP
+                        shape = RoundedCornerShape((cornerDp / currentScale).dp)
+                        clip = true
+                        shadowElevation = (elevationDp / currentScale).dp.toPx()
                     }
             )
         }
@@ -1253,14 +1211,27 @@ fun PinnedPlayerBottomDock(
                 enabled = interactive,
                 onClick = onSkipPrev
             )
-            TransportGlyphButton(
-                icon = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
-                contentDescription = if (isPlaying) "Pause" else "Play",
-                glyphWidth = AppleRuler.TransportPlaySize,
-                glyphHeight = AppleRuler.TransportPlaySize,
-                enabled = interactive,
-                onClick = onTogglePlay
-            )
+            if (reduceMotion) {
+                TransportGlyphButton(
+                    icon = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    glyphWidth = AppleRuler.TransportPlaySize,
+                    glyphHeight = AppleRuler.TransportPlaySize,
+                    enabled = interactive,
+                    onClick = onTogglePlay
+                )
+            } else {
+                val playPauseAvd = AnimatedImageVector.animatedVectorResource(R.drawable.avd_play_to_pause)
+                val playPausePainter = rememberAnimatedVectorPainter(playPauseAvd, atEnd = isPlaying)
+                TransportPainterButton(
+                    painter = playPausePainter,
+                    contentDescription = if (isPlaying) "Pause" else "Play",
+                    glyphWidth = AppleRuler.TransportPlaySize,
+                    glyphHeight = AppleRuler.TransportPlaySize,
+                    enabled = interactive,
+                    onClick = onTogglePlay
+                )
+            }
             TransportGlyphButton(
                 icon = AppleVectorIcons.Forward,
                 contentDescription = "Next",
@@ -1489,6 +1460,50 @@ private fun TransportGlyphButton(
     ) {
         Icon(
             imageVector = icon,
+            contentDescription = contentDescription,
+            tint = ApplePalette.VibrancyPrimary,
+            modifier = Modifier.size(width = glyphWidth, height = glyphHeight)
+        )
+    }
+}
+
+@Composable
+private fun TransportPainterButton(
+    painter: Painter,
+    contentDescription: String,
+    glyphWidth: androidx.compose.ui.unit.Dp,
+    glyphHeight: androidx.compose.ui.unit.Dp,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scaleState = animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.84f else 1f,
+        animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+        label = "transport_painter_press"
+    )
+    Box(
+        modifier = Modifier
+            .size(AppleRuler.TransportTouchTarget)
+            .graphicsLayer {
+                val sc = scaleState.value
+                scaleX = sc
+                scaleY = sc
+            }
+            .clip(CircleShape)
+            .background(if (pressed && enabled) ApplePalette.TransportPressFill else Color.Transparent)
+            .then(
+                if (enabled) {
+                    Modifier.clickable(interactionSource = interaction, indication = null) { onClick() }
+                } else {
+                    Modifier
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            painter = painter,
             contentDescription = contentDescription,
             tint = ApplePalette.VibrancyPrimary,
             modifier = Modifier.size(width = glyphWidth, height = glyphHeight)

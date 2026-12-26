@@ -217,16 +217,24 @@ class AppleSheetMotionTest {
     }
 
     @Test
-    fun slice8HandoffCurvesAndContentTranslationLockstepWithCard() {
+    fun slice10DecoupledHandoffCurvesBackdropFadeAndBottomChromeSlide() {
         assertEquals(1f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0f), 0.001f)
-        assertEquals(1f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.08f), 0.001f)
-        assertEquals(0.5f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.14f), 0.01f)
-        assertEquals(0f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.20f), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.09f), 0.01f)
+        assertEquals(0f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.18f), 0.001f)
 
-        assertEquals(0f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.08f, reduceMotion = false), 0.001f)
-        assertEquals(0.5f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.26f, reduceMotion = false), 0.01f)
-        assertEquals(1f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.44f, reduceMotion = false), 0.001f)
+        assertEquals(0f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.35f, reduceMotion = false), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.585f, reduceMotion = false), 0.01f)
+        assertEquals(1f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.82f, reduceMotion = false), 0.001f)
         assertEquals(1f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.0f, reduceMotion = true), 0.001f)
+
+        assertEquals(0f, AppleSheetMotion.computeContainerBackdropAlpha(0.08f, reduceMotion = false), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeContainerBackdropAlpha(0.45f, reduceMotion = false), 0.01f)
+        assertEquals(1f, AppleSheetMotion.computeContainerBackdropAlpha(0.82f, reduceMotion = false), 0.001f)
+
+        assertEquals(0f, AppleSheetMotion.computeBottomChromeSlideDownPx(0f, 200f, reduceMotion = false), 0.01f)
+        assertEquals(100f, AppleSheetMotion.computeBottomChromeSlideDownPx(0.175f, 200f, reduceMotion = false), 0.5f)
+        assertEquals(200f, AppleSheetMotion.computeBottomChromeSlideDownPx(0.35f, 200f, reduceMotion = false), 0.01f)
+        assertEquals(0f, AppleSheetMotion.computeBottomChromeSlideDownPx(0.35f, 200f, reduceMotion = true), 0.01f)
 
         val mini = Rect(40f, 1800f, 1040f, 1950f)
         assertEquals(1800f, AppleSheetMotion.computeSheetContentTranslationY(0f, mini, 2400f, false), 0.01f)

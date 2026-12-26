@@ -196,6 +196,7 @@ fun AppleBrowseContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(state = hazeState)
+                    .appleVerticalElasticOverscroll(enabled = !reduceMotion)
                     .then(if (activeKey == "search") Modifier.imePadding() else Modifier),
                 contentPadding = PaddingValues(
                     top = 112.dp,

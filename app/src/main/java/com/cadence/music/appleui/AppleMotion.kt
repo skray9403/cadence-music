@@ -40,7 +40,7 @@ data class WaveSpring(
         /** Wave `Spring.defaultNonAnimated`: instant critically damped settle (Reduce Motion). */
         val DefaultNonAnimated = WaveSpring(dampingRatio = 1.0f, response = 0.05f)
         /** Critically damped Apple Music sheet & header spring presets. */
-        val Sheet = WaveSpring(dampingRatio = 1.0f, response = 0.44f)
+        val Sheet = WaveSpring(dampingRatio = 1.0f, response = 0.36f)
         val HeaderMorph = WaveSpring(dampingRatio = 1.0f, response = 0.34f)
         val Press = WaveSpring(dampingRatio = 1.0f, response = 0.16f)
     }

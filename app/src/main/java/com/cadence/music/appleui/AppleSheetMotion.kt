@@ -43,7 +43,9 @@ object AppleSheetMotion {
     const val SWIPE_SKIP_VELOCITY_PX: Float = 650f
     const val FAST_FLICK_COLLAPSE_DAMPING: Float = 0.84f
     const val FLYING_ART_HANDOFF_PROGRESS: Float = 0.995f
-    const val CONTAINER_FADE_IN_END_PROGRESS: Float = 0.14f
+    const val CONTAINER_FADE_IN_START_PROGRESS: Float = 0.08f
+    const val CONTAINER_FADE_IN_END_PROGRESS: Float = 0.82f
+    const val BOTTOM_CHROME_SLIDE_END_PROGRESS: Float = 0.35f
     /** SPStorkController default downward drag distance (dp) that commits dismiss. */
     const val STORK_TRANSLATE_FOR_DISMISS_DP: Float = 240f
     /** SPStorkController default modal sheet corner radius (dp). */
@@ -131,18 +133,31 @@ object AppleSheetMotion {
      */
     fun computeMiniPlayerHandoffAlpha(progress: Float): Float {
         val p = progress.coerceIn(0f, 1f)
-        if (p <= 0.08f) return 1f
-        return (1f - (p - 0.08f) / 0.12f).coerceIn(0f, 1f)
+        return (1f - p / 0.18f).coerceIn(0f, 1f)
     }
 
     /**
-     * Reveals Now Playing controls earlier during sheet rise (p = 0.08f..0.44f) so expanding
-     * from the MiniPlayer never exposes a blank dark slab.
+     * Reveals Now Playing controls after the MiniPlayer has dissolved and artwork is mid-flight
+     * (p = 0.35f..0.82f), eliminating double-text overlap with the MiniPlayer pill.
      */
     fun computeSheetBodyRevealAlpha(progress: Float, reduceMotion: Boolean): Float {
         if (reduceMotion) return 1f
         val p = progress.coerceIn(0f, 1f)
-        return ((p - 0.08f) / 0.36f).coerceIn(0f, 1f)
+        return ((p - 0.35f) / 0.47f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Slides the bottom 4-tab pill and detached Search circle smoothly down off-screen
+     * over p = 0.00f..0.35f during Now Playing expansion (matching Apple Music Android).
+     */
+    fun computeBottomChromeSlideDownPx(
+        progress: Float,
+        chromeSlideDistancePx: Float,
+        reduceMotion: Boolean,
+    ): Float {
+        if (reduceMotion) return 0f
+        val p = (progress.coerceIn(0f, 1f) / BOTTOM_CHROME_SLIDE_END_PROGRESS).coerceIn(0f, 1f)
+        return p * chromeSlideDistancePx.coerceAtLeast(0f)
     }
 
     /**
@@ -167,13 +182,14 @@ object AppleSheetMotion {
     }
 
     /**
-     * Rapidly fades in the full-screen container backdrop surface out of the MiniPlayer pill
-     * over p = 0.00f..0.14f while the rounded-rect clip expands from 56dp pill to full screen.
+     * Smoothly fades in the full-width tinted backdrop over p = 0.08f..0.82f behind the
+     * detached flying artwork (zero narrow pill-box shutter clip).
      */
     fun computeContainerBackdropAlpha(progress: Float, reduceMotion: Boolean): Float {
         val p = progress.coerceIn(0f, 1f)
         if (reduceMotion) return p
-        return (p / CONTAINER_FADE_IN_END_PROGRESS).coerceIn(0f, 1f)
+        return ((p - CONTAINER_FADE_IN_START_PROGRESS) / (CONTAINER_FADE_IN_END_PROGRESS - CONTAINER_FADE_IN_START_PROGRESS))
+            .coerceIn(0f, 1f)
     }
 
     /**

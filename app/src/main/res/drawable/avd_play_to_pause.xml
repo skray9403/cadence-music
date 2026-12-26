@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="24dp"
+            android:height="24dp"
+            android:viewportWidth="24"
+            android:viewportHeight="24">
+            <path
+                android:name="left_half"
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M 6,4 L 13,8 L 13,16 L 6,20 Z" />
+            <path
+                android:name="right_half"
+                android:fillColor="#FFFFFFFF"
+                android:pathData="M 12.7,7.83 L 20,12 L 20,12 L 12.7,16.17 Z" />
+        </vector>
+    </aapt:attr>
+
+    <target android:name="left_half">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="220"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="pathData"
+                android:valueFrom="M 6,4 L 13,8 L 13,16 L 6,20 Z"
+                android:valueTo="M 5,4 L 10,4 L 10,20 L 5,20 Z"
+                android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+
+    <target android:name="right_half">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="220"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="pathData"
+                android:valueFrom="M 12.7,7.83 L 20,12 L 20,12 L 12.7,16.17 Z"
+                android:valueTo="M 14,4 L 19,4 L 19,20 L 14,20 Z"
+                android:valueType="pathType" />
+        </aapt:attr>
+    </target>
+</animated-vector>

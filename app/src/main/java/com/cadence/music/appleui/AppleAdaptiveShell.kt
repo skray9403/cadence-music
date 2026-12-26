@@ -353,9 +353,9 @@ fun AppleMusicFluidRoot(
                 val isSheetFullyOpen by remember(expansion) {
                     derivedStateOf { expansion.value > 0.95f }
                 }
-                val isBottomChromeBlurEnabled = !isSheetFullyOpen && HazeDefaults.blurEnabled()
+                val isBottomChromeBlurEnabled = HazeDefaults.blurEnabled()
                 val bottomChromeHazeState = rememberHazeState(
-                    blurEnabled = isBottomChromeBlurEnabled
+                    blurEnabled = !isSheetFullyOpen && isBottomChromeBlurEnabled
                 )
                 // Keep BrowseRouteHost and AppleMorphingBottomChrome permanently composed:
                 // - Preserves LazyListState scroll positions across Now Playing open/close

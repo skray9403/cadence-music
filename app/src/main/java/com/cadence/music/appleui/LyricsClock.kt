@@ -14,7 +14,7 @@ object LyricsClock {
     const val SEEK_JUMP_THRESHOLD_MS: Long = 750L
     const val MAX_INTERPOLATION_AHEAD_MS: Long = 350L
     const val DRIFT_NUDGE_RATE: Float = 0.25f
-    const val DEFAULT_FEATHER_WIDTH: Float = 0.18f
+    const val DEFAULT_FEATHER_WIDTH: Float = 0.42f
     const val ACTIVE_WORD_MAX_LIFT_DP: Float = 2.0f
     const val ACTIVE_WORD_GLOW_MAX_ALPHA: Float = 0.28f
     const val ACTIVE_WORD_GLOW_BLUR_RADIUS: Float = 10f

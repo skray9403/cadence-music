@@ -54,13 +54,13 @@ class LyricsClockR2Test {
         assertEquals(0f, start.featherEnd, 0.001f)
 
         val mid = LyricsClock.computeFeatheredStops(0.50f)
-        assertEquals(0.41f, mid.solidEnd, 0.001f)
-        assertEquals(0.59f, mid.featherEnd, 0.001f)
-        assertEquals(0.18f, mid.featherEnd - mid.solidEnd, 0.001f)
+        assertEquals(0.29f, mid.solidEnd, 0.001f)
+        assertEquals(0.71f, mid.featherEnd, 0.001f)
+        assertEquals(0.42f, mid.featherEnd - mid.solidEnd, 0.001f)
 
         val edge = LyricsClock.computeFeatheredStops(0.04f)
         assertEquals(0f, edge.solidEnd, 0.001f)
-        assertEquals(0.13f, edge.featherEnd, 0.001f)
+        assertEquals(0.25f, edge.featherEnd, 0.001f)
 
         val end = LyricsClock.computeFeatheredStops(1.3f)
         assertEquals(1f, end.solidEnd, 0.001f)

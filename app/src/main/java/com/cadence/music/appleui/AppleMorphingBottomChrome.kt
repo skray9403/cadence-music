@@ -260,12 +260,23 @@ fun AppleMorphingBottomChrome(
             val pillClipPath = remember { Path() }
             val artClipPath = remember { Path() }
 
+            val chromeSlideDistancePx = circleSizePx + with(density) { 40.dp.toPx() }
+
             // 1. Left 4-Tab Pill (morphs from 4-tab capsule -> 56dp active-tab circle via GPU clip mask, zero relayout)
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .width(expandedTabWidth)
                     .height(circleSize)
+                    .graphicsLayer {
+                        val exp = latestExpansionProvider()
+                        translationY = AppleSheetMotion.computeBottomChromeSlideDownPx(
+                            progress = exp,
+                            chromeSlideDistancePx = chromeSlideDistancePx,
+                            reduceMotion = reduceMotion,
+                        )
+                        alpha = (1f - exp / AppleSheetMotion.BOTTOM_CHROME_SLIDE_END_PROGRESS).coerceIn(0f, 1f)
+                    }
                     .drawWithCache {
                         val borderStroke = Stroke(width = 1.dp.toPx())
                         val fallbackFill = ApplePalette.FloatingTranslucentBar
@@ -300,7 +311,7 @@ fun AppleMorphingBottomChrome(
                             )
                         }
                     }
-                    .clickable(enabled = isCollapsed) { onRestoreTabs() },
+                    .clickable(enabled = isCollapsed) { if (latestExpansionProvider() <= 0.05f) onRestoreTabs() },
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (hazeState != null) {
@@ -468,8 +479,15 @@ fun AppleMorphingBottomChrome(
                     .size(circleSize)
                     .graphicsLayer {
                         val s = searchScaleState.value
+                        val exp = latestExpansionProvider()
                         scaleX = s
                         scaleY = s
+                        translationY = AppleSheetMotion.computeBottomChromeSlideDownPx(
+                            progress = exp,
+                            chromeSlideDistancePx = chromeSlideDistancePx,
+                            reduceMotion = reduceMotion,
+                        )
+                        alpha = (1f - exp / AppleSheetMotion.BOTTOM_CHROME_SLIDE_END_PROGRESS).coerceIn(0f, 1f)
                     }
                     .shadow(
                         14.dp,
@@ -491,7 +509,7 @@ fun AppleMorphingBottomChrome(
                     .clickable(
                         interactionSource = searchInteraction,
                         indication = null
-                    ) { onSearchClick() },
+                    ) { if (latestExpansionProvider() <= 0.05f) onSearchClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
