@@ -34,6 +34,10 @@ import com.slapps.cupertino.icons.outlined.MagnifyingGlass
 import com.slapps.cupertino.icons.outlined.MusicNoteList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -110,7 +114,7 @@ fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
 }
 
 /**
- * Crisp solid elevated 2-row <-> 1-row 3-pill morphing bottom chrome (zero Haze/glass):
+ * Elevated 2-row <-> 1-row 3-pill morphing bottom chrome (optional blur-only Haze, zero glass shaders):
  * - Zero per-frame composition reads: morph and tab capsule animations execute strictly in layout/draw phases
  * - Sliding active capsule inside the 4-tab pill with 1:1 press-and-drag scrubbing + haptic tick
  * - Axis-locked unified gesture handler for MiniPlayer horizontal swipe-to-skip and vertical drag-up-to-expand
@@ -138,6 +142,7 @@ fun AppleMorphingBottomChrome(
     onMiniArtBoundsChanged: (Rect) -> Unit,
     isCollapsed: Boolean,
     onRestoreTabs: () -> Unit,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
@@ -263,7 +268,7 @@ fun AppleMorphingBottomChrome(
                     .height(circleSize)
                     .drawWithCache {
                         val borderStroke = Stroke(width = 1.dp.toPx())
-                        val fillColor = ApplePalette.FloatingTranslucentBar
+                        val fallbackFill = ApplePalette.FloatingTranslucentBar
                         val borderColor = ApplePalette.SolidPillBorder
                         onDrawWithContent {
                             val m = morphState.value
@@ -281,7 +286,9 @@ fun AppleMorphingBottomChrome(
                                 )
                             )
                             clipPath(pillClipPath) {
-                                drawRect(color = fillColor)
+                                if (hazeState == null) {
+                                    drawRect(color = fallbackFill)
+                                }
                                 this@onDrawWithContent.drawContent()
                             }
                             drawRoundRect(
@@ -296,6 +303,25 @@ fun AppleMorphingBottomChrome(
                     .clickable(enabled = isCollapsed) { onRestoreTabs() },
                 contentAlignment = Alignment.CenterStart
             ) {
+                if (hazeState != null) {
+                    Box(
+                        modifier = Modifier
+                            .layout { measurable, _ ->
+                                val m = morphState.value
+                                val minW = circleSizePx.roundToInt().coerceAtLeast(1)
+                                val maxW = expandedTabWidthPx.roundToInt().coerceAtLeast(minW)
+                                val w = kotlin.math.ceil(
+                                    expandedTabWidthPx + (circleSizePx - expandedTabWidthPx) * m
+                                ).toInt().coerceIn(minW, maxW)
+                                val h = kotlin.math.ceil(circleSizePx).toInt().coerceAtLeast(1)
+                                val placeable = measurable.measure(Constraints.fixed(w, h))
+                                layout(w, h) {
+                                    placeable.placeRelative(0, 0)
+                                }
+                            }
+                            .hazeEffect(state = hazeState, style = AppleChromePillHazeStyle)
+                    )
+                }
                 // Expanded 4-tab row with sliding active capsule + 1:1 press-and-drag scrubbing
                 if (showExpandedTabs) {
                     BoxWithConstraints(
@@ -452,8 +478,14 @@ fun AppleMorphingBottomChrome(
                         spotColor = ApplePalette.ShadowAmbient
                     )
                     .clip(CircleShape)
-                    .background(
-                        if (isSearchActive) ApplePalette.SolidPillActiveCapsule else ApplePalette.SolidPillDark
+                    .then(
+                        if (hazeState != null && !isSearchActive) {
+                            Modifier.hazeEffect(state = hazeState, style = AppleChromeSearchFabHazeStyle)
+                        } else {
+                            Modifier.background(
+                                if (isSearchActive) ApplePalette.SolidPillActiveCapsule else ApplePalette.SolidPillDark
+                            )
+                        }
                     )
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
                     .clickable(
@@ -524,7 +556,13 @@ fun AppleMorphingBottomChrome(
                         spotColor = ApplePalette.ShadowElevated
                     )
                     .clip(CircleShape)
-                    .background(ApplePalette.FloatingTranslucentMini)
+                    .then(
+                        if (hazeState != null) {
+                            Modifier.hazeEffect(state = hazeState, style = AppleChromeMiniHazeStyle)
+                        } else {
+                            Modifier.background(ApplePalette.FloatingTranslucentMini)
+                        }
+                    )
                     .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
                     // Unified axis-locked drag gesture: zero race between vertical expand and horizontal swipe-to-skip
                     .pointerInput(Unit) {
@@ -789,3 +827,27 @@ fun AppleMorphingBottomChrome(
         }
     }
 }
+
+private val AppleChromePillHazeStyle = HazeStyle(
+    backgroundColor = ApplePalette.DarkBackground,
+    tint = HazeTint(ApplePalette.DarkSurface.copy(alpha = 0.68f)),
+    blurRadius = 22.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(ApplePalette.FloatingTranslucentBar),
+)
+
+private val AppleChromeSearchFabHazeStyle = HazeStyle(
+    backgroundColor = ApplePalette.DarkBackground,
+    tint = HazeTint(ApplePalette.SolidPillDark.copy(alpha = 0.72f)),
+    blurRadius = 22.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(ApplePalette.SolidPillDark),
+)
+
+private val AppleChromeMiniHazeStyle = HazeStyle(
+    backgroundColor = ApplePalette.DarkBackground,
+    tint = HazeTint(ApplePalette.DarkSurface.copy(alpha = 0.72f)),
+    blurRadius = 22.dp,
+    noiseFactor = 0f,
+    fallbackTint = HazeTint(ApplePalette.FloatingTranslucentMini),
+)

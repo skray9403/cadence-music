@@ -48,6 +48,9 @@ import com.slapps.cupertino.icons.filled.Play
 import com.slapps.cupertino.icons.outlined.MagnifyingGlass
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -351,6 +354,10 @@ fun AppleMusicFluidRoot(
                 val isSheetFullyOpen by remember(expansion) {
                     derivedStateOf { expansion.value > 0.95f }
                 }
+                val isBottomChromeBlurEnabled = !isSheetFullyOpen && HazeDefaults.blurEnabled()
+                val bottomChromeHazeState = rememberHazeState(
+                    blurEnabled = isBottomChromeBlurEnabled
+                )
                 // Keep BrowseRouteHost and AppleMorphingBottomChrome permanently composed:
                 // - Preserves LazyListState scroll positions across Now Playing open/close
                 // - Eliminates first-frame drag-down inflation jank
@@ -370,6 +377,13 @@ fun AppleMusicFluidRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .then(
+                                if (isBottomChromeBlurEnabled) {
+                                    Modifier.hazeSource(state = bottomChromeHazeState)
+                                } else {
+                                    Modifier
+                                }
+                            )
                             .graphicsLayer {
                                 val p = expansion.value.coerceIn(0f, 1f)
                                 val recedingScale = AppleSheetMotion.computeRecedingBrowseScale(p, reduceMotion)
@@ -472,6 +486,7 @@ fun AppleMusicFluidRoot(
                         onRestoreTabs = {
                             scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
                         },
+                        hazeState = if (isBottomChromeBlurEnabled) bottomChromeHazeState else null,
                         modifier = Modifier.align(Alignment.BottomCenter)
                     )
 
@@ -681,6 +696,7 @@ fun AppleMusicFluidRoot(
                                     onValueChange = { volumeFraction = it },
                                     idleHeight = 5.dp,
                                     activeHeight = 8.dp,
+                                    reduceMotion = reduceMotion,
                                     modifier = Modifier.width(110.dp)
                                 )
                             }

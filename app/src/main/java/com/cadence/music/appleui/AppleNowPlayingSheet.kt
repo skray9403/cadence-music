@@ -3,6 +3,7 @@ package com.cadence.music.appleui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -63,10 +64,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -937,6 +940,8 @@ fun AppleNowPlayingOverlay(
                     onSeekFraction = onSeekFraction,
                     onModeChange = onModeChange,
                     onOpenSources = onOpenSources,
+                    reduceMotion = reduceMotion,
+                    onUserInteraction = { lyricsControlsInteractionTick++ },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .onGloballyPositioned { coords ->
@@ -1095,6 +1100,8 @@ fun PinnedPlayerBottomDock(
     onModeChange: (PlayerMode) -> Unit,
     onOpenSources: () -> Unit = {},
     interactive: Boolean = true,
+    reduceMotion: Boolean = false,
+    onUserInteraction: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -1103,17 +1110,30 @@ fun PinnedPlayerBottomDock(
             .padding(horizontal = AppleRuler.PlayerGutter)
             .padding(bottom = AppleRuler.DockBottomPadding)
     ) {
-        // 1. Liquid Pill Scrubber (4dp clean resting pill -> 10dp swell on pointer-down inside 44dp touch hitbox)
+        // 1. Liquid Pill Scrubber (4dp clean resting pill -> 10dp swell + elastic edge stretch + live scrub timestamps)
+        var scrubPreviewFraction by remember { mutableStateOf<Float?>(null) }
+        LaunchedEffect(track.id) { scrubPreviewFraction = null }
+        val isScrubbing = scrubPreviewFraction != null
+        val effectiveFraction = scrubPreviewFraction ?: progressFraction
+        val timestampColor by animateColorAsState(
+            targetValue = if (isScrubbing) ApplePalette.VibrancyPrimary else ApplePalette.VibrancyTertiary,
+            label = "scrubber_timestamp_color",
+        )
         LiquidPillSlider(
             value = progressFraction,
             onValueChange = onSeekFraction,
+            onScrubPreviewChange = { preview ->
+                scrubPreviewFraction = preview
+                if (preview != null) onUserInteraction()
+            },
             idleHeight = 4.dp,
             activeHeight = 10.dp,
-            enabled = interactive
+            enabled = interactive,
+            reduceMotion = reduceMotion
         )
 
         // Timestamp + centered Lossless/Dolby Atmos pill + remaining time
-        val elapsed = (progressFraction * track.durationSec).roundToInt()
+        val elapsed = (effectiveFraction * track.durationSec).roundToInt()
         val remaining = (track.durationSec - elapsed).coerceAtLeast(0)
         Row(
             modifier = Modifier
@@ -1124,7 +1144,7 @@ fun PinnedPlayerBottomDock(
         ) {
             Text(
                 text = formatTimeSeconds(elapsed),
-                color = ApplePalette.VibrancyTertiary,
+                color = timestampColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -1159,7 +1179,7 @@ fun PinnedPlayerBottomDock(
             }
             Text(
                 text = "-${formatTimeSeconds(remaining)}",
-                color = ApplePalette.VibrancyTertiary,
+                color = timestampColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 style = TextStyle(fontFeatureSettings = "tnum")
@@ -1248,40 +1268,92 @@ fun LiquidPillSlider(
     idleHeight: androidx.compose.ui.unit.Dp,
     activeHeight: androidx.compose.ui.unit.Dp,
     enabled: Boolean = true,
+    reduceMotion: Boolean = false,
+    onScrubPreviewChange: ((Float?) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val latestOnValueChange by rememberUpdatedState(onValueChange)
+    val latestOnScrubPreviewChange by rememberUpdatedState(onScrubPreviewChange)
     var dragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableStateOf<Float?>(null) }
+    var edgeOvershoot by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(enabled) {
+        if (!enabled) {
+            dragging = false
+            dragFraction = null
+            edgeOvershoot = 0f
+            latestOnScrubPreviewChange?.invoke(null)
+        }
+    }
     val targetScaleY = (activeHeight.value / idleHeight.value.coerceAtLeast(1f)).coerceAtLeast(1f)
     val swellScaleYState = animateFloatAsState(
         targetValue = if (dragging && enabled) targetScaleY else 1f,
-        animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.16f),
         label = "slider_scale_y"
     )
-    val displayedValue = dragFraction ?: value
+    val animatedOvershootState = animateFloatAsState(
+        targetValue = if (dragging && enabled && !reduceMotion) {
+            edgeOvershoot.coerceIn(-0.028f, 0.028f)
+        } else {
+            0f
+        },
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(0.86f, 0.20f),
+        label = "slider_overshoot_x"
+    )
+    val displayedValue = if (dragging && enabled) (dragFraction ?: value) else value
     val pointerModifier = if (enabled) {
         Modifier.pointerInput(Unit) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                dragging = true
                 val width = size.width.toFloat().coerceAtLeast(1f)
                 var latest = (down.position.x / width).coerceIn(0f, 1f)
+                var hitBoundary = latest == 0f || latest == 1f
+                var committed = false
+                dragging = true
                 dragFraction = latest
+                edgeOvershoot = 0f
+                latestOnScrubPreviewChange?.invoke(latest)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 down.consume()
-                while (true) {
-                    val event = awaitPointerEvent()
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                    if (change == null || !change.pressed) {
-                        dragging = false
-                        val commit = latest
-                        dragFraction = null
-                        onValueChange(commit)
-                        break
+                try {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) {
+                            committed = true
+                            dragging = false
+                            edgeOvershoot = 0f
+                            val commit = latest
+                            dragFraction = null
+                            latestOnScrubPreviewChange?.invoke(null)
+                            latestOnValueChange(commit)
+                            break
+                        }
+                        if (change.positionChange() != Offset.Zero) {
+                            val raw = change.position.x / width
+                            latest = raw.coerceIn(0f, 1f)
+                            edgeOvershoot = when {
+                                raw < 0f -> (raw * 0.16f).coerceIn(-0.028f, 0f)
+                                raw > 1f -> ((raw - 1f) * 0.16f).coerceIn(0f, 0.028f)
+                                else -> 0f
+                            }
+                            val atBoundary = latest == 0f || latest == 1f
+                            if (atBoundary && !hitBoundary) {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                            hitBoundary = atBoundary
+                            dragFraction = latest
+                            latestOnScrubPreviewChange?.invoke(latest)
+                            change.consume()
+                        }
                     }
-                    if (change.positionChange() != Offset.Zero) {
-                        latest = (change.position.x / width).coerceIn(0f, 1f)
-                        dragFraction = latest
-                        change.consume()
+                } finally {
+                    if (!committed) {
+                        dragging = false
+                        dragFraction = null
+                        edgeOvershoot = 0f
+                        latestOnScrubPreviewChange?.invoke(null)
                     }
                 }
             }
@@ -1300,7 +1372,16 @@ fun LiquidPillSlider(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(idleHeight)
-                .graphicsLayer { scaleY = swellScaleYState.value }
+                .graphicsLayer {
+                    val animatedOvershoot = animatedOvershootState.value
+                    scaleY = swellScaleYState.value
+                    scaleX = 1f + kotlin.math.abs(animatedOvershoot).coerceIn(0f, 0.028f)
+                    transformOrigin = when {
+                        animatedOvershoot < -0.0005f -> TransformOrigin(1f, 0.5f)
+                        animatedOvershoot > 0.0005f -> TransformOrigin(0f, 0.5f)
+                        else -> TransformOrigin.Center
+                    }
+                }
                 .clip(CircleShape)
                 .background(ApplePalette.ScrubberTrack)
         ) {
@@ -1309,7 +1390,7 @@ fun LiquidPillSlider(
                     .fillMaxWidth(displayedValue.coerceIn(0.02f, 1f))
                     .fillMaxHeight()
                     .clip(CircleShape)
-                    .background(if (dragging) ApplePalette.ScrubberActiveFill else ApplePalette.ScrubberIdleFill)
+                    .background(if (dragging && enabled) ApplePalette.ScrubberActiveFill else ApplePalette.ScrubberIdleFill)
             )
         }
     }
