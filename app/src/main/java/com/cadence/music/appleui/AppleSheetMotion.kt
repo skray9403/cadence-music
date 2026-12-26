@@ -342,4 +342,25 @@ object AppleSheetMotion {
         val tyDp = if (reduceMotion) 0f else (1f - p) * 20f
         return Pair(p, tyDp)
     }
+
+    /**
+     * Slice 11: Non-ARTWORK (Lyrics / Queue) collapse & expand alpha.
+     * Keeps the sliding card solid and legible while traveling down into the MiniPlayer,
+     * fading smoothly only near the bottom (p = 0.04..0.28) to match Apple Music Android.
+     */
+    fun computeNonArtworkCardAlpha(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return if (progress > 0.01f) 1f else 0f
+        val p = progress.coerceIn(0f, 1f)
+        return ((p - 0.02f) / 0.12f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Slice 11: Non-ARTWORK (Lyrics / Queue) sliding card top corner radius in dp.
+     * Rounds smoothly from 0dp (full screen) to 28dp as the card slides down.
+     */
+    fun computeNonArtworkCardCornerDp(progress: Float, reduceMotion: Boolean): Float {
+        val p = progress.coerceIn(0f, 1f)
+        if (reduceMotion || p >= 0.999f) return 0f
+        return (1f - p) * 28f
+    }
 }

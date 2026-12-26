@@ -45,7 +45,6 @@ import com.slapps.cupertino.icons.filled.Mic
 import com.slapps.cupertino.icons.filled.MicSlash
 import com.slapps.cupertino.icons.filled.Play
 import com.slapps.cupertino.icons.filled.Star
-import com.slapps.cupertino.icons.outlined.Ellipsis
 import com.slapps.cupertino.icons.outlined.Infinity
 import com.slapps.cupertino.icons.outlined.Repeat
 import com.slapps.cupertino.icons.outlined.Shuffle
@@ -181,7 +180,7 @@ fun CompactPlayerTopHeader(
             onClick = onToggleFavorite
         )
         PlayerActionCircle(
-            icon = CupertinoIcons.Outlined.Ellipsis,
+            icon = AppleVectorIcons.MoreVert,
             contentDescription = "More options",
             tint = ApplePalette.VibrancyPrimary,
             onClick = onOpenMore

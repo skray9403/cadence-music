@@ -1,7 +1,6 @@
 package com.cadence.music.ui.components
 
 import android.graphics.Bitmap
-import android.util.LruCache
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -323,8 +322,6 @@ private val DefaultPearPalette = PearArtworkPalette(
     tint = Color.White,
 )
 
-private val pearPaletteLruCache = object : LruCache<String, PearArtworkPalette>(128) {}
-
 @Composable
 fun rememberPearArtworkPalette(
     artUri: String?,
@@ -332,25 +329,18 @@ fun rememberPearArtworkPalette(
 ): PearArtworkPalette {
     val context = LocalContext.current
     val data: Any = artUri?.takeIf { it.isNotBlank() } ?: editorialCoverRes(paletteKey)
-    val normalizedKey = if (data is String) {
-        data.replace(Regex("""/\d+x\d+bb(?:-\d+)?\.[a-zA-Z0-9]+$"""), "/ART_SIZE")
-            .replace(Regex("""=w\d+-h\d+[^&]*$"""), "=ART_SIZE")
-    } else {
-        data.toString()
-    }
-    val cacheKey = "v2:$normalizedKey"
-    var target by remember { mutableStateOf(pearPaletteLruCache.get(cacheKey) ?: DefaultPearPalette) }
+    var target by remember { mutableStateOf(DefaultPearPalette) }
 
-    LaunchedEffect(cacheKey) {
-        pearPaletteLruCache.get(cacheKey)?.let { cached ->
-            target = cached
+    LaunchedEffect(data) {
+        if (data == null) {
+            target = DefaultPearPalette
             return@LaunchedEffect
         }
         val bitmap = withContext(Dispatchers.IO) {
             runCatching {
                 val request = ImageRequest.Builder(context)
                     .data(data)
-                    .size(64)
+                    .size(48)
                     .allowHardware(false)
                     .build()
                 (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
@@ -360,144 +350,55 @@ fun rememberPearArtworkPalette(
         val extracted = withContext(Dispatchers.Default) {
             extractPaletteFromBitmap(bitmap)
         }
-        pearPaletteLruCache.put(cacheKey, extracted)
         target = extracted
     }
 
-    val spec = tween<Color>(720)
+    val spec = tween<Color>(900)
     val top by animateColorAsState(target.top, spec, label = "pearTop")
     val bottom by animateColorAsState(target.bottom, spec, label = "pearBottom")
     val tint by animateColorAsState(target.tint, spec, label = "pearTint")
     return PearArtworkPalette(top = top, bottom = bottom, tint = tint)
 }
 
-/**
- * Twine / Material Color Utilities-inspired hue-bucketed Quantizer + Score on a 64x64 sample:
- * avoids muddy RGB averaging and single-pixel HSV outliers by clustering pixels into 36 hue bins
- * (10 deg each) and scoring by 0.70 * population + 0.30 * perceptual chroma.
- */
 private fun extractPaletteFromBitmap(bitmap: Bitmap): PearArtworkPalette {
-    val dim = 48
-    val small = Bitmap.createScaledBitmap(bitmap, dim, dim, true)
-    val px = IntArray(dim * dim)
-    small.getPixels(px, 0, dim, 0, 0, dim, dim)
+    val small = Bitmap.createScaledBitmap(bitmap, 24, 24, true)
+    val px = IntArray(24 * 24)
+    small.getPixels(px, 0, 24, 0, 0, 24, 24)
 
-    val bins = 36
-    val binWeight = FloatArray(bins)
-    val binR = FloatArray(bins)
-    val binG = FloatArray(bins)
-    val binB = FloatArray(bins)
-    val binChromaSum = FloatArray(bins)
-
-    var fallbackR = 0L
-    var fallbackG = 0L
-    var fallbackB = 0L
-    var chromaticPixels = 0f
-    var darkPixels = 0
-    var bottomEdgeDarkPixels = 0
-    val bottomStartIdx = (dim * (dim * 0.82f).toInt()).coerceIn(0, px.size)
-    val bottomTotal = (px.size - bottomStartIdx).coerceAtLeast(1)
+    var sumR = 0L
+    var sumG = 0L
+    var sumB = 0L
+    var bestSatScore = -1f
+    var vibrantInt = 0xFF3A3A3C.toInt()
     val hsv = FloatArray(3)
 
-    for (idx in px.indices) {
-        val c = px[idx]
+    for (c in px) {
         val r = (c shr 16) and 0xFF
         val g = (c shr 8) and 0xFF
         val b = c and 0xFF
-        fallbackR += r
-        fallbackG += g
-        fallbackB += b
-
+        sumR += r
+        sumG += g
+        sumB += b
         AndroidColor.RGBToHSV(r, g, b, hsv)
-        val h = hsv[0]
-        val s = hsv[1]
-        val v = hsv[2]
-        if (v < 0.14f) {
-            darkPixels++
-            if (idx >= bottomStartIdx) bottomEdgeDarkPixels++
-            continue
+        val score = hsv[1] * (1f - kotlin.math.abs(hsv[2] - 0.55f))
+        if (score > bestSatScore && hsv[2] > 0.15f) {
+            bestSatScore = score
+            vibrantInt = c
         }
-        // Filter out near-white and desaturated muddy grays
-        if (v > 0.95f || s < 0.16f) continue
-
-        val lightnessWeight = 1f - kotlin.math.abs(v - 0.54f).coerceIn(0f, 0.54f)
-        val w = (0.35f + s * 0.65f) * (0.45f + lightnessWeight)
-        val bin = ((h / 10f).toInt()).coerceIn(0, bins - 1)
-        binWeight[bin] += w
-        binR[bin] += r * w
-        binG[bin] += g * w
-        binB[bin] += b * w
-        binChromaSum[bin] += s * w
-        chromaticPixels += w
     }
 
     val count = px.size.coerceAtLeast(1)
-    val fallbackColor = Color(
-        red = (fallbackR / count).toInt(),
-        green = (fallbackG / count).toInt(),
-        blue = (fallbackB / count).toInt(),
+    val dominant = Color(
+        red = (sumR / count).toInt(),
+        green = (sumG / count).toInt(),
+        blue = (sumB / count).toInt(),
     )
-
-    if (chromaticPixels < 4f) {
-        return PearArtworkPalette(
-            top = fallbackColor.darkenTo(0.32f),
-            bottom = fallbackColor.darkenTo(0.09f),
-            tint = lerp(fallbackColor, Color.White, 0.55f),
-        )
-    }
-
-    var bestBin = 0
-    var bestScore = -1f
-    for (i in 0 until bins) {
-        val w = binWeight[i]
-        if (w <= 0f) continue
-        // Smooth over immediate +/-1 neighbor hue bins for cluster stability
-        val prev = binWeight[(i + bins - 1) % bins]
-        val next = binWeight[(i + 1) % bins]
-        val proportion = (w + 0.35f * prev + 0.35f * next) / chromaticPixels
-        val avgChroma = (binChromaSum[i] / w).coerceIn(0f, 1f)
-        val score = proportion * 0.70f + avgChroma * 0.30f
-        if (score > bestScore) {
-            bestScore = score
-            bestBin = i
-        }
-    }
-
-    val bw = binWeight[bestBin].coerceAtLeast(0.001f)
-    val seedR = (binR[bestBin] / bw).toInt().coerceIn(0, 255)
-    val seedG = (binG[bestBin] / bw).toInt().coerceIn(0, 255)
-    val seedB = (binB[bestBin] / bw).toInt().coerceIn(0, 255)
-    val seed = Color(red = seedR, green = seedG, blue = seedB)
-
-    // Keep seed color vibrant and clean (avoid overly dark or washed-out tints)
-    AndroidColor.RGBToHSV(seedR, seedG, seedB, hsv)
-    val cleanTintInt = AndroidColor.HSVToColor(
-        floatArrayOf(hsv[0], hsv[1].coerceIn(0.38f, 0.85f), hsv[2].coerceIn(0.45f, 0.82f))
-    )
-    val cleanSeed = Color(cleanTintInt)
-
-    val darkFraction = darkPixels.toFloat() / count.toFloat()
-    val bottomDarkFraction = bottomEdgeDarkPixels.toFloat() / bottomTotal.toFloat()
-    if (darkFraction >= 0.56f || bottomDarkFraction >= 0.72f) {
-        // Black-background studio portraits & dark covers (e.g. Apple Music DJ Mixes):
-        // dissolve seamlessly into true black / ultra-dark charcoal instead of skin-tone brown.
-        val trueBlackBottom = if (bottomDarkFraction >= 0.78f) {
-            Color.Black
-        } else {
-            lerp(Color.Black, seed.darkenTo(0.08f), 0.18f)
-        }
-        val subtleDarkTop = lerp(Color(0xFF141111), seed.darkenTo(0.14f), 0.20f)
-        return PearArtworkPalette(
-            top = subtleDarkTop,
-            bottom = trueBlackBottom,
-            tint = cleanSeed,
-        )
-    }
+    val vibrant = Color(vibrantInt)
 
     return PearArtworkPalette(
-        top = seed.darkenTo(0.34f),
-        bottom = seed.darkenTo(0.09f),
-        tint = cleanSeed,
+        top = dominant.darkenTo(0.36f),
+        bottom = dominant.darkenTo(0.10f),
+        tint = lerp(vibrant, Color.White, 0.6f),
     )
 }
 
@@ -517,15 +418,12 @@ private fun Color.darkenTo(maxLuminance: Float): Color {
  * video thumbnails so ContentScale.Crop displays clean edge-to-edge album art with zero stretching.
  */
 class TrimBlackBarsTransformation : Transformation() {
-    override val cacheKey: String = "TrimBlackBarsTransformation:v2"
+    override val cacheKey: String = "TrimBlackBarsTransformation:v1"
 
     override suspend fun transform(input: Bitmap, size: Size): Bitmap {
         val w = input.width
         val h = input.height
         if (w < 64 || h < 64) return input
-        // Preserve intentional black-background 1:1 album covers (e.g. Apple Music DJ Mixes).
-        // Only trim letterbox/pillarbox bars from non-square (e.g. 16:9 YouTube) video thumbnails.
-        if (kotlin.math.abs(w - h) <= kotlin.math.min(w, h) * 0.12f) return input
 
         fun isDarkPixel(px: Int): Boolean {
             val r = AndroidColor.red(px)

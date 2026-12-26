@@ -264,4 +264,16 @@ class AppleSheetMotionTest {
         )
         assertEquals(1f, upwardCancel, 0.001f)
     }
+
+    @Test
+    fun nonArtworkSlidingCard_staysSolidMidTravelAndRoundsTopCorners() {
+        assertEquals(0f, AppleSheetMotion.computeNonArtworkCardAlpha(0.02f, reduceMotion = false), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeNonArtworkCardAlpha(0.08f, reduceMotion = false), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeNonArtworkCardAlpha(0.14f, reduceMotion = false), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeNonArtworkCardAlpha(0.50f, reduceMotion = false), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeNonArtworkCardAlpha(0.50f, reduceMotion = true), 0.001f)
+        assertEquals(0f, AppleSheetMotion.computeNonArtworkCardCornerDp(1.0f, reduceMotion = false), 0.001f)
+        assertEquals(14f, AppleSheetMotion.computeNonArtworkCardCornerDp(0.5f, reduceMotion = false), 0.001f)
+        assertEquals(0f, AppleSheetMotion.computeNonArtworkCardCornerDp(0.5f, reduceMotion = true), 0.001f)
+    }
 }

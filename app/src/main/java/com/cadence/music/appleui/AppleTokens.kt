@@ -40,18 +40,18 @@ object AppleRuler {
     val MarqueeFadeWidth = 16.dp
 
     // Pinned bottom dock (identical across Player, Lyrics, Up Next — volume bar removed for 1:1 1000145678.png)
-    val ScrubberHeight = 8.dp
-    val ScrubberActiveHeight = 12.dp
+    val ScrubberHeight = 7.dp
+    val ScrubberActiveHeight = 11.dp
     val ScrubberTouchHeight = 44.dp
     val DockBottomPadding = 26.dp
-    val DockScrubberToTransportGap = 32.dp
-    val DockTransportToModesGap = 30.dp
-    val TitleToScrubberGap = 4.dp
+    val DockScrubberToTransportGap = 24.dp
+    val DockTransportToModesGap = 32.dp
+    val TitleToScrubberGap = 12.dp
     val LosslessWidth = 80.dp
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp
     val TransportTouchTarget = 64.dp
-    val TransportPlaySize = 44.dp
+    val TransportPlaySize = 50.dp
     val TransportSkipWidth = 44.dp
     val TransportSkipHeight = 25.dp
     val ModeIconSize = 23.dp

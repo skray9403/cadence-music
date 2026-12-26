@@ -53,8 +53,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import com.slapps.cupertino.icons.CupertinoIcons
 import com.slapps.cupertino.icons.filled.Star
-import com.slapps.cupertino.icons.outlined.Airplayaudio
-import com.slapps.cupertino.icons.outlined.Ellipsis
 import com.slapps.cupertino.CupertinoBottomSheetDefaults
 import com.slapps.cupertino.ExperimentalCupertinoApi
 import com.slapps.cupertino.icons.outlined.ChevronForward
@@ -85,6 +83,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.painter.Painter
@@ -264,7 +263,7 @@ fun AppleNowPlayingOverlay(
         )
     }
     val artScaleState = animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.86f,
+        targetValue = if (isPlaying) 1.0f else 0.90f,
         animationSpec = if (reduceMotion) snap() else AppleModeTransitionMotion.HeroPlayScaleSpring,
         label = "art_play_scale"
     )
@@ -294,7 +293,7 @@ fun AppleNowPlayingOverlay(
         val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
         val innerUpperHeightDp = (viewportHeightDp - statusBarTopDp.dp - navBarBottomDp.dp).coerceAtLeast(240.dp)
         val unifiedAdaptiveArtSize = minOf(
-            (viewportWidthDp - 48.dp).coerceAtLeast(240.dp),
+            (viewportWidthDp - 36.dp).coerceAtLeast(240.dp),
             (viewportHeightDp - 340.dp).coerceAtLeast(240.dp),
         )
         val unifiedTitleBandReserveDp = 88.dp
@@ -473,13 +472,27 @@ fun AppleNowPlayingOverlay(
             Modifier
         }
 
-        // Slice 10: Decoupled full-width tinted backdrop fading smoothly over p = 0.08..0.82
-        // (zero narrow 4-edge pill clipPath shutter slicing controls or 3:4 portrait posters)
+        // Slice 10/11: Decoupled 3-layer expansion in ARTWORK mode; unified rounded-top sliding card
+        // in LYRICS / QUEUE mode matching Apple Music Android (zero ghost fade / zero duplicate thumbnail).
+        val isNonArtworkMode = mode != PlayerMode.ARTWORK
+        val nonArtworkCardShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = AppleSheetMotion.computeContainerBackdropAlpha(expansion.value, reduceMotion)
+                    val p = expansion.value.coerceIn(0f, 1f)
+                    if (isNonArtworkMode) {
+                        translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
+                        alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion)
+                        val shouldRound = !reduceMotion && p < 0.999f
+                        shape = if (shouldRound) nonArtworkCardShape else RectangleShape
+                        clip = shouldRound
+                    } else {
+                        translationY = 0f
+                        shape = RectangleShape
+                        clip = false
+                        alpha = AppleSheetMotion.computeContainerBackdropAlpha(expansion.value, reduceMotion)
+                    }
                 }
                 .then(dragModifier)
         ) {
@@ -514,7 +527,7 @@ fun AppleNowPlayingOverlay(
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
                             val p = expansion.value.coerceIn(0f, 1f)
-                            translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx * 0.14f
+                            translationY = if (reduceMotion || isNonArtworkMode) 0f else (1f - p) * fullHeightPx * 0.14f
                             alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
                             clip = true
@@ -577,7 +590,7 @@ fun AppleNowPlayingOverlay(
                         .graphicsLayer {
                             val p = expansion.value.coerceIn(0f, 1f)
                             compositingStrategy = CompositingStrategy.Offscreen
-                            translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx * 0.14f
+                            translationY = if (reduceMotion || isNonArtworkMode) 0f else (1f - p) * fullHeightPx * 0.14f
                         }
                         .drawWithContent {
                             drawContent()
@@ -603,12 +616,17 @@ fun AppleNowPlayingOverlay(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .graphicsLayer {
-                        alpha = AppleSheetMotion.computeSheetBodyRevealAlpha(expansion.value, reduceMotion)
-                        val p = expansion.value.coerceIn(0f, 1f)
-                        translationY = when {
-                            reduceMotion -> 0f
-                            hasPortraitPoster || fullBleedPoster -> (1f - p) * fullHeightPx * 0.14f
-                            else -> 0f
+                        if (isNonArtworkMode) {
+                            alpha = 1f
+                            translationY = 0f
+                        } else {
+                            alpha = AppleSheetMotion.computeSheetBodyRevealAlpha(expansion.value, reduceMotion)
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            translationY = when {
+                                reduceMotion -> 0f
+                                hasPortraitPoster || fullBleedPoster -> (1f - p) * fullHeightPx * 0.14f
+                                else -> 0f
+                            }
                         }
                     }
             ) {
@@ -617,7 +635,7 @@ fun AppleNowPlayingOverlay(
                 ) {
                     val upperWidthDp = maxWidth
                     val upperHeightDp = maxHeight
-                    val gutterArtSize = (upperWidthDp - 48.dp).coerceAtLeast(240.dp)
+                    val gutterArtSize = (upperWidthDp - 36.dp).coerceAtLeast(240.dp)
                     val adaptiveArtSize = minOf(gutterArtSize, (viewportHeightDp - 340.dp).coerceAtLeast(240.dp))
                     val titleBandReserveDp = 88.dp
                     val heroArtAreaHeightDp = (upperHeightDp - measuredDockHeightDp - titleBandReserveDp)
@@ -705,9 +723,9 @@ fun AppleNowPlayingOverlay(
                                     FadingMarqueeText(
                                         text = track.title,
                                         style = TextStyle(
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            letterSpacing = (-0.4).sp
+                                            fontSize = 20.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = (-0.2).sp
                                         ),
                                         color = ApplePalette.VibrancyPrimary
                                     )
@@ -715,9 +733,9 @@ fun AppleNowPlayingOverlay(
                                     FadingMarqueeText(
                                         text = track.artist,
                                         style = TextStyle(
-                                            fontSize = 20.sp,
+                                            fontSize = 19.sp,
                                             fontWeight = FontWeight.Normal,
-                                            letterSpacing = (-0.2).sp
+                                            letterSpacing = (-0.1).sp
                                         ),
                                         color = ApplePalette.VibrancySecondary,
                                         modifier = Modifier.clickable(
@@ -739,7 +757,7 @@ fun AppleNowPlayingOverlay(
                                     onClick = onToggleFavorite
                                 )
                                 PlayerActionCircle(
-                                    icon = CupertinoIcons.Outlined.Ellipsis,
+                                    icon = AppleVectorIcons.MoreVert,
                                     contentDescription = "More",
                                     tint = ApplePalette.VibrancyPrimary,
                                     onClick = { showMoreSheet = true }
@@ -937,6 +955,8 @@ fun AppleNowPlayingOverlay(
                     track = track,
                     isPlaying = isPlaying,
                     progressFraction = progressFraction,
+                    positionMsProvider = positionMsProvider,
+                    durationMsProvider = durationMsProvider,
                     mode = mode,
                     interactive = isDockInteractive,
                     onTogglePlay = onTogglePlay,
@@ -1100,6 +1120,8 @@ fun PinnedPlayerBottomDock(
     track: AppleTrack,
     isPlaying: Boolean,
     progressFraction: Float,
+    positionMsProvider: (() -> Long)? = null,
+    durationMsProvider: (() -> Long)? = null,
     mode: PlayerMode,
     onTogglePlay: () -> Unit,
     onHoldPlay: () -> Unit = {},
@@ -1119,83 +1141,20 @@ fun PinnedPlayerBottomDock(
             .padding(horizontal = AppleRuler.PlayerGutter)
             .padding(bottom = AppleRuler.DockBottomPadding)
     ) {
-        // 1. Liquid Pill Scrubber (4dp clean resting pill -> 10dp swell + elastic edge stretch + live scrub timestamps)
-        var scrubPreviewFraction by remember { mutableStateOf<Float?>(null) }
-        LaunchedEffect(track.id) { scrubPreviewFraction = null }
-        val isScrubbing = scrubPreviewFraction != null
-        val effectiveFraction = scrubPreviewFraction ?: progressFraction
-        val timestampColor by animateColorAsState(
-            targetValue = if (isScrubbing) ApplePalette.VibrancyPrimary else ApplePalette.VibrancyTertiary,
-            label = "scrubber_timestamp_color",
-        )
-        LiquidPillSlider(
-            value = progressFraction,
-            onValueChange = onSeekFraction,
-            onScrubPreviewChange = { preview ->
-                scrubPreviewFraction = preview
-                if (preview != null) onUserInteraction()
-            },
-            idleHeight = 4.dp,
-            activeHeight = 10.dp,
-            enabled = interactive,
-            reduceMotion = reduceMotion
+        // 1. Isolated Live Scrubber + Timestamps (7dp resting pill -> 11dp swell; isolates playback-tick recompositions)
+        LiveScrubberAndTimestamps(
+            track = track,
+            progressFraction = progressFraction,
+            positionMsProvider = positionMsProvider,
+            durationMsProvider = durationMsProvider,
+            onSeekFraction = onSeekFraction,
+            onOpenSources = onOpenSources,
+            interactive = interactive,
+            reduceMotion = reduceMotion,
+            onUserInteraction = onUserInteraction,
         )
 
-        // Timestamp + centered Lossless/Dolby Atmos pill + remaining time
-        val elapsed = (effectiveFraction * track.durationSec).roundToInt()
-        val remaining = (track.durationSec - elapsed).coerceAtLeast(0)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(y = (-8).dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = formatTimeSeconds(elapsed),
-                color = timestampColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
-            val showLosslessBadge = track.badgeLabel.contains("Lossless", ignoreCase = true)
-            if (showLosslessBadge) {
-                Row(
-                    modifier = Modifier
-                        .height(AppleRuler.LosslessHeight)
-                        .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
-                        .background(ApplePalette.LosslessPillBg)
-                        .then(
-                            if (interactive) Modifier.clickable { onOpenSources() } else Modifier
-                        )
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = CupertinoIcons.Outlined.Waveform,
-                        contentDescription = null,
-                        tint = ApplePalette.VibrancySecondary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "Lossless",
-                        color = ApplePalette.VibrancySecondary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            Text(
-                text = "-${formatTimeSeconds(remaining)}",
-                color = timestampColor,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                style = TextStyle(fontFeatureSettings = "tnum")
-            )
-        }
-
-        Spacer(Modifier.height(AppleRuler.DockTransportToModesGap))
+        Spacer(Modifier.height(AppleRuler.DockScrubberToTransportGap))
 
         // 2. True-Ink Transport Controls (44dp Rewind, 44dp Play/Pause, 44dp Forward)
         Row(
@@ -1242,7 +1201,7 @@ fun PinnedPlayerBottomDock(
             )
         }
 
-        Spacer(Modifier.height(AppleRuler.DockScrubberToTransportGap))
+        Spacer(Modifier.height(AppleRuler.DockTransportToModesGap))
 
         // 3. Bottom 3 Mode Icons (Lyrics bubble, Cast, Queue) on symmetric 3-column centers
         Row(
@@ -1261,8 +1220,8 @@ fun PinnedPlayerBottomDock(
                 }
             )
             PlayerModeToggleButton(
-                icon = CupertinoIcons.Outlined.Airplayaudio,
-                contentDescription = "AirPlay & Cast",
+                icon = AppleVectorIcons.Cast,
+                contentDescription = "Cast",
                 active = false,
                 reduceMotion = reduceMotion,
                 enabled = interactive,
@@ -1286,6 +1245,105 @@ fun PinnedPlayerBottomDock(
  * 44dp invisible hitbox scrubber that swells IMMEDIATELY on pointer-down (awaitFirstDown)
  * and tracks 1:1 horizontally without waiting for drag slop.
  */
+@Composable
+private fun LiveScrubberAndTimestamps(
+    track: AppleTrack,
+    progressFraction: Float,
+    positionMsProvider: (() -> Long)?,
+    durationMsProvider: (() -> Long)?,
+    onSeekFraction: (Float) -> Unit,
+    onOpenSources: () -> Unit,
+    interactive: Boolean,
+    reduceMotion: Boolean,
+    onUserInteraction: () -> Unit,
+) {
+    var scrubPreviewFraction by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(track.id) { scrubPreviewFraction = null }
+
+    val livePosMs = positionMsProvider?.invoke()
+    val liveDurMs = durationMsProvider?.invoke()?.takeIf { it > 0L }
+        ?: (track.durationSec.coerceAtLeast(1) * 1000L)
+    val effectiveDurationSec = (liveDurMs / 1000.0).roundToInt().coerceAtLeast(1)
+    val liveProgressFraction = if (livePosMs != null) {
+        (livePosMs.toFloat() / liveDurMs.toFloat()).coerceIn(0f, 1f)
+    } else {
+        progressFraction.coerceIn(0f, 1f)
+    }
+
+    val isScrubbing = scrubPreviewFraction != null
+    val effectiveFraction = scrubPreviewFraction ?: liveProgressFraction
+    val timestampColor by animateColorAsState(
+        targetValue = if (isScrubbing) ApplePalette.VibrancyPrimary else ApplePalette.VibrancyTertiary,
+        label = "scrubber_timestamp_color",
+    )
+
+    LiquidPillSlider(
+        value = liveProgressFraction,
+        onValueChange = onSeekFraction,
+        onScrubPreviewChange = { preview ->
+            scrubPreviewFraction = preview
+            if (preview != null) onUserInteraction()
+        },
+        idleHeight = AppleRuler.ScrubberHeight,
+        activeHeight = AppleRuler.ScrubberActiveHeight,
+        enabled = interactive,
+        reduceMotion = reduceMotion
+    )
+
+    val elapsed = (effectiveFraction * effectiveDurationSec).roundToInt().coerceIn(0, effectiveDurationSec)
+    val remaining = (effectiveDurationSec - elapsed).coerceAtLeast(0)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .offset(y = (-8).dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = formatTimeSeconds(elapsed),
+            color = timestampColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFeatureSettings = "tnum")
+        )
+        val showLosslessBadge = track.badgeLabel.contains("Lossless", ignoreCase = true)
+        if (showLosslessBadge) {
+            Row(
+                modifier = Modifier
+                    .height(AppleRuler.LosslessHeight)
+                    .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
+                    .background(ApplePalette.LosslessPillBg)
+                    .then(
+                        if (interactive) Modifier.clickable { onOpenSources() } else Modifier
+                    )
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = CupertinoIcons.Outlined.Waveform,
+                    contentDescription = null,
+                    tint = ApplePalette.VibrancySecondary,
+                    modifier = Modifier.size(12.dp)
+                )
+                Text(
+                    text = "Lossless",
+                    color = ApplePalette.VibrancySecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+        Text(
+            text = "-${formatTimeSeconds(remaining)}",
+            color = timestampColor,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            style = TextStyle(fontFeatureSettings = "tnum")
+        )
+    }
+}
+
 @Composable
 fun LiquidPillSlider(
     value: Float,
@@ -1347,12 +1405,12 @@ fun LiquidPillSlider(
                         val change = event.changes.firstOrNull { it.id == down.id }
                         if (change == null || !change.pressed) {
                             committed = true
+                            val commit = latest
+                            latestOnValueChange(commit)
                             dragging = false
                             edgeOvershoot = 0f
-                            val commit = latest
                             dragFraction = null
                             latestOnScrubPreviewChange?.invoke(null)
-                            latestOnValueChange(commit)
                             break
                         }
                         if (change.positionChange() != Offset.Zero) {

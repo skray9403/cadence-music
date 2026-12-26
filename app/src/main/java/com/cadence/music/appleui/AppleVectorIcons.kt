@@ -188,4 +188,91 @@ object AppleVectorIcons {
             }
         }.build()
     }
+
+    val MoreVert: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AppleMoreVert",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            // Top dot (cx=12, cy=6, r=2)
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12f, 4f)
+                curveTo(13.1f, 4f, 14f, 4.9f, 14f, 6f)
+                curveTo(14f, 7.1f, 13.1f, 8f, 12f, 8f)
+                curveTo(10.9f, 8f, 10f, 7.1f, 10f, 6f)
+                curveTo(10f, 4.9f, 10.9f, 4f, 12f, 4f)
+                close()
+            }
+            // Middle dot (cx=12, cy=12, r=2)
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12f, 10f)
+                curveTo(13.1f, 10f, 14f, 10.9f, 14f, 12f)
+                curveTo(14f, 13.1f, 13.1f, 14f, 12f, 14f)
+                curveTo(10.9f, 14f, 10f, 13.1f, 10f, 12f)
+                curveTo(10f, 10.9f, 10.9f, 10f, 12f, 10f)
+                close()
+            }
+            // Bottom dot (cx=12, cy=18, r=2)
+            path(fill = SolidColor(Color.White)) {
+                moveTo(12f, 16f)
+                curveTo(13.1f, 16f, 14f, 16.9f, 14f, 18f)
+                curveTo(14f, 19.1f, 13.1f, 20f, 12f, 20f)
+                curveTo(10.9f, 20f, 10f, 19.1f, 10f, 18f)
+                curveTo(10f, 16.9f, 10.9f, 16f, 12f, 16f)
+                close()
+            }
+        }.build()
+    }
+
+    val Cast: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AppleCast",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).apply {
+            path(fill = SolidColor(Color.White)) {
+                // Outer screen frame (Material Cast 24x24)
+                moveTo(21f, 3f)
+                lineTo(3f, 3f)
+                curveTo(1.9f, 3f, 1f, 3.9f, 1f, 5f)
+                lineTo(1f, 8f)
+                lineTo(3f, 8f)
+                lineTo(3f, 5f)
+                lineTo(21f, 5f)
+                lineTo(21f, 19f)
+                lineTo(14f, 19f)
+                lineTo(14f, 21f)
+                lineTo(21f, 21f)
+                curveTo(22.1f, 21f, 23f, 20.1f, 23f, 19f)
+                lineTo(23f, 5f)
+                curveTo(23f, 3.9f, 22.1f, 3f, 21f, 3f)
+                close()
+                // Inner corner dot
+                moveTo(1f, 18f)
+                lineTo(1f, 21f)
+                lineTo(4f, 21f)
+                curveTo(4f, 19.34f, 2.66f, 18f, 1f, 18f)
+                close()
+                // Middle wave
+                moveTo(1f, 14f)
+                lineTo(1f, 16f)
+                curveTo(3.76f, 16f, 6f, 18.24f, 6f, 21f)
+                lineTo(8f, 21f)
+                curveTo(8f, 17.13f, 4.87f, 14f, 1f, 14f)
+                close()
+                // Outer wave
+                moveTo(1f, 10f)
+                lineTo(1f, 12f)
+                curveTo(5.97f, 12f, 10f, 16.03f, 10f, 21f)
+                lineTo(12f, 21f)
+                curveTo(12f, 14.92f, 7.07f, 10f, 1f, 10f)
+                close()
+            }
+        }.build()
+    }
 }

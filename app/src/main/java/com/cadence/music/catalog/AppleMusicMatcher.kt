@@ -191,6 +191,8 @@ object AppleMusicMatcher {
         var bestScore = 0
         val cl = canonTitle.lowercase()
         val pl = primaryArtist.lowercase()
+        val rawTitleLower = track.title.lowercase()
+        val trackAlbumLower = track.album.trim().lowercase()
         val editionPenalties = listOf(
             "super deluxe", "deluxe", "expanded", "anniversary", "special edition",
             "bonus", "tour edition", "2019 mix", "2018 mix", "2020 mix", "2021 mix",
@@ -211,8 +213,13 @@ object AppleMusicMatcher {
                 if (al == pl) score += 45 else if (al.contains(pl) || pl.contains(al)) score += 28
             }
             val albLower = albName.lowercase()
+            if (trackAlbumLower.isNotBlank()) {
+                if (albLower == trackAlbumLower) score += 24
+                else if (albLower.contains(trackAlbumLower) || trackAlbumLower.contains(albLower)) score += 14
+            }
             for (tag in editionPenalties) {
-                if (albLower.contains(tag) || tl.contains(tag)) {
+                val requestedTag = rawTitleLower.contains(tag) || trackAlbumLower.contains(tag)
+                if (!requestedTag && (albLower.contains(tag) || tl.contains(tag))) {
                     score -= 16
                     break
                 }
