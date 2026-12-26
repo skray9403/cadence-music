@@ -547,7 +547,7 @@ fun AppleMorphingBottomChrome(
                         val s = miniScaleState.value
                         scaleX = s
                         scaleY = s
-                        alpha = AppleSheetMotion.computeMiniPlayerDissolveAlpha(latestExpansionProvider())
+                        alpha = AppleSheetMotion.computeMiniPlayerHandoffAlpha(latestExpansionProvider())
                     }
                     .shadow(
                         16.dp,

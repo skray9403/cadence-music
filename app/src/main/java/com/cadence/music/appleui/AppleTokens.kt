@@ -185,7 +185,9 @@ data class AppleTrack(
     val lyrics: List<AppleLyricLine>,
     val artUrl: String? = null,
     val motionPosterUrl: String? = null,
+    val motionPreviewUrl: String? = null,
     val motionBgColorHex: String? = null,
+    val motionIsTall: Boolean = true,
     val backendTrackId: Long? = null,
 )
 

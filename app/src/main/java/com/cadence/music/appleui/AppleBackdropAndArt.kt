@@ -46,6 +46,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.media3.common.PlaybackException
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -213,19 +217,22 @@ fun EditorialArtwork(
         )
         .clip(shape)
         .border(0.5.dp, ApplePalette.SpecularBorder, shape)
-    val fallbackPainter = painterResource(id = track.artRes)
     if (!track.artUrl.isNullOrBlank()) {
+        val context = LocalContext.current
+        val request = remember(context, track.artUrl) {
+            ImageRequest.Builder(context)
+                .data(track.artUrl)
+                .build()
+        }
         AsyncImage(
-            model = track.artUrl,
+            model = request,
             contentDescription = "${track.title} cover art",
-            placeholder = fallbackPainter,
-            error = fallbackPainter,
             contentScale = ContentScale.Crop,
-            modifier = artMod
+            modifier = artMod.background(ApplePalette.DarkSurface)
         )
     } else {
         Image(
-            painter = fallbackPainter,
+            painter = painterResource(id = track.artRes),
             contentDescription = "${track.title} cover art",
             contentScale = ContentScale.Crop,
             modifier = artMod
@@ -286,9 +293,9 @@ fun PortraitFullBleedPoster(
                 drawRect(
                     brush = Brush.verticalGradient(
                         0.0f to Color.Black,
-                        0.42f to Color.Black,
-                        0.56f to Color.Black.copy(alpha = 1f - clampedFeather * 0.52f),
-                        0.68f to Color.Black.copy(alpha = 1f - clampedFeather),
+                        0.66f to Color.Black,
+                        0.82f to Color.Black.copy(alpha = 1f - clampedFeather * 0.55f),
+                        0.96f to Color.Black.copy(alpha = 1f - clampedFeather),
                         1.0f to Color.Black.copy(alpha = 1f - clampedFeather),
                     ),
                     blendMode = BlendMode.DstIn
@@ -307,10 +314,17 @@ fun PortraitFullBleedPoster(
                     if (AppleBackdropUtils.shouldShowFallbackPlaceholder(videoFadeComplete)) {
                         val placeholderUrl = fallbackArtUrl?.takeIf { it.isNotBlank() }
                         if (placeholderUrl != null) {
+                            val context = LocalContext.current
+                            val placeholderReq = remember(context, placeholderUrl) {
+                                ImageRequest.Builder(context)
+                                    .data(placeholderUrl)
+                                    .build()
+                            }
                             AsyncImage(
-                                model = placeholderUrl,
+                                model = placeholderReq,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                alignment = Alignment.TopCenter,
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else if (posterRes != null) {
@@ -325,7 +339,12 @@ fun PortraitFullBleedPoster(
                     AppleMotionPosterVideo(
                         playerKey = playerKey,
                         url = targetKey,
-                        isPlaying = isPlaying,
+                        isPlaying = isPlaying && backgroundMotionEnabled,
+                        resizeMode = if (clampedFeather > 0.2f) {
+                            AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
+                        } else {
+                            AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        },
                         onFadeInFinished = { videoFadeComplete = true },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -364,27 +383,90 @@ fun PortraitFullBleedPoster(
 
 @androidx.annotation.OptIn(UnstableApi::class)
 @Composable
+fun SquareMotionArtwork(
+    track: AppleTrack,
+    isPlaying: Boolean,
+    backgroundMotionEnabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val motionUrl = track.motionPosterUrl?.trim()?.takeIf { it.isNotEmpty() }
+    if (motionUrl == null || !backgroundMotionEnabled) {
+        EditorialArtwork(track = track, cornerRadius = 0.dp, elevation = 0.dp, modifier = modifier)
+        return
+    }
+    val playerKey = AppleBackdropUtils.posterPlayerKey(track.id, motionUrl)
+    var videoFadeComplete by remember(playerKey) { mutableStateOf(false) }
+    val previewUrl = track.motionPreviewUrl?.takeIf { it.isNotBlank() } ?: track.artUrl?.takeIf { it.isNotBlank() }
+
+    Box(modifier = modifier.background(ApplePalette.DarkSurface)) {
+        if (AppleBackdropUtils.shouldShowFallbackPlaceholder(videoFadeComplete) && previewUrl != null) {
+            val context = LocalContext.current
+            val previewReq = remember(context, previewUrl) {
+                ImageRequest.Builder(context)
+                    .data(previewUrl)
+                    .build()
+            }
+            AsyncImage(
+                model = previewReq,
+                contentDescription = "${track.title} cover art",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        AppleMotionPosterVideo(
+            playerKey = playerKey,
+            url = motionUrl,
+            isPlaying = isPlaying,
+            resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+            maxVideoDim = 1080,
+            onFadeInFinished = { videoFadeComplete = true },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@androidx.annotation.OptIn(UnstableApi::class)
+@Composable
 private fun AppleMotionPosterVideo(
     playerKey: String,
     url: String,
     isPlaying: Boolean,
+    resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH,
+    maxVideoDim: Int = 1920,
     onFadeInFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isLifecycleStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> isLifecycleStarted = true
+                Lifecycle.Event.ON_STOP -> isLifecycleStarted = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     var videoReady by remember(playerKey) { mutableStateOf(false) }
+    var videoFailed by remember(playerKey) { mutableStateOf(false) }
     val videoAlphaState = animateFloatAsState(
-        targetValue = if (videoReady) 1f else 0f,
+        targetValue = if (videoReady && !videoFailed) 1f else 0f,
         animationSpec = tween(durationMillis = 220),
         finishedListener = { finalAlpha ->
-            if (finalAlpha >= 0.99f) onFadeInFinished()
+            if (finalAlpha >= 0.99f && !videoFailed) onFadeInFinished()
         },
         label = "apple_motion_poster_alpha"
     )
 
     val exoPlayer = remember(playerKey) {
         val trackSelector = DefaultTrackSelector(context).apply {
-            setParameters(buildUponParameters().setMaxVideoSize(1920, 1080))
+            setParameters(buildUponParameters().setMaxVideoSize(maxVideoDim, maxVideoDim))
         }
         ExoPlayer.Builder(context)
             .setTrackSelector(trackSelector)
@@ -392,19 +474,24 @@ private fun AppleMotionPosterVideo(
             .apply {
                 volume = 0f
                 repeatMode = Player.REPEAT_MODE_ONE
-                playWhenReady = isPlaying
+                playWhenReady = isPlaying && isLifecycleStarted
                 setMediaItem(MediaItem.fromUri(url))
                 addListener(object : Player.Listener {
                     override fun onRenderedFirstFrame() {
                         videoReady = true
+                    }
+
+                    override fun onPlayerError(error: PlaybackException) {
+                        videoFailed = true
+                        playWhenReady = false
                     }
                 })
                 prepare()
             }
     }
 
-    LaunchedEffect(exoPlayer, isPlaying) {
-        exoPlayer.playWhenReady = isPlaying
+    LaunchedEffect(exoPlayer, isPlaying, isLifecycleStarted, videoFailed) {
+        exoPlayer.playWhenReady = isPlaying && isLifecycleStarted && !videoFailed
     }
 
     DisposableEffect(exoPlayer) {
@@ -421,7 +508,7 @@ private fun AppleMotionPosterVideo(
         factory = { ctx ->
             (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
                 useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                this.resizeMode = resizeMode
                 setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 setKeepContentOnPlayerReset(false)
                 visibility = android.view.View.VISIBLE
@@ -430,6 +517,9 @@ private fun AppleMotionPosterVideo(
             }
         },
         update = { view ->
+            if (view.resizeMode != resizeMode) {
+                view.resizeMode = resizeMode
+            }
             if (view.player !== exoPlayer) {
                 view.player = null
                 view.player = exoPlayer

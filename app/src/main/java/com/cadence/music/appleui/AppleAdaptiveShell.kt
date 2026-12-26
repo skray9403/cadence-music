@@ -172,7 +172,7 @@ fun AppleMusicFluidRoot(
     }
     var backgroundMotionEnabled by remember { mutableStateOf(initialBgMotion) }
     var fullBleedPosterOverride by remember { mutableStateOf<Boolean?>(null) }
-    val fullBleedActive = fullBleedPosterOverride ?: (currentTrack.posterRes != null || !currentTrack.motionPosterUrl.isNullOrBlank())
+    val fullBleedActive = fullBleedPosterOverride ?: (currentTrack.posterRes != null || (!currentTrack.motionPosterUrl.isNullOrBlank() && currentTrack.motionIsTall))
 
     // Anchored shared-geometry bounds reported by AppleMorphingBottomChrome (always unscaled root coords)
     var miniPillRect by remember { mutableStateOf(Rect.Zero) }

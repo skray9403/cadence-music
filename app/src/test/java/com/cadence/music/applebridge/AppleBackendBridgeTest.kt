@@ -132,6 +132,9 @@ class AppleBackendBridgeTest {
     fun motionPosterBackdropUtilsPreventDoublePlaceholderAndParseBgColor() {
         assertTrue(AppleBackdropUtils.shouldShowFallbackPlaceholder(videoReady = false))
         assertFalse(AppleBackdropUtils.shouldShowFallbackPlaceholder(videoReady = true))
+        assertFalse(com.cadence.music.catalog.AppleMusicMatcher.cachedMotionIsTall(null))
+        assertFalse(com.cadence.music.catalog.AppleMusicMatcher.cachedMotionIsTall("https://cdn.apple.com/motion_square_1x1.m3u8"))
+        assertTrue(com.cadence.music.catalog.AppleMusicMatcher.cachedMotionIsTall("https://cdn.apple.com/motion_tall_3x4.m3u8"))
         assertEquals(0xFF8F918E.toInt(), AppleBackdropUtils.parseHexColorOrNull("8F918E"))
         assertEquals(0xFF8F918E.toInt(), AppleBackdropUtils.parseHexColorOrNull("#8F918E"))
         assertNull(AppleBackdropUtils.parseHexColorOrNull("bad"))

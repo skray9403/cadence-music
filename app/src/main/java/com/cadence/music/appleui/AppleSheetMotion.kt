@@ -125,6 +125,48 @@ object AppleSheetMotion {
     }
 
     /**
+     * Keeps the MiniPlayer pill opaque through p = 0.08f (while the sheet backdrop reaches full
+     * opacity by p = 0.14f) then dissolves cleanly over p = 0.08f..0.20f so underlying list rows
+     * never bleed through a semi-transparent pill during dismiss.
+     */
+    fun computeMiniPlayerHandoffAlpha(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        if (p <= 0.08f) return 1f
+        return (1f - (p - 0.08f) / 0.12f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Reveals Now Playing controls earlier during sheet rise (p = 0.08f..0.44f) so expanding
+     * from the MiniPlayer never exposes a blank dark slab.
+     */
+    fun computeSheetBodyRevealAlpha(progress: Float, reduceMotion: Boolean): Float {
+        if (reduceMotion) return 1f
+        val p = progress.coerceIn(0f, 1f)
+        return ((p - 0.08f) / 0.36f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Translates sheet content (3:4 portrait poster and header) in lockstep with the moving
+     * rounded-card clipRect.top so dragging down slides the poster cleanly as one solid iOS
+     * sheet instead of slicing off the top or clipping the poster out of view.
+     */
+    fun computeSheetContentTranslationY(
+        progress: Float,
+        miniRect: Rect,
+        fullHeightPx: Float,
+        reduceMotion: Boolean,
+    ): Float {
+        if (reduceMotion) return 0f
+        val p = progress.coerceIn(0f, 1f)
+        val hasAnchor = miniRect != Rect.Zero && miniRect.width > 10f && miniRect.height > 10f
+        return if (hasAnchor) {
+            miniRect.top * (1f - p)
+        } else {
+            (1f - p) * fullHeightPx.coerceAtLeast(0f)
+        }
+    }
+
+    /**
      * Rapidly fades in the full-screen container backdrop surface out of the MiniPlayer pill
      * over p = 0.00f..0.14f while the rounded-rect clip expands from 56dp pill to full screen.
      */

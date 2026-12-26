@@ -267,6 +267,38 @@ class AppleModeTransitionMotionTest {
 
     @Test
     fun fullBleedArtworkHeightNeverShrinksBelowCompactSize() {
+        val portraitTall = AppleModeTransitionMotion.computePortraitPosterFrame(
+            progress = 0f,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = 24f,
+            compactY = 38f,
+        )
+        assertEquals(411f, portraitTall.widthDp, 0.01f)
+        assertEquals(411f * (4f / 3f), portraitTall.heightDp, 0.01f)
+        assertEquals(1f, portraitTall.featherAlpha, 0.001f)
+
+        val portraitShort = AppleModeTransitionMotion.computePortraitPosterFrame(
+            progress = 0f,
+            fullWidthDp = 411f,
+            fullHeightDp = 600f,
+            compactX = 24f,
+            compactY = 38f,
+        )
+        assertEquals(600f * 0.72f, portraitShort.heightDp, 0.01f)
+
+        val portraitCompact = AppleModeTransitionMotion.computePortraitPosterFrame(
+            progress = 1f,
+            fullWidthDp = 411f,
+            fullHeightDp = 915f,
+            compactX = 24f,
+            compactY = 38f,
+        )
+        assertEquals(60f, portraitCompact.widthDp, 0.01f)
+        assertEquals(60f, portraitCompact.heightDp, 0.01f)
+        assertEquals(8f, portraitCompact.cornerRadiusDp, 0.01f)
+        assertEquals(0f, portraitCompact.featherAlpha, 0.001f)
+
         val tiny = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
             progress = 0f,
             fullWidthDp = 320f,

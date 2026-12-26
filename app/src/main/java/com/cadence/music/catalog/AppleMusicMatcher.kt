@@ -42,6 +42,7 @@ object AppleMusicMatcher {
     private val motionCache = LruCache<String, String>(128)
     private val motionPreviewCache = ConcurrentHashMap<String, String>()
     private val motionBgColorCache = ConcurrentHashMap<String, String>()
+    private val motionIsTallCache = ConcurrentHashMap<String, Boolean>()
     private const val NO_MOTION = "__NONE__"
 
     fun cachedMotionPreviewUrl(motionPosterUrl: String?): String? =
@@ -50,12 +51,24 @@ object AppleMusicMatcher {
     fun cachedMotionBgColorHex(motionPosterUrl: String?): String? =
         motionPosterUrl?.takeIf { it.isNotBlank() }?.let { motionBgColorCache[it] }
 
-    private fun cacheMotionPreviewMetadata(node: JSONObject?, videoUrl: String) {
+    fun cachedMotionIsTall(motionPosterUrl: String?): Boolean {
+        val url = motionPosterUrl?.takeIf { it.isNotBlank() } ?: return false
+        motionIsTallCache[url]?.let { return it }
+        val lower = url.lowercase()
+        return when {
+            lower.contains("square") || lower.contains("1x1") -> false
+            lower.contains("tall") || lower.contains("3x4") -> true
+            else -> true
+        }
+    }
+
+    private fun cacheMotionPreviewMetadata(node: JSONObject?, videoUrl: String, isTall: Boolean = true) {
         val pf = node?.optJSONObject("previewFrame") ?: return
+        val hStr = if (isTall) "1440" else "1080"
         pf.optString("url")
             .takeIf { it.startsWith("http") }
             ?.replace("{w}", "1080")
-            ?.replace("{h}", "1440")
+            ?.replace("{h}", hStr)
             ?.replace("{f}", "jpg")
             ?.let { motionPreviewCache[videoUrl] = it }
         pf.optString("bgColor")
@@ -608,7 +621,11 @@ object AppleMusicMatcher {
                         .firstNotNullOfOrNull { k ->
                             val node = ev?.optJSONObject(k)
                             val v = node?.optString("video")?.takeIf { it.startsWith("http") }
-                            if (v != null) cacheMotionPreviewMetadata(node, v)
+                            if (v != null) {
+                                val isTall = (k == "motionDetailTall" || k == "motionTallVideo3x4")
+                                motionIsTallCache[v] = isTall
+                                cacheMotionPreviewMetadata(node, v, isTall)
+                            }
                             v
                         }
                 }.getOrNull()
@@ -620,8 +637,10 @@ object AppleMusicMatcher {
         }
         val html = httpGet(cleanUrl, acceptHtml = true) ?: return null
 
-        val found = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
-            ?: editorialSquareRegex.find(html)?.groupValues?.getOrNull(1)
+        val tallMatch = editorialTallRegex.find(html)?.groupValues?.getOrNull(1)
+        val squareMatch = if (tallMatch == null) editorialSquareRegex.find(html)?.groupValues?.getOrNull(1) else null
+        val found = tallMatch
+            ?: squareMatch
             ?: tallM3u8Regex.findAll(html)
                 .map { it.value }
                 .firstOrNull { it.contains("3x4", ignoreCase = true) || it.contains("tall", ignoreCase = true) }
@@ -629,15 +648,28 @@ object AppleMusicMatcher {
 
         val unescaped = found?.replace("\\/", "/")?.replace("\\u002F", "/")
         if (!unescaped.isNullOrBlank()) {
-            val blockMatch = Regex("""motion(?:DetailTall|TallVideo3x4)"\s*:\s*\{([\s\S]{0,1400}?)"video""").find(html)?.groupValues?.getOrNull(1)
+            val isTall = when {
+                tallMatch != null -> true
+                squareMatch != null -> false
+                unescaped.contains("square", ignoreCase = true) || unescaped.contains("1x1", ignoreCase = true) -> false
+                else -> true
+            }
+            motionIsTallCache[unescaped] = isTall
+            val blockRegex = if (isTall) {
+                Regex("""motion(?:DetailTall|TallVideo3x4)"\s*:\s*\{([\s\S]{0,1400}?)"video""")
+            } else {
+                Regex("""motion(?:DetailSquare|SquareVideo1x1)"\s*:\s*\{([\s\S]{0,1400}?)"video""")
+            }
+            val blockMatch = blockRegex.find(html)?.groupValues?.getOrNull(1)
             if (!blockMatch.isNullOrBlank()) {
+                val hStr = if (isTall) "1440" else "1080"
                 Regex("""bgColor"\s*:\s*"([0-9a-fA-F]{6})""").find(blockMatch)?.groupValues?.getOrNull(1)
                     ?.let { motionBgColorCache[unescaped] = it }
                 Regex("""url"\s*:\s*"(https://[^"]+?\{w\}x\{h\}[^"]+)""").find(blockMatch)?.groupValues?.getOrNull(1)
                     ?.replace("\\/", "/")
                     ?.replace("\\u002F", "/")
                     ?.replace("{w}", "1080")
-                    ?.replace("{h}", "1440")
+                    ?.replace("{h}", hStr)
                     ?.replace("{f}", "jpg")
                     ?.let { motionPreviewCache[unescaped] = it }
             }
@@ -751,7 +783,11 @@ object AppleMusicMatcher {
                 .firstNotNullOfOrNull { k ->
                     val node = ev?.optJSONObject(k)
                     val v = node?.optString("video")?.takeIf { it.startsWith("http") }
-                    if (v != null) cacheMotionPreviewMetadata(node, v)
+                    if (v != null) {
+                        val isTall = (k == "motionDetailTall" || k == "motionTallVideo3x4")
+                        motionIsTallCache[v] = isTall
+                        cacheMotionPreviewMetadata(node, v, isTall)
+                    }
                     v
                 }
         }.getOrNull()

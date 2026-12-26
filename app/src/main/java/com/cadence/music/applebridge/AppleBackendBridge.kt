@@ -140,7 +140,9 @@ object AppleBackendMapper {
             lyrics = parsedLyrics,
             artUrl = track.artUri,
             motionPosterUrl = track.motionPosterUrl,
+            motionPreviewUrl = AppleMusicMatcher.cachedMotionPreviewUrl(track.motionPosterUrl),
             motionBgColorHex = AppleMusicMatcher.cachedMotionBgColorHex(track.motionPosterUrl),
+            motionIsTall = AppleMusicMatcher.cachedMotionIsTall(track.motionPosterUrl),
             backendTrackId = track.id,
         )
     }

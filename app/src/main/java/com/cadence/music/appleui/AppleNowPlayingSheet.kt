@@ -247,7 +247,9 @@ fun AppleNowPlayingOverlay(
         }
     }
 
-    val hasPortraitPoster = (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) && fullBleedPosterEnabled
+    val hasTallMotionPoster = !track.motionPosterUrl.isNullOrBlank() && track.motionIsTall
+    val hasSquareMotionArt = !track.motionPosterUrl.isNullOrBlank() && !track.motionIsTall
+    val hasPortraitPoster = (track.posterRes != null || hasTallMotionPoster) && fullBleedPosterEnabled
     val targetModeHeaderProgress = AppleModeTransitionMotion.resolveTargetProgress(mode)
     val animatedHeaderMorphState = animateFloatAsState(
         targetValue = targetModeHeaderProgress,
@@ -503,7 +505,7 @@ fun AppleNowPlayingOverlay(
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = 24f
                 val compactY = statusBarTopDp + 14f
-                val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
+                val fbFrame = AppleModeTransitionMotion.computePortraitPosterFrame(
                     progress = modeHeaderProgressProvider(),
                     fullWidthDp = fullWidthDp,
                     fullHeightDp = fullHeightDp,
@@ -520,8 +522,14 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
+                            translationY = AppleSheetMotion.computeSheetContentTranslationY(
+                                progress = expansion.value,
+                                miniRect = anchorRect,
+                                fullHeightPx = fullHeightPx,
+                                reduceMotion = reduceMotion,
+                            )
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
-                            clip = fbFrame.cornerRadiusDp > 0.5f
+                            clip = true
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -535,7 +543,7 @@ fun AppleNowPlayingOverlay(
                         trackId = track.id,
                         posterRes = track.posterRes,
                         posterUrl = track.motionPosterUrl,
-                        fallbackArtUrl = track.artUrl,
+                        fallbackArtUrl = track.motionPreviewUrl ?: track.artUrl,
                         motionBgColorHex = track.motionBgColorHex,
                         isPlaying = isPlaying,
                         backgroundMotionEnabled = backgroundMotionEnabled && isPlaying && mode == PlayerMode.ARTWORK,
@@ -578,7 +586,15 @@ fun AppleNowPlayingOverlay(
                             )
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
-                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
+                            translationY = AppleSheetMotion.computeSheetContentTranslationY(
+                                progress = expansion.value,
+                                miniRect = anchorRect,
+                                fullHeightPx = fullHeightPx,
+                                reduceMotion = reduceMotion,
+                            )
+                        }
                         .drawWithContent {
                             drawContent()
                             if (feather > 0.01f) {
@@ -603,7 +619,15 @@ fun AppleNowPlayingOverlay(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .graphicsLayer {
-                        alpha = AppleSheetMotion.computeExpandedControlsAlpha(expansion.value, reduceMotion)
+                        alpha = AppleSheetMotion.computeSheetBodyRevealAlpha(expansion.value, reduceMotion)
+                        val sheetShiftY = AppleSheetMotion.computeSheetContentTranslationY(
+                            progress = expansion.value,
+                            miniRect = anchorRect,
+                            fullHeightPx = fullHeightPx,
+                            reduceMotion = reduceMotion,
+                        )
+                        val lockstepFactor = if (hasPortraitPoster || fullBleedPoster || mode != PlayerMode.ARTWORK) 1f else 0.28f
+                        translationY = sheetShiftY * lockstepFactor
                     }
             ) {
                 BoxWithConstraints(
@@ -880,49 +904,59 @@ fun AppleNowPlayingOverlay(
                         )
                     }
 
-                    // ONE single shared EditorialArtwork — fixed layout size + GPU-only morph (zero relayouts)
+                    // ONE single shared hero artwork — fixed layout size + GPU-only morph (zero relayouts)
                     if (!hasPortraitPoster && !fullBleedPoster) {
-                        EditorialArtwork(
-                            track = track,
-                            cornerRadius = 0.dp, // Live scale-compensated rounding handled inside graphicsLayer
-                            elevation = 0.dp,
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .size(adaptiveArtSize)
-                                .graphicsLayer {
-                                    val p = modeHeaderProgressProvider()
-                                    val morphScale = 1f + (compactScale - 1f) * p
-                                    val playScale = 1f + (artScaleState.value - 1f) * (1f - p)
-                                    val finalScale = (morphScale * playScale).coerceAtLeast(0.05f)
-                                    val baseX = heroXPx + (compactXPx - heroXPx) * p
-                                    val baseY = heroYPx + (compactYPx - heroYPx) * p
-                                    // Center pause-shrink only in hero mode; compact slot stays flush at (24dp, 14dp)
-                                    val pauseInsetPx = (heroSizePx * (1f - playScale) * 0.5f) * (1f - p)
-                                    val targetCornerDp = AppleModeTransitionMotion.interpolateArtworkCornerRadiusDp(p)
-                                    val targetElevationDp = 24f + (8f - 24f) * p
+                        val heroArtMod = Modifier
+                            .align(Alignment.TopStart)
+                            .size(adaptiveArtSize)
+                            .graphicsLayer {
+                                val p = modeHeaderProgressProvider()
+                                val morphScale = 1f + (compactScale - 1f) * p
+                                val playScale = 1f + (artScaleState.value - 1f) * (1f - p)
+                                val finalScale = (morphScale * playScale).coerceAtLeast(0.05f)
+                                val baseX = heroXPx + (compactXPx - heroXPx) * p
+                                val baseY = heroYPx + (compactYPx - heroYPx) * p
+                                // Center pause-shrink only in hero mode; compact slot stays flush at (24dp, 14dp)
+                                val pauseInsetPx = (heroSizePx * (1f - playScale) * 0.5f) * (1f - p)
+                                val targetCornerDp = AppleModeTransitionMotion.interpolateArtworkCornerRadiusDp(p)
+                                val targetElevationDp = 24f + (8f - 24f) * p
 
-                                    transformOrigin = TransformOrigin(0f, 0f)
-                                    scaleX = finalScale
-                                    scaleY = finalScale
-                                    translationX = baseX + pauseInsetPx
-                                    val heroArcPx = AppleModeTransitionMotion.computeHeroArcOffsetDp(
-                                        progress = p,
-                                        reduceMotion = reduceMotion,
-                                    ).dp.toPx()
-                                    translationY = (baseY + pauseInsetPx + heroArcPx).coerceAtLeast(0f)
-                                    alpha = if (isFlyingArtActive) 0f else 1f
-                                    shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
-                                    clip = true
-                                    shadowElevation = (targetElevationDp / finalScale).dp.toPx()
-                                }
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                    enabled = mode != PlayerMode.ARTWORK,
-                                ) {
-                                    onModeChange(PlayerMode.ARTWORK)
-                                }
-                        )
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = finalScale
+                                scaleY = finalScale
+                                translationX = baseX + pauseInsetPx
+                                val heroArcPx = AppleModeTransitionMotion.computeHeroArcOffsetDp(
+                                    progress = p,
+                                    reduceMotion = reduceMotion,
+                                ).dp.toPx()
+                                translationY = (baseY + pauseInsetPx + heroArcPx).coerceAtLeast(0f)
+                                alpha = if (isFlyingArtActive) 0f else 1f
+                                shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
+                                clip = true
+                                shadowElevation = if (isFlyingArtActive) 0f else (targetElevationDp / finalScale).dp.toPx()
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                enabled = mode != PlayerMode.ARTWORK,
+                            ) {
+                                onModeChange(PlayerMode.ARTWORK)
+                            }
+                        if (hasSquareMotionArt) {
+                            SquareMotionArtwork(
+                                track = track,
+                                isPlaying = isPlaying && !isFlyingArtActive,
+                                backgroundMotionEnabled = backgroundMotionEnabled && mode == PlayerMode.ARTWORK,
+                                modifier = heroArtMod,
+                            )
+                        } else {
+                            EditorialArtwork(
+                                track = track,
+                                cornerRadius = 0.dp, // Live scale-compensated rounding handled inside graphicsLayer
+                                elevation = 0.dp,
+                                modifier = heroArtMod,
+                            )
+                        }
                     }
                 }
 
@@ -1026,7 +1060,7 @@ fun AppleNowPlayingOverlay(
                             checked = backgroundMotionEnabled,
                             onCheckedChange = onToggleBackgroundMotion,
                         )
-                        if (track.posterRes != null || !track.motionPosterUrl.isNullOrBlank()) {
+                        if (track.posterRes != null || hasTallMotionPoster) {
                             SectionToggleItem(
                                 title = "3:4 Portrait Artwork",
                                 subtitle = "Use dedicated 3:4 portrait poster for this track",

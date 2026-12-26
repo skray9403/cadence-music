@@ -157,6 +157,33 @@ object AppleModeTransitionMotion {
         )
     }
 
+    /**
+     * Natural 3:4 full-bleed portrait poster geometry capped at 72% viewport height so
+     * RESIZE_MODE_FIXED_WIDTH fills edge-to-edge without cropping top typography or leaving
+     * an oversized empty gap above the title row.
+     */
+    fun computePortraitPosterFrame(
+        progress: Float,
+        fullWidthDp: Float,
+        fullHeightDp: Float,
+        compactX: Float,
+        compactY: Float,
+    ): FullBleedArtworkFrame {
+        val p = progress.coerceIn(0f, 1f)
+        val naturalThreeByFour = fullWidthDp.coerceAtLeast(COMPACT_ARTWORK_SIZE_DP) * (4f / 3f)
+        val startHeight = naturalThreeByFour
+            .coerceAtMost(fullHeightDp * 0.72f)
+            .coerceAtLeast(COMPACT_ARTWORK_SIZE_DP)
+        return FullBleedArtworkFrame(
+            widthDp = lerpFloat(fullWidthDp, COMPACT_ARTWORK_SIZE_DP, p),
+            heightDp = lerpFloat(startHeight, COMPACT_ARTWORK_SIZE_DP, p),
+            cornerRadiusDp = lerpFloat(0f, COMPACT_CORNER_RADIUS_DP, p),
+            offsetXDp = lerpFloat(0f, compactX, p),
+            offsetYDp = lerpFloat(0f, compactY, p),
+            featherAlpha = (1f - p).coerceIn(0f, 1f),
+        )
+    }
+
     fun computeFullBleedFeatherStopAlpha(fractionY: Float): Float {
         val y = fractionY.coerceIn(0f, 1f)
         if (y <= FULL_BLEED_FEATHER_START) return 1f

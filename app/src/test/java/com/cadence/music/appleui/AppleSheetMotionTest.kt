@@ -217,6 +217,26 @@ class AppleSheetMotionTest {
     }
 
     @Test
+    fun slice8HandoffCurvesAndContentTranslationLockstepWithCard() {
+        assertEquals(1f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0f), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.08f), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.14f), 0.01f)
+        assertEquals(0f, AppleSheetMotion.computeMiniPlayerHandoffAlpha(0.20f), 0.001f)
+
+        assertEquals(0f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.08f, reduceMotion = false), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.26f, reduceMotion = false), 0.01f)
+        assertEquals(1f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.44f, reduceMotion = false), 0.001f)
+        assertEquals(1f, AppleSheetMotion.computeSheetBodyRevealAlpha(0.0f, reduceMotion = true), 0.001f)
+
+        val mini = Rect(40f, 1800f, 1040f, 1950f)
+        assertEquals(1800f, AppleSheetMotion.computeSheetContentTranslationY(0f, mini, 2400f, false), 0.01f)
+        assertEquals(900f, AppleSheetMotion.computeSheetContentTranslationY(0.5f, mini, 2400f, false), 0.01f)
+        assertEquals(0f, AppleSheetMotion.computeSheetContentTranslationY(1f, mini, 2400f, false), 0.01f)
+        assertEquals(1200f, AppleSheetMotion.computeSheetContentTranslationY(0.5f, Rect.Zero, 2400f, false), 0.01f)
+        assertEquals(0f, AppleSheetMotion.computeSheetContentTranslationY(0.5f, mini, 2400f, true), 0.01f)
+    }
+
+    @Test
     fun storkDismissTargetCommitsAt240DpAndCancelsOnUpwardFlick() {
         // Dragged down 250dp on 915dp@2.625x viewport with zero velocity -> dismiss (0f)
         val slowDismiss = AppleSheetMotion.resolveStorkDismissTarget(
