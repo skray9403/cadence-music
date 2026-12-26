@@ -35,7 +35,6 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.slapps.cupertino.icons.outlined.Shuffle
-import com.slapps.cupertino.icons.outlined.Waveform
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -73,6 +72,9 @@ fun AppleAlbumDetailScreen(
     track: AppleTrack,
     allTracks: List<AppleTrack>,
     currentTrack: AppleTrack,
+    isPlaying: Boolean = true,
+    animateEqualizer: Boolean = true,
+    reduceMotion: Boolean = false,
     onBack: () -> Unit,
     onSelectTrack: (AppleTrack, Boolean) -> Unit,
     onOpenArtist: (String) -> Unit,
@@ -200,12 +202,14 @@ fun AppleAlbumDetailScreen(
                             label = "Play",
                             icon = CupertinoIcons.Filled.Play,
                             onClick = { onSelectTrack(track, true) },
+                            reduceMotion = reduceMotion,
                             modifier = Modifier.weight(1f)
                         )
                         DetailActionPill(
                             label = "Shuffle",
                             icon = CupertinoIcons.Outlined.Shuffle,
                             onClick = { onSelectTrack(albumTracks.random(), true) },
+                            reduceMotion = reduceMotion,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -240,11 +244,11 @@ fun AppleAlbumDetailScreen(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             if (isActive) {
-                                Icon(
-                                    imageVector = CupertinoIcons.Outlined.Waveform,
-                                    contentDescription = "Playing",
-                                    tint = ApplePalette.BrandRed,
-                                    modifier = Modifier.size(18.dp)
+                                AppleNowPlayingEqualizer(
+                                    isPlaying = isPlaying,
+                                    animate = animateEqualizer,
+                                    reduceMotion = reduceMotion,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             } else {
                                 Text(
@@ -346,6 +350,7 @@ fun AppleAlbumDetailScreen(
             title = albumTitle,
             topBarTitleAlphaProvider = { topBarTitleAlpha },
             hazeState = hazeState,
+            reduceMotion = reduceMotion,
             onBack = onBack,
             onMore = { onOpenArtist(track.primaryArtist) }
         )
@@ -362,6 +367,9 @@ fun AppleArtistDetailScreen(
     artistName: String,
     allTracks: List<AppleTrack>,
     currentTrack: AppleTrack,
+    isPlaying: Boolean = true,
+    animateEqualizer: Boolean = true,
+    reduceMotion: Boolean = false,
     onBack: () -> Unit,
     onSelectTrack: (AppleTrack, Boolean) -> Unit,
     onOpenAlbum: (String) -> Unit,
@@ -552,11 +560,11 @@ fun AppleArtistDetailScreen(
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 if (isActive) {
-                                    Icon(
-                                        imageVector = CupertinoIcons.Outlined.Waveform,
-                                        contentDescription = "Playing",
-                                        tint = ApplePalette.BrandRed,
-                                        modifier = Modifier.size(20.dp)
+                                    AppleNowPlayingEqualizer(
+                                        isPlaying = isPlaying,
+                                        animate = animateEqualizer,
+                                        reduceMotion = reduceMotion,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 } else if (item.durationSec > 0) {
                                     Text(
@@ -680,6 +688,7 @@ fun AppleArtistDetailScreen(
             title = artistName,
             topBarTitleAlphaProvider = { topBarTitleAlpha },
             hazeState = hazeState,
+            reduceMotion = reduceMotion,
             onBack = onBack,
             onMore = { onOpenAlbum(heroTrack.id) }
         )
@@ -692,7 +701,8 @@ private fun DetailTopBar(
     topBarTitleAlphaProvider: () -> Float,
     hazeState: HazeState,
     onBack: () -> Unit,
-    onMore: () -> Unit
+    onMore: () -> Unit,
+    reduceMotion: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -720,8 +730,13 @@ private fun DetailTopBar(
         Box(
             modifier = Modifier
                 .size(AppleRuler.ActionCircleTouchTarget)
-                .clip(CircleShape)
-                .clickable { onBack() },
+                .appleSpringPress(
+                    onClick = onBack,
+                    pressedScale = 0.90f,
+                    pressedAlpha = 0.86f,
+                    reduceMotion = reduceMotion,
+                )
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -760,8 +775,13 @@ private fun DetailTopBar(
         Box(
             modifier = Modifier
                 .size(AppleRuler.ActionCircleTouchTarget)
-                .clip(CircleShape)
-                .clickable { onMore() },
+                .appleSpringPress(
+                    onClick = onMore,
+                    pressedScale = 0.90f,
+                    pressedAlpha = 0.86f,
+                    reduceMotion = reduceMotion,
+                )
+                .clip(CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -788,15 +808,21 @@ private fun DetailActionPill(
     label: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit,
+    reduceMotion: Boolean,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .height(48.dp)
+            .appleSpringPress(
+                onClick = onClick,
+                pressedScale = 0.95f,
+                pressedAlpha = 0.88f,
+                reduceMotion = reduceMotion,
+            )
             .clip(RoundedCornerShape(12.dp))
             .background(ApplePalette.ActionButtonBg)
-            .border(0.75.dp, ApplePalette.SolidPillBorder, RoundedCornerShape(12.dp))
-            .clickable { onClick() },
+            .border(0.75.dp, ApplePalette.SolidPillBorder, RoundedCornerShape(12.dp)),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {

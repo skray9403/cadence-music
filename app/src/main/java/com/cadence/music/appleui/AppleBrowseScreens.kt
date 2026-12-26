@@ -44,7 +44,6 @@ import com.slapps.cupertino.ExperimentalCupertinoApi
 import com.slapps.cupertino.icons.CupertinoIcons
 import com.slapps.cupertino.icons.outlined.ChevronForward
 import com.slapps.cupertino.icons.outlined.MagnifyingGlass
-import com.slapps.cupertino.icons.outlined.Waveform
 import com.slapps.cupertino.theme.CupertinoTheme
 import com.valentinilk.shimmer.ShimmerBounds
 import com.valentinilk.shimmer.defaultShimmerTheme
@@ -99,6 +98,9 @@ fun AppleBrowseContent(
     isSearchActive: Boolean,
     tracks: List<AppleTrack>,
     currentTrack: AppleTrack,
+    isPlaying: Boolean = true,
+    animateEqualizer: Boolean = true,
+    reduceMotion: Boolean = false,
     backgroundMotionEnabled: Boolean,
     onToggleBackgroundMotion: (Boolean) -> Unit,
     onSelectTrack: (AppleTrack, Boolean) -> Unit,
@@ -360,6 +362,9 @@ fun AppleBrowseContent(
                             CompactTrackRow(
                                 track = track,
                                 isActive = track.id == currentTrack.id,
+                                        isPlaying = isPlaying,
+                                        animateEqualizer = animateEqualizer,
+                                        reduceMotion = reduceMotion,
                                 onClick = { onSelectTrack(track, true) },
                                 onOpenAlbum = { onOpenAlbum(track.id) }
                             )
@@ -385,6 +390,7 @@ fun AppleBrowseContent(
                                     items(tracks, key = { "hero_${it.id}" }) { track ->
                                         FeaturedHeroCard(
                                             track = track,
+                                reduceMotion = reduceMotion,
                                             onClick = { onOpenAlbum(track.id) }
                                         )
                                     }
@@ -401,6 +407,7 @@ fun AppleBrowseContent(
                                     items(tracks.reversed(), key = { "recent_${it.id}" }) { track ->
                                         SquareAlbumCard(
                                             track = track,
+                                reduceMotion = reduceMotion,
                                             onClick = { onOpenAlbum(track.id) }
                                         )
                                     }
@@ -418,6 +425,7 @@ fun AppleBrowseContent(
                                         items(uniqueArtists, key = { "artist_${it.id}" }) { track ->
                                             ArtistAvatarCard(
                                                 track = track,
+                                reduceMotion = reduceMotion,
                                                 onClick = { onOpenArtist(track.primaryArtist) }
                                             )
                                         }
@@ -433,6 +441,9 @@ fun AppleBrowseContent(
                                         CompactTrackRow(
                                             track = track,
                                             isActive = track.id == currentTrack.id,
+                                        isPlaying = isPlaying,
+                                        animateEqualizer = animateEqualizer,
+                                        reduceMotion = reduceMotion,
                                             onClick = { onSelectTrack(track, true) },
                                             onOpenAlbum = { onOpenAlbum(track.id) }
                                         )
@@ -465,6 +476,7 @@ fun AppleBrowseContent(
                                     items(tracks, key = { "tab_${it.id}" }) { track ->
                                         FeaturedHeroCard(
                                             track = track,
+                                reduceMotion = reduceMotion,
                                             onClick = { onOpenAlbum(track.id) }
                                         )
                                     }
@@ -478,6 +490,9 @@ fun AppleBrowseContent(
                                         CompactTrackRow(
                                             track = track,
                                             isActive = track.id == currentTrack.id,
+                                        isPlaying = isPlaying,
+                                        animateEqualizer = animateEqualizer,
+                                        reduceMotion = reduceMotion,
                                             onClick = { onSelectTrack(track, true) },
                                             onOpenAlbum = { onOpenAlbum(track.id) }
                                         )
@@ -553,6 +568,7 @@ fun AppleBrowseContent(
                                         items(uniqueArtists, key = { "lib_artist_${it.id}" }) { track ->
                                             ArtistAvatarCard(
                                                 track = track,
+                                reduceMotion = reduceMotion,
                                                 onClick = { onOpenArtist(track.primaryArtist) }
                                             )
                                         }
@@ -767,16 +783,21 @@ private fun BrowseEmptyState(
 @Composable
 private fun FeaturedHeroCard(
     track: AppleTrack,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    reduceMotion: Boolean,
 ) {
     val eyebrow = track.heroEyebrow
     Box(
         modifier = Modifier
             .width(AppleRuler.HeroCardWidth)
             .height(AppleRuler.HeroCardHeight)
+            .appleSpringPress(
+                onClick = onClick,
+                pressedScale = 0.96f,
+                reduceMotion = reduceMotion,
+            )
             .clip(RoundedCornerShape(14.dp))
             .border(0.75.dp, ApplePalette.SolidPillBorder, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
     ) {
         EditorialArtwork(
             track = track,
@@ -837,12 +858,17 @@ private fun FeaturedHeroCard(
 @Composable
 private fun SquareAlbumCard(
     track: AppleTrack,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    reduceMotion: Boolean,
 ) {
     Column(
         modifier = Modifier
             .width(AppleRuler.AlbumCardSize)
-            .clickable { onClick() }
+            .appleSpringPress(
+                onClick = onClick,
+                pressedScale = 0.96f,
+                reduceMotion = reduceMotion,
+            )
     ) {
         EditorialArtwork(
             track = track,
@@ -878,12 +904,17 @@ private fun SquareAlbumCard(
 @Composable
 private fun ArtistAvatarCard(
     track: AppleTrack,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    reduceMotion: Boolean,
 ) {
     Column(
         modifier = Modifier
             .width(AppleRuler.ArtistAvatarColumnWidth)
-            .clickable { onClick() },
+            .appleSpringPress(
+                onClick = onClick,
+                pressedScale = 0.95f,
+                reduceMotion = reduceMotion,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         EditorialArtwork(
@@ -911,8 +942,11 @@ private fun ArtistAvatarCard(
 private fun CompactTrackRow(
     track: AppleTrack,
     isActive: Boolean,
+    isPlaying: Boolean,
+    animateEqualizer: Boolean,
+    reduceMotion: Boolean,
     onClick: () -> Unit,
-    onOpenAlbum: () -> Unit
+    onOpenAlbum: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -954,11 +988,11 @@ private fun CompactTrackRow(
         }
         Spacer(Modifier.width(10.dp))
         if (isActive) {
-            Icon(
-                imageVector = CupertinoIcons.Outlined.Waveform,
-                contentDescription = "Playing",
-                tint = ApplePalette.BrandRed,
-                modifier = Modifier.size(20.dp)
+            AppleNowPlayingEqualizer(
+                isPlaying = isPlaying,
+                animate = animateEqualizer,
+                reduceMotion = reduceMotion,
+                modifier = Modifier.size(18.dp)
             )
         } else if (track.durationSec > 0) {
             Text(

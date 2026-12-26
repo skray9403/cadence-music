@@ -2,6 +2,8 @@ package com.cadence.music.appleui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -565,9 +567,19 @@ private fun SingVocalSliderPill(
     reduceMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticFeedback.current
     val safeLevel = vocalLevel.coerceIn(0f, 1f)
     val latestLevel by rememberUpdatedState(safeLevel)
     val latestOnChange by rememberUpdatedState(onVocalLevelChange)
+    var isDragging by remember { mutableStateOf(false) }
+    var edgeOvershoot by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(expanded) {
+        if (!expanded) {
+            isDragging = false
+            edgeOvershoot = 0f
+        }
+    }
 
     val pillHeight by animateDpAsState(
         targetValue = if (expanded) 180.dp else AppleRuler.SingPillWidth,
@@ -577,6 +589,20 @@ private fun SingVocalSliderPill(
             AppleMotion.springSpec<Dp>(dampingRatio = 0.90f, responseSec = 0.30f)
         },
         label = "sing_pill_height",
+    )
+    val animatedOvershootState = animateFloatAsState(
+        targetValue = if (isDragging && expanded && !reduceMotion) {
+            edgeOvershoot.coerceIn(-0.035f, 0.035f)
+        } else {
+            0f
+        },
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(0.86f, 0.20f),
+        label = "sing_pill_overshoot_y",
+    )
+    val trackSwellState = animateFloatAsState(
+        targetValue = if (isDragging && expanded && !reduceMotion) 1.25f else 1f,
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.16f),
+        label = "sing_track_swell_x",
     )
     val activeBg by animateColorAsState(
         targetValue = if (expanded) ApplePalette.SingPillActiveBg else ApplePalette.SingPillSurface,
@@ -591,6 +617,15 @@ private fun SingVocalSliderPill(
         modifier = modifier
             .width(AppleRuler.SingPillWidth)
             .height(pillHeight)
+            .graphicsLayer {
+                val overshoot = animatedOvershootState.value
+                scaleY = 1f + abs(overshoot).coerceIn(0f, 0.035f)
+                transformOrigin = when {
+                    overshoot > 0.0005f -> TransformOrigin(0.5f, 1f)
+                    overshoot < -0.0005f -> TransformOrigin(0.5f, 0f)
+                    else -> TransformOrigin.Center
+                }
+            }
             .clip(CircleShape)
             .background(activeBg)
             .border(1.dp, ApplePalette.SingPillBorder, CircleShape)
@@ -602,12 +637,44 @@ private fun SingVocalSliderPill(
             .then(
                 if (expanded) {
                     Modifier.pointerInput(Unit) {
-                        detectVerticalDragGestures { change, dragAmount ->
-                            change.consume()
-                            val trackPx = (size.height - 56.dp.toPx()).coerceAtLeast(1f)
-                            val next = (latestLevel - dragAmount / trackPx).coerceIn(0f, 1f)
-                            latestOnChange(next)
-                        }
+                        var rawAccumulator = latestLevel
+                        var hitBoundary = latestLevel <= 0.001f || latestLevel >= 0.999f
+                        detectVerticalDragGestures(
+                            onDragStart = {
+                                isDragging = true
+                                rawAccumulator = latestLevel
+                                edgeOvershoot = 0f
+                                hitBoundary = latestLevel <= 0.001f || latestLevel >= 0.999f
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            onDragEnd = {
+                                isDragging = false
+                                edgeOvershoot = 0f
+                            },
+                            onDragCancel = {
+                                isDragging = false
+                                edgeOvershoot = 0f
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                val trackPx = (180.dp - 56.dp).toPx().coerceAtLeast(1f)
+                                val maxOvershootRaw = 0.035f / 0.16f
+                                rawAccumulator = (rawAccumulator - dragAmount / trackPx)
+                                    .coerceIn(-maxOvershootRaw, 1f + maxOvershootRaw)
+                                val clamped = rawAccumulator.coerceIn(0f, 1f)
+                                edgeOvershoot = when {
+                                    rawAccumulator > 1f -> ((rawAccumulator - 1f) * 0.16f).coerceIn(0f, 0.035f)
+                                    rawAccumulator < 0f -> (rawAccumulator * 0.16f).coerceIn(-0.035f, 0f)
+                                    else -> 0f
+                                }
+                                val atBoundary = clamped == 0f || clamped == 1f
+                                if (atBoundary && !hitBoundary) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                hitBoundary = atBoundary
+                                latestOnChange(clamped)
+                            },
+                        )
                     }
                 } else {
                     Modifier
@@ -621,6 +688,7 @@ private fun SingVocalSliderPill(
                     .padding(bottom = 44.dp, top = 14.dp)
                     .width(6.dp)
                     .fillMaxHeight()
+                    .graphicsLayer { scaleX = trackSwellState.value }
                     .clip(CircleShape)
                     .background(ApplePalette.SingPillActiveInk.copy(alpha = 0.22f)),
                 contentAlignment = Alignment.BottomCenter,
