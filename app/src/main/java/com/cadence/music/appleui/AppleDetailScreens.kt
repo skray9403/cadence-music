@@ -125,7 +125,8 @@ fun AppleAlbumDetailScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState),
+                .hazeSource(state = hazeState)
+                .appleVerticalElasticOverscroll(enabled = !reduceMotion),
             contentPadding = PaddingValues(
                 top = 88.dp,
                 bottom = bottomContentPadding
@@ -423,7 +424,8 @@ fun AppleArtistDetailScreen(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
-                .hazeSource(state = hazeState),
+                .hazeSource(state = hazeState)
+                .appleVerticalElasticOverscroll(enabled = !reduceMotion),
             contentPadding = PaddingValues(bottom = bottomContentPadding),
             verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {

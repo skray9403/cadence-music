@@ -363,4 +363,20 @@ object AppleSheetMotion {
         if (reduceMotion || p >= 0.999f) return 0f
         return (1f - p) * 28f
     }
+
+    /**
+     * Slice 12: Apple Music progressive vertical-drag fine-scrubbing multiplier.
+     * Dragging finger vertically away from the scrubber track slows scrubbing speed:
+     * < 40dp -> 1.0x (Hi-Speed), 40..96dp -> 0.5x (Half-Speed),
+     * 96..152dp -> 0.25x (Quarter-Speed), >= 152dp -> 0.10x (Fine).
+     */
+    fun computeFineScrubMultiplier(verticalDistanceDp: Float): Float {
+        val dist = kotlin.math.abs(verticalDistanceDp)
+        return when {
+            dist < 40f -> 1.0f
+            dist < 96f -> 0.5f
+            dist < 152f -> 0.25f
+            else -> 0.10f
+        }
+    }
 }

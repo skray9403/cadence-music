@@ -1,5 +1,10 @@
 package com.cadence.music.appleui
 
+import androidx.compose.animation.graphics.res.animatedVectorResource
+import androidx.compose.animation.graphics.res.rememberAnimatedVectorPainter
+import androidx.compose.animation.graphics.vector.AnimatedImageVector
+import com.cadence.music.R
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -796,12 +801,23 @@ fun AppleMorphingBottomChrome(
                             ) { onTogglePlay() },
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
-                            contentDescription = if (isPlaying) "Pause" else "Play",
-                            tint = ApplePalette.VibrancyPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        if (reduceMotion) {
+                            Icon(
+                                imageVector = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = ApplePalette.VibrancyPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            val miniAvd = AnimatedImageVector.animatedVectorResource(R.drawable.avd_play_to_pause)
+                            val miniPainter = rememberAnimatedVectorPainter(miniAvd, atEnd = isPlaying)
+                            Icon(
+                                painter = miniPainter,
+                                contentDescription = if (isPlaying) "Pause" else "Play",
+                                tint = ApplePalette.VibrancyPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                     if (showNextButton) {
                         Box(

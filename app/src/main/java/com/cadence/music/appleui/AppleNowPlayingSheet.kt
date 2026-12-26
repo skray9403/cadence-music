@@ -1,5 +1,6 @@
 package com.cadence.music.appleui
 
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1221,11 +1222,11 @@ fun PinnedPlayerBottomDock(
             )
             PlayerModeToggleButton(
                 icon = AppleVectorIcons.Cast,
-                contentDescription = "Cast",
+                contentDescription = "Cast & Audio Output",
                 active = false,
                 reduceMotion = reduceMotion,
                 enabled = interactive,
-                onClick = {}
+                onClick = onOpenSources
             )
             PlayerModeToggleButton(
                 icon = CupertinoIcons.Outlined.ListBullet,
@@ -1390,6 +1391,7 @@ fun LiquidPillSlider(
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val width = size.width.toFloat().coerceAtLeast(1f)
+                val downY = down.position.y
                 var latest = (down.position.x / width).coerceIn(0f, 1f)
                 var hitBoundary = latest == 0f || latest == 1f
                 var committed = false
@@ -1413,8 +1415,11 @@ fun LiquidPillSlider(
                             latestOnScrubPreviewChange?.invoke(null)
                             break
                         }
-                        if (change.positionChange() != Offset.Zero) {
-                            val raw = change.position.x / width
+                        val delta = change.positionChange()
+                        if (delta != Offset.Zero) {
+                            val verticalDistDp = abs(change.position.y - downY) / density
+                            val speedMultiplier = AppleSheetMotion.computeFineScrubMultiplier(verticalDistDp)
+                            val raw = latest + (delta.x / width) * speedMultiplier
                             latest = raw.coerceIn(0f, 1f)
                             edgeOvershoot = when {
                                 raw < 0f -> (raw * 0.16f).coerceIn(-0.028f, 0f)

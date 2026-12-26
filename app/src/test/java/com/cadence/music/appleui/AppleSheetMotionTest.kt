@@ -276,4 +276,14 @@ class AppleSheetMotionTest {
         assertEquals(14f, AppleSheetMotion.computeNonArtworkCardCornerDp(0.5f, reduceMotion = false), 0.001f)
         assertEquals(0f, AppleSheetMotion.computeNonArtworkCardCornerDp(0.5f, reduceMotion = true), 0.001f)
     }
+
+    @Test
+    fun fineScrubMultiplier_stepsDownSmoothlyWithVerticalDistance() {
+        assertEquals(1.0f, AppleSheetMotion.computeFineScrubMultiplier(0f), 0.001f)
+        assertEquals(1.0f, AppleSheetMotion.computeFineScrubMultiplier(39f), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeFineScrubMultiplier(40f), 0.001f)
+        assertEquals(0.5f, AppleSheetMotion.computeFineScrubMultiplier(-60f), 0.001f)
+        assertEquals(0.25f, AppleSheetMotion.computeFineScrubMultiplier(100f), 0.001f)
+        assertEquals(0.10f, AppleSheetMotion.computeFineScrubMultiplier(160f), 0.001f)
+    }
 }
