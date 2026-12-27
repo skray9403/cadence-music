@@ -81,10 +81,13 @@ class UsbAudioController(private val context: Context) {
     val state: StateFlow<UsbAudioState> = _state.asStateFlow()
 
     @Volatile private var directEnabled: Boolean = false
-    private var activeUacDevice: UsbDevice? = null
+    @Volatile private var activeUacDevice: UsbDevice? = null
     private var uacConnection: UsbDeviceConnection? = null
     private var claimedInterface: UsbInterface? = null
     private var receiverRegistered = false
+    private val usbIoExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "CadenceUsbIo").apply { isDaemon = true }
+    }
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
@@ -191,6 +194,10 @@ class UsbAudioController(private val context: Context) {
     }
 
     private fun claimUacHardwareIfReady() {
+        usbIoExecutor.execute { claimUacHardwareInternal() }
+    }
+
+    private fun claimUacHardwareInternal() {
         val manager = usbManager ?: return
         val dev = findUsbAudioDevice() ?: return
         if (!manager.hasPermission(dev)) return
@@ -270,6 +277,20 @@ class UsbAudioController(private val context: Context) {
         if (!manager.hasPermission(dev)) return false
         val st = _state.value
         val clamped = targetDb.coerceIn(st.dacVolumeMinDb, st.dacVolumeMaxDb)
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            _state.update { it.copy(dacVolumeCurrentDb = clamped) }
+            usbIoExecutor.execute { setDacHardwareVolumeDbBlocking(manager, dev, feat, clamped) }
+            return true
+        }
+        return setDacHardwareVolumeDbBlocking(manager, dev, feat, clamped)
+    }
+
+    private fun setDacHardwareVolumeDbBlocking(
+        manager: UsbManager,
+        dev: UsbDevice,
+        feat: UacVolumeFeature,
+        clamped: Float,
+    ): Boolean {
         val raw = (clamped * 256f).toInt().coerceIn(-32768, 32767)
         val payload = byteArrayOf((raw and 0xFF).toByte(), ((raw ushr 8) and 0xFF).toByte())
 
@@ -403,6 +424,13 @@ class UsbAudioController(private val context: Context) {
         runCatching { uacConnection?.close() }
         uacConnection = null
         activeUacFeature = null
+        activeUacDevice = null
+        _state.update {
+            it.copy(
+                uacExclusiveClaimed = false,
+                dacVolumeAvailable = false,
+            )
+        }
     }
 
     private fun refresh(enabled: Boolean) {

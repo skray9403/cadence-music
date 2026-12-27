@@ -260,6 +260,14 @@ object LyricsRepository {
             .apply()
     }
 
+    fun invalidateTrack(track: Track) {
+        lruCache.remove(trackKey(track))
+    }
+
+    fun clearCache() {
+        lruCache.clear()
+    }
+
     suspend fun resolveLyrics(
         context: Context,
         track: Track,
@@ -810,7 +818,11 @@ object LyricsRepository {
             setRequestProperty("Referer", "https://music.163.com/")
             setRequestProperty("User-Agent", "Mozilla/5.0")
         }
-        val searchBody = searchConn.inputStream.bufferedReader().use { it.readText() }
+        val searchBody = try {
+            searchConn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            searchConn.disconnect()
+        }
         val root = json.parseToJsonElement(searchBody).jsonObject
         val songs = root["result"]?.jsonObject?.get("songs")?.jsonArray ?: return null
         val songId = songs.firstOrNull()?.jsonObject?.get("id")?.jsonPrimitive?.content ?: return null
@@ -822,7 +834,11 @@ object LyricsRepository {
             setRequestProperty("Referer", "https://music.163.com/")
             setRequestProperty("User-Agent", "Mozilla/5.0")
         }
-        val lrcBody = lrcConn.inputStream.bufferedReader().use { it.readText() }
+        val lrcBody = try {
+            lrcConn.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            lrcConn.disconnect()
+        }
         val lrcJson = json.parseToJsonElement(lrcBody).jsonObject
 
         // Prefer YRC (word-by-word) if present
@@ -890,8 +906,11 @@ object LyricsRepository {
                 readTimeout = 8_000
                 setRequestProperty("User-Agent", "CadenceMusic/1.0")
             }
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
+            val body = try {
+                conn.inputStream.bufferedReader().use { it.readText() }
+            } finally {
+                conn.disconnect()
+            }
             val arr = org.json.JSONArray(body)
             var bestLrc: String? = null
             var bestDiff = Long.MAX_VALUE

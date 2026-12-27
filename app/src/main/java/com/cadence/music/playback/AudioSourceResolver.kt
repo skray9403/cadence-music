@@ -453,6 +453,51 @@ object AudioSourceResolverRegistry {
         cache.clear()
     }
 
+    suspend fun resolveSingle(
+        providerId: String,
+        request: AudioSourceRequest,
+    ): ResolvedAudioSource? {
+        if (providerId in request.failedProviderIds) return null
+        val now = System.currentTimeMillis()
+        val cached = cache[request.cacheKey]
+        if (cached != null && cached.providerId == providerId && cached.stream.expiresAtMs > now) {
+            return cached
+        }
+        val resolver = resolvers.firstOrNull { it.id == providerId } ?: return null
+        if (!resolver.isEnabled()) return null
+        if (!request.isNetworkAvailable && resolver.id != LocalHiResSourceResolver.id) return null
+        if (request.qualityCeiling != "LOSSLESS" && resolver.isLosslessCapable && resolver.id != LocalHiResSourceResolver.id) {
+            return null
+        }
+        if (SourceHealthTracker.isInCooldown(resolver.id)) return null
+
+        val startMs = System.currentTimeMillis()
+        var timedOutOrErr: String? = null
+        val hit = runCatching {
+            withTimeoutOrNull(PER_RESOLVER_TIMEOUT_MS) {
+                resolver.resolve(request)
+            } ?: run {
+                if (resolver.id != LocalHiResSourceResolver.id) timedOutOrErr = "No match / timeout"
+                null
+            }
+        }.onFailure { err ->
+            if (err is kotlinx.coroutines.CancellationException) throw err
+            timedOutOrErr = err.message ?: err.javaClass.simpleName
+            Log.w(TAG, "Resolver ${resolver.id} failed for ${request.cacheKey}: ${err.message}")
+        }.getOrNull()
+        val elapsed = System.currentTimeMillis() - startMs
+
+        if (hit != null) {
+            SourceHealthTracker.recordSuccess(resolver.id, resolver.displayName, elapsed)
+            cache[request.cacheKey] = hit
+            Log.i(TAG, "Pluggable source [${resolver.id}] matched '${request.title}' -> ${hit.stream.clientName}")
+            return hit
+        } else if (timedOutOrErr != null && elapsed >= PER_RESOLVER_TIMEOUT_MS - 250L) {
+            SourceHealthTracker.recordFailure(resolver.id, resolver.displayName, elapsed, "Timeout")
+        }
+        return null
+    }
+
     suspend fun resolve(request: AudioSourceRequest): ResolvedAudioSource? {
         val now = System.currentTimeMillis()
         val cached = cache[request.cacheKey]

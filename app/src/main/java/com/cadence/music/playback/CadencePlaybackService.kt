@@ -83,6 +83,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -111,6 +112,7 @@ class CadencePlaybackService : MediaLibraryService() {
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
     private val inFlightResolutions = ConcurrentHashMap<String, Deferred<StreamInfo>>()
     private val pinnedStreams = ConcurrentHashMap<String, PinnedStream>()
+    private val pinEvictionEpoch = java.util.concurrent.atomic.AtomicLong(0L)
     private var preResolveJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastPreResolvedVideoId: String? = null
 
@@ -134,6 +136,7 @@ class CadencePlaybackService : MediaLibraryService() {
         OutputMediumAnalyzer.start(this)
         CadencePlaybackBridge.onPreResolveNextTrack = { track -> preResolveNextTrack(track) }
         CadencePlaybackBridge.onEvictStreamCache = { vid ->
+            pinEvictionEpoch.incrementAndGet()
             streamCache.keys.removeIf { it.endsWith(":$vid") }
             pinnedStreams.keys.removeIf { it.contains(":$vid:") }
         }
@@ -410,6 +413,7 @@ class CadencePlaybackService : MediaLibraryService() {
                 // Evict stale streamCache and pinned stream entries for this track
                 val suffix = ":$videoId"
                 streamCache.keys.removeIf { it.endsWith(suffix) }
+                pinEvictionEpoch.incrementAndGet()
                 pinnedStreams.keys.removeIf { it.contains(":$videoId:") }
                 seamlessUpgradeJob?.cancel()
                 seamlessUpgradeJob = null
@@ -786,22 +790,21 @@ class CadencePlaybackService : MediaLibraryService() {
         cacheKey: String,
         pinKey: String,
     ): StreamInfo {
+        val resolveEpoch = pinEvictionEpoch.get()
         var resolvedBitDepth = 0
         var resolvedSampleRate = 0
         var resolvedProvider = PROVIDER_INNERTUBE
 
         AudioSourceModulePrefs.ensureLoaded(this)
-        val pluggableHit = if (preferredSource == null && meta != null) {
-            AudioSourceResolverRegistry.resolve(
-                AudioSourceRequest(
-                    cacheKey = videoId,
-                    title = meta.title,
-                    artist = meta.artist,
-                    album = meta.album,
-                    durationMs = meta.durationMs,
-                    qualityCeiling = qualityCeiling,
-                    failedProviderIds = failed,
-                ),
+        val pluggableRequest = if (preferredSource == null && meta != null) {
+            AudioSourceRequest(
+                cacheKey = videoId,
+                title = meta.title,
+                artist = meta.artist,
+                album = meta.album,
+                durationMs = meta.durationMs,
+                qualityCeiling = qualityCeiling,
+                failedProviderIds = failed,
             )
         } else {
             null
@@ -830,12 +833,7 @@ class CadencePlaybackService : MediaLibraryService() {
             nonFallback + "YouTube Music (Fallback)"
         }
 
-        val stream = if (pluggableHit != null) {
-            resolvedBitDepth = pluggableHit.bitDepth
-            resolvedSampleRate = pluggableHit.sampleRateHz
-            resolvedProvider = pluggableHit.providerId
-            pluggableHit.stream
-        } else streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
+        val stream = streamCache[cacheKey]?.takeIf { it.expiresAtMs > now }
             ?: run {
                 val qobuzReady = qobuzAllowed && (preferredSource == "qobuz" || !SourceHealthTracker.isInCooldown(PROVIDER_QOBUZ))
                 val tidalReady = tidalAllowed && (preferredSource == "tidal" || !SourceHealthTracker.isInCooldown(PROVIDER_TIDAL))
@@ -845,6 +843,34 @@ class CadencePlaybackService : MediaLibraryService() {
                 for (sourceLabel in effectiveMusicOrder) {
                     if (picked != null) break
                     when (sourceLabel) {
+                        "Local Hi-Res" -> {
+                            if (pluggableRequest != null) {
+                                val localHit = AudioSourceResolverRegistry.resolveSingle(
+                                    providerId = LocalHiResSourceResolver.id,
+                                    request = pluggableRequest,
+                                )
+                                if (localHit != null) {
+                                    resolvedBitDepth = localHit.bitDepth
+                                    resolvedSampleRate = localHit.sampleRateHz
+                                    resolvedProvider = localHit.providerId
+                                    picked = localHit.stream
+                                }
+                            }
+                        }
+                        "OpenSubsonic" -> {
+                            if (pluggableRequest != null) {
+                                val subHit = AudioSourceResolverRegistry.resolveSingle(
+                                    providerId = OpenSubsonicSourceResolver.id,
+                                    request = pluggableRequest,
+                                )
+                                if (subHit != null) {
+                                    resolvedBitDepth = subHit.bitDepth
+                                    resolvedSampleRate = subHit.sampleRateHz
+                                    resolvedProvider = subHit.providerId
+                                    picked = subHit.stream
+                                }
+                            }
+                        }
                         "Tidal Lossless" -> {
                             if (allowLossless && !seamlessFastStart && meta != null && tidalReady) {
                                 val tStart = System.currentTimeMillis()
@@ -973,7 +999,7 @@ class CadencePlaybackService : MediaLibraryService() {
             )
         }
 
-        if (!seamlessFastStart) {
+        if (!seamlessFastStart && pinEvictionEpoch.get() == resolveEpoch) {
             if (pinnedStreams.size >= 128) {
                 val oldestKey = pinnedStreams.entries.minByOrNull { it.value.pinnedAtMs }?.key
                 if (oldestKey != null) pinnedStreams.remove(oldestKey)
@@ -1011,14 +1037,14 @@ class CadencePlaybackService : MediaLibraryService() {
             }.getOrNull() ?: return@launch
 
             val (losslessStream, losslessMeta) = lossless
-            serviceScope.launch {
-                val outgoing = exoPlayer ?: return@launch
-                val incoming = standbyExoPlayer ?: return@launch
-                val session = mediaLibrarySession ?: return@launch
-                if (session.player !== outgoing) return@launch
-                if (crossfadeJob?.isActive == true) return@launch
-                if (CadencePlaybackBridge.isBitPerfectUsbActive) return@launch
-                if (extractVideoId(outgoing.currentMediaItem) != videoId) return@launch
+            withContext(Dispatchers.Main.immediate) {
+                val outgoing = exoPlayer ?: return@withContext
+                val incoming = standbyExoPlayer ?: return@withContext
+                val session = mediaLibrarySession ?: return@withContext
+                if (session.player !== outgoing) return@withContext
+                if (crossfadeJob?.isActive == true) return@withContext
+                if (CadencePlaybackBridge.isBitPerfectUsbActive) return@withContext
+                if (extractVideoId(outgoing.currentMediaItem) != videoId) return@withContext
 
                 try {
                     val dataSourceFactory = buildDataSourceFactory(this@CadencePlaybackService, losslessStream.userAgent)
@@ -1058,7 +1084,7 @@ class CadencePlaybackService : MediaLibraryService() {
                         if (extractVideoId(outgoing.currentMediaItem) != videoId) {
                             incoming.stop()
                             incoming.clearMediaItems()
-                            return@launch
+                            return@withContext
                         }
                         delay(40L)
                     }
@@ -1067,7 +1093,7 @@ class CadencePlaybackService : MediaLibraryService() {
                     ) {
                         incoming.stop()
                         incoming.clearMediaItems()
-                        return@launch
+                        return@withContext
                     }
 
                     // Align playback moment and perform crisp 350ms equal-power handoff
@@ -1088,6 +1114,10 @@ class CadencePlaybackService : MediaLibraryService() {
                     outgoing.clearMediaItems()
                     outgoing.volume = targetVol
 
+                    sharedAudioAttributes?.let { attrs ->
+                        outgoing.setAudioAttributes(attrs, false)
+                        incoming.setAudioAttributes(attrs, true)
+                    }
                     exoPlayer = incoming
                     standbyExoPlayer = outgoing
                     session.setPlayer(incoming)
@@ -1122,6 +1152,7 @@ class CadencePlaybackService : MediaLibraryService() {
                         incoming.clearMediaItems()
                         incoming.volume = baseTargetVolume()
                     }
+                    if (t is CancellationException) throw t
                 }
             }
         }
@@ -1242,7 +1273,11 @@ class CadencePlaybackService : MediaLibraryService() {
             id: MediaSource.MediaPeriodId,
             allocator: Allocator,
             startPositionUs: Long,
-        ): MediaPeriod = requireNotNull(childSource).createPeriod(id, allocator, startPositionUs)
+        ): MediaPeriod {
+            val source = childSource
+                ?: throw IllegalStateException("ResolvingStreamMediaSource not prepared or already released for $videoId")
+            return source.createPeriod(id, allocator, startPositionUs)
+        }
 
         override fun releasePeriod(mediaPeriod: MediaPeriod) {
             childSource?.releasePeriod(mediaPeriod)
@@ -1312,6 +1347,10 @@ class CadencePlaybackService : MediaLibraryService() {
                 outgoing.clearMediaItems()
                 outgoing.volume = outMaxVol
 
+                sharedAudioAttributes?.let { attrs ->
+                    outgoing.setAudioAttributes(attrs, false)
+                    incoming.setAudioAttributes(attrs, true)
+                }
                 exoPlayer = incoming
                 standbyExoPlayer = outgoing
                 session.setPlayer(incoming)
@@ -1325,6 +1364,7 @@ class CadencePlaybackService : MediaLibraryService() {
                     incoming.clearMediaItems()
                     incoming.volume = baseTargetVolume()
                 }
+                if (t is CancellationException) throw t
             }
         }
         return true

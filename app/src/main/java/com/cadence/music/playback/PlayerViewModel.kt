@@ -1373,7 +1373,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             val updatedStats = CadenceExtrasStore.recordPlay(getApplication(), resolvedTrack)
             _uiState.update { it.copy(listeningStats = updatedStats) }
         }
-        if (_uiState.value.sleepTimerMode == "End of track") {
+        if (_uiState.value.sleepTimerMode.equals("End of track", ignoreCase = true)) {
             _uiState.update { it.copy(sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
             controller?.pause()
         }
@@ -1702,6 +1702,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
 
     fun reloadLyricsFromProvider(provider: String?) {
         val current = _uiState.value.currentTrack ?: return
+        LyricsRepository.invalidateTrack(current)
         resolveLyricsForTrack(current, forcedProvider = provider)
     }
 
@@ -2339,11 +2340,15 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     fun setSleepTimer(mode: String) {
         sleepTimerJob?.cancel()
         CadencePlaybackBridge.onSetSleepFadeMultiplier?.invoke(1.0f)
-        when (mode) {
-            "Off" -> _uiState.update { it.copy(sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
-            "End of track", "End of album" -> _uiState.update { it.copy(sleepTimerMode = mode, sleepTimerRemainingMs = 0L) }
+        when {
+            mode.equals("Off", ignoreCase = true) ->
+                _uiState.update { it.copy(sleepTimerMode = "Off", sleepTimerRemainingMs = 0L) }
+            mode.equals("End of track", ignoreCase = true) ->
+                _uiState.update { it.copy(sleepTimerMode = "End of track", sleepTimerRemainingMs = 0L) }
+            mode.equals("End of album", ignoreCase = true) ->
+                _uiState.update { it.copy(sleepTimerMode = "End of album", sleepTimerRemainingMs = 0L) }
             else -> {
-                val mins = mode.removeSuffix("m").toIntOrNull() ?: 15
+                val mins = Regex("\\d+").find(mode)?.value?.toIntOrNull()?.coerceAtLeast(1) ?: 15
                 val totalMs = mins * 60_000L
                 _uiState.update { it.copy(sleepTimerMode = mode, sleepTimerRemainingMs = totalMs) }
                 sleepTimerJob = viewModelScope.launch {
