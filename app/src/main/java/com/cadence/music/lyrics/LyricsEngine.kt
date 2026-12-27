@@ -96,7 +96,7 @@ object LyricsMetadataFilter {
     }
 
     private fun normalize(input: String): String =
-        input.lowercase().replace(Regex("[^\p{L}\p{N}]"), "")
+        input.lowercase().replace(Regex("""[^\p{L}\p{N}]"""), "")
 }
 
 object LyricsRomanizer {
