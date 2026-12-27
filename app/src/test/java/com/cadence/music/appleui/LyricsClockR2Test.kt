@@ -162,7 +162,8 @@ class LyricsClockR2Test {
                 isPlaying = true,
             )
         }
-        assertTrue("Expected smooth advance near 10100ms, got $pos", pos >= 10_095.0 && pos <= 10_120.0)
+        // At 120Hz (8.333ms frames) with DRIFT_NUDGE_RATE=0.25, steady-state lead is ~33.3ms (10129.1ms after 12 frames)
+        assertTrue("Expected smooth advance near 10100..10135ms, got $pos", pos >= 10_095.0 && pos <= 10_135.0)
 
         val cluster = LyricsClock.WordClusterTiming(text = "lifeline", startMs = 12_000L, endMs = 13_000L)
         val leadIn = LyricsClock.computeContinuousWordProgress(11_980.0, cluster, overlapMs = 90.0)

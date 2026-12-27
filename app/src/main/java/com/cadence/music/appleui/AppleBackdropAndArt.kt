@@ -311,7 +311,9 @@ fun EditorialArtwork(
                 .data(artUrl)
                 .memoryCacheKey(artUrl)
                 .placeholderMemoryCacheKey(artUrl)
-                .crossfade(if (placeholderPainter != null) 0 else 180)
+                .apply {
+                    if (placeholderPainter != null) crossfade(false) else crossfade(180)
+                }
                 .build()
         }
         Box(modifier = artMod.background(ApplePalette.DarkSurface)) {
