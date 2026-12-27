@@ -553,22 +553,6 @@ fun AppleMusicFluidRoot(
                     onOpenArtist = ::openArtistFromNowPlaying,
                     onOpenSources = { if (bridgeActions != null) showSourcesSheet = true }
                 )
-
-                if (showSourcesSheet && bridgeState != null && bridgeActions != null) {
-                    AppleSourcesAndQualitySheet(
-                        settings = bridgeState.settings,
-                        healthRows = bridgeState.sourceHealthRows,
-                        actions = bridgeActions,
-                        onDismiss = { showSourcesSheet = false },
-                    )
-                }
-                if (showHoldPlaySheet && bridgeState != null && bridgeActions != null) {
-                    AppleHoldPlayAudioSheet(
-                        settings = bridgeState.settings,
-                        actions = bridgeActions,
-                        onDismiss = { showHoldPlaySheet = false },
-                    )
-                }
             }
 
             LayoutClass.FOLDABLE_DUO, LayoutClass.TABLET_IPAD, LayoutClass.DESKTOP_MAC -> {
@@ -810,6 +794,7 @@ fun AppleMusicFluidRoot(
                     backgroundMotionEnabled = backgroundMotionEnabled,
                     fullBleedPosterEnabled = fullBleedActive,
                     onTogglePlay = ::togglePlay,
+                    onHoldPlay = { if (bridgeActions != null) showHoldPlaySheet = true },
                     onSkipPrev = ::skipPrev,
                     onSkipNext = ::skipNext,
                     onSeekFraction = ::seekTo,
@@ -822,9 +807,26 @@ fun AppleMusicFluidRoot(
                     onToggleBackgroundMotion = { backgroundMotionEnabled = it },
                     onToggleFullBleedPoster = { fullBleedPosterOverride = it },
                     onSelectTrack = { selectTrack(it, false) },
-                    onOpenArtist = ::openArtistFromNowPlaying
+                    onOpenArtist = ::openArtistFromNowPlaying,
+                    onOpenSources = { if (bridgeActions != null) showSourcesSheet = true }
                 )
             }
+        }
+
+        if (showSourcesSheet && bridgeState != null && bridgeActions != null) {
+            AppleSourcesAndQualitySheet(
+                settings = bridgeState.settings,
+                healthRows = bridgeState.sourceHealthRows,
+                actions = bridgeActions,
+                onDismiss = { showSourcesSheet = false },
+            )
+        }
+        if (showHoldPlaySheet && bridgeState != null && bridgeActions != null) {
+            AppleHoldPlayAudioSheet(
+                settings = bridgeState.settings,
+                actions = bridgeActions,
+                onDismiss = { showHoldPlaySheet = false },
+            )
         }
     }
 }

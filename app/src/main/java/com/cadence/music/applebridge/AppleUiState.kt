@@ -29,6 +29,11 @@ data class AppleSettingsSnapshot(
     val sleepTimerMode: String = "Off",
     val playbackSpeed: Float = 1.0f,
     val playbackPitch: Float = 1.0f,
+    val wifiAudioQuality: String = "LOSSLESS",
+    val cellularAudioQuality: String = "HIGH",
+    val seamlessQualityUpgrade: Boolean = true,
+    val appleMusicCrossMatch: Boolean = true,
+    val showPlayerCodecLine: Boolean = false,
 )
 
 @Immutable
@@ -74,4 +79,8 @@ interface AppleBridgeActions {
     fun onSetSleepTimer(mode: String)
     fun onSetSpeedPitch(speed: Float, pitch: Float)
     fun onResetCircuitBreakers()
+    fun onSetWifiAudioQuality(quality: String) {}
+    fun onSetCellularAudioQuality(quality: String) {}
+    fun onToggleSeamlessQualityUpgrade(enabled: Boolean) {}
+    fun onToggleAppleMusicCrossMatch(enabled: Boolean) {}
 }

@@ -251,6 +251,11 @@ object AppleBackendMapper {
             sleepTimerMode = player.sleepTimerMode,
             playbackSpeed = player.playbackSpeed,
             playbackPitch = player.playbackPitch,
+            wifiAudioQuality = player.preferences.wifiAudioQuality,
+            cellularAudioQuality = player.preferences.cellularAudioQuality,
+            seamlessQualityUpgrade = player.preferences.seamlessQualityUpgrade,
+            appleMusicCrossMatch = player.preferences.appleMusicCrossMatch,
+            showPlayerCodecLine = player.preferences.showPlayerCodecLine,
         )
 
         val isFav = currentTrackModel != null && currentTrackModel.id in player.favoriteIds
@@ -373,6 +378,14 @@ fun rememberAppleBackendBridge(
                 SourceHealthTracker.resetAll()
                 AudioSourceResolverRegistry.clearCache()
             }
+            override fun onSetWifiAudioQuality(quality: String) =
+                viewModel.setWifiAudioQuality(quality)
+            override fun onSetCellularAudioQuality(quality: String) =
+                viewModel.setCellularAudioQuality(quality)
+            override fun onToggleSeamlessQualityUpgrade(enabled: Boolean) =
+                viewModel.setSeamlessQualityUpgrade(enabled)
+            override fun onToggleAppleMusicCrossMatch(enabled: Boolean) =
+                viewModel.setAppleMusicCrossMatch(enabled)
         }
     }
 

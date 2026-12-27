@@ -1,5 +1,7 @@
 package com.cadence.music.appleui
 
+import android.content.Context
+import android.content.SharedPreferences
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -7,17 +9,27 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -25,9 +37,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleSettingsSnapshot
 import com.cadence.music.applebridge.SourceHealthUiRow
+import com.cadence.music.applemusic.AppleMusicConnectPanel
+import com.cadence.music.applemusic.LocalAppleMusicDirect
+import com.cadence.music.audio.OutputMediumAnalyzer
 import com.slapps.cupertino.CupertinoBottomSheetDefaults
 import com.slapps.cupertino.CupertinoButton
 import com.slapps.cupertino.CupertinoButtonDefaults
@@ -45,6 +61,7 @@ import com.slapps.cupertino.section.SectionState
 import com.slapps.cupertino.section.SectionStyle
 import com.slapps.cupertino.theme.CupertinoTheme
 import com.slapps.cupertino.theme.darkColorScheme
+import java.util.Locale
 
 private val HoldPlaySleepTimers = listOf(
     "Off" to "Off",
@@ -55,6 +72,90 @@ private val HoldPlaySleepTimers = listOf(
 )
 private val HoldPlaySpeeds = listOf(0.75f, 1.0f, 1.25f, 1.5f)
 private val HoldPlayPitches = listOf(0.85f, 0.95f, 1.0f, 1.05f, 1.15f)
+
+private val AudioQualityOptions = listOf(
+    "NORMAL" to "Normal",
+    "HIGH" to "High",
+    "LOSSLESS" to "Lossless",
+)
+
+private val MotionQualityOptions = listOf(
+    "AUTO" to "Auto",
+    "SAVER" to "Saver",
+    "BALANCED" to "Balanced",
+    "HIGHEST" to "Highest",
+)
+
+private const val SOURCE_PREFS_NAME = "apple_ui_source_prefs"
+private const val KEY_MUSIC_ORDER = "music_source_order"
+private const val KEY_LYRICS_ORDER = "lyrics_source_order"
+private const val KEY_LYRICS_DISABLED = "lyrics_source_disabled"
+private const val KEY_MOTION_ORDER = "motion_source_order"
+private const val KEY_MOTION_WIFI_QUALITY = "motion_wifi_quality"
+private const val KEY_MOTION_CELLULAR_QUALITY = "motion_cellular_quality"
+
+private val DefaultMusicSources = listOf(
+    "Local Hi-Res",
+    "OpenSubsonic",
+    "Tidal Lossless",
+    "Qobuz Hi-Res",
+    "JioSaavn (320k)",
+    "YouTube Music (Fallback)",
+)
+private const val PINNED_MUSIC_FALLBACK = "YouTube Music (Fallback)"
+
+private val UnofficialAppleLyricsMirrors = setOf("LyricsPlus", "PaxSenix")
+private val DefaultLyricsSources = listOf(
+    "LyricsPlus",
+    "Apple TTML",
+    "PaxSenix",
+    "Musixmatch",
+    "LRCLIB",
+    "YouTube Music",
+    "Genius",
+)
+private const val APPLE_MUSIC_SOURCE = "Apple Music"
+
+private val DefaultMotionSources = listOf(
+    "Apple Mirrors",
+    "Tidal Canvas",
+    "Community",
+    "Spotify Canvas",
+)
+
+private fun loadOrderList(
+    prefs: SharedPreferences?,
+    key: String,
+    defaults: List<String>,
+): List<String> {
+    val saved = prefs?.getString(key, null)
+        ?.split("|")
+        ?.filter { it.isNotBlank() && it in defaults }
+        ?.distinct()
+        .orEmpty()
+    val missing = defaults.filter { it !in saved }
+    return if (saved.isEmpty()) defaults else saved + missing
+}
+
+private fun saveOrderList(prefs: SharedPreferences?, key: String, order: List<String>) {
+    prefs?.edit()?.putString(key, order.joinToString("|"))?.apply()
+}
+
+private fun loadDisabledSet(prefs: SharedPreferences?, key: String): Set<String> {
+    return prefs?.getStringSet(key, emptySet())?.toSet().orEmpty()
+}
+
+private fun saveDisabledSet(prefs: SharedPreferences?, key: String, disabled: Set<String>) {
+    prefs?.edit()?.putStringSet(key, disabled)?.apply()
+}
+
+private fun <T> List<T>.moveItem(fromIndex: Int, toIndex: Int): List<T> {
+    if (fromIndex !in indices || toIndex !in indices || fromIndex == toIndex) return this
+    val mutable = toMutableList()
+    val item = mutable.removeAt(fromIndex)
+    mutable.add(toIndex, item)
+    return mutable
+}
 
 /** High-contrast Apple crimson for white 12sp segmented indicator text (>= 5.4:1 WCAG AA). */
 private val AppleSegmentedIndicatorRed = Color(0xFFC8142B)
@@ -68,7 +169,57 @@ fun AppleSourcesAndQualitySheet(
     actions: AppleBridgeActions,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        runCatching { context.getSharedPreferences(SOURCE_PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
+    }
+    val appleDirect = LocalAppleMusicDirect.current
+    var appleConnected by remember { mutableStateOf(false) }
+    val outputMedium by OutputMediumAnalyzer.snapshot.collectAsStateWithLifecycle()
+
+    var musicOrder by remember(prefs) {
+        val loaded = loadOrderList(prefs, KEY_MUSIC_ORDER, DefaultMusicSources)
+        val nonFallback = loaded.filter { it != PINNED_MUSIC_FALLBACK }
+        mutableStateOf(nonFallback + PINNED_MUSIC_FALLBACK)
+    }
+    var lyricsOrder by remember(prefs) {
+        mutableStateOf(loadOrderList(prefs, KEY_LYRICS_ORDER, DefaultLyricsSources))
+    }
+    var lyricsDisabled by remember(prefs) {
+        mutableStateOf(loadDisabledSet(prefs, KEY_LYRICS_DISABLED))
+    }
+    var motionOrder by remember(prefs) {
+        mutableStateOf(loadOrderList(prefs, KEY_MOTION_ORDER, DefaultMotionSources))
+    }
+    var motionWifiQuality by remember(prefs) {
+        mutableStateOf(prefs?.getString(KEY_MOTION_WIFI_QUALITY, "AUTO") ?: "AUTO")
+    }
+    var motionCellularQuality by remember(prefs) {
+        mutableStateOf(prefs?.getString(KEY_MOTION_CELLULAR_QUALITY, "BALANCED") ?: "BALANCED")
+    }
+
+    val visibleLyricsOrder = remember(lyricsOrder, appleConnected) {
+        if (appleConnected) {
+            listOf(APPLE_MUSIC_SOURCE) + lyricsOrder.filter { it !in UnofficialAppleLyricsMirrors && it != APPLE_MUSIC_SOURCE }
+        } else {
+            lyricsOrder.filter { it != APPLE_MUSIC_SOURCE }
+        }
+    }
+    val visibleMotionOrder = remember(motionOrder, appleConnected) {
+        if (appleConnected) {
+            listOf(APPLE_MUSIC_SOURCE) + motionOrder.filter { it != APPLE_MUSIC_SOURCE }
+        } else {
+            motionOrder.filter { it != APPLE_MUSIC_SOURCE }
+        }
+    }
+
     CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
+        val segmentedColors = CupertinoSegmentedControlDefaults.colors(
+            containerColor = ApplePalette.SolidPillDark,
+            indicatorColor = AppleSegmentedIndicatorRed,
+            contentColor = Color.White,
+            separatorColor = AppleSegmentedSeparator,
+        )
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             containerColor = ApplePalette.SolidPillElevated,
@@ -116,7 +267,58 @@ fun AppleSourcesAndQualitySheet(
                     }
                 }
 
-                AppleCupertinoSection(title = "AUDIO OUTPUT") {
+                // A) APPLE MUSIC ACCOUNT
+                AppleCupertinoSection(title = "APPLE MUSIC ACCOUNT") {
+                    if (appleDirect != null) {
+                        SectionItem(
+                            paddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        ) {
+                            AppleMusicConnectPanel(
+                                modifier = Modifier.fillMaxWidth(),
+                                onConnectionChanged = { connected -> appleConnected = connected },
+                            )
+                        }
+                    } else {
+                        SectionItem(
+                            paddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Apple Music Account",
+                                    color = Color.White,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                                Text(
+                                    text = "Sign in on device to unlock Apple lyrics, motion artwork & library",
+                                    color = ApplePalette.VibrancySecondary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // B) SMART AUDIO OUTPUT
+                AppleCupertinoSection(title = "SMART AUDIO OUTPUT") {
+                    SectionItem(
+                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            val khzText = String.format(Locale.US, "%.1f", outputMedium.sampleRateHz / 1000.0)
+                            Text(
+                                text = "${outputMedium.deviceName} · ${outputMedium.codecName} $khzText kHz",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = "Smart Ceiling: ${outputMedium.recommendedCeiling} · ${outputMedium.optimizationHint}",
+                                color = ApplePalette.VibrancySecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
                     SectionToggleItem(
                         title = "Bit-Perfect USB DAC",
                         subtitle = settings.bitPerfectStatusLabel,
@@ -131,7 +333,41 @@ fun AppleSourcesAndQualitySheet(
                     )
                 }
 
-                AppleCupertinoSection(title = "LOSSLESS ROUTING") {
+                // C) STREAMING QUALITY (Wi-Fi vs Cellular)
+                AppleCupertinoSection(title = "STREAMING QUALITY") {
+                    SectionSegmentedQualityItem(
+                        label = "Wi-Fi Audio Quality",
+                        selectedKey = settings.wifiAudioQuality,
+                        options = AudioQualityOptions,
+                        colors = segmentedColors,
+                        onSelect = actions::onSetWifiAudioQuality,
+                    )
+                    SectionSegmentedQualityItem(
+                        label = "Cellular Audio Quality",
+                        selectedKey = settings.cellularAudioQuality,
+                        options = AudioQualityOptions,
+                        colors = segmentedColors,
+                        onSelect = actions::onSetCellularAudioQuality,
+                    )
+                    SectionItem(
+                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Text(
+                            text = "USB DAC and wired headphones automatically allow Lossless; SBC/AAC Bluetooth caps at High.",
+                            color = ApplePalette.VibrancySecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    SectionToggleItem(
+                        title = "Seamless Quality Upgrade",
+                        subtitle = "Upgrade current track when a higher-quality source resolves",
+                        checked = settings.seamlessQualityUpgrade,
+                        onCheckedChange = actions::onToggleSeamlessQualityUpgrade,
+                    )
+                }
+
+                // D) MUSIC SOURCE PRIORITY
+                AppleCupertinoSection(title = "MUSIC SOURCE PRIORITY") {
                     SectionToggleItem(
                         title = "Wait for Best Source",
                         subtitle = "Hold up to 12s for lossless instead of starting lossy",
@@ -144,6 +380,23 @@ fun AppleSourcesAndQualitySheet(
                         checked = settings.preferOnlineLosslessOverDownloads,
                         onCheckedChange = actions::onTogglePreferOnlineLossless,
                     )
+                    SectionItem(
+                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Column {
+                            Text(
+                                text = "OpenSubsonic",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Text(
+                                text = if (settings.openSubsonicEnabled) "Configured (active)" else "Not configured",
+                                color = ApplePalette.VibrancySecondary,
+                                fontSize = 12.sp,
+                            )
+                        }
+                    }
                     SectionToggleItem(
                         title = "Tidal Lossless",
                         subtitle = "Use signed-in Tidal lossless tier",
@@ -162,8 +415,147 @@ fun AppleSourcesAndQualitySheet(
                         checked = settings.jioSaavnUpgrade,
                         onCheckedChange = actions::onToggleJioSaavn,
                     )
+                    val reorderableCount = (musicOrder.size - 1).coerceAtLeast(0)
+                    musicOrder.forEachIndexed { idx, provider ->
+                        val isPinnedLast = provider == PINNED_MUSIC_FALLBACK
+                        SectionPriorityRow(
+                            title = provider,
+                            subtitle = if (isPinnedLast) "Pinned fallback · Priority ${idx + 1}" else "Priority ${idx + 1}",
+                            canMoveUp = !isPinnedLast && idx > 0,
+                            canMoveDown = !isPinnedLast && idx < reorderableCount - 1,
+                            onMoveUp = {
+                                val next = musicOrder.moveItem(idx, idx - 1)
+                                musicOrder = next
+                                saveOrderList(prefs, KEY_MUSIC_ORDER, next)
+                            },
+                            onMoveDown = {
+                                val next = musicOrder.moveItem(idx, idx + 1)
+                                musicOrder = next
+                                saveOrderList(prefs, KEY_MUSIC_ORDER, next)
+                            },
+                        )
+                    }
                 }
 
+                // E) LYRICS SOURCE PRIORITY
+                AppleCupertinoSection(title = "LYRICS SOURCE PRIORITY") {
+                    var enabledRank = 0
+                    visibleLyricsOrder.forEachIndexed { idx, provider ->
+                        val isApplePrimary = appleConnected && provider == APPLE_MUSIC_SOURCE
+                        val isEnabled = isApplePrimary || provider !in lyricsDisabled
+                        val subtitle = when {
+                            isApplePrimary -> "Official Apple synced lyrics & translations"
+                            isEnabled -> {
+                                enabledRank += 1
+                                "Priority $enabledRank"
+                            }
+                            else -> "Disabled"
+                        }
+                        if (isApplePrimary) {
+                            // Keep rank accurate when Apple Music is #1
+                            enabledRank = 1
+                        }
+                        val minReorderIndex = if (appleConnected) 1 else 0
+                        SectionPriorityRow(
+                            title = provider,
+                            subtitle = subtitle,
+                            canMoveUp = !isApplePrimary && idx > minReorderIndex,
+                            canMoveDown = !isApplePrimary && idx < visibleLyricsOrder.lastIndex,
+                            onMoveUp = {
+                                val baseIdx = lyricsOrder.indexOf(provider)
+                                val targetProvider = visibleLyricsOrder[idx - 1]
+                                val targetIdx = lyricsOrder.indexOf(targetProvider)
+                                if (baseIdx >= 0 && targetIdx >= 0) {
+                                    val next = lyricsOrder.moveItem(baseIdx, targetIdx)
+                                    lyricsOrder = next
+                                    saveOrderList(prefs, KEY_LYRICS_ORDER, next)
+                                }
+                            },
+                            onMoveDown = {
+                                val baseIdx = lyricsOrder.indexOf(provider)
+                                val targetProvider = visibleLyricsOrder[idx + 1]
+                                val targetIdx = lyricsOrder.indexOf(targetProvider)
+                                if (baseIdx >= 0 && targetIdx >= 0) {
+                                    val next = lyricsOrder.moveItem(baseIdx, targetIdx)
+                                    lyricsOrder = next
+                                    saveOrderList(prefs, KEY_LYRICS_ORDER, next)
+                                }
+                            },
+                            toggleChecked = if (isApplePrimary) null else isEnabled,
+                            onToggleChange = if (isApplePrimary) {
+                                null
+                            } else {
+                                { checked ->
+                                    val next = if (checked) lyricsDisabled - provider else lyricsDisabled + provider
+                                    lyricsDisabled = next
+                                    saveDisabledSet(prefs, KEY_LYRICS_DISABLED, next)
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // F) ALBUM ART & MOTION COVERS
+                AppleCupertinoSection(title = "ALBUM ART & MOTION COVERS") {
+                    SectionToggleItem(
+                        title = "Apple Music Catalog Match & Motion Art",
+                        subtitle = "Match tracks for high-res covers and animated posters",
+                        checked = settings.appleMusicCrossMatch,
+                        onCheckedChange = actions::onToggleAppleMusicCrossMatch,
+                    )
+                    SectionSegmentedQualityItem(
+                        label = "Wi-Fi Motion Quality",
+                        selectedKey = motionWifiQuality,
+                        options = MotionQualityOptions,
+                        colors = segmentedColors,
+                        onSelect = { next ->
+                            motionWifiQuality = next
+                            prefs?.edit()?.putString(KEY_MOTION_WIFI_QUALITY, next)?.apply()
+                        },
+                    )
+                    SectionSegmentedQualityItem(
+                        label = "Cellular Motion Quality",
+                        selectedKey = motionCellularQuality,
+                        options = MotionQualityOptions,
+                        colors = segmentedColors,
+                        onSelect = { next ->
+                            motionCellularQuality = next
+                            prefs?.edit()?.putString(KEY_MOTION_CELLULAR_QUALITY, next)?.apply()
+                        },
+                    )
+                    visibleMotionOrder.forEachIndexed { idx, provider ->
+                        val isApplePrimary = appleConnected && provider == APPLE_MUSIC_SOURCE
+                        val minReorderIndex = if (appleConnected) 1 else 0
+                        SectionPriorityRow(
+                            title = provider,
+                            subtitle = if (isApplePrimary) "Official Apple motion artwork · Priority 1" else "Priority ${idx + 1}",
+                            canMoveUp = !isApplePrimary && idx > minReorderIndex,
+                            canMoveDown = !isApplePrimary && idx < visibleMotionOrder.lastIndex,
+                            onMoveUp = {
+                                val baseIdx = motionOrder.indexOf(provider)
+                                val targetProvider = visibleMotionOrder[idx - 1]
+                                val targetIdx = motionOrder.indexOf(targetProvider)
+                                if (baseIdx >= 0 && targetIdx >= 0) {
+                                    val next = motionOrder.moveItem(baseIdx, targetIdx)
+                                    motionOrder = next
+                                    saveOrderList(prefs, KEY_MOTION_ORDER, next)
+                                }
+                            },
+                            onMoveDown = {
+                                val baseIdx = motionOrder.indexOf(provider)
+                                val targetProvider = visibleMotionOrder[idx + 1]
+                                val targetIdx = motionOrder.indexOf(targetProvider)
+                                if (baseIdx >= 0 && targetIdx >= 0) {
+                                    val next = motionOrder.moveItem(baseIdx, targetIdx)
+                                    motionOrder = next
+                                    saveOrderList(prefs, KEY_MOTION_ORDER, next)
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // G) SOURCE HEALTH & FAILOVER
                 AppleCupertinoSection(title = "SOURCE HEALTH & FAILOVER") {
                     if (healthRows.isEmpty()) {
                         SectionItem(
@@ -224,6 +616,143 @@ fun AppleSourcesAndQualitySheet(
                     }
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalCupertinoApi::class)
+@Composable
+private fun SectionScope.SectionSegmentedQualityItem(
+    label: String,
+    selectedKey: String,
+    options: List<Pair<String, String>>,
+    colors: com.slapps.cupertino.CupertinoSegmentedControlColors,
+    onSelect: (String) -> Unit,
+) {
+    val selectedIndex = options.indexOfFirst { (key, _) ->
+        selectedKey.equals(key, ignoreCase = true)
+    }.coerceAtLeast(0)
+    SectionItem(
+        paddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+            CupertinoSegmentedControl(
+                selectedTabIndex = selectedIndex,
+                colors = colors,
+                paddingValues = PaddingValues(0.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                options.forEachIndexed { idx, (key, title) ->
+                    val isTabSelected = idx == selectedIndex
+                    CupertinoSegmentedControlTab(
+                        isSelected = isTabSelected,
+                        onClick = { onSelect(key) },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .semantics {
+                                selected = isTabSelected
+                                contentDescription = "$label: $title"
+                            },
+                    ) {
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = if (isTabSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalCupertinoApi::class)
+@Composable
+private fun SectionScope.SectionPriorityRow(
+    title: String,
+    subtitle: String,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    toggleChecked: Boolean? = null,
+    onToggleChange: ((Boolean) -> Unit)? = null,
+) {
+    SectionItem(
+        paddingValues = PaddingValues(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        trailingContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
+            ) {
+                if (canMoveUp) {
+                    IconButton(
+                        onClick = onMoveUp,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = "Move $title up" },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
+                }
+                if (canMoveDown) {
+                    IconButton(
+                        onClick = onMoveDown,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .semantics { contentDescription = "Move $title down" },
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = null,
+                            tint = Color.White,
+                        )
+                    }
+                }
+                if (toggleChecked != null && onToggleChange != null) {
+                    AppleCupertinoSwitch(
+                        checked = toggleChecked,
+                        onCheckedChange = onToggleChange,
+                        wrapInTheme = false,
+                        modifier = Modifier.semantics { contentDescription = title },
+                    )
+                }
+            }
+        },
+    ) {
+        Column(modifier = Modifier.padding(end = 8.dp)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                color = ApplePalette.VibrancySecondary,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
