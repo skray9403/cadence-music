@@ -67,7 +67,8 @@ object LyricsClock {
             return safePolled
         }
         val clampedDelta = frameDeltaMs.coerceIn(0.0, 100.0)
-        val nudge = drift * DRIFT_NUDGE_RATE.toDouble()
+        // Deadband absorbs coarse ExoPlayer polling jitter so 120Hz shimmer never micro-judders
+        val nudge = if (abs(drift) < 10.0) 0.0 else drift * 0.18
         val maxAllowed = safePolled + MAX_INTERPOLATION_AHEAD_MS.toDouble()
         val next = (displayedMs + clampedDelta + nudge).coerceAtMost(maxAllowed)
         return next.coerceAtLeast(displayedMs.coerceAtMost(maxAllowed))
@@ -364,11 +365,7 @@ object LyricsClock {
      * Progressive Apple Music depth-of-field blur radius (dp) for inactive lyric lines.
      */
     fun computeInactiveLineBlurDp(distanceFromActive: Int, reduceMotion: Boolean): Float {
-        if (reduceMotion || distanceFromActive <= 0) return 0f
-        return when (distanceFromActive) {
-            1 -> 1.5f
-            2 -> 3.0f
-            else -> 4.5f
-        }
+        if (reduceMotion || distanceFromActive <= 2) return 0f
+        return 0.6f
     }
 }

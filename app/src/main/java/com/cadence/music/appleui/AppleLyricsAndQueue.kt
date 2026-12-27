@@ -366,8 +366,8 @@ fun AppleLyricsBody(
                     listState.animateScrollBy(
                         value = delta,
                         animationSpec = spring(
-                            dampingRatio = 1.0f,
-                            stiffness = 220f,
+                            dampingRatio = 0.92f,
+                            stiffness = 175f,
                         ),
                     )
                 }
@@ -403,7 +403,7 @@ fun AppleLyricsBody(
             state = listState,
             contentPadding = PaddingValues(
                 start = AppleRuler.PlayerGutter,
-                end = 68.dp,
+                end = 72.dp,
                 top = 20.dp,
                 bottom = bottomPadding,
             ),
@@ -584,7 +584,7 @@ fun AppleLyricsBody(
 
         // Right-edge floating Apple Music Sing vocal slider pill
         val singBottomClearance by animateDpAsState(
-            targetValue = if (dockVisible) 276.dp else 72.dp,
+            targetValue = if (dockVisible) 288.dp else 72.dp,
             animationSpec = if (reduceMotion) {
                 spring(dampingRatio = 1.0f, stiffness = 10_000f)
             } else {
@@ -834,8 +834,8 @@ private fun ActiveKaraokeLyricLine(
     val displayedTimeMsProvider = remember(line.startMs, line.words) { { displayedTimeMs } }
 
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         clusters.forEach { cluster ->
@@ -874,38 +874,45 @@ private fun KaraokeWordCluster(
                 val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
                 val liftDp = if (progress > 0f) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
                 translationY = liftDp.dp.toPx()
-                val isSweeping = progress > 0.001f && progress < 0.999f
-                compositingStrategy = if (isSweeping) CompositingStrategy.Offscreen else CompositingStrategy.Auto
-                alpha = when {
-                    progress <= 0.001f -> 0.38f
-                    else -> 1f
-                }
+                // Constant Offscreen on the active line eliminates per-word FBO alloc/teardown stutter
+                compositingStrategy = CompositingStrategy.Offscreen
+                alpha = 1f
             }
             .drawWithContent {
                 val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
                 drawContent()
-                if (progress > 0.001f && progress < 0.999f) {
-                    val stops = LyricsClock.computeFeatheredStops(progress, featherWidth = 0.48f)
-                    val featherEnd = stops.featherEnd.coerceAtLeast(0.02f)
-                    val sweepBrush = if (stops.solidEnd <= 0.005f) {
-                        val leadAlpha = (0.38f + 0.62f * (progress / 0.24f).coerceIn(0f, 1f))
-                        Brush.horizontalGradient(
-                            0f to Color.White.copy(alpha = leadAlpha),
-                            featherEnd to upcomingWhite,
-                            1f to upcomingWhite,
-                        )
-                    } else {
-                        Brush.horizontalGradient(
-                            0f to activeWhite,
-                            stops.solidEnd to activeWhite,
-                            featherEnd to upcomingWhite,
-                            1f to upcomingWhite,
+                when {
+                    progress <= 0f -> {
+                        drawRect(
+                            color = upcomingWhite,
+                            blendMode = BlendMode.SrcIn,
                         )
                     }
-                    drawRect(
-                        brush = sweepBrush,
-                        blendMode = BlendMode.SrcIn,
-                    )
+                    progress < 1f -> {
+                        val stops = LyricsClock.computeFeatheredStops(progress, featherWidth = 0.56f)
+                        val featherEnd = stops.featherEnd.coerceAtLeast(0.02f)
+                        val sweepBrush = if (stops.solidEnd <= 0.005f) {
+                            val rawT = (progress / 0.28f).coerceIn(0f, 1f)
+                            val smoothT = rawT * rawT * (3f - 2f * rawT)
+                            val leadAlpha = 0.38f + 0.62f * smoothT
+                            Brush.horizontalGradient(
+                                0f to Color.White.copy(alpha = leadAlpha),
+                                featherEnd to upcomingWhite,
+                                1f to upcomingWhite,
+                            )
+                        } else {
+                            Brush.horizontalGradient(
+                                0f to activeWhite,
+                                stops.solidEnd to activeWhite,
+                                featherEnd to upcomingWhite,
+                                1f to upcomingWhite,
+                            )
+                        }
+                        drawRect(
+                            brush = sweepBrush,
+                            blendMode = BlendMode.SrcIn,
+                        )
+                    }
                 }
             },
     )

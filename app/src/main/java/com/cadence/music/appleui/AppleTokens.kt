@@ -34,7 +34,7 @@ object AppleRuler {
     val HairlineWidth = 0.5.dp
 
     // Title / Action circles (visual 28dp inside 44dp invisible touch target)
-    val ActionCircleSize = 32.dp
+    val ActionCircleSize = 28.dp
     val ActionCircleTouchTarget = 44.dp
     val ActionCircleGap = 10.dp
     val MarqueeFadeWidth = 16.dp
@@ -43,10 +43,10 @@ object AppleRuler {
     val ScrubberHeight = 7.dp
     val ScrubberActiveHeight = 11.dp
     val ScrubberTouchHeight = 44.dp
-    val DockBottomPadding = 26.dp
-    val DockScrubberToTransportGap = 24.dp
-    val DockTransportToModesGap = 32.dp
-    val TitleToScrubberGap = 12.dp
+    val DockBottomPadding = 20.dp
+    val DockScrubberToTransportGap = 20.dp
+    val DockTransportToModesGap = 26.dp
+    val TitleToScrubberGap = 10.dp
     val LosslessWidth = 80.dp
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp

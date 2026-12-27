@@ -79,7 +79,13 @@ import coil3.request.transformations
 import com.cadence.music.R
 import com.cadence.music.ui.components.ProgressiveArtTransformation
 import com.cadence.music.ui.components.TrimBlackBarsTransformation
-import com.cadence.music.ui.components.rememberPearArtworkPalette
+import androidx.compose.animation.animateColorAsState
+import coil3.SingletonImageLoader
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.cadence.music.ui.screens.CoverAspect
 
 object AppleBackdropUtils {
@@ -120,6 +126,70 @@ object AppleBackdropUtils {
  *   motion on BOTH static and motion-poster tracks (no flat monochrome slab on isMotionHero).
  * - Overlays a one-time 64x64 anti-banding noise tile and localized bottom contrast vignette.
  */
+private val AppleBackdropPaletteCache = object : LinkedHashMap<String, ArtworkMeshSampler.BackdropPalette>(32, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ArtworkMeshSampler.BackdropPalette>?): Boolean =
+        size > 32
+}
+
+private data class AnimatedBackdropColors(
+    val top: Color,
+    val mid: Color,
+    val bottom: Color,
+    val accent: Color,
+)
+
+@Composable
+private fun rememberAppleChromaBackdropPalette(
+    data: Any?,
+    paletteKey: String,
+): AnimatedBackdropColors {
+    val context = LocalContext.current
+    var target by remember {
+        mutableStateOf(
+            synchronized(AppleBackdropPaletteCache) {
+                AppleBackdropPaletteCache[paletteKey]
+            } ?: ArtworkMeshSampler.DEFAULT_BACKDROP_PALETTE
+        )
+    }
+
+    LaunchedEffect(data, paletteKey) {
+        val cached = synchronized(AppleBackdropPaletteCache) { AppleBackdropPaletteCache[paletteKey] }
+        if (cached != null) {
+            target = cached
+            return@LaunchedEffect
+        }
+        if (data == null) {
+            target = ArtworkMeshSampler.DEFAULT_BACKDROP_PALETTE
+            return@LaunchedEffect
+        }
+        val bitmap = withContext(Dispatchers.IO) {
+            runCatching {
+                val request = ImageRequest.Builder(context)
+                    .data(data)
+                    .size(64)
+                    .allowHardware(false)
+                    .build()
+                (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+            }.getOrNull()
+        } ?: return@LaunchedEffect
+
+        val extracted = withContext(Dispatchers.Default) {
+            ArtworkMeshSampler.extractChromaWeightedPalette(bitmap)
+        }
+        synchronized(AppleBackdropPaletteCache) {
+            AppleBackdropPaletteCache[paletteKey] = extracted
+        }
+        target = extracted
+    }
+
+    val spec = tween<Color>(durationMillis = 520)
+    val top by animateColorAsState(Color(target.topArgb), spec, label = "appleBackdropTop")
+    val mid by animateColorAsState(Color(target.midArgb), spec, label = "appleBackdropMid")
+    val bottom by animateColorAsState(Color(target.bottomArgb), spec, label = "appleBackdropBottom")
+    val accent by animateColorAsState(Color(target.accentArgb), spec, label = "appleBackdropAccent")
+    return AnimatedBackdropColors(top = top, mid = mid, bottom = bottom, accent = accent)
+}
+
 @Composable
 fun PreBlurredTrackBackdrop(
     track: AppleTrack,
@@ -128,13 +198,13 @@ fun PreBlurredTrackBackdrop(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val palette = rememberPearArtworkPalette(
-        artUri = track.artUrl,
-        paletteKey = track.id,
-    )
-
     val data: Any? = track.artUrl?.takeIf { it.isNotBlank() }
         ?: track.artRes.takeIf { it != 0 }
+    val palette = rememberAppleChromaBackdropPalette(
+        data = data,
+        paletteKey = "${track.id}|${track.artUrl.orEmpty()}|${track.artRes}",
+    )
+
     val effectiveBackdropBlur = 0.068f
     val backdropRequest = remember(data, effectiveBackdropBlur) {
         data?.let {
@@ -154,12 +224,16 @@ fun PreBlurredTrackBackdrop(
     val motionBgColor = remember(track.motionBgColorHex, track.motionPosterUrl) {
         if (isMotionHero) {
             AppleBackdropUtils.parseHexColorOrNull(track.motionBgColorHex)
-                ?.let { Color(AppleBackdropUtils.clampBackdropForWhiteText(it)) }
+                ?.let { Color(AppleBackdropUtils.clampBackdropForWhiteText(it, maxLuminance = 0.34f)) }
         } else {
             null
         }
     }
-    val effectiveBottomColor = if (isMotionHero && motionBgColor != null) motionBgColor else palette.bottom
+    val effectiveBottomColor = if (isMotionHero && motionBgColor != null) {
+        lerp(palette.bottom, motionBgColor, 0.55f)
+    } else {
+        palette.bottom
+    }
 
     // Pure-Kotlin pause-safe phase accumulator (100% Jetpack Compose Canvas)
     var meshPhase by remember { mutableFloatStateOf(0f) }
@@ -180,10 +254,10 @@ fun PreBlurredTrackBackdrop(
         }
     }
 
-    // Luminous lifted lobes so backdrop matches Apple Music's rich depth instead of flat brown
-    val topLobe = remember(palette.top) { lerp(palette.top, Color.White, 0.10f) }
-    val accentLobe = remember(palette.tint) { lerp(palette.tint, Color.White, 0.14f) }
-    val bottomLobe = remember(effectiveBottomColor) { lerp(effectiveBottomColor, Color.Black, 0.18f) }
+    // Chroma-lifted lobes matched to Cadence Beta ProgressiveArtTransformation (zero 18% black crush)
+    val topLobe = remember(palette.top) { lerp(palette.top, Color.White, 0.08f) }
+    val accentLobe = remember(palette.accent) { lerp(palette.accent, Color.White, 0.10f) }
+    val bottomLobe = effectiveBottomColor
 
     val noiseBrush = remember {
         val noiseImg = ArtworkMeshSampler.buildNoiseBitmap().asImageBitmap()
@@ -191,7 +265,7 @@ fun PreBlurredTrackBackdrop(
     }
 
     Box(modifier = modifier.fillMaxSize().background(bottomLobe)) {
-        if ((!isMotionHero || motionBgColor == null) && backdropRequest != null) {
+        if (backdropRequest != null) {
             AsyncImage(
                 model = backdropRequest,
                 contentDescription = null,
@@ -203,7 +277,7 @@ fun PreBlurredTrackBackdrop(
                 filterQuality = FilterQuality.High,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = 0.78f },
+                    .graphicsLayer { alpha = 0.88f },
             )
         }
 
@@ -212,7 +286,7 @@ fun PreBlurredTrackBackdrop(
             val w = size.width.coerceAtLeast(1f)
             val h = size.height.coerceAtLeast(1f)
             val p = meshPhase
-            val meshAlpha = if (backgroundMotionEnabled) 0.62f else 0.44f
+            val meshAlpha = if (backgroundMotionEnabled) 0.48f else 0.34f
 
             val c1 = Offset(
                 x = w * (0.28f + 0.16f * cos(p)),
@@ -232,7 +306,7 @@ fun PreBlurredTrackBackdrop(
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(accentLobe.copy(alpha = meshAlpha * 0.85f), Color.Transparent),
+                    colors = listOf(accentLobe.copy(alpha = meshAlpha * 0.82f), Color.Transparent),
                     center = c2,
                     radius = w * 0.90f,
                 )
@@ -244,7 +318,7 @@ fun PreBlurredTrackBackdrop(
             )
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(bottomLobe.copy(alpha = meshAlpha * 0.90f), Color.Transparent),
+                    colors = listOf(bottomLobe.copy(alpha = meshAlpha * 0.85f), Color.Transparent),
                     center = c3,
                     radius = w * 0.95f,
                 )

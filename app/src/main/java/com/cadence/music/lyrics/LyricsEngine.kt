@@ -56,6 +56,49 @@ data class LyricsDocument(
     val isSynced: Boolean = true,
 )
 
+object LyricsMetadataFilter {
+    private val CREDIT_PREFIX = Regex(
+        """^(?i)(작사|작곡|편곡|词|曲|编曲|制作人?|演唱|歌手|lyrics?\s*by|written\s*by|composed\s*by|produced\s*by|music\s*by|arranged\s*by|songwriters?|artist\s*:|title\s*:|album\s*:)"""
+    )
+
+    fun isLeadingMetadataLine(
+        line: SyncedLyricLine,
+        trackTitle: String,
+        trackArtist: String,
+    ): Boolean {
+        if (line.startMs > 5_000L) return false
+        val trimmed = line.text.trim()
+        if (trimmed.isEmpty() || trimmed == "• • •") return false
+        if (CREDIT_PREFIX.containsMatchIn(trimmed)) return true
+        val normLine = normalize(trimmed)
+        val normTitle = normalize(trackTitle)
+        val normArtist = normalize(trackArtist)
+        if (normTitle.length >= 2 && normArtist.length >= 2) {
+            val looksLikeHeader = trimmed.contains(" - ") || trimmed.contains(" – ") || trimmed.contains(" — ") || trimmed.contains(" / ")
+            if (looksLikeHeader && normLine.contains(normTitle) && normLine.contains(normArtist)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    fun stripLeadingMetadataLines(
+        lines: List<SyncedLyricLine>,
+        trackTitle: String,
+        trackArtist: String,
+    ): List<SyncedLyricLine> {
+        if (lines.size <= 1) return lines
+        var dropCount = 0
+        while (dropCount < lines.size - 1 && isLeadingMetadataLine(lines[dropCount], trackTitle, trackArtist)) {
+            dropCount++
+        }
+        return if (dropCount > 0) lines.drop(dropCount) else lines
+    }
+
+    private fun normalize(input: String): String =
+        input.lowercase().replace(Regex("[^\p{L}\p{N}]"), "")
+}
+
 object LyricsRomanizer {
     private val transliterator by lazy {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -288,7 +331,8 @@ object LyricsRepository {
             fun LyricsDocument?.takeIfCleanForced(): LyricsDocument? {
                 if (this == null || lines.isEmpty()) return null
                 if (lines.any { it.text.contains('�') }) return null
-                return this
+                val filtered = LyricsMetadataFilter.stripLeadingMetadataLines(lines, track.title, track.artist)
+                return if (filtered.size == lines.size) this else copy(lines = filtered)
             }
             val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
             val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
@@ -387,7 +431,8 @@ object LyricsRepository {
         fun LyricsDocument?.takeIfClean(): LyricsDocument? {
             if (this == null || lines.isEmpty()) return null
             if (lines.any { it.text.contains('�') }) return null
-            return this
+            val filtered = LyricsMetadataFilter.stripLeadingMetadataLines(lines, track.title, track.artist)
+            return if (filtered.size == lines.size) this else copy(lines = filtered)
         }
 
         suspend fun fetchLrcLibProvider(): LyricsDocument? {

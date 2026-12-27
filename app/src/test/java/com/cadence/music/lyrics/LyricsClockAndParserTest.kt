@@ -99,9 +99,9 @@ class LyricsClockAndParserTest {
         assertEquals(1f, s3, 1e-4f)
 
         assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(0, false), 1e-4f)
-        assertEquals(1.5f, LyricsClock.computeInactiveLineBlurDp(1, false), 1e-4f)
-        assertEquals(3.0f, LyricsClock.computeInactiveLineBlurDp(2, false), 1e-4f)
-        assertEquals(4.5f, LyricsClock.computeInactiveLineBlurDp(4, false), 1e-4f)
+        assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(1, false), 1e-4f)
+        assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(2, false), 1e-4f)
+        assertEquals(0.6f, LyricsClock.computeInactiveLineBlurDp(4, false), 1e-4f)
         assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(3, true), 1e-4f)
     }
 
@@ -118,5 +118,23 @@ class LyricsClockAndParserTest {
         assertNotNull(doc)
         assertEquals("Christmas day", doc!!.lines[0].text)
         assertEquals("Christmas day", doc.lines[0].words.joinToString("") { it.text }.trim())
+    }
+
+    @Test
+    fun metadataFilterStripsLeadingCreditsWithin5sAndPreservesRealLyrics() {
+        val lines = listOf(
+            SyncedLyricLine(startMs = 0L, endMs = 2000L, text = "Blinding Lights - The Weeknd"),
+            SyncedLyricLine(startMs = 2100L, endMs = 4000L, text = "Written by: Abel Tesfaye"),
+            SyncedLyricLine(startMs = 4500L, endMs = 8000L, text = "I've been tryna call"),
+            SyncedLyricLine(startMs = 12_000L, endMs = 16_000L, text = "Written by the stars tonight"),
+        )
+        val filtered = LyricsMetadataFilter.stripLeadingMetadataLines(
+            lines = lines,
+            trackTitle = "Blinding Lights",
+            trackArtist = "The Weeknd",
+        )
+        assertEquals(2, filtered.size)
+        assertEquals("I've been tryna call", filtered[0].text)
+        assertEquals("Written by the stars tonight", filtered[1].text)
     }
 }

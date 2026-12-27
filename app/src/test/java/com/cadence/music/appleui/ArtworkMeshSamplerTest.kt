@@ -57,4 +57,34 @@ class ArtworkMeshSamplerTest {
         val alpha = (a[0] ushr 24) and 0xFF
         assertTrue("Expected subtle alpha <= 12, got $alpha", alpha in 1..12)
     }
+
+    @Test
+    fun chromaWeightedPaletteIgnoresWhiteStudioBackgroundForVibrantSubject() {
+        val w = 24
+        val h = 24
+        val pixels = IntArray(w * h) { 0xFFF5F5F5.toInt() }
+        // Place a vibrant crimson/coral subject in the middle 40%
+        for (y in 7..16) {
+            for (x in 7..16) {
+                pixels[y * w + x] = 0xFFE63946.toInt()
+            }
+        }
+        val palette = ArtworkMeshSampler.extractChromaWeightedPalette(pixels, w, h)
+        val r = (palette.midArgb ushr 16) and 0xFF
+        val g = (palette.midArgb ushr 8) and 0xFF
+        val b = palette.midArgb and 0xFF
+        assertTrue("Expected red channel to dominate over green/blue (got r=$r g=$g b=$b)", r > g + 35 && r > b + 35)
+    }
+
+    @Test
+    fun chromaWeightedPaletteKeepsWhiteCoverLegibleForWhiteTypography() {
+        val pixels = IntArray(24 * 24) { 0xFFFFFFFF.toInt() }
+        val palette = ArtworkMeshSampler.extractChromaWeightedPalette(pixels, 24, 24)
+        val lStar = ArtworkMeshSampler.rgbToCieLStar(
+            (palette.bottomArgb ushr 16) and 0xFF,
+            (palette.bottomArgb ushr 8) and 0xFF,
+            palette.bottomArgb and 0xFF,
+        )
+        assertTrue("Expected bottom CIE L* <= 60 for white typography contrast, got $lStar", lStar <= 60.0)
+    }
 }

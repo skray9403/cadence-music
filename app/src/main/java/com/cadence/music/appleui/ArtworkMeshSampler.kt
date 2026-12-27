@@ -166,6 +166,168 @@ object ArtworkMeshSampler {
         return ((next % twoPi) + twoPi) % twoPi
     }
 
+
+    data class BackdropPalette(
+        val topArgb: Int,
+        val midArgb: Int,
+        val bottomArgb: Int,
+        val accentArgb: Int,
+    )
+
+    val DEFAULT_BACKDROP_PALETTE = BackdropPalette(
+        topArgb = 0xFF2C2634.toInt(),
+        midArgb = 0xFF221E28.toInt(),
+        bottomArgb = 0xFF1A171F.toInt(),
+        accentArgb = 0xFF42354C.toInt(),
+    )
+
+    /**
+     * Pure-Kotlin port of Cadence Beta's ProgressiveArtTransformation chroma-weighted anchor math:
+     * - Weights saturated mid-tone pixels heavily (chroma^2 * 3.5 + 0.04) so white/grey studio
+     *   backgrounds and dark shadows never muddy the palette into grey-brown.
+     * - Pulls low-chroma bands toward the dominant vibrant hue and applies 1.62x chroma boost
+     *   with ceiling luminance control for crisp white typography.
+     */
+    fun extractChromaWeightedPalette(
+        sourcePixels: IntArray,
+        srcWidth: Int,
+        srcHeight: Int,
+    ): BackdropPalette {
+        if (srcWidth <= 0 || srcHeight <= 0 || sourcePixels.size < srcWidth * srcHeight) {
+            return DEFAULT_BACKDROP_PALETTE
+        }
+
+        var domR = 0f
+        var domG = 0f
+        var domB = 0f
+        var domW = 0f
+
+        var accentR = 0f
+        var accentG = 0f
+        var accentB = 0f
+        var bestAccentScore = -1f
+
+        val total = srcWidth * srcHeight
+        val step = if (total > 1024) 3 else 1
+        var i = 0
+        while (i < total) {
+            val c = sourcePixels[i]
+            val r = ((c ushr 16) and 0xFF).toFloat()
+            val g = ((c ushr 8) and 0xFF).toFloat()
+            val b = (c and 0xFF).toFloat()
+            val mx = maxOf(r, g, b)
+            val mn = minOf(r, g, b)
+            val chroma = (mx - mn) / 255f
+            val lum = (mx + mn) * 0.5f / 255f
+            val lumGate = if (lum in 0.14f..0.88f) 1f else 0.2f
+            val weight = (chroma * chroma * 3.5f + 0.04f) * lumGate
+            domR += r * weight
+            domG += g * weight
+            domB += b * weight
+            domW += weight
+
+            val accentScore = chroma * chroma * (if (lum in 0.20f..0.80f) 1.2f else 0.4f)
+            if (accentScore > bestAccentScore) {
+                bestAccentScore = accentScore
+                accentR = r
+                accentG = g
+                accentB = b
+            }
+            i += step
+        }
+
+        val safeW = domW.coerceAtLeast(0.001f)
+        val anchorR = (domR / safeW).coerceIn(24f, 220f)
+        val anchorG = (domG / safeW).coerceIn(24f, 220f)
+        val anchorB = (domB / safeW).coerceIn(24f, 220f)
+
+        fun sampleBand(yStartFrac: Float, yEndFrac: Float, extraDarkScale: Float): Int {
+            val y0 = (srcHeight * yStartFrac).toInt().coerceIn(0, srcHeight - 1)
+            val y1 = (srcHeight * yEndFrac).toInt().coerceIn(y0 + 1, srcHeight)
+            var br = 0f
+            var bg = 0f
+            var bb = 0f
+            var bw = 0f
+            for (y in y0 until y1) {
+                val row = y * srcWidth
+                for (x in 0 until srcWidth) {
+                    val c = sourcePixels[row + x]
+                    val r = ((c ushr 16) and 0xFF).toFloat()
+                    val g = ((c ushr 8) and 0xFF).toFloat()
+                    val b = (c and 0xFF).toFloat()
+                    val mx = maxOf(r, g, b)
+                    val mn = minOf(r, g, b)
+                    val chroma = (mx - mn) / 255f
+                    val lum = (mx + mn) * 0.5f / 255f
+                    val w = (chroma * chroma * 2.4f + 0.08f) * (if (lum in 0.10f..0.90f) 1f else 0.25f)
+                    br += r * w
+                    bg += g * w
+                    bb += b * w
+                    bw += w
+                }
+            }
+            val sw = bw.coerceAtLeast(0.001f)
+            var r0 = br / sw
+            var g0 = bg / sw
+            var b0 = bb / sw
+            val mx = maxOf(r0, g0, b0)
+            val mn = minOf(r0, g0, b0)
+            val chroma = (mx - mn) / 255f
+            val pull = ((0.32f - chroma) * 1.45f).coerceIn(0.18f, 0.62f)
+            r0 = r0 * (1f - pull) + anchorR * pull
+            g0 = g0 * (1f - pull) + anchorG * pull
+            b0 = b0 * (1f - pull) + anchorB * pull
+
+            val avg = (r0 + g0 + b0) / 3f
+            val sat = 1.62f
+            val lumScale = when {
+                avg > 175f -> 0.56f
+                avg > 130f -> 0.72f
+                else -> 0.84f
+            } * extraDarkScale
+            val nr = ((avg + (r0 - avg) * sat) * lumScale).roundToInt().coerceIn(18, 210)
+            val ng = ((avg + (g0 - avg) * sat) * lumScale).roundToInt().coerceIn(18, 210)
+            val nb = ((avg + (b0 - avg) * sat) * lumScale).roundToInt().coerceIn(18, 210)
+            return (0xFF shl 24) or (nr shl 16) or (ng shl 8) or nb
+        }
+
+        val topArgb = sampleBand(0.00f, 0.38f, 1.00f)
+        val midArgb = sampleBand(0.30f, 0.72f, 0.96f)
+        val bottomArgb = sampleBand(0.62f, 1.00f, 0.88f)
+
+        val aAvg = (accentR + accentG + accentB) / 3f
+        val aLumScale = if (aAvg > 170f) 0.68f else 0.90f
+        val ar = ((aAvg + (accentR - aAvg) * 1.45f) * aLumScale).roundToInt().coerceIn(28, 224)
+        val ag = ((aAvg + (accentG - aAvg) * 1.45f) * aLumScale).roundToInt().coerceIn(28, 224)
+        val ab = ((aAvg + (accentB - aAvg) * 1.45f) * aLumScale).roundToInt().coerceIn(28, 224)
+        val accentArgb = if (bestAccentScore > 0.02f) {
+            (0xFF shl 24) or (ar shl 16) or (ag shl 8) or ab
+        } else {
+            midArgb
+        }
+
+        return BackdropPalette(
+            topArgb = topArgb,
+            midArgb = midArgb,
+            bottomArgb = bottomArgb,
+            accentArgb = accentArgb,
+        )
+    }
+
+    fun extractChromaWeightedPalette(source: Bitmap): BackdropPalette {
+        val safeSrc = if (source.config == Bitmap.Config.HARDWARE) {
+            source.copy(Bitmap.Config.ARGB_8888, false)
+        } else {
+            source
+        }
+        val small = Bitmap.createScaledBitmap(safeSrc, 48, 48, true)
+        val pixels = IntArray(48 * 48)
+        small.getPixels(pixels, 0, 48, 0, 0, 48, 48)
+        if (small !== safeSrc) small.recycle()
+        if (safeSrc !== source) safeSrc.recycle()
+        return extractChromaWeightedPalette(pixels, 48, 48)
+    }
+
     fun buildBlurredMeshBitmap(source: Bitmap): Bitmap {
         val small = Bitmap.createScaledBitmap(source, 48, 48, true)
         val pixels = IntArray(48 * 48)

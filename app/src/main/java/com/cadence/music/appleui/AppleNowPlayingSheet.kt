@@ -269,7 +269,7 @@ fun AppleNowPlayingOverlay(
         )
     }
     val artScaleState = animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.90f,
+        targetValue = if (isPlaying) 1.0f else 0.84f,
         animationSpec = if (reduceMotion) snap() else AppleModeTransitionMotion.HeroPlayScaleSpring,
         label = "art_play_scale"
     )
@@ -299,8 +299,9 @@ fun AppleNowPlayingOverlay(
         val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
         val innerUpperHeightDp = (viewportHeightDp - statusBarTopDp.dp - navBarBottomDp.dp).coerceAtLeast(240.dp)
         val unifiedAdaptiveArtSize = minOf(
-            (viewportWidthDp - 36.dp).coerceAtLeast(240.dp),
-            (viewportHeightDp - 340.dp).coerceAtLeast(240.dp),
+            (viewportWidthDp - 80.dp).coerceAtLeast(240.dp),
+            328.dp,
+            (viewportHeightDp - 360.dp).coerceAtLeast(240.dp),
         )
         val unifiedTitleBandReserveDp = 88.dp
         val unifiedHeroAreaHeightDp = (innerUpperHeightDp - measuredDockHeightDp - unifiedTitleBandReserveDp)

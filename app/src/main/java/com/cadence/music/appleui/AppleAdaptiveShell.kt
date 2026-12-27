@@ -871,15 +871,23 @@ fun AppleMusicFluidRoot(
                 onDismiss = { showAudioOutputSheet = false },
             )
         }
-        if (showSettingsSheet && bridgeState != null && bridgeActions != null) {
-            AppleSettingsSheet(
-                settings = bridgeState.settings,
-                healthRows = bridgeState.sourceHealthRows,
-                actions = bridgeActions,
-                backgroundMotionEnabled = backgroundMotionEnabled,
-                onToggleBackgroundMotion = { backgroundMotionEnabled = it },
-                onDismiss = { showSettingsSheet = false },
-            )
+        AnimatedVisibility(
+            visible = showSettingsSheet && bridgeState != null && bridgeActions != null,
+            enter = if (reduceMotion) fadeIn(tween(1)) else slideInHorizontally(tween(260)) { it } + fadeIn(tween(180)),
+            exit = if (reduceMotion) fadeOut(tween(1)) else slideOutHorizontally(tween(240)) { it } + fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (bridgeState != null && bridgeActions != null) {
+                AppleSettingsScreen(
+                    settings = bridgeState.settings,
+                    healthRows = bridgeState.sourceHealthRows,
+                    actions = bridgeActions,
+                    backgroundMotionEnabled = backgroundMotionEnabled,
+                    onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                    reduceMotion = reduceMotion,
+                    onDismiss = { showSettingsSheet = false },
+                )
+            }
         }
         if (showHoldPlaySheet && bridgeState != null && bridgeActions != null) {
             AppleHoldPlayAudioSheet(
