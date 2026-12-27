@@ -285,69 +285,130 @@ object LyricsRepository {
             return@withContext enriched
         }
 
-        // 4. Parallel word-synced provider cascade, awaited in strict priority order so misses don't stack timeouts
-        val parallelWordDoc = coroutineScope {
-            val lpJob = async { fetchLyricsPlusWordLyrics(track) }
-            val ttmlJob = async { fetchAppleTtmlLyrics(track) }
-            val paxJob = async { ExtraLyricsProviders.fetchPaxSenix(track) }
-            val mxmJob = async { ExtraLyricsProviders.fetchMusixmatch(track) }
-            val neJob = async { fetchNetEaseLyrics(track) }
-            lpJob.await()?.also { ttmlJob.cancel(); paxJob.cancel(); mxmJob.cancel(); neJob.cancel() }
-                ?: ttmlJob.await()?.also { paxJob.cancel(); mxmJob.cancel(); neJob.cancel() }
-                ?: paxJob.await()?.also { mxmJob.cancel(); neJob.cancel() }
-                ?: mxmJob.await()?.also { neJob.cancel() }
-                ?: neJob.await()
+        // 4. User-configured online provider cascade (parallel-fetch, priority-ordered-consume, lazy Genius)
+        val defaultLyricsOrder = listOf(
+            "LyricsPlus",
+            "Apple TTML",
+            "PaxSenix",
+            "Musixmatch",
+            "LRCLIB",
+            "YouTube Music",
+            "Genius",
+        )
+        val sourcePrefs = runCatching {
+            context.getSharedPreferences("apple_ui_source_prefs", Context.MODE_PRIVATE)
+        }.getOrNull()
+        val savedOrder = sourcePrefs?.getString("lyrics_source_order", null)
+            ?.split("|")
+            ?.filter { it.isNotBlank() && it in defaultLyricsOrder }
+            ?.distinct()
+            .orEmpty()
+        val effectiveOrder = if (savedOrder.isEmpty()) {
+            defaultLyricsOrder
+        } else {
+            savedOrder + defaultLyricsOrder.filter { it !in savedOrder }
         }
-        if (parallelWordDoc != null) {
-            val enriched = parallelWordDoc.copy(lines = insertInterludeGaps(parallelWordDoc.lines))
+        val disabledProviders = sourcePrefs?.getStringSet("lyrics_source_disabled", emptySet())
+            ?.toSet()
+            .orEmpty()
+        val enabledOrder = effectiveOrder.filter { it !in disabledProviders }
+
+        fun LyricsDocument?.takeIfClean(): LyricsDocument? {
+            if (this == null || lines.isEmpty()) return null
+            if (lines.any { it.text.contains('�') }) return null
+            return this
+        }
+
+        suspend fun fetchLrcLibProvider(): LyricsDocument? {
+            val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
+            val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+                .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
+            val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+
+            val lrcLib = runCatching { LrcLib.lyrics(cleanTitle, primaryArtist, durSec) }.getOrNull()
+                ?: runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
+
+            val syncedDirect = lrcLib?.synced
+            if (!syncedDirect.isNullOrEmpty()) {
+                val lines = syncedDirect.mapIndexed { idx, l ->
+                    val nextMs = syncedDirect.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
+                    SyncedLyricLine(
+                        startMs = l.timeMs,
+                        endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
+                        text = l.text.ifBlank { "• • •" },
+                        romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
+                    )
+                }
+                LyricsDocument(lines = lines, source = "LRCLIB", isSynced = true).takeIfClean()?.let { return it }
+            }
+
+            fetchLrcLibSyncedSearch(cleanTitle, primaryArtist, track.durationMs)
+                .takeIfClean()?.let { return it }
+
+            if (lrcLib != null && !lrcLib.plain.isNullOrBlank()) {
+                LrcParser.parse(lrcLib.plain.orEmpty(), "LRCLIB", track.durationMs)
+                    .takeIfClean()?.let { return it }
+            }
+            return null
+        }
+
+        suspend fun fetchYouTubeMusicProvider(): LyricsDocument? {
+            val videoId = track.ytVideoId ?: return null
+            val yt = runCatching { InnerTube.lyrics(videoId) }.getOrNull() ?: return null
+            if (yt.plain.isNullOrBlank()) return null
+            return LrcParser.parse(yt.plain.orEmpty(), "YT Music", track.durationMs).takeIfClean()
+        }
+
+        val eagerProviders = enabledOrder.filter { it != "Genius" }
+        val userOrderedDoc = if (eagerProviders.isNotEmpty()) {
+            coroutineScope {
+                val jobs = eagerProviders.map { provider ->
+                    provider to async {
+                        when (provider) {
+                            "LyricsPlus" -> fetchLyricsPlusWordLyrics(track).takeIfClean()
+                            "Apple TTML" -> fetchAppleTtmlLyrics(track).takeIfClean()
+                            "PaxSenix" -> ExtraLyricsProviders.fetchPaxSenix(track).takeIfClean()
+                            "Musixmatch" -> ExtraLyricsProviders.fetchMusixmatch(track).takeIfClean()
+                            "LRCLIB" -> fetchLrcLibProvider()
+                            "YouTube Music" -> fetchYouTubeMusicProvider()
+                            else -> null
+                        }
+                    }
+                }
+                var hit: LyricsDocument? = null
+                for (i in jobs.indices) {
+                    val candidate = jobs[i].second.await()
+                    if (candidate != null) {
+                        hit = candidate
+                        for (j in (i + 1) until jobs.size) {
+                            jobs[j].second.cancel()
+                        }
+                        break
+                    }
+                }
+                hit
+            }
+        } else {
+            null
+        }
+        if (userOrderedDoc != null) {
+            val enriched = if (userOrderedDoc.isSynced) {
+                userOrderedDoc.copy(lines = insertInterludeGaps(userOrderedDoc.lines))
+            } else {
+                userOrderedDoc
+            }
             lruCache[key] = enriched
             return@withContext enriched
         }
 
-        // 5. LRCLIB synced (clean title + direct search for synced LRC)
-        val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
-        val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
-            .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
-        val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
-
-        val lrcLib = runCatching { LrcLib.lyrics(cleanTitle, primaryArtist, durSec) }.getOrNull()
-            ?: runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
-
-        val syncedDirect = lrcLib?.synced
-        if (!syncedDirect.isNullOrEmpty()) {
-            val lines = syncedDirect.mapIndexed { idx, l ->
-                val nextMs = syncedDirect.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
-                SyncedLyricLine(
-                    startMs = l.timeMs,
-                    endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
-                    text = l.text.ifBlank { "• • •" },
-                    romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
-                )
-            }
-            val doc = LyricsDocument(lines = lines, source = "LRCLIB", isSynced = true)
-            lruCache[key] = doc
-            return@withContext doc
-        }
-
-        // Direct LRCLIB /api/search for best synced LRC matching clean title + artist + duration
-        fetchLrcLibSyncedSearch(cleanTitle, primaryArtist, track.durationMs)?.let { searchDoc ->
-            lruCache[key] = searchDoc
-            return@withContext searchDoc
-        }
-
-        if (lrcLib != null && !lrcLib.plain.isNullOrBlank()) {
-            LrcParser.parse(lrcLib.plain.orEmpty(), "LRCLIB", track.durationMs)?.let { plainDoc ->
-                lruCache[key] = plainDoc
-                return@withContext plainDoc
-            }
-        }
-
-        // 5b. Extra synced providers (KuGou, Unison, Megalobiz) in parallel priority order
+        // 5b. Extra synced providers (NetEase, KuGou, Unison, Megalobiz) in parallel priority order
         val extraSyncedDoc = coroutineScope {
-            val kgJob = async { ExtraLyricsProviders.fetchKuGou(track) }
-            val uniJob = async { ExtraLyricsProviders.fetchUnison(track) }
-            val megJob = async { ExtraLyricsProviders.fetchMegalobiz(track) }
-            kgJob.await()?.also { uniJob.cancel(); megJob.cancel() }
+            val neJob = async { fetchNetEaseLyrics(track).takeIfClean() }
+            val kgJob = async { ExtraLyricsProviders.fetchKuGou(track).takeIfClean() }
+            val uniJob = async { ExtraLyricsProviders.fetchUnison(track).takeIfClean() }
+            val megJob = async { ExtraLyricsProviders.fetchMegalobiz(track).takeIfClean() }
+            neJob.await()?.also { kgJob.cancel(); uniJob.cancel(); megJob.cancel() }
+                ?: kgJob.await()?.also { uniJob.cancel(); megJob.cancel() }
                 ?: uniJob.await()?.also { megJob.cancel() }
                 ?: megJob.await()
         }
@@ -357,22 +418,12 @@ object LyricsRepository {
             return@withContext enriched
         }
 
-        // 6. YouTube Music InnerTube fallback
-        val videoId = track.ytVideoId
-        if (videoId != null) {
-            val yt = runCatching { InnerTube.lyrics(videoId) }.getOrNull()
-            if (yt != null && !yt.plain.isNullOrBlank()) {
-                LrcParser.parse(yt.plain.orEmpty(), "YT Music", track.durationMs)?.let { ytDoc ->
-                    lruCache[key] = ytDoc
-                    return@withContext ytDoc
-                }
+        // 6b. Genius lazy last-resort unsynced fallback (only if enabled)
+        if ("Genius" in enabledOrder) {
+            ExtraLyricsProviders.fetchGenius(track).takeIfClean()?.let { geniusDoc ->
+                lruCache[key] = geniusDoc
+                return@withContext geniusDoc
             }
-        }
-
-        // 6b. Genius last-resort unsynced fallback
-        ExtraLyricsProviders.fetchGenius(track)?.let { geniusDoc ->
-            lruCache[key] = geniusDoc
-            return@withContext geniusDoc
         }
 
         // 7. Embedded sample track lyrics

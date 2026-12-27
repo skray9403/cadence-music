@@ -75,7 +75,9 @@ import com.google.common.util.concurrent.ListenableFuture
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -101,7 +103,14 @@ class CadencePlaybackService : MediaLibraryService() {
     private var sharedAudioAttributes: AudioAttributes? = null
     private var appleSessionPlayer: AppleMusicSessionPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private data class PinnedStream(
+        val info: StreamInfo,
+        val pinnedAtMs: Long,
+    )
+
     private val streamCache = ConcurrentHashMap<String, StreamInfo>()
+    private val inFlightResolutions = ConcurrentHashMap<String, Deferred<StreamInfo>>()
+    private val pinnedStreams = ConcurrentHashMap<String, PinnedStream>()
     private var preResolveJob: kotlinx.coroutines.Job? = null
     @Volatile private var lastPreResolvedVideoId: String? = null
 
@@ -126,6 +135,7 @@ class CadencePlaybackService : MediaLibraryService() {
         CadencePlaybackBridge.onPreResolveNextTrack = { track -> preResolveNextTrack(track) }
         CadencePlaybackBridge.onEvictStreamCache = { vid ->
             streamCache.keys.removeIf { it.endsWith(":$vid") }
+            pinnedStreams.keys.removeIf { it.contains(":$vid:") }
         }
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
@@ -397,9 +407,10 @@ class CadencePlaybackService : MediaLibraryService() {
                         LosslessAudioResolver.evict(videoId, failedProvider)
                     }
                 }
-                // Evict stale streamCache entries for this track
+                // Evict stale streamCache and pinned stream entries for this track
                 val suffix = ":$videoId"
                 streamCache.keys.removeIf { it.endsWith(suffix) }
+                pinnedStreams.keys.removeIf { it.contains(":$videoId:") }
                 seamlessUpgradeJob?.cancel()
                 seamlessUpgradeJob = null
 
@@ -714,7 +725,67 @@ class CadencePlaybackService : MediaLibraryService() {
             !LosslessAudioResolver.hasCached(videoId, qobuzAllowed, tidalAllowed)
 
         val cacheKey = "${preferredSource ?: "auto"}:${qualityCeiling}:${if (qobuzAllowed && !seamlessFastStart) 'q' else '-'}${if (tidalAllowed && !seamlessFastStart) 't' else '-'}${if (useJioSaavn) 'j' else '-'}:$videoId"
+        val pinKey = "${preferredSource ?: "auto"}:$videoId:$qualityCeiling"
 
+        // Return pinned stream for this track+ceiling if still valid (prevents mid-track container switching on cache miss)
+        pinnedStreams[pinKey]?.takeIf {
+            (now - it.pinnedAtMs) < 20L * 60L * 1000L && it.info.expiresAtMs > now
+        }?.let { pinned ->
+            return pinned.info
+        }
+
+        // Singleflight coalescing: share in-flight resolution for concurrent requests of the same cacheKey
+        inFlightResolutions[cacheKey]?.let { existing ->
+            return existing.await()
+        }
+
+        val deferred = serviceScope.async(Dispatchers.IO) {
+            resolveStreamUncached(
+                videoId = videoId,
+                now = now,
+                networkLabel = networkLabel,
+                preferredSource = preferredSource,
+                qualityCeiling = qualityCeiling,
+                failed = failed,
+                qobuzAllowed = qobuzAllowed,
+                tidalAllowed = tidalAllowed,
+                allowLossless = allowLossless,
+                useJioSaavn = useJioSaavn,
+                meta = meta,
+                seamlessFastStart = seamlessFastStart,
+                cacheKey = cacheKey,
+                pinKey = pinKey,
+            )
+        }
+        val winner = inFlightResolutions.putIfAbsent(cacheKey, deferred)
+        if (winner != null) {
+            deferred.cancel()
+            return winner.await()
+        }
+        return try {
+            deferred.await()
+        } finally {
+            inFlightResolutions.remove(cacheKey, deferred)
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private suspend fun resolveStreamUncached(
+        videoId: String,
+        now: Long,
+        networkLabel: String,
+        preferredSource: String?,
+        qualityCeiling: String,
+        failed: Set<String>,
+        qobuzAllowed: Boolean,
+        tidalAllowed: Boolean,
+        allowLossless: Boolean,
+        useJioSaavn: Boolean,
+        meta: Track?,
+        seamlessFastStart: Boolean,
+        cacheKey: String,
+        pinKey: String,
+    ): StreamInfo {
         var resolvedBitDepth = 0
         var resolvedSampleRate = 0
         var resolvedProvider = PROVIDER_INNERTUBE
@@ -847,6 +918,14 @@ class CadencePlaybackService : MediaLibraryService() {
                 networkLabel = networkLabel,
                 qualityCeiling = qualityCeiling,
             )
+        }
+
+        if (!seamlessFastStart) {
+            if (pinnedStreams.size >= 128) {
+                val oldestKey = pinnedStreams.entries.minByOrNull { it.value.pinnedAtMs }?.key
+                if (oldestKey != null) pinnedStreams.remove(oldestKey)
+            }
+            pinnedStreams[pinKey] = PinnedStream(info = stream, pinnedAtMs = System.currentTimeMillis())
         }
 
         return stream

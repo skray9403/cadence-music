@@ -190,16 +190,16 @@ class UsbAudioController(private val context: Context) {
 
         val conn = runCatching { manager.openDevice(dev) }.getOrNull() ?: return
         if (streamingIf != null && runCatching { conn.claimInterface(streamingIf, false) }.getOrDefault(false)) {
-            // Release immediately after verifying descriptor & UAC control capability so ExoPlayer audio isn't silenced
-            runCatching { conn.releaseInterface(streamingIf) }
-            runCatching { conn.close() }
-            val rawDesc = runCatching { conn.rawDescriptors }.getOrNull()
-            val feat = rawDesc?.let { parseUacVolumeFeature(it) }
-            activeUacFeature = feat
-            val volSnap = if (feat != null) readUacVolume(conn, feat) else null
-            // Release immediately after verifying descriptor & UAC control capability so ExoPlayer audio isn't silenced
-            runCatching { conn.releaseInterface(streamingIf) }
-            runCatching { conn.close() }
+            val volSnap = try {
+                val rawDesc = runCatching { conn.rawDescriptors }.getOrNull()
+                val feat = rawDesc?.let { parseUacVolumeFeature(it) }
+                activeUacFeature = feat
+                if (feat != null) readUacVolume(conn, feat) else null
+            } finally {
+                // Release immediately after verifying descriptor & UAC control capability so ExoPlayer audio isn't silenced
+                runCatching { conn.releaseInterface(streamingIf) }
+                runCatching { conn.close() }
+            }
             activeUacDevice = dev
             _state.update {
                 it.copy(

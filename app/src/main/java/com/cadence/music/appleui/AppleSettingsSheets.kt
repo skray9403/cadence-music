@@ -207,7 +207,7 @@ fun AppleSourcesAndQualitySheet(
     }
     val visibleMotionOrder = remember(motionOrder, appleConnected) {
         if (appleConnected) {
-            listOf(APPLE_MUSIC_SOURCE) + motionOrder.filter { it != APPLE_MUSIC_SOURCE }
+            listOf(APPLE_MUSIC_SOURCE) + motionOrder.filter { it != APPLE_MUSIC_SOURCE && it != "Apple Mirrors" }
         } else {
             motionOrder.filter { it != APPLE_MUSIC_SOURCE }
         }

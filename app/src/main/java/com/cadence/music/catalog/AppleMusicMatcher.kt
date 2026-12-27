@@ -1,6 +1,7 @@
 package com.cadence.music.catalog
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.LruCache
 import com.cadence.music.model.Track
 import java.io.File
@@ -81,9 +82,29 @@ object AppleMusicMatcher {
     private val missedArtKeys = ConcurrentHashMap.newKeySet<String>()
     @Volatile
     private var diskCacheFile: File? = null
+    @Volatile
+    private var appContext: Context? = null
     private val diskWriteLock = Any()
 
+    private fun shouldSkipMotionProbing(): Boolean {
+        val ctx = appContext ?: return false
+        val prefs = runCatching {
+            ctx.getSharedPreferences("apple_ui_source_prefs", Context.MODE_PRIVATE)
+        }.getOrNull() ?: return false
+        val isMetered = runCatching {
+            val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            cm?.isActiveNetworkMetered == true
+        }.getOrDefault(false)
+        val quality = if (isMetered) {
+            prefs.getString("motion_cellular_quality", "BALANCED") ?: "BALANCED"
+        } else {
+            prefs.getString("motion_wifi_quality", "AUTO") ?: "AUTO"
+        }
+        return isMetered && quality.equals("SAVER", ignoreCase = true)
+    }
+
     fun init(context: Context) {
+        appContext = context.applicationContext
         val file = File(context.applicationContext.filesDir, "apple_art_cache_v2.json")
         diskCacheFile = file
         if (!file.exists()) return
@@ -397,19 +418,21 @@ object AppleMusicMatcher {
         var chosenMatch = topCandidate.match
         var foundMotionUrl: String? = null
 
-        // Probe up to 3 distinct candidate album URLs until a motionDetailTall/Square .m3u8 is found
-        val probedUrls = HashSet<String>()
-        for (cand in scored) {
-            if (probedUrls.size >= 3) break
-            if (topCandidate.score - cand.score > 30) break
-            val url = cand.match.albumUrl?.substringBefore("?") ?: continue
-            if (!probedUrls.add(url)) continue
-            val mUrl = fetchMotionPosterM3u8(url)
-            if (!mUrl.isNullOrBlank()) {
-                foundMotionUrl = mUrl
-                // Promote this candidate's clean canonical artwork + motion poster
-                chosenMatch = cand.match
-                break
+        // Probe up to 3 distinct candidate album URLs unless cellular Data Saver skips motion probing
+        if (!shouldSkipMotionProbing()) {
+            val probedUrls = HashSet<String>()
+            for (cand in scored) {
+                if (probedUrls.size >= 3) break
+                if (topCandidate.score - cand.score > 30) break
+                val url = cand.match.albumUrl?.substringBefore("?") ?: continue
+                if (!probedUrls.add(url)) continue
+                val mUrl = fetchMotionPosterM3u8(url)
+                if (!mUrl.isNullOrBlank()) {
+                    foundMotionUrl = mUrl
+                    // Promote this candidate's clean canonical artwork + motion poster
+                    chosenMatch = cand.match
+                    break
+                }
             }
         }
 
@@ -588,11 +611,11 @@ object AppleMusicMatcher {
         result
     }
 
-    private fun appleCatalogGet(url: String): String? = runCatching {
+    private fun appleCatalogGet(url: String, timeoutMs: Int = 8_000): String? = runCatching {
         val devToken = fetchWebDeveloperToken() ?: return null
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 8_000
-            readTimeout = 10_000
+            connectTimeout = timeoutMs
+            readTimeout = if (timeoutMs < 8_000) timeoutMs else 10_000
             setRequestProperty("Authorization", "Bearer $devToken")
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Origin", "https://music.apple.com")
@@ -616,7 +639,7 @@ object AppleMusicMatcher {
         // Primary: official Apple Music Web API editorialVideo (fast, reliable HLS .m3u8)
         val albumId = Regex("""/(\d{6,})(?:$|[/?])""").find(cleanUrl)?.groupValues?.getOrNull(1)
         if (!albumId.isNullOrBlank()) {
-            val apiJson = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/albums/$albumId?extend=editorialVideo")
+            val apiJson = appleCatalogGet("https://amp-api.music.apple.com/v1/catalog/in/albums/$albumId?extend=editorialVideo", timeoutMs = 2_500)
             if (!apiJson.isNullOrBlank()) {
                 val videoUrl = runCatching {
                     val ev = JSONObject(apiJson)
@@ -974,10 +997,14 @@ object AppleMusicMatcher {
         }.getOrDefault(emptyList())
     }
 
-    private fun httpGet(url: String, acceptHtml: Boolean = false): String? = runCatching {
+    private fun httpGet(
+        url: String,
+        acceptHtml: Boolean = false,
+        timeoutMs: Int = 6_000,
+    ): String? = runCatching {
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 6_000
-            readTimeout = 8_000
+            connectTimeout = timeoutMs
+            readTimeout = if (timeoutMs < 6_000) timeoutMs else 8_000
             instanceFollowRedirects = true
             setRequestProperty(
                 "User-Agent",
