@@ -51,6 +51,46 @@ object LyricsClock {
     }
 
     /**
+     * Sub-millisecond Double-precision frame clock for 120Hz displays (8.333ms frames)
+     * eliminating integer-division speed loss and sub-4ms drift deadbands.
+     */
+    fun stepPositionMsPrecise(
+        displayedMs: Double,
+        polledMs: Long,
+        frameDeltaMs: Double,
+        isPlaying: Boolean,
+    ): Double {
+        val safePolled = polledMs.coerceAtLeast(0L).toDouble()
+        if (!isPlaying) return safePolled
+        val drift = safePolled - displayedMs
+        if (abs(drift) > SEEK_JUMP_THRESHOLD_MS) {
+            return safePolled
+        }
+        val clampedDelta = frameDeltaMs.coerceIn(0.0, 100.0)
+        val nudge = drift * DRIFT_NUDGE_RATE.toDouble()
+        val maxAllowed = safePolled + MAX_INTERPOLATION_AHEAD_MS.toDouble()
+        val next = (displayedMs + clampedDelta + nudge).coerceAtMost(maxAllowed)
+        return next.coerceAtLeast(displayedMs.coerceAtMost(maxAllowed))
+    }
+
+    /**
+     * Continuous 0f..1f word sweep progress with gentle look-ahead overlap so the luminous
+     * highlight glides seamlessly across word boundaries like Apple Music.
+     */
+    fun computeContinuousWordProgress(
+        displayedTimeMs: Double,
+        cluster: WordClusterTiming,
+        overlapMs: Double = 90.0,
+    ): Float {
+        val effectiveStart = (cluster.startMs.toDouble() - overlapMs * 0.45).coerceAtLeast(0.0)
+        val effectiveEnd = cluster.endMs.toDouble() + overlapMs * 0.35
+        if (displayedTimeMs <= effectiveStart) return 0f
+        if (displayedTimeMs >= effectiveEnd) return 1f
+        val duration = (effectiveEnd - effectiveStart).coerceAtLeast(140.0)
+        return ((displayedTimeMs - effectiveStart) / duration).toFloat().coerceIn(0f, 1f)
+    }
+
+    /**
      * Resolves the active lyric line index for [polledTimeMs].
      * - Returns -1 when paused at 0:00 so no mid-song or intro line is stuck highlighted.
      * - Returns -1 during instrumental intros before the first line starts.

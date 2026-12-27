@@ -151,4 +151,23 @@ class LyricsClockR2Test {
         assertEquals(-1, LyricsClock.resolveActiveLineIndex(introStarts, polledTimeMs = 3_000L, isPlaying = true))
         assertEquals(0, LyricsClock.resolveActiveLineIndex(introStarts, polledTimeMs = 8_000L, isPlaying = false))
     }
+    @Test
+    fun precise120HzClockPreservesSubMillisecondProgressAndContinuousSweepLeadsSmoothly() {
+        var pos = 10_000.0
+        repeat(12) {
+            pos = LyricsClock.stepPositionMsPrecise(
+                displayedMs = pos,
+                polledMs = 10_100L,
+                frameDeltaMs = 8.333,
+                isPlaying = true,
+            )
+        }
+        assertTrue("Expected smooth advance near 10100ms, got $pos", pos >= 10_095.0 && pos <= 10_120.0)
+
+        val cluster = LyricsClock.WordClusterTiming(text = "lifeline", startMs = 12_000L, endMs = 13_000L)
+        val leadIn = LyricsClock.computeContinuousWordProgress(11_980.0, cluster, overlapMs = 90.0)
+        assertTrue("Expected soft look-ahead lead-in > 0 before word start, got $leadIn", leadIn > 0f && leadIn < 0.2f)
+        assertEquals(0f, LyricsClock.computeContinuousWordProgress(11_900.0, cluster, overlapMs = 90.0), 0.001f)
+        assertEquals(1f, LyricsClock.computeContinuousWordProgress(13_100.0, cluster, overlapMs = 90.0), 0.001f)
+    }
 }

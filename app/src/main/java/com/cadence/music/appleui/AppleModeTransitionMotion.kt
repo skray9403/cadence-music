@@ -193,7 +193,7 @@ object AppleModeTransitionMotion {
     }
 
     const val LYRICS_CONTROLS_AUTO_HIDE_MS: Long = 3_000L
-    const val LYRICS_DOCK_FADE_DURATION_MS: Int = 450
+    const val LYRICS_DOCK_FADE_DURATION_MS: Int = 240
 
     fun computeSequentialCrossfadeAlphas(transitionProgress: Float): Pair<Float, Float> {
         val p = transitionProgress.coerceIn(0f, 1f)

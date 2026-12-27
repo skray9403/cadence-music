@@ -3,6 +3,7 @@ package com.cadence.music.appleui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -18,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -233,7 +235,7 @@ fun AppleNowPlayingOverlay(
         targetValue = targetLyricsDockVisibility,
         animationSpec = tween(
             durationMillis = AppleModeTransitionMotion.LYRICS_DOCK_FADE_DURATION_MS,
-            easing = FastOutSlowInEasing,
+            easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f),
         ),
         label = "lyrics_dock_visibility"
     )
@@ -246,6 +248,7 @@ fun AppleNowPlayingOverlay(
         }
     }
 
+    var cachedHeroPainter by remember(track.id, track.artUrl) { mutableStateOf<Painter?>(null) }
     val hasTallMotionPoster = !track.motionPosterUrl.isNullOrBlank() && track.motionIsTall
     val hasSquareMotionArt = !track.motionPosterUrl.isNullOrBlank() && !track.motionIsTall
     val hasPortraitPoster = (track.posterRes != null || hasTallMotionPoster) && fullBleedPosterEnabled
@@ -415,12 +418,14 @@ fun AppleNowPlayingOverlay(
                 val tracker = VelocityTracker()
                 var rawProgress = 1f
                 var adjustedProgress = 1f
+                var dragSnapJob: Job? = null
                 detectVerticalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
                         rawProgress = expansion.value
                         adjustedProgress = rawProgress
-                        scope.launch { expansion.stop() }
+                        dragSnapJob?.cancel()
+                        dragSnapJob = scope.launch { expansion.stop() }
                     },
                     onVerticalDrag = { change, dragAmount ->
                         change.consume()
@@ -429,9 +434,11 @@ fun AppleNowPlayingOverlay(
                         rawProgress -= dragAmount / fullHeightPx
                         adjustedProgress = AppleMotion.applySheetOvershootRubberband(rawProgress)
                         val snapTarget = adjustedProgress
-                        scope.launch { expansion.snapTo(snapTarget) }
+                        dragSnapJob?.cancel()
+                        dragSnapJob = scope.launch { expansion.snapTo(snapTarget) }
                     },
                     onDragEnd = {
+                        dragSnapJob?.cancel()
                         val vY = tracker.calculateVelocity().y
                         val target = AppleSheetMotion.resolveStorkDismissTarget(
                             currentProgress = adjustedProgress,
@@ -444,7 +451,7 @@ fun AppleNowPlayingOverlay(
                         } else {
                             androidx.compose.animation.core.Spring.DampingRatioNoBouncy
                         }
-                        scope.launch {
+                        dragSnapJob = scope.launch {
                             expansion.animateTo(
                                 targetValue = target,
                                 animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
@@ -453,6 +460,7 @@ fun AppleNowPlayingOverlay(
                         }
                     },
                     onDragCancel = {
+                        dragSnapJob?.cancel()
                         // System-cancelled drag restores cleanly by midpoint (never commits early dismiss)
                         val target = if (adjustedProgress >= 0.5f) 1f else 0f
                         val damping = if (target == 0f) {
@@ -460,7 +468,7 @@ fun AppleNowPlayingOverlay(
                         } else {
                             androidx.compose.animation.core.Spring.DampingRatioNoBouncy
                         }
-                        scope.launch {
+                        dragSnapJob = scope.launch {
                             expansion.animateTo(
                                 targetValue = target,
                                 animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
@@ -549,6 +557,7 @@ fun AppleNowPlayingOverlay(
                         motionBgColorHex = track.motionBgColorHex,
                         isPlaying = isPlaying,
                         backgroundMotionEnabled = backgroundMotionEnabled && isPlaying && mode == PlayerMode.ARTWORK,
+                        reduceMotion = reduceMotion,
                         fillParentBounds = true,
                         featherAlpha = fbFrame.featherAlpha,
                     )
@@ -945,6 +954,8 @@ fun AppleNowPlayingOverlay(
                                 track = track,
                                 cornerRadius = 0.dp, // Live scale-compensated rounding handled inside graphicsLayer
                                 elevation = 0.dp,
+                                placeholderPainter = cachedHeroPainter,
+                                onArtLoaded = { cachedHeroPainter = it },
                                 modifier = heroArtMod,
                             )
                         }
@@ -998,6 +1009,8 @@ fun AppleNowPlayingOverlay(
                 track = track,
                 cornerRadius = 0.dp,
                 elevation = 0.dp,
+                placeholderPainter = cachedHeroPainter,
+                onArtLoaded = { if (cachedHeroPainter == null) cachedHeroPainter = it },
                 modifier = Modifier
                     .size(targetArtSizeDp)
                     .graphicsLayer {
@@ -1178,7 +1191,8 @@ fun PinnedPlayerBottomDock(
                     glyphWidth = AppleRuler.TransportPlaySize,
                     glyphHeight = AppleRuler.TransportPlaySize,
                     enabled = interactive,
-                    onClick = onTogglePlay
+                    onClick = onTogglePlay,
+                    onLongClick = onHoldPlay,
                 )
             } else {
                 val playPauseAvd = AnimatedImageVector.animatedVectorResource(R.drawable.avd_play_to_pause)
@@ -1189,7 +1203,8 @@ fun PinnedPlayerBottomDock(
                     glyphWidth = AppleRuler.TransportPlaySize,
                     glyphHeight = AppleRuler.TransportPlaySize,
                     enabled = interactive,
-                    onClick = onTogglePlay
+                    onClick = onTogglePlay,
+                    onLongClick = onHoldPlay,
                 )
             }
             TransportGlyphButton(
@@ -1486,6 +1501,7 @@ fun LiquidPillSlider(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TransportGlyphButton(
     icon: ImageVector,
@@ -1493,12 +1509,14 @@ private fun TransportGlyphButton(
     glyphWidth: androidx.compose.ui.unit.Dp,
     glyphHeight: androidx.compose.ui.unit.Dp,
     enabled: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.84f else 1f,
+        targetValue = if (pressed && enabled) 0.86f else 1f,
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
         label = "transport_press"
     )
@@ -1514,7 +1532,17 @@ private fun TransportGlyphButton(
             .background(if (pressed && enabled) ApplePalette.TransportPressFill else Color.Transparent)
             .then(
                 if (enabled) {
-                    Modifier.clickable(interactionSource = interaction, indication = null) { onClick() }
+                    Modifier.combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = onLongClick?.let { handler ->
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                handler()
+                            }
+                        },
+                    )
                 } else {
                     Modifier
                 }
@@ -1530,6 +1558,7 @@ private fun TransportGlyphButton(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TransportPainterButton(
     painter: Painter,
@@ -1537,12 +1566,14 @@ private fun TransportPainterButton(
     glyphWidth: androidx.compose.ui.unit.Dp,
     glyphHeight: androidx.compose.ui.unit.Dp,
     enabled: Boolean = true,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.84f else 1f,
+        targetValue = if (pressed && enabled) 0.86f else 1f,
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
         label = "transport_painter_press"
     )
@@ -1558,7 +1589,17 @@ private fun TransportPainterButton(
             .background(if (pressed && enabled) ApplePalette.TransportPressFill else Color.Transparent)
             .then(
                 if (enabled) {
-                    Modifier.clickable(interactionSource = interaction, indication = null) { onClick() }
+                    Modifier.combinedClickable(
+                        interactionSource = interaction,
+                        indication = null,
+                        onClick = onClick,
+                        onLongClick = onLongClick?.let { handler ->
+                            {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                handler()
+                            }
+                        },
+                    )
                 } else {
                     Modifier
                 }
