@@ -2,7 +2,7 @@ package com.cadence.music.applebridge
 
 import com.cadence.music.appleui.AppleRepeatMode
 import com.cadence.music.audio.UsbAudioState
-import com.cadence.music.model.AppPreferences
+import com.cadence.music.model.CadencePreferences
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
@@ -185,7 +185,7 @@ class AppleBackendBridgeTest {
         val playerState = PlayerUiState(
             currentTrack = t2,
             ytQueue = listOf(t1, t2, t3),
-            preferences = AppPreferences(autoplayInfinity = false),
+            preferences = CadencePreferences(autoplayInfinity = false),
         )
         val mapped = AppleBackendMapper.mapUiState(
             player = playerState,
