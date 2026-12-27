@@ -260,17 +260,80 @@ object LyricsRepository {
             .apply()
     }
 
-    suspend fun resolveLyrics(context: Context, track: Track): LyricsDocument? = withContext(Dispatchers.IO) {
+    suspend fun resolveLyrics(
+        context: Context,
+        track: Track,
+        forcedProvider: String? = null,
+    ): LyricsDocument? = withContext(Dispatchers.IO) {
         val key = trackKey(track)
 
-        // 1. User-saved edits / timing offset override
-        loadOverride(context, track)?.let {
-            lruCache[key] = it
-            return@withContext it
-        }
+        if (forcedProvider.isNullOrBlank()) {
+            // 1. User-saved edits / timing offset override
+            loadOverride(context, track)?.let {
+                lruCache[key] = it
+                return@withContext it
+            }
 
-        // 2. In-memory LRU hit
-        lruCache[key]?.let { return@withContext it }
+            // 2. In-memory LRU hit
+            lruCache[key]?.let { return@withContext it }
+        } else {
+            fun LyricsDocument?.takeIfCleanForced(): LyricsDocument? {
+                if (this == null || lines.isEmpty()) return null
+                if (lines.any { it.text.contains('�') }) return null
+                return this
+            }
+            val cleanTitle = AppleMusicMatcher.cleanTitle(track.title)
+            val primaryArtist = track.artist.split(",", "&", "feat.", "ft.", ignoreCase = true)
+                .firstOrNull()?.trim().orEmpty().ifBlank { track.artist }
+            val durSec = (track.durationMs / 1000L).toInt().takeIf { it > 0 }
+
+            val forcedDoc = when (forcedProvider) {
+                "LyricsPlus" -> fetchLyricsPlusWordLyrics(track).takeIfCleanForced()
+                "Apple TTML" -> fetchAppleTtmlLyrics(track).takeIfCleanForced()
+                "PaxSenix" -> ExtraLyricsProviders.fetchPaxSenix(track).takeIfCleanForced()
+                "Musixmatch" -> ExtraLyricsProviders.fetchMusixmatch(track).takeIfCleanForced()
+                "LRCLIB" -> {
+                    val lrcLib = runCatching { LrcLib.lyrics(cleanTitle, primaryArtist, durSec) }.getOrNull()
+                        ?: runCatching { LrcLib.lyrics(track.title, track.artist, durSec) }.getOrNull()
+                    val syncedDirect = lrcLib?.synced
+                    if (!syncedDirect.isNullOrEmpty()) {
+                        val lines = syncedDirect.mapIndexed { idx, l ->
+                            val nextMs = syncedDirect.getOrNull(idx + 1)?.timeMs ?: (l.timeMs + 4500L)
+                            SyncedLyricLine(
+                                startMs = l.timeMs,
+                                endMs = nextMs.coerceAtLeast(l.timeMs + 600L),
+                                text = l.text.ifBlank { "• • •" },
+                                romanization = LyricsRomanizer.romanizeIfNonLatin(l.text),
+                            )
+                        }
+                        LyricsDocument(lines = lines, source = "LRCLIB", isSynced = true).takeIfCleanForced()
+                    } else {
+                        fetchLrcLibSyncedSearch(cleanTitle, primaryArtist, track.durationMs).takeIfCleanForced()
+                            ?: lrcLib?.plain?.takeIf { it.isNotBlank() }
+                                ?.let { LrcParser.parse(it, "LRCLIB", track.durationMs).takeIfCleanForced() }
+                    }
+                }
+                "YouTube Music" -> {
+                    track.ytVideoId?.let { vid ->
+                        runCatching { InnerTube.lyrics(vid) }.getOrNull()
+                            ?.plain?.takeIf { it.isNotBlank() }
+                            ?.let { LrcParser.parse(it, "YT Music", track.durationMs).takeIfCleanForced() }
+                    }
+                }
+                "Genius" -> ExtraLyricsProviders.fetchGenius(track).takeIfCleanForced()
+                else -> null
+            }
+            if (forcedDoc != null) {
+                val enriched = if (forcedDoc.isSynced) {
+                    forcedDoc.copy(lines = insertInterludeGaps(forcedDoc.lines))
+                } else {
+                    forcedDoc
+                }
+                lruCache[key] = enriched
+                return@withContext enriched
+            }
+            return@withContext null
+        }
 
         // 3. Local .lrc file auto-matcher
         findLocalLrc(track)?.let { localDoc ->

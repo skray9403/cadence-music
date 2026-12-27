@@ -34,6 +34,7 @@ data class AppleSettingsSnapshot(
     val seamlessQualityUpgrade: Boolean = true,
     val appleMusicCrossMatch: Boolean = true,
     val showPlayerCodecLine: Boolean = false,
+    val activeLyricsSource: String = "",
 )
 
 @Immutable
@@ -83,4 +84,5 @@ interface AppleBridgeActions {
     fun onSetCellularAudioQuality(quality: String) {}
     fun onToggleSeamlessQualityUpgrade(enabled: Boolean) {}
     fun onToggleAppleMusicCrossMatch(enabled: Boolean) {}
+    fun onSelectLyricsProviderForTrack(provider: String?) {}
 }

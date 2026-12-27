@@ -807,6 +807,29 @@ class CadencePlaybackService : MediaLibraryService() {
             null
         }
 
+        val defaultMusicOrder = listOf(
+            "Local Hi-Res",
+            "OpenSubsonic",
+            "Tidal Lossless",
+            "Qobuz Hi-Res",
+            "JioSaavn (320k)",
+            "YouTube Music (Fallback)",
+        )
+        val savedMusicOrder = runCatching {
+            getSharedPreferences("apple_ui_source_prefs", android.content.Context.MODE_PRIVATE)
+                .getString("music_source_order", null)
+                ?.split("|")
+                ?.filter { it.isNotBlank() && it in defaultMusicOrder }
+                ?.distinct()
+        }.getOrNull().orEmpty()
+        val effectiveMusicOrder = if (savedMusicOrder.isEmpty()) {
+            defaultMusicOrder
+        } else {
+            val nonFallback = (savedMusicOrder + defaultMusicOrder.filter { it !in savedMusicOrder })
+                .filter { it != "YouTube Music (Fallback)" }
+            nonFallback + "YouTube Music (Fallback)"
+        }
+
         val stream = if (pluggableHit != null) {
             resolvedBitDepth = pluggableHit.bitDepth
             resolvedSampleRate = pluggableHit.sampleRateHz
@@ -816,61 +839,91 @@ class CadencePlaybackService : MediaLibraryService() {
             ?: run {
                 val qobuzReady = qobuzAllowed && (preferredSource == "qobuz" || !SourceHealthTracker.isInCooldown(PROVIDER_QOBUZ))
                 val tidalReady = tidalAllowed && (preferredSource == "tidal" || !SourceHealthTracker.isInCooldown(PROVIDER_TIDAL))
-                val losslessStart = System.currentTimeMillis()
-                val lossless = if (allowLossless && !seamlessFastStart && meta != null && (qobuzReady || tidalReady)) {
-                    kotlinx.coroutines.withTimeoutOrNull(12_000L) {
-                        LosslessAudioResolver.resolve(
-                            cacheKey = videoId,
-                            title = meta.title,
-                            artist = meta.artist,
-                            durationMs = meta.durationMs,
-                            enableQobuz = qobuzReady,
-                            enableTidal = tidalReady,
-                        )
-                    }
-                } else {
-                    null
-                }
-                val losslessElapsed = System.currentTimeMillis() - losslessStart
-                if (lossless != null) {
-                    resolvedBitDepth = lossless.second.bitDepth ?: 16
-                    resolvedSampleRate = lossless.second.sampleRateHz ?: 44_100
-                    val isQobuz = lossless.first.clientName.startsWith("Qobuz", ignoreCase = true)
-                    resolvedProvider = if (isQobuz) PROVIDER_QOBUZ else PROVIDER_TIDAL
-                    SourceHealthTracker.recordSuccess(resolvedProvider, if (isQobuz) "Qobuz" else "Tidal", losslessElapsed)
-                    lossless.first
-                } else {
-                    if (allowLossless && !seamlessFastStart && meta != null && losslessElapsed >= 11_500L) {
-                        if (qobuzReady) SourceHealthTracker.recordFailure(PROVIDER_QOBUZ, "Qobuz", losslessElapsed, "Timeout")
-                        if (tidalReady) SourceHealthTracker.recordFailure(PROVIDER_TIDAL, "Tidal", losslessElapsed, "Timeout")
-                    }
-                    val saavnReady = useJioSaavn && (preferredSource == "jiosaavn" || !SourceHealthTracker.isInCooldown(PROVIDER_JIOSAAVN))
-                    val saavnStart = System.currentTimeMillis()
-                    val saavn = if (saavnReady && meta != null) {
-                        JioSaavnResolver.resolve(
-                            cacheKey = videoId,
-                            title = meta.title,
-                            artist = meta.artist,
-                            durationMs = meta.durationMs,
-                        )
-                    } else {
-                        null
-                    }
-                    if (saavn != null) {
-                        resolvedProvider = PROVIDER_JIOSAAVN
-                        SourceHealthTracker.recordSuccess(PROVIDER_JIOSAAVN, "JioSaavn", System.currentTimeMillis() - saavnStart)
-                        saavn
-                    } else {
-                        val ytStart = System.currentTimeMillis()
-                        resolvedProvider = PROVIDER_INNERTUBE
-                        InnerTube.resolveStream(videoId)?.also {
-                            SourceHealthTracker.recordSuccess(PROVIDER_INNERTUBE, "YouTube Music", System.currentTimeMillis() - ytStart)
-                        } ?: run {
-                            SourceHealthTracker.recordFailure(PROVIDER_INNERTUBE, "YouTube Music", System.currentTimeMillis() - ytStart, "Resolve failed")
-                            null
+                val saavnReady = useJioSaavn && (preferredSource == "jiosaavn" || !SourceHealthTracker.isInCooldown(PROVIDER_JIOSAAVN))
+
+                var picked: StreamInfo? = null
+                for (sourceLabel in effectiveMusicOrder) {
+                    if (picked != null) break
+                    when (sourceLabel) {
+                        "Tidal Lossless" -> {
+                            if (allowLossless && !seamlessFastStart && meta != null && tidalReady) {
+                                val tStart = System.currentTimeMillis()
+                                val tidalHit = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                                    LosslessAudioResolver.resolve(
+                                        cacheKey = videoId,
+                                        title = meta.title,
+                                        artist = meta.artist,
+                                        durationMs = meta.durationMs,
+                                        enableQobuz = false,
+                                        enableTidal = true,
+                                    )
+                                }
+                                val tElapsed = System.currentTimeMillis() - tStart
+                                if (tidalHit != null) {
+                                    resolvedBitDepth = tidalHit.second.bitDepth ?: 16
+                                    resolvedSampleRate = tidalHit.second.sampleRateHz ?: 44_100
+                                    resolvedProvider = PROVIDER_TIDAL
+                                    SourceHealthTracker.recordSuccess(PROVIDER_TIDAL, "Tidal", tElapsed)
+                                    picked = tidalHit.first
+                                } else if (tElapsed >= 11_500L) {
+                                    SourceHealthTracker.recordFailure(PROVIDER_TIDAL, "Tidal", tElapsed, "Timeout")
+                                }
+                            }
+                        }
+                        "Qobuz Hi-Res" -> {
+                            if (allowLossless && !seamlessFastStart && meta != null && qobuzReady) {
+                                val qStart = System.currentTimeMillis()
+                                val qobuzHit = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                                    LosslessAudioResolver.resolve(
+                                        cacheKey = videoId,
+                                        title = meta.title,
+                                        artist = meta.artist,
+                                        durationMs = meta.durationMs,
+                                        enableQobuz = true,
+                                        enableTidal = false,
+                                    )
+                                }
+                                val qElapsed = System.currentTimeMillis() - qStart
+                                if (qobuzHit != null) {
+                                    resolvedBitDepth = qobuzHit.second.bitDepth ?: 16
+                                    resolvedSampleRate = qobuzHit.second.sampleRateHz ?: 44_100
+                                    resolvedProvider = PROVIDER_QOBUZ
+                                    SourceHealthTracker.recordSuccess(PROVIDER_QOBUZ, "Qobuz", qElapsed)
+                                    picked = qobuzHit.first
+                                } else if (qElapsed >= 11_500L) {
+                                    SourceHealthTracker.recordFailure(PROVIDER_QOBUZ, "Qobuz", qElapsed, "Timeout")
+                                }
+                            }
+                        }
+                        "JioSaavn (320k)" -> {
+                            if (saavnReady && meta != null) {
+                                val saavnStart = System.currentTimeMillis()
+                                val saavn = JioSaavnResolver.resolve(
+                                    cacheKey = videoId,
+                                    title = meta.title,
+                                    artist = meta.artist,
+                                    durationMs = meta.durationMs,
+                                )
+                                if (saavn != null) {
+                                    resolvedProvider = PROVIDER_JIOSAAVN
+                                    SourceHealthTracker.recordSuccess(PROVIDER_JIOSAAVN, "JioSaavn", System.currentTimeMillis() - saavnStart)
+                                    picked = saavn
+                                }
+                            }
+                        }
+                        "YouTube Music (Fallback)" -> {
+                            val ytStart = System.currentTimeMillis()
+                            resolvedProvider = PROVIDER_INNERTUBE
+                            picked = InnerTube.resolveStream(videoId)?.also {
+                                SourceHealthTracker.recordSuccess(PROVIDER_INNERTUBE, "YouTube Music", System.currentTimeMillis() - ytStart)
+                            } ?: run {
+                                SourceHealthTracker.recordFailure(PROVIDER_INNERTUBE, "YouTube Music", System.currentTimeMillis() - ytStart, "Resolve failed")
+                                null
+                            }
                         }
                     }
                 }
+                picked
             }?.also {
                 streamCache[cacheKey] = it
                 activeProviderByVideoId[videoId] = when {

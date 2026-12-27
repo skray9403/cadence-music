@@ -1685,19 +1685,24 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun resolveLyricsForTrack(track: Track) {
+    private fun resolveLyricsForTrack(track: Track, forcedProvider: String? = null) {
         lyricsJob?.cancel()
         lyricsJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingLyrics = true) }
-            val doc = LyricsRepository.resolveLyrics(getApplication(), track)
+            val doc = LyricsRepository.resolveLyrics(getApplication(), track, forcedProvider = forcedProvider)
             _uiState.update { state ->
                 if (state.currentTrack?.id == track.id && state.currentTrack.ytVideoId == track.ytVideoId) {
-                    state.copy(lyricsDoc = doc, isLoadingLyrics = false)
+                    state.copy(lyricsDoc = doc ?: state.lyricsDoc, isLoadingLyrics = false)
                 } else {
                     state.copy(isLoadingLyrics = false)
                 }
             }
         }
+    }
+
+    fun reloadLyricsFromProvider(provider: String?) {
+        val current = _uiState.value.currentTrack ?: return
+        resolveLyricsForTrack(current, forcedProvider = provider)
     }
 
     private fun crossMatchWithAppleMusic(track: Track) {

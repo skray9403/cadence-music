@@ -936,6 +936,66 @@ fun AppleHoldPlayAudioSheet(
                     }
                 }
 
+                AppleCupertinoSection(title = "THIS SONG LYRICS SOURCE") {
+                    SectionItem(
+                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        val activeLabel = settings.activeLyricsSource.ifBlank { "Auto" }
+                        Text(
+                            text = "Active: $activeLabel — tap a source to reload lyrics for this song.",
+                            color = ApplePalette.VibrancySecondary,
+                            fontSize = 12.sp,
+                        )
+                    }
+                    val songLyricsRow1 = listOf(
+                        null to "Auto",
+                        "LyricsPlus" to "Lyrics+",
+                        "Apple TTML" to "Apple",
+                        "PaxSenix" to "Pax",
+                    )
+                    val songLyricsRow2 = listOf(
+                        "Musixmatch" to "MXM",
+                        "LRCLIB" to "LRCLIB",
+                        "YouTube Music" to "YT",
+                        "Genius" to "Genius",
+                    )
+                    listOf(songLyricsRow1, songLyricsRow2).forEach { rowOptions ->
+                        SectionItem(
+                            paddingValues = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                rowOptions.forEach { (providerKey, shortLabel) ->
+                                    val isCurrent = (providerKey == null && settings.activeLyricsSource.isBlank()) ||
+                                        (providerKey != null && settings.activeLyricsSource.equals(providerKey, ignoreCase = true))
+                                    CupertinoButton(
+                                        onClick = { actions.onSelectLyricsProviderForTrack(providerKey) },
+                                        size = CupertinoButtonSize.Small,
+                                        colors = CupertinoButtonDefaults.grayButtonColors(
+                                            contentColor = Color.White,
+                                            containerColor = if (isCurrent) AppleSegmentedIndicatorRed else ApplePalette.SolidPillDark,
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize(),
+                                    ) {
+                                        Text(
+                                            text = shortLabel,
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 AppleCupertinoSection(title = "PLAYBACK") {
                     SectionToggleItem(
                         title = "Skip Silence",

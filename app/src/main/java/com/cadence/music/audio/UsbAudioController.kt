@@ -47,6 +47,26 @@ class UsbAudioController(private val context: Context) {
     companion object {
         private const val ACTION_USB_PERMISSION = "com.cadence.music.USB_AUDIO_PERMISSION"
         private const val USB_SUBCLASS_AUDIO_STREAMING = 2
+        private const val DAC_MEMORY_PREFS = "cadence_dac_memory"
+        private const val NEW_DAC_SAFE_START_FRACTION = 0.40f
+        private const val RECONNECT_DAC_SAFE_CAP_FRACTION = 0.60f
+    }
+
+    private fun dacMemoryKey(dev: UsbDevice): String = "dac_${dev.vendorId}_${dev.productId}_db"
+
+    private fun loadSavedDacVolumeDb(dev: UsbDevice): Float? = runCatching {
+        val prefs = appContext.getSharedPreferences(DAC_MEMORY_PREFS, Context.MODE_PRIVATE)
+        val key = dacMemoryKey(dev)
+        if (prefs.contains(key)) prefs.getFloat(key, Float.NaN).takeIf { !it.isNaN() } else null
+    }.getOrNull()
+
+    private fun saveDacVolumeDb(dev: UsbDevice, db: Float) {
+        runCatching {
+            appContext.getSharedPreferences(DAC_MEMORY_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putFloat(dacMemoryKey(dev), db)
+                .apply()
+        }
     }
 
     private val appContext = context.applicationContext
@@ -211,6 +231,20 @@ class UsbAudioController(private val context: Context) {
                     dacVolumeCurrentDb = volSnap?.third ?: it.dacVolumeCurrentDb,
                 )
             }
+            if (volSnap != null && volSnap.second > volSnap.first) {
+                val (minDb, maxDb, curDb) = volSnap
+                val span = maxDb - minDb
+                val savedDb = loadSavedDacVolumeDb(dev)
+                val targetSafeDb = if (savedDb != null) {
+                    savedDb.coerceIn(minDb, minDb + span * RECONNECT_DAC_SAFE_CAP_FRACTION)
+                } else {
+                    val safeStartDb = minDb + span * NEW_DAC_SAFE_START_FRACTION
+                    if (curDb > safeStartDb) safeStartDb else null
+                }
+                if (targetSafeDb != null && kotlin.math.abs(targetSafeDb - curDb) > 0.25f) {
+                    setDacHardwareVolumeDb(targetSafeDb)
+                }
+            }
         } else {
             runCatching { conn.close() }
         }
@@ -251,6 +285,7 @@ class UsbAudioController(private val context: Context) {
                 if (sent >= 0) ok = true
             }
             if (ok) {
+                saveDacVolumeDb(dev, clamped)
                 _state.update { it.copy(dacVolumeCurrentDb = clamped) }
             }
             ok

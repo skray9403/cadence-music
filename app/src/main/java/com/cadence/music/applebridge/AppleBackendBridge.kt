@@ -256,6 +256,7 @@ object AppleBackendMapper {
             seamlessQualityUpgrade = player.preferences.seamlessQualityUpgrade,
             appleMusicCrossMatch = player.preferences.appleMusicCrossMatch,
             showPlayerCodecLine = player.preferences.showPlayerCodecLine,
+            activeLyricsSource = player.lyricsDoc?.source.orEmpty(),
         )
 
         val isFav = currentTrackModel != null && currentTrackModel.id in player.favoriteIds
@@ -386,6 +387,8 @@ fun rememberAppleBackendBridge(
                 viewModel.setSeamlessQualityUpgrade(enabled)
             override fun onToggleAppleMusicCrossMatch(enabled: Boolean) =
                 viewModel.setAppleMusicCrossMatch(enabled)
+            override fun onSelectLyricsProviderForTrack(provider: String?) =
+                viewModel.reloadLyricsFromProvider(provider)
         }
     }
 
