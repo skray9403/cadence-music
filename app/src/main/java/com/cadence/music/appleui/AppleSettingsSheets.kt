@@ -2,6 +2,7 @@ package com.cadence.music.appleui
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +47,10 @@ import com.cadence.music.applebridge.SourceHealthUiRow
 import com.cadence.music.applemusic.AppleMusicConnectPanel
 import com.cadence.music.applemusic.LocalAppleMusicDirect
 import com.cadence.music.audio.OutputMediumAnalyzer
+import com.cadence.music.auth.LosslessVerifyDialog
+import com.cadence.music.catalog.LosslessProvider
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.outlined.ChevronForward
 import com.slapps.cupertino.CupertinoBottomSheetDefaults
 import com.slapps.cupertino.CupertinoButton
 import com.slapps.cupertino.CupertinoButtonDefaults
@@ -157,9 +164,138 @@ private fun <T> List<T>.moveItem(fromIndex: Int, toIndex: Int): List<T> {
     return mutable
 }
 
-/** High-contrast Apple crimson for white 12sp segmented indicator text (>= 5.4:1 WCAG AA). */
-private val AppleSegmentedIndicatorRed = Color(0xFFC8142B)
+/** Neutral iOS dark-mode segmented control thumb matching Apple Music iOS InsetGrouped style. */
+private val AppleSegmentedIndicatorNeutral = Color(0xFF3A3A3C)
 private val AppleSegmentedSeparator = Color(0x3DFFFFFF)
+
+/**
+ * Focused Audio Output & Quality sheet opened from the Now Playing Cast button.
+ * Keeps route inspection and Bit-Perfect USB DAC controls cleanly separated from
+ * account sign-ins and source priority configuration.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalCupertinoApi::class)
+@Composable
+fun AppleAudioOutputSheet(
+    settings: AppleSettingsSnapshot,
+    actions: AppleBridgeActions,
+    audioBadge: String = "",
+    onOpenSettings: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    val outputMedium by OutputMediumAnalyzer.snapshot.collectAsStateWithLifecycle()
+
+    CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
+        ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            containerColor = ApplePalette.SolidPillElevated,
+            contentColor = Color.White,
+            shape = CupertinoBottomSheetDefaults.shape,
+            dragHandle = {
+                CupertinoBottomSheetDefaults.DragHandle(
+                    color = ApplePalette.VibrancyTertiary,
+                )
+            },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Audio Output",
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    CupertinoButton(
+                        onClick = onDismiss,
+                        size = CupertinoButtonSize.Small,
+                        colors = CupertinoButtonDefaults.plainButtonColors(
+                            contentColor = ApplePalette.BrandRedOnPill,
+                        ),
+                        modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(
+                            text = "Done",
+                            color = ApplePalette.BrandRedOnPill,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                AppleCupertinoSection(title = "ACTIVE OUTPUT") {
+                    SectionItem(
+                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            val khzText = String.format(Locale.US, "%.1f", outputMedium.sampleRateHz / 1000.0)
+                            Text(
+                                text = "${outputMedium.deviceName} · ${outputMedium.codecName} $khzText kHz",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Smart Ceiling: ${outputMedium.recommendedCeiling} · ${outputMedium.optimizationHint}",
+                                color = ApplePalette.VibrancySecondary,
+                                fontSize = 12.sp,
+                            )
+                            if (audioBadge.isNotBlank()) {
+                                Text(
+                                    text = "Current Stream: $audioBadge",
+                                    color = ApplePalette.VibrancySecondary,
+                                    fontSize = 12.sp,
+                                )
+                            }
+                        }
+                    }
+                    SectionToggleItem(
+                        title = "Bit-Perfect USB DAC",
+                        subtitle = settings.bitPerfectStatusLabel,
+                        checked = settings.usbDirectAudio,
+                        onCheckedChange = actions::onToggleUsbDirectAudio,
+                    )
+                }
+
+                if (onOpenSettings != null) {
+                    AppleCupertinoSection(title = "MORE") {
+                        SectionItem(
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                onDismiss()
+                                onOpenSettings()
+                            },
+                            paddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            trailingContent = {
+                                Icon(
+                                    imageVector = CupertinoIcons.Outlined.ChevronForward,
+                                    contentDescription = null,
+                                    tint = ApplePalette.VibrancyTertiary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            },
+                        ) {
+                            Text(
+                                text = "Audio & Source Settings",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalCupertinoApi::class)
 @Composable
@@ -169,13 +305,33 @@ fun AppleSourcesAndQualitySheet(
     actions: AppleBridgeActions,
     onDismiss: () -> Unit,
 ) {
+    AppleSettingsSheet(
+        settings = settings,
+        healthRows = healthRows,
+        actions = actions,
+        onDismiss = onDismiss,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalCupertinoApi::class)
+@Composable
+fun AppleSettingsSheet(
+    settings: AppleSettingsSnapshot,
+    healthRows: List<SourceHealthUiRow>,
+    actions: AppleBridgeActions,
+    backgroundMotionEnabled: Boolean = true,
+    onToggleBackgroundMotion: ((Boolean) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val prefs = remember(context) {
         runCatching { context.getSharedPreferences(SOURCE_PREFS_NAME, Context.MODE_PRIVATE) }.getOrNull()
     }
     val appleDirect = LocalAppleMusicDirect.current
     var appleConnected by remember { mutableStateOf(false) }
-    val outputMedium by OutputMediumAnalyzer.snapshot.collectAsStateWithLifecycle()
+    val tidalVerified by LosslessProvider.Tidal.session.verified.collectAsStateWithLifecycle()
+    val qobuzVerified by LosslessProvider.Qobuz.session.verified.collectAsStateWithLifecycle()
+    var verifyLosslessProvider by remember { mutableStateOf<LosslessProvider?>(null) }
 
     var musicOrder by remember(prefs) {
         val loaded = loadOrderList(prefs, KEY_MUSIC_ORDER, DefaultMusicSources)
@@ -216,7 +372,7 @@ fun AppleSourcesAndQualitySheet(
     CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
         val segmentedColors = CupertinoSegmentedControlDefaults.colors(
             containerColor = ApplePalette.SolidPillDark,
-            indicatorColor = AppleSegmentedIndicatorRed,
+            indicatorColor = AppleSegmentedIndicatorNeutral,
             contentColor = Color.White,
             separatorColor = AppleSegmentedSeparator,
         )
@@ -245,7 +401,7 @@ fun AppleSourcesAndQualitySheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "Sources & Audio Quality",
+                        text = "Settings",
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
@@ -267,8 +423,8 @@ fun AppleSourcesAndQualitySheet(
                     }
                 }
 
-                // A) APPLE MUSIC ACCOUNT
-                AppleCupertinoSection(title = "APPLE MUSIC ACCOUNT") {
+                // A) ACCOUNTS (Apple Music, Tidal, Qobuz)
+                AppleCupertinoSection(title = "ACCOUNTS") {
                     if (appleDirect != null) {
                         SectionItem(
                             paddingValues = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -284,7 +440,7 @@ fun AppleSourcesAndQualitySheet(
                         ) {
                             Column {
                                 Text(
-                                    text = "Apple Music Account",
+                                    text = "Apple Music",
                                     color = Color.White,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.Medium,
@@ -297,44 +453,24 @@ fun AppleSourcesAndQualitySheet(
                             }
                         }
                     }
-                }
-
-                // B) SMART AUDIO OUTPUT
-                AppleCupertinoSection(title = "SMART AUDIO OUTPUT") {
-                    SectionItem(
-                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            val khzText = String.format(Locale.US, "%.1f", outputMedium.sampleRateHz / 1000.0)
-                            Text(
-                                text = "${outputMedium.deviceName} · ${outputMedium.codecName} $khzText kHz",
-                                color = Color.White,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                            Text(
-                                text = "Smart Ceiling: ${outputMedium.recommendedCeiling} · ${outputMedium.optimizationHint}",
-                                color = ApplePalette.VibrancySecondary,
-                                fontSize = 12.sp,
-                            )
-                        }
-                    }
-                    SectionToggleItem(
-                        title = "Bit-Perfect USB DAC",
-                        subtitle = settings.bitPerfectStatusLabel,
-                        checked = settings.usbDirectAudio,
-                        onCheckedChange = actions::onToggleUsbDirectAudio,
+                    SectionAccountVerifyRow(
+                        title = "Tidal Lossless",
+                        verified = tidalVerified,
+                        verifiedDetail = "Signed in · FLAC lossless ready",
+                        unverifiedDetail = "Sign in to stream Tidal FLAC",
+                        onAction = { verifyLosslessProvider = LosslessProvider.Tidal },
                     )
-                    SectionToggleItem(
-                        title = "Skip Silence",
-                        subtitle = "Trim dead air between tracks",
-                        checked = settings.skipSilence,
-                        onCheckedChange = actions::onToggleSkipSilence,
+                    SectionAccountVerifyRow(
+                        title = "Qobuz Hi-Res",
+                        verified = qobuzVerified,
+                        verifiedDetail = "Signed in · Hi-Res FLAC ready",
+                        unverifiedDetail = "Sign in to stream Qobuz Hi-Res",
+                        onAction = { verifyLosslessProvider = LosslessProvider.Qobuz },
                     )
                 }
 
-                // C) STREAMING QUALITY (Wi-Fi vs Cellular)
-                AppleCupertinoSection(title = "STREAMING QUALITY") {
+                // B) AUDIO QUALITY & PLAYBACK
+                AppleCupertinoSection(title = "AUDIO QUALITY") {
                     SectionSegmentedQualityItem(
                         label = "Wi-Fi Audio Quality",
                         selectedKey = settings.wifiAudioQuality,
@@ -364,6 +500,26 @@ fun AppleSourcesAndQualitySheet(
                         checked = settings.seamlessQualityUpgrade,
                         onCheckedChange = actions::onToggleSeamlessQualityUpgrade,
                     )
+                    SectionToggleItem(
+                        title = "Bit-Perfect USB DAC",
+                        subtitle = settings.bitPerfectStatusLabel,
+                        checked = settings.usbDirectAudio,
+                        onCheckedChange = actions::onToggleUsbDirectAudio,
+                    )
+                    SectionToggleItem(
+                        title = "Skip Silence",
+                        subtitle = "Trim dead air between tracks",
+                        checked = settings.skipSilence,
+                        onCheckedChange = actions::onToggleSkipSilence,
+                    )
+                    if (onToggleBackgroundMotion != null) {
+                        SectionToggleItem(
+                            title = "Background Motion",
+                            subtitle = "Subtle animated artwork backdrop in Now Playing",
+                            checked = backgroundMotionEnabled,
+                            onCheckedChange = onToggleBackgroundMotion,
+                        )
+                    }
                 }
 
                 // D) MUSIC SOURCE PRIORITY
@@ -618,6 +774,58 @@ fun AppleSourcesAndQualitySheet(
             }
         }
     }
+
+    verifyLosslessProvider?.let { provider ->
+        LosslessVerifyDialog(
+            provider = provider,
+            onDone = { verifyLosslessProvider = null },
+        )
+    }
+}
+
+@OptIn(ExperimentalCupertinoApi::class)
+@Composable
+private fun SectionScope.SectionAccountVerifyRow(
+    title: String,
+    verified: Boolean,
+    verifiedDetail: String,
+    unverifiedDetail: String,
+    onAction: () -> Unit,
+) {
+    SectionItem(
+        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        trailingContent = {
+            CupertinoButton(
+                onClick = onAction,
+                size = CupertinoButtonSize.Small,
+                colors = CupertinoButtonDefaults.plainButtonColors(
+                    contentColor = if (verified) ApplePalette.VibrancySecondary else ApplePalette.BrandRedOnPill,
+                ),
+                modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+                Text(
+                    text = if (verified) "Re-verify" else "Sign In",
+                    color = if (verified) ApplePalette.VibrancySecondary else ApplePalette.BrandRedOnPill,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Text(
+                text = if (verified) verifiedDetail else unverifiedDetail,
+                color = if (verified) Color(0xFF34C759) else ApplePalette.VibrancySecondary,
+                fontSize = 12.sp,
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalCupertinoApi::class)
@@ -777,7 +985,7 @@ fun AppleHoldPlayAudioSheet(
     CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
         val segmentedColors = CupertinoSegmentedControlDefaults.colors(
             containerColor = ApplePalette.SolidPillDark,
-            indicatorColor = AppleSegmentedIndicatorRed,
+            indicatorColor = AppleSegmentedIndicatorNeutral,
             contentColor = Color.White,
             separatorColor = AppleSegmentedSeparator,
         )
@@ -936,73 +1144,48 @@ fun AppleHoldPlayAudioSheet(
                     }
                 }
 
-                AppleCupertinoSection(title = "THIS SONG LYRICS SOURCE") {
-                    SectionItem(
-                        paddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    ) {
-                        val activeLabel = settings.activeLyricsSource.ifBlank { "Auto" }
-                        Text(
-                            text = "Active: $activeLabel — tap a source to reload lyrics for this song.",
-                            color = ApplePalette.VibrancySecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
-                    val songLyricsRow1 = listOf(
-                        null to "Auto",
-                        "LyricsPlus" to "Lyrics+",
-                        "Apple TTML" to "Apple",
-                        "PaxSenix" to "Pax",
-                    )
-                    val songLyricsRow2 = listOf(
-                        "Musixmatch" to "MXM",
+                AppleCupertinoSection(title = "LYRICS SOURCE FOR THIS SONG") {
+                    val songLyricsOptions = listOf(
+                        null to "Automatic",
+                        "LyricsPlus" to "LyricsPlus",
+                        "Apple TTML" to "Apple Music TTML",
+                        "PaxSenix" to "PaxSenix",
+                        "Musixmatch" to "Musixmatch",
                         "LRCLIB" to "LRCLIB",
-                        "YouTube Music" to "YT",
+                        "YouTube Music" to "YouTube Music",
                         "Genius" to "Genius",
                     )
-                    listOf(songLyricsRow1, songLyricsRow2).forEach { rowOptions ->
+                    songLyricsOptions.forEach { (providerKey, displayLabel) ->
+                        val isCurrent = (providerKey == null && settings.activeLyricsSource.isBlank()) ||
+                            (providerKey != null && settings.activeLyricsSource.equals(providerKey, ignoreCase = true))
                         SectionItem(
-                            paddingValues = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                rowOptions.forEach { (providerKey, shortLabel) ->
-                                    val isCurrent = (providerKey == null && settings.activeLyricsSource.isBlank()) ||
-                                        (providerKey != null && settings.activeLyricsSource.equals(providerKey, ignoreCase = true))
-                                    CupertinoButton(
-                                        onClick = { actions.onSelectLyricsProviderForTrack(providerKey) },
-                                        size = CupertinoButtonSize.Small,
-                                        colors = CupertinoButtonDefaults.grayButtonColors(
-                                            contentColor = Color.White,
-                                            containerColor = if (isCurrent) AppleSegmentedIndicatorRed else ApplePalette.SolidPillDark,
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .minimumInteractiveComponentSize(),
-                                    ) {
-                                        Text(
-                                            text = shortLabel,
-                                            color = Color.White,
-                                            fontSize = 11.sp,
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                            modifier = Modifier
+                                .clickable(role = Role.RadioButton) {
+                                    actions.onSelectLyricsProviderForTrack(providerKey)
                                 }
-                            }
+                                .semantics { selected = isCurrent },
+                            paddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                            trailingContent = {
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Selected",
+                                        tint = ApplePalette.BrandRedOnPill,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            },
+                        ) {
+                            Text(
+                                text = displayLabel,
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                }
-
-                AppleCupertinoSection(title = "PLAYBACK") {
-                    SectionToggleItem(
-                        title = "Skip Silence",
-                        subtitle = "Automatically skip silent passages",
-                        checked = settings.skipSilence,
-                        onCheckedChange = actions::onToggleSkipSilence,
-                    )
                 }
             }
         }

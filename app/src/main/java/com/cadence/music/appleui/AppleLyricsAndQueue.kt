@@ -928,6 +928,7 @@ fun AppleQueueBody(
     dockVisible: Boolean = true,
     reduceMotion: Boolean = false,
     onReorderUpcoming: ((List<AppleTrack>) -> Unit)? = null,
+    onMoveUpcomingItem: ((Int, Int) -> Unit)? = null,
     bottomContentPadding: Dp = if (dockVisible) 276.dp else 48.dp,
     listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier
@@ -953,6 +954,7 @@ fun AppleQueueBody(
             }
             localUpcomingOrder = updated
             onReorderUpcoming?.invoke(updated)
+            onMoveUpcomingItem?.invoke(fromIndex, toIndex)
             hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }

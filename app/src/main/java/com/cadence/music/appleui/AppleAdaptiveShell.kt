@@ -6,7 +6,10 @@ import com.cadence.music.applebridge.AppleBridgeUiState
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.database.ContentObserver
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -52,6 +55,7 @@ import dev.chrisbanes.haze.HazeDefaults
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
@@ -124,7 +128,8 @@ fun AppleMusicFluidRoot(
     var currentIndex by remember { mutableIntStateOf(0) }
     val tracks = bridgeState?.tracks?.takeIf { it.isNotEmpty() } ?: fallbackTracks
     val currentTrack = bridgeState?.currentTrack ?: tracks[currentIndex.coerceIn(0, tracks.lastIndex)]
-    var showSourcesSheet by remember { mutableStateOf(false) }
+    var showAudioOutputSheet by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
     var showHoldPlaySheet by remember { mutableStateOf(false) }
 
     var selectedTab by remember { mutableStateOf(AppleNavTab.Home) }
@@ -153,14 +158,35 @@ fun AppleMusicFluidRoot(
     val isFavorite = bridgeState?.isFavorite ?: localIsFavorite
     val shuffleEnabled = bridgeState?.shuffleEnabled ?: localShuffleEnabled
     val repeatMode = bridgeState?.repeatMode ?: localRepeatMode
-    var autoplayEnabled by remember { mutableStateOf(true) }
-    var vocalLevel by remember { mutableFloatStateOf(0.85f) }
+    var localAutoplayEnabled by remember { mutableStateOf(true) }
+    var localVocalLevel by remember { mutableFloatStateOf(1.0f) }
+    val autoplayEnabled = bridgeState?.autoplayEnabled ?: localAutoplayEnabled
+    val vocalLevel = bridgeState?.vocalLevel ?: localVocalLevel
 
-    val animatorDurationScale = remember {
-        try {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
-        } catch (_: Throwable) {
-            1f
+    var animatorDurationScale by remember {
+        mutableFloatStateOf(
+            try {
+                Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            } catch (_: Throwable) {
+                1f
+            }
+        )
+    }
+    DisposableEffect(context) {
+        val resolver = context.contentResolver
+        val uri = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                animatorDurationScale = try {
+                    Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+                } catch (_: Throwable) {
+                    1f
+                }
+            }
+        }
+        runCatching { resolver.registerContentObserver(uri, false, observer) }
+        onDispose {
+            runCatching { resolver.unregisterContentObserver(observer) }
         }
     }
     val reduceMotion = remember(animatorDurationScale) {
@@ -411,7 +437,8 @@ fun AppleMusicFluidRoot(
                             searchQuery = bridgeState?.searchQuery ?: "",
                             searchResults = bridgeState?.searchResults ?: emptyList(),
                             isSearching = bridgeState?.isSearching ?: false,
-                            onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
+                            onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange },
+                            onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true }
                         )
                     }
 
@@ -545,13 +572,22 @@ fun AppleMusicFluidRoot(
                     onToggleFavorite = ::toggleFav,
                     onToggleShuffle = ::toggleShuf,
                     onCycleRepeat = ::cycleRep,
-                    onToggleAutoplay = { autoplayEnabled = !autoplayEnabled },
-                    onVocalLevelChange = { vocalLevel = it },
+                    onToggleAutoplay = {
+                        val next = !autoplayEnabled
+                        localAutoplayEnabled = next
+                        bridgeActions?.onToggleAutoplay(next)
+                    },
+                    onVocalLevelChange = {
+                        localVocalLevel = it
+                        bridgeActions?.onSetVocalLevel(it)
+                    },
                     onToggleBackgroundMotion = { backgroundMotionEnabled = it },
                     onToggleFullBleedPoster = { fullBleedPosterOverride = it },
                     onSelectTrack = { selectTrack(it, false) },
                     onOpenArtist = ::openArtistFromNowPlaying,
-                    onOpenSources = { if (bridgeActions != null) showSourcesSheet = true }
+                    onOpenSources = { if (bridgeActions != null) showAudioOutputSheet = true },
+                    onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true },
+                    onMoveUpcomingItem = { from, to -> bridgeActions?.onReorderUpcoming(from, to) }
                 )
             }
 
@@ -705,7 +741,8 @@ fun AppleMusicFluidRoot(
                                 searchQuery = bridgeState?.searchQuery ?: "",
                                 searchResults = bridgeState?.searchResults ?: emptyList(),
                                 isSearching = bridgeState?.isSearching ?: false,
-                                onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange }
+                                onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange },
+                                onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true }
                             )
                             if (layoutClass != LayoutClass.DESKTOP_MAC) {
                                 Row(
@@ -763,7 +800,10 @@ fun AppleMusicFluidRoot(
                                 currentTimeSec = progressFraction * currentTrack.durationSec,
                                 currentTimeMs = bridgeState?.positionMsProvider?.invoke(),
                                 vocalLevel = vocalLevel,
-                                onVocalLevelChange = { vocalLevel = it },
+                                onVocalLevelChange = {
+                                    localVocalLevel = it
+                                    bridgeActions?.onSetVocalLevel(it)
+                                },
                                 onSeekToSec = { sec ->
                                     seekTo((sec.toFloat() / currentTrack.durationSec).coerceIn(0f, 1f))
                                 },
@@ -802,23 +842,43 @@ fun AppleMusicFluidRoot(
                     onToggleFavorite = ::toggleFav,
                     onToggleShuffle = ::toggleShuf,
                     onCycleRepeat = ::cycleRep,
-                    onToggleAutoplay = { autoplayEnabled = !autoplayEnabled },
-                    onVocalLevelChange = { vocalLevel = it },
+                    onToggleAutoplay = {
+                        val next = !autoplayEnabled
+                        localAutoplayEnabled = next
+                        bridgeActions?.onToggleAutoplay(next)
+                    },
+                    onVocalLevelChange = {
+                        localVocalLevel = it
+                        bridgeActions?.onSetVocalLevel(it)
+                    },
                     onToggleBackgroundMotion = { backgroundMotionEnabled = it },
                     onToggleFullBleedPoster = { fullBleedPosterOverride = it },
                     onSelectTrack = { selectTrack(it, false) },
                     onOpenArtist = ::openArtistFromNowPlaying,
-                    onOpenSources = { if (bridgeActions != null) showSourcesSheet = true }
+                    onOpenSources = { if (bridgeActions != null) showAudioOutputSheet = true },
+                    onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true },
+                    onMoveUpcomingItem = { from, to -> bridgeActions?.onReorderUpcoming(from, to) }
                 )
             }
         }
 
-        if (showSourcesSheet && bridgeState != null && bridgeActions != null) {
-            AppleSourcesAndQualitySheet(
+        if (showAudioOutputSheet && bridgeState != null && bridgeActions != null) {
+            AppleAudioOutputSheet(
+                settings = bridgeState.settings,
+                actions = bridgeActions,
+                audioBadge = bridgeState.audioBadge,
+                onOpenSettings = { showSettingsSheet = true },
+                onDismiss = { showAudioOutputSheet = false },
+            )
+        }
+        if (showSettingsSheet && bridgeState != null && bridgeActions != null) {
+            AppleSettingsSheet(
                 settings = bridgeState.settings,
                 healthRows = bridgeState.sourceHealthRows,
                 actions = bridgeActions,
-                onDismiss = { showSourcesSheet = false },
+                backgroundMotionEnabled = backgroundMotionEnabled,
+                onToggleBackgroundMotion = { backgroundMotionEnabled = it },
+                onDismiss = { showSettingsSheet = false },
             )
         }
         if (showHoldPlaySheet && bridgeState != null && bridgeActions != null) {
@@ -864,7 +924,8 @@ private fun BrowseRouteHost(
     searchQuery: String = "",
     searchResults: List<AppleTrack> = emptyList(),
     isSearching: Boolean = false,
-    onSearchQueryChange: ((String) -> Unit)? = null
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    onOpenSettings: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -915,7 +976,8 @@ private fun BrowseRouteHost(
                     searchQuery = searchQuery,
                     searchResults = searchResults,
                     isSearching = isSearching,
-                    onSearchQueryChange = onSearchQueryChange
+                    onSearchQueryChange = onSearchQueryChange,
+                    onOpenSettings = onOpenSettings
                 )
                 Box(
                     modifier = Modifier
@@ -1013,7 +1075,8 @@ private fun BrowseRouteHost(
                     searchQuery = searchQuery,
                     searchResults = searchResults,
                     isSearching = isSearching,
-                    onSearchQueryChange = onSearchQueryChange
+                    onSearchQueryChange = onSearchQueryChange,
+                    onOpenSettings = onOpenSettings
                 )
             }
         }
@@ -1102,7 +1165,8 @@ private fun RenderRoute(
     searchQuery: String = "",
     searchResults: List<AppleTrack> = emptyList(),
     isSearching: Boolean = false,
-    onSearchQueryChange: ((String) -> Unit)? = null
+    onSearchQueryChange: ((String) -> Unit)? = null,
+    onOpenSettings: () -> Unit = {}
 ) {
     when (route) {
         BrowseRoute.TabRoot -> {
@@ -1124,7 +1188,8 @@ private fun RenderRoute(
                 searchQuery = searchQuery,
                 searchResults = searchResults,
                 isSearching = isSearching,
-                onSearchQueryChange = onSearchQueryChange
+                onSearchQueryChange = onSearchQueryChange,
+                onOpenSettings = onOpenSettings
             )
         }
         is BrowseRoute.AlbumDetail -> {

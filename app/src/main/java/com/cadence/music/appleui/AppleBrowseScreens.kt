@@ -74,6 +74,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +115,7 @@ fun AppleBrowseContent(
     searchResults: List<AppleTrack> = emptyList(),
     isSearching: Boolean = false,
     onSearchQueryChange: ((String) -> Unit)? = null,
+    onOpenSettings: () -> Unit = {},
     userInitials: String = "SK",
     modifier: Modifier = Modifier
 ) {
@@ -513,50 +517,6 @@ fun AppleBrowseContent(
                         }
 
                         AppleNavTab.Library -> {
-                            item(key = "lib_motion_toggle") {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = AppleRuler.BrowseGutter)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(ApplePalette.DarkSurface)
-                                        .border(0.75.dp, ApplePalette.SolidPillBorder, RoundedCornerShape(14.dp))
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Icon(
-                                            imageVector = CupertinoIcons.Outlined.Sparkles,
-                                            contentDescription = null,
-                                            tint = ApplePalette.BrandRed,
-                                            modifier = Modifier.size(22.dp)
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column {
-                                            Text(
-                                                text = "Background Motion",
-                                                color = ApplePalette.VibrancyPrimary,
-                                                fontSize = 15.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                text = "Subtle animated artwork backdrop",
-                                                color = ApplePalette.VibrancySecondary,
-                                                fontSize = 12.sp
-                                            )
-                                        }
-                                    }
-                                    AppleCupertinoSwitch(
-                                        checked = backgroundMotionEnabled,
-                                        onCheckedChange = onToggleBackgroundMotion,
-                                    )
-                                }
-                            }
-
                             if (uniqueArtists.isNotEmpty()) {
                                 item(key = "lib_artists") {
                                     val artistCountLabel = if (uniqueArtists.size == 1) "1 Artist" else "${uniqueArtists.size} Artists"
@@ -685,7 +645,9 @@ fun AppleBrowseContent(
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(ApplePalette.SolidPillElevated)
-                            .border(1.dp, ApplePalette.SolidPillBorder, CircleShape),
+                            .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
+                            .clickable(role = Role.Button, onClick = onOpenSettings)
+                            .semantics { contentDescription = "Settings" },
                         contentAlignment = Alignment.Center
                     ) {
                         Text(

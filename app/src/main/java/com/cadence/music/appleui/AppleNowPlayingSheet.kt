@@ -158,6 +158,8 @@ fun AppleNowPlayingOverlay(
     onSelectTrack: (AppleTrack) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenSources: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+    onMoveUpcomingItem: ((Int, Int) -> Unit)? = null,
     reduceMotion: Boolean = false,
     forcedModeHeaderProgress: Float? = null,
     fullBleedPoster: Boolean = false,
@@ -867,6 +869,7 @@ fun AppleNowPlayingOverlay(
                                         onToggleAutoplay = onToggleAutoplay,
                                         onClearHistory = {},
                                         onSelectTrack = onSelectTrack,
+                                        onMoveUpcomingItem = onMoveUpcomingItem,
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .then(
@@ -1056,29 +1059,48 @@ fun AppleNowPlayingOverlay(
                         .padding(horizontal = 20.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Text(
-                        text = "Player Appearance",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = ApplePalette.VibrancyPrimary,
-                    )
-                    AppleCupertinoSection(title = "APPEARANCE") {
-                        SectionToggleItem(
-                            title = "Background Motion",
-                            subtitle = "Subtle breathing motion on pre-blurred artwork",
-                            checked = backgroundMotionEnabled,
-                            onCheckedChange = onToggleBackgroundMotion,
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = track.title,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = ApplePalette.VibrancyPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (track.posterRes != null || hasTallMotionPoster) {
-                            SectionToggleItem(
-                                title = "3:4 Portrait Artwork",
-                                subtitle = "Use dedicated 3:4 portrait poster for this track",
-                                checked = fullBleedPosterEnabled,
-                                onCheckedChange = onToggleFullBleedPoster,
-                            )
-                        }
+                        Text(
+                            text = track.artist,
+                            fontSize = 13.sp,
+                            color = ApplePalette.VibrancySecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     AppleCupertinoSection(title = "TRACK") {
+                        SectionItem(
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                onToggleFavorite()
+                                showMoreSheet = false
+                            },
+                            paddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            trailingContent = {
+                                Icon(
+                                    imageVector = if (isFavorite) CupertinoIcons.Filled.Star else CupertinoIcons.Outlined.Star,
+                                    contentDescription = null,
+                                    tint = if (isFavorite) ApplePalette.BrandRedOnPill else ApplePalette.VibrancySecondary,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                        ) {
+                            Text(
+                                text = if (isFavorite) "Undo Favorite" else "Favorite",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ApplePalette.VibrancyPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                         SectionItem(
                             modifier = Modifier.clickable(role = Role.Button) {
                                 showMoreSheet = false
@@ -1113,6 +1135,48 @@ fun AppleNowPlayingOverlay(
                         ) {
                             Text(
                                 text = "Go to Artist",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ApplePalette.VibrancyPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    AppleCupertinoSection(title = "APPEARANCE") {
+                        SectionToggleItem(
+                            title = "Background Motion",
+                            subtitle = "Subtle breathing motion on pre-blurred artwork",
+                            checked = backgroundMotionEnabled,
+                            onCheckedChange = onToggleBackgroundMotion,
+                        )
+                        if (track.posterRes != null || hasTallMotionPoster) {
+                            SectionToggleItem(
+                                title = "3:4 Portrait Artwork",
+                                subtitle = "Use dedicated 3:4 portrait poster for this track",
+                                checked = fullBleedPosterEnabled,
+                                onCheckedChange = onToggleFullBleedPoster,
+                            )
+                        }
+                    }
+                    AppleCupertinoSection(title = "SETTINGS") {
+                        SectionItem(
+                            modifier = Modifier.clickable(role = Role.Button) {
+                                showMoreSheet = false
+                                onOpenSettings()
+                            },
+                            paddingValues = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                            trailingContent = {
+                                Icon(
+                                    imageVector = CupertinoIcons.Outlined.ChevronForward,
+                                    contentDescription = null,
+                                    tint = ApplePalette.VibrancyTertiary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            },
+                        ) {
+                            Text(
+                                text = "Audio & Source Settings",
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 color = ApplePalette.VibrancyPrimary,

@@ -48,6 +48,8 @@ data class AppleBridgeUiState(
     val durationMs: Long = 0L,
     val shuffleEnabled: Boolean = false,
     val repeatMode: AppleRepeatMode = AppleRepeatMode.OFF,
+    val autoplayEnabled: Boolean = true,
+    val vocalLevel: Float = 1f,
     val audioBadge: String = "Lossless",
     val isBitPerfectActive: Boolean = false,
     val isFavorite: Boolean = false,
@@ -85,4 +87,7 @@ interface AppleBridgeActions {
     fun onToggleSeamlessQualityUpgrade(enabled: Boolean) {}
     fun onToggleAppleMusicCrossMatch(enabled: Boolean) {}
     fun onSelectLyricsProviderForTrack(provider: String?) {}
+    fun onToggleAutoplay(enabled: Boolean) {}
+    fun onSetVocalLevel(level: Float) {}
+    fun onReorderUpcoming(fromIndex: Int, toIndex: Int) {}
 }

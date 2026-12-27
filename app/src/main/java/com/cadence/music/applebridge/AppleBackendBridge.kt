@@ -18,9 +18,12 @@ import com.cadence.music.lyrics.LyricsDocument
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
+import com.cadence.music.audio.dsp.CadenceDspStore
 import com.cadence.music.playback.AudioSourceModulePrefs
 import com.cadence.music.playback.AudioSourceResolverRegistry
+import com.cadence.music.playback.AudioStatsSnapshot
 import com.cadence.music.playback.BitPerfectStatus
+import com.cadence.music.playback.CadencePlaybackBridge
 import com.cadence.music.playback.PlayerViewModel
 import com.cadence.music.playback.SourceHealthStatus
 import com.cadence.music.playback.SourceHealthTracker
@@ -184,6 +187,8 @@ object AppleBackendMapper {
         openSubsonicEnabled: Boolean = false,
         bitPerfectStatusOverride: BitPerfectStatus? = null,
         sdkInt: Int = Build.VERSION.SDK_INT,
+        audioStats: AudioStatsSnapshot = AudioStatsSnapshot(),
+        vocalReductionAmount: Float = 0f,
     ): AppleBridgeUiState {
         val rawCatalog = (player.ytHomeTracks + player.tracks + player.appleMusicRecommendedTracks)
             .distinctBy { it.ytVideoId ?: it.id.toString() }
@@ -199,14 +204,33 @@ object AppleBackendMapper {
             BitPerfectStatus.NO_USB_DAC, BitPerfectStatus.FALLBACK_STANDARD -> false
             null -> player.usbAudio.isBitPerfectActive
         }
+        val effectiveBitDepth = audioStats.bitDepth.takeIf { it > 0 } ?: 16
+        val effectiveSampleRate = audioStats.sampleRateHz.takeIf { it > 0 } ?: 44_100
+        val effectiveBitrate = audioStats.bitrateKbps.coerceAtLeast(0)
         val liveBadge = formatAudioBadge(
-            codecLabel = currentTrackModelPre?.codecLabel ?: "Lossless",
-            isLossless = currentTrackModelPre?.isLossless ?: true,
+            codecLabel = currentTrackModelPre?.codecLabel ?: audioStats.codec.takeIf { it.isNotBlank() && it != "—" } ?: "High Quality",
+            isLossless = currentTrackModelPre?.isLossless ?: false,
+            bitDepth = effectiveBitDepth,
+            sampleRateHz = effectiveSampleRate,
+            bitrateKbps = effectiveBitrate,
             isBitPerfectActive = preBitPerfect,
         )
         val currentMapped = currentTrackModelPre?.let { mapTrack(it, 0, lyricsDoc = player.lyricsDoc, badgeOverride = liveBadge) } ?: mappedCatalog.firstOrNull()
         val mappedQueue = if (player.ytQueue.isNotEmpty()) {
-            player.ytQueue.mapIndexed { idx, t -> mapTrack(t, idx + 1) }
+            val curVideoId = currentTrackModelPre?.ytVideoId
+            val curIdx = if (curVideoId != null) {
+                player.ytQueue.indexOfFirst { it.ytVideoId == curVideoId }
+            } else {
+                -1
+            }
+            val upcoming = if (curIdx >= 0 && curIdx + 1 < player.ytQueue.size) {
+                player.ytQueue.subList(curIdx + 1, player.ytQueue.size)
+            } else if (curIdx >= 0) {
+                emptyList()
+            } else {
+                player.ytQueue
+            }
+            upcoming.mapIndexed { idx, t -> mapTrack(t, idx + 1) }
         } else {
             mappedCatalog.filter { it.id != currentMapped?.id }
         }
@@ -230,8 +254,11 @@ object AppleBackendMapper {
         }
         val currentTrackModel = player.currentTrack
         val badge = formatAudioBadge(
-            codecLabel = currentTrackModel?.codecLabel ?: currentMapped?.badgeLabel ?: "Lossless",
-            isLossless = currentTrackModel?.isLossless ?: true,
+            codecLabel = currentTrackModel?.codecLabel ?: audioStats.codec.takeIf { it.isNotBlank() && it != "—" } ?: currentMapped?.badgeLabel ?: "High Quality",
+            isLossless = currentTrackModel?.isLossless ?: false,
+            bitDepth = effectiveBitDepth,
+            sampleRateHz = effectiveSampleRate,
+            bitrateKbps = effectiveBitrate,
             isBitPerfectActive = bitPerfectActive,
         )
 
@@ -272,6 +299,8 @@ object AppleBackendMapper {
             durationMs = effectiveDuration,
             shuffleEnabled = player.isShuffleEnabled,
             repeatMode = mapRepeatMode(player.repeatMode),
+            autoplayEnabled = player.preferences.autoplayInfinity,
+            vocalLevel = (1f - vocalReductionAmount).coerceIn(0f, 1f),
             audioBadge = badge,
             isBitPerfectActive = bitPerfectActive,
             isFavorite = isFav,
@@ -303,16 +332,19 @@ fun rememberAppleBackendBridge(
     val waitForBest by CadenceFeaturePrefs.waitForBestSource.collectAsStateWithLifecycle()
     val preferOnlineLossless by CadenceFeaturePrefs.preferOnlineLosslessOverDownloads.collectAsStateWithLifecycle()
     val sourceStatuses by SourceHealthTracker.statuses.collectAsStateWithLifecycle()
+    val audioStats by CadencePlaybackBridge.audioStats.collectAsStateWithLifecycle()
+    val dspConfig by CadenceDspStore.config.collectAsStateWithLifecycle()
 
     val rawTrackIndex = remember(
         playerState.tracks,
         playerState.ytHomeTracks,
+        playerState.appleMusicRecommendedTracks,
         playerState.ytSearchResults,
         playerState.appleSearchResults,
         playerState.ytQueue,
     ) {
-        (playerState.ytHomeTracks + playerState.tracks + playerState.ytSearchResults +
-            playerState.appleSearchResults + playerState.ytQueue)
+        (playerState.ytHomeTracks + playerState.tracks + playerState.appleMusicRecommendedTracks +
+            playerState.ytSearchResults + playerState.appleSearchResults + playerState.ytQueue)
             .associateBy { it.ytVideoId ?: "cadence_${it.id}" }
     }
 
@@ -321,6 +353,8 @@ fun rememberAppleBackendBridge(
         waitForBest,
         preferOnlineLossless,
         sourceStatuses,
+        audioStats,
+        dspConfig.vocalReductionAmount,
     ) {
         val base = AppleBackendMapper.mapUiState(
             player = playerState,
@@ -330,6 +364,8 @@ fun rememberAppleBackendBridge(
             preferOnlineLossless = preferOnlineLossless,
             sourceStatuses = sourceStatuses,
             openSubsonicEnabled = AudioSourceModulePrefs.openSubsonicEnabled,
+            audioStats = audioStats,
+            vocalReductionAmount = dspConfig.vocalReductionAmount,
         )
         base.copy(
             positionMsProvider = { playbackPosState.value.positionMs.coerceAtLeast(0L) },
@@ -391,6 +427,12 @@ fun rememberAppleBackendBridge(
                 viewModel.setAppleMusicCrossMatch(enabled)
             override fun onSelectLyricsProviderForTrack(provider: String?) =
                 viewModel.reloadLyricsFromProvider(provider)
+            override fun onToggleAutoplay(enabled: Boolean) =
+                viewModel.setAutoplayInfinity(enabled)
+            override fun onSetVocalLevel(level: Float) =
+                viewModel.setVocalReduction((1f - level).coerceIn(0f, 1f))
+            override fun onReorderUpcoming(fromIndex: Int, toIndex: Int) =
+                viewModel.moveQueueItem(fromIndex, toIndex)
         }
     }
 

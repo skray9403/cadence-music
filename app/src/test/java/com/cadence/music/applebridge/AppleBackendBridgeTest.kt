@@ -2,9 +2,11 @@ package com.cadence.music.applebridge
 
 import com.cadence.music.appleui.AppleRepeatMode
 import com.cadence.music.audio.UsbAudioState
+import com.cadence.music.model.AppPreferences
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
+import com.cadence.music.playback.AudioStatsSnapshot
 import com.cadence.music.playback.BitPerfectStatus
 import org.junit.Assert.assertEquals
 import com.cadence.music.appleui.AppleBackdropUtils
@@ -173,5 +175,40 @@ class AppleBackendBridgeTest {
         assertEquals(239_950L, mapped.durationMsProvider())
         // Confirm integer-second truncation would have lost 900ms compared to exact ms provider
         assertEquals(239, mapped.currentTrack?.durationSec)
+    }
+
+    @Test
+    fun mapsLiveAudioStatsAutoplayVocalLevelAndUpcomingQueueSlice() {
+        val t1 = Track(id = 1L, title = "Track 1", artist = "A", album = "Al", albumId = 1L, durationMs = 180_000L, contentUri = null, artUri = null, ytVideoId = "v1", isLossless = true, codecLabel = "FLAC")
+        val t2 = Track(id = 2L, title = "Track 2", artist = "A", album = "Al", albumId = 1L, durationMs = 180_000L, contentUri = null, artUri = null, ytVideoId = "v2")
+        val t3 = Track(id = 3L, title = "Track 3", artist = "A", album = "Al", albumId = 1L, durationMs = 180_000L, contentUri = null, artUri = null, ytVideoId = "v3")
+        val playerState = PlayerUiState(
+            currentTrack = t2,
+            ytQueue = listOf(t1, t2, t3),
+            preferences = AppPreferences(autoplayInfinity = false),
+        )
+        val mapped = AppleBackendMapper.mapUiState(
+            player = playerState,
+            positionMs = 10_000L,
+            durationMs = 180_000L,
+            waitForBestSource = false,
+            preferOnlineLossless = false,
+            sourceStatuses = emptyMap(),
+            audioStats = AudioStatsSnapshot(codec = "FLAC", sampleRateHz = 96_000, bitDepth = 24, bitrateKbps = 2850),
+            vocalReductionAmount = 0.65f,
+        )
+        assertFalse(mapped.autoplayEnabled)
+        assertEquals(0.35f, mapped.vocalLevel, 0.001f)
+        assertEquals(listOf("v3"), mapped.queue.map { it.id })
+
+        val emptyMapped = AppleBackendMapper.mapUiState(
+            player = PlayerUiState(currentTrack = null),
+            positionMs = 0L,
+            durationMs = 0L,
+            waitForBestSource = false,
+            preferOnlineLossless = false,
+            sourceStatuses = emptyMap(),
+        )
+        assertFalse(emptyMapped.audioBadge.startsWith("Lossless"))
     }
 }
