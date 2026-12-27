@@ -40,8 +40,8 @@ object AppleRuler {
     val MarqueeFadeWidth = 16.dp
 
     // Pinned bottom dock (identical across Player, Lyrics, Up Next — volume bar removed for 1:1 1000145678.png)
-    val ScrubberHeight = 7.dp
-    val ScrubberActiveHeight = 11.dp
+    val ScrubberHeight = 4.5.dp
+    val ScrubberActiveHeight = 10.dp
     val ScrubberTouchHeight = 44.dp
     val DockBottomPadding = 20.dp
     val DockScrubberToTransportGap = 20.dp
@@ -61,8 +61,8 @@ object AppleRuler {
     val ModeTouchTarget = 44.dp
 
     // Lyrics & Up Next
-    val LyricFontSize = 32.sp
-    val LyricLineHeight = 39.sp
+    val LyricFontSize = 29.sp
+    val LyricLineHeight = 35.sp
     val SingPillWidth = 42.dp
     val UpNextPillHeight = 38.dp
     val UpNextPillGap = 12.dp
@@ -114,7 +114,7 @@ object ApplePalette {
     val PushBackDim = Color(0x55000000)
     val SheetBackdropScrim = Color(0x5C000000)
 
-    val TransportPressFill = Color(0x14FFFFFF)
+    val TransportPressFill = Color(0x1FFFFFFF)
     val TapHighlightPill = Color(0x26FFFFFF)
     val ActiveModePillBg = Color(0xD9FFFFFF)
     val ActiveModePillInk = Color(0xFF2B1B14)

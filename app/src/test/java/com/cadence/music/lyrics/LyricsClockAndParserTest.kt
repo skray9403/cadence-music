@@ -99,9 +99,9 @@ class LyricsClockAndParserTest {
         assertEquals(1f, s3, 1e-4f)
 
         assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(0, false), 1e-4f)
-        assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(1, false), 1e-4f)
-        assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(2, false), 1e-4f)
-        assertEquals(0.6f, LyricsClock.computeInactiveLineBlurDp(4, false), 1e-4f)
+        assertEquals(0.8f, LyricsClock.computeInactiveLineBlurDp(1, false), 1e-4f)
+        assertEquals(1.6f, LyricsClock.computeInactiveLineBlurDp(2, false), 1e-4f)
+        assertEquals(2.8f, LyricsClock.computeInactiveLineBlurDp(4, false), 1e-4f)
         assertEquals(0f, LyricsClock.computeInactiveLineBlurDp(3, true), 1e-4f)
     }
 

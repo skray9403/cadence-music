@@ -4,7 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.cadence.music.appleui.AppleBackdropUtils
 import com.cadence.music.appleui.AppleCatalog
@@ -117,6 +119,7 @@ class AppleNowPlayingVisualTest {
             )
         }
         composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onNodeWithText("Lossless").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_white_backdrop.png")
     }
 
@@ -201,6 +204,8 @@ class AppleNowPlayingVisualTest {
             )
         }
         composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onNodeWithText("Continue Playing").assertIsDisplayed()
+        composeRule.onNodeWithText("From Mariah Carey").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_queue.png")
     }
 

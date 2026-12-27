@@ -129,7 +129,7 @@ fun CompactPlayerTopHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showArtwork) {
@@ -402,12 +402,12 @@ fun AppleLyricsBody(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = AppleRuler.PlayerGutter,
-                end = 72.dp,
+                start = 12.dp,
+                end = if (singExpanded) 60.dp else 12.dp,
                 top = 20.dp,
                 bottom = bottomPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -451,7 +451,7 @@ fun AppleLyricsBody(
                         color = ApplePalette.VibrancySecondary,
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(top = 48.dp)
+                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 48.dp)
                     )
                 }
             }
@@ -475,10 +475,10 @@ fun AppleLyricsBody(
                 val lineAlphaState = animateFloatAsState(
                     targetValue = when {
                         isActive -> 1.0f
-                        isPast -> 0.42f
-                        distance == 1 -> 0.64f
-                        distance == 2 -> 0.48f
-                        else -> 0.36f
+                        isPast -> 0.40f
+                        distance == 1 -> 0.58f
+                        distance == 2 -> 0.44f
+                        else -> 0.34f
                     },
                     animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
                     label = "lyric_depth_alpha"
@@ -518,7 +518,7 @@ fun AppleLyricsBody(
                                 onSeekToSec(line.timeSec)
                             }
                         }
-                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                        .padding(vertical = 8.dp, horizontal = 12.dp)
                         .graphicsLayer {
                             val combinedScale = scale * tapScaleState.value
                             scaleX = combinedScale
@@ -834,7 +834,7 @@ private fun ActiveKaraokeLyricLine(
     val displayedTimeMsProvider = remember(line.startMs, line.words) { { displayedTimeMs } }
 
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -1029,15 +1029,29 @@ fun AppleQueueBody(
             }
         }
 
-        Text(
-            text = "Continue Playing",
-            color = ApplePalette.VibrancyPrimary,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.SemiBold,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 8.dp)
-        )
+                .padding(horizontal = AppleRuler.PlayerGutter, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "Continue Playing",
+                color = ApplePalette.VibrancyPrimary,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (currentTrack.primaryArtist.isNotBlank()) {
+                Text(
+                    text = "From ${currentTrack.primaryArtist}",
+                    color = ApplePalette.VibrancySecondary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
 
         Spacer(Modifier.height(4.dp))
 

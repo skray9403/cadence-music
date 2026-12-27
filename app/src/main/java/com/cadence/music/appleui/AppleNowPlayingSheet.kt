@@ -80,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -648,8 +649,7 @@ fun AppleNowPlayingOverlay(
                 ) {
                     val upperWidthDp = maxWidth
                     val upperHeightDp = maxHeight
-                    val gutterArtSize = (upperWidthDp - 36.dp).coerceAtLeast(240.dp)
-                    val adaptiveArtSize = minOf(gutterArtSize, (viewportHeightDp - 340.dp).coerceAtLeast(240.dp))
+                    val adaptiveArtSize = unifiedAdaptiveArtSize
                     val titleBandReserveDp = 88.dp
                     val heroArtAreaHeightDp = (upperHeightDp - measuredDockHeightDp - titleBandReserveDp)
                         .coerceAtLeast(adaptiveArtSize)
@@ -727,7 +727,7 @@ fun AppleNowPlayingOverlay(
                                     }
                                     .padding(
                                         start = AppleRuler.PlayerGutter,
-                                        end = 24.dp,
+                                        end = 16.dp,
                                         bottom = measuredDockHeightDp + AppleRuler.TitleToScrubberGap
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
@@ -1373,24 +1373,24 @@ private fun LiveScrubberAndTimestamps(
 
     val elapsed = (effectiveFraction * effectiveDurationSec).roundToInt().coerceIn(0, effectiveDurationSec)
     val remaining = (effectiveDurationSec - elapsed).coerceAtLeast(0)
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .offset(y = (-8).dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .offset(y = (-6).dp),
     ) {
         Text(
             text = formatTimeSeconds(elapsed),
             color = timestampColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            style = TextStyle(fontFeatureSettings = "tnum")
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.align(Alignment.CenterStart),
         )
         val showLosslessBadge = track.badgeLabel.contains("Lossless", ignoreCase = true)
         if (showLosslessBadge) {
             Row(
                 modifier = Modifier
+                    .align(Alignment.Center)
                     .height(AppleRuler.LosslessHeight)
                     .clip(RoundedCornerShape(AppleRuler.LosslessRadius))
                     .background(ApplePalette.LosslessPillBg)
@@ -1420,7 +1420,8 @@ private fun LiveScrubberAndTimestamps(
             color = timestampColor,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
-            style = TextStyle(fontFeatureSettings = "tnum")
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            modifier = Modifier.align(Alignment.CenterEnd),
         )
     }
 }
@@ -1585,6 +1586,11 @@ private fun TransportGlyphButton(
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
         label = "transport_press"
     )
+    val haloAlphaState = animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 80 else 180),
+        label = "transport_halo_alpha",
+    )
     Box(
         modifier = Modifier
             .size(AppleRuler.TransportTouchTarget)
@@ -1594,7 +1600,12 @@ private fun TransportGlyphButton(
                 scaleY = sc
             }
             .clip(CircleShape)
-            .background(if (pressed && enabled) ApplePalette.TransportPressFill else Color.Transparent)
+            .drawBehind {
+                val a = haloAlphaState.value
+                if (a > 0.001f) {
+                    drawCircle(ApplePalette.TransportPressFill.copy(alpha = ApplePalette.TransportPressFill.alpha * a))
+                }
+            }
             .then(
                 if (enabled) {
                     Modifier.combinedClickable(
@@ -1642,6 +1653,11 @@ private fun TransportPainterButton(
         animationSpec = AppleMotion.springSpec(1.0f, 0.16f),
         label = "transport_painter_press"
     )
+    val haloAlphaState = animateFloatAsState(
+        targetValue = if (pressed && enabled) 1f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 80 else 180),
+        label = "transport_painter_halo_alpha",
+    )
     Box(
         modifier = Modifier
             .size(AppleRuler.TransportTouchTarget)
@@ -1651,7 +1667,12 @@ private fun TransportPainterButton(
                 scaleY = sc
             }
             .clip(CircleShape)
-            .background(if (pressed && enabled) ApplePalette.TransportPressFill else Color.Transparent)
+            .drawBehind {
+                val a = haloAlphaState.value
+                if (a > 0.001f) {
+                    drawCircle(ApplePalette.TransportPressFill.copy(alpha = ApplePalette.TransportPressFill.alpha * a))
+                }
+            }
             .then(
                 if (enabled) {
                     Modifier.combinedClickable(

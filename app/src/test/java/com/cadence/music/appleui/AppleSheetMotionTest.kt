@@ -56,7 +56,7 @@ class AppleSheetMotionTest {
 
     @Test
     fun appleRulerMatchesCalibratedAppleMusicProportions() {
-        assertEquals(7.dp, AppleRuler.ScrubberHeight)
+        assertEquals(4.5.dp, AppleRuler.ScrubberHeight)
         assertEquals(50.dp, AppleRuler.TransportPlaySize)
         assertEquals(44.dp, AppleRuler.TransportSkipWidth)
         assertEquals(25.dp, AppleRuler.TransportSkipHeight)

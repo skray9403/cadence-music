@@ -43,8 +43,8 @@ object AppleModeTransitionMotion {
         return 4f * p * (1f - p) * arcHeightDp
     }
 
-    const val SECONDARY_CROSSFADE_OUT_END: Float = 0.38f
-    const val SECONDARY_CROSSFADE_IN_START: Float = 0.42f
+    const val SECONDARY_CROSSFADE_OUT_END: Float = 0.50f
+    const val SECONDARY_CROSSFADE_IN_START: Float = 0.25f
     const val SECONDARY_LAYER_MOUNT_THRESHOLD: Float = 0.01f
 
     data class ModeArtworkFrame(

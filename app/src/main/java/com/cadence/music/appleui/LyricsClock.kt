@@ -365,7 +365,11 @@ object LyricsClock {
      * Progressive Apple Music depth-of-field blur radius (dp) for inactive lyric lines.
      */
     fun computeInactiveLineBlurDp(distanceFromActive: Int, reduceMotion: Boolean): Float {
-        if (reduceMotion || distanceFromActive <= 2) return 0f
-        return 0.6f
+        if (reduceMotion || distanceFromActive <= 0) return 0f
+        return when (distanceFromActive) {
+            1 -> 0.8f
+            2 -> 1.6f
+            else -> 2.8f
+        }
     }
 }

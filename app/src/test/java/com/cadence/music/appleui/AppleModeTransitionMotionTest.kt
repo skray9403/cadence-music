@@ -215,24 +215,23 @@ class AppleModeTransitionMotionTest {
     }
 
     @Test
-    fun sequentialCrossfadeNeverOverlapsLyricsAndQueue() {
+    fun sequentialCrossfadeOverlapsSmoothlyWithoutDeadEmptyFrame() {
         val (outStart, inStart) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0f)
         assertEquals(1f, outStart, 0.001f)
         assertEquals(0f, inStart, 0.001f)
 
-        val (outGap, inGap) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.40f)
-        assertEquals(0f, outGap, 0.001f)
-        assertEquals(0f, inGap, 0.001f)
+        val (outMid, inMid) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.40f)
+        assertTrue("Expected overlapping crossfade at p=0.40 (out=$outMid, in=$inMid)", outMid > 0.1f && inMid > 0.1f)
 
         val (outEnd, inEnd) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(1f)
         assertEquals(0f, outEnd, 0.001f)
         assertEquals(1f, inEnd, 0.001f)
 
-        // Verify zero overlap across entire sweep
+        // Verify zero dead empty frames across entire sweep
         for (step in 0..20) {
             val p = step / 20f
             val (o, i) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(p)
-            assertTrue("Expected zero double-exposure overlap at p=$p (out=$o, in=$i)", o == 0f || i == 0f)
+            assertTrue("Expected visible continuity at p=$p (out=$o, in=$i)", o + i >= 0.33f)
         }
     }
 
@@ -256,13 +255,13 @@ class AppleModeTransitionMotionTest {
         assertEquals(0f, outOver, 0.001f)
         assertEquals(1f, inOver, 0.001f)
 
-        val (outGapStart, inGapStart) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.38f)
-        assertEquals(0f, outGapStart, 0.001f)
-        assertEquals(0f, inGapStart, 0.001f)
+        val (outMidStart, inMidStart) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.25f)
+        assertEquals(0.5f, outMidStart, 0.01f)
+        assertEquals(0f, inMidStart, 0.001f)
 
-        val (outGapEnd, inGapEnd) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.42f)
-        assertEquals(0f, outGapEnd, 0.001f)
-        assertEquals(0f, inGapEnd, 0.001f)
+        val (outMidEnd, inMidEnd) = AppleModeTransitionMotion.computeSequentialCrossfadeAlphas(0.50f)
+        assertEquals(0f, outMidEnd, 0.001f)
+        assertTrue("Expected incoming alpha > 0.3 at p=0.50, got $inMidEnd", inMidEnd > 0.3f)
     }
 
     @Test
