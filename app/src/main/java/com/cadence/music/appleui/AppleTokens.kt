@@ -188,6 +188,14 @@ sealed interface BrowseRoute {
     data object TabRoot : BrowseRoute
     data class AlbumDetail(val trackId: String) : BrowseRoute
     data class ArtistDetail(val artistName: String) : BrowseRoute
+    data class CollectionDetail(
+        val browseId: String,
+        val fallbackTitle: String,
+        val fallbackSubtitle: String = "",
+        val fallbackArtUrl: String? = null,
+        val isArtist: Boolean = false,
+        val isApplePlaylist: Boolean = false,
+    ) : BrowseRoute
 }
 
 @Immutable

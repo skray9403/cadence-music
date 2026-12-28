@@ -2,6 +2,7 @@ package com.cadence.music.appleui
 
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
+import com.cadence.music.applebridge.AppleCollectionSummary
 
 import android.app.Activity
 import android.content.Context
@@ -241,7 +242,44 @@ fun AppleMusicFluidRoot(
         if (current.size > 1) {
             tabStacks[selectedTab] = current.dropLast(1)
             scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+            if (current.size <= 2) {
+                bridgeActions?.onCloseCollection()
+            }
         }
+    }
+
+    fun openAlbumRoute(trackId: String) {
+        val t = tracks.firstOrNull { it.id == trackId }
+            ?: bridgeState?.searchResults?.firstOrNull { it.id == trackId }
+            ?: bridgeState?.libraryTracks?.firstOrNull { it.id == trackId }
+        if (t != null) {
+            bridgeActions?.onOpenAlbumByTrack(t)
+        }
+        pushRoute(BrowseRoute.AlbumDetail(trackId))
+    }
+
+    fun openArtistRoute(artistName: String) {
+        val t = tracks.firstOrNull { it.primaryArtist.equals(artistName, ignoreCase = true) }
+            ?: bridgeState?.searchResults?.firstOrNull { it.primaryArtist.equals(artistName, ignoreCase = true) }
+            ?: currentTrack.takeIf { it.primaryArtist.equals(artistName, ignoreCase = true) }
+        if (t != null) {
+            bridgeActions?.onOpenArtistByTrack(t)
+        }
+        pushRoute(BrowseRoute.ArtistDetail(artistName))
+    }
+
+    fun openCollectionRoute(col: AppleCollectionSummary) {
+        bridgeActions?.onOpenCollection(col.browseId, col.isApplePlaylist)
+        pushRoute(
+            BrowseRoute.CollectionDetail(
+                browseId = col.browseId,
+                fallbackTitle = col.title,
+                fallbackSubtitle = col.subtitle,
+                fallbackArtUrl = col.artUrl,
+                isArtist = col.type.equals("ARTIST", ignoreCase = true),
+                isApplePlaylist = col.isApplePlaylist,
+            )
+        )
     }
 
     fun selectTrack(track: AppleTrack, openPlayer: Boolean) {
@@ -326,7 +364,7 @@ fun AppleMusicFluidRoot(
         scope.launch {
             expansion.animateTo(0f, AppleMotion.SheetSpring)
         }
-        pushRoute(BrowseRoute.ArtistDetail(artistName))
+        openArtistRoute(artistName)
     }
 
     // System back button: collapse Now Playing (including in-flight open) -> pop detail -> close Search
@@ -429,16 +467,16 @@ fun AppleMusicFluidRoot(
                             fullWidthPx = fullWidthPx,
                             onToggleBackgroundMotion = { backgroundMotionEnabled = it },
                             onSelectTrack = ::selectTrack,
-                            onOpenAlbum = { trackId -> pushRoute(BrowseRoute.AlbumDetail(trackId)) },
-                            onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
+                            onOpenAlbum = ::openAlbumRoute,
+                            onOpenArtist = ::openArtistRoute,
+                            onOpenCollection = ::openCollectionRoute,
                             onPopRoute = ::popRoute,
                             onScrollCollapseSignal = ::handleScrollCollapse,
                             bottomContentPadding = AppleRuler.BrowseBottomPadding,
-                            searchQuery = bridgeState?.searchQuery ?: "",
-                            searchResults = bridgeState?.searchResults ?: emptyList(),
-                            isSearching = bridgeState?.isSearching ?: false,
-                            onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange },
-                            onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true }
+                            bridgeState = bridgeState,
+                            bridgeActions = bridgeActions,
+                            onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true },
+                            onDismissSearch = { isSearchActive = false }
                         )
                     }
 
@@ -733,16 +771,16 @@ fun AppleMusicFluidRoot(
                                 fullWidthPx = fullWidthPx,
                                 onToggleBackgroundMotion = { backgroundMotionEnabled = it },
                                 onSelectTrack = ::selectTrack,
-                                onOpenAlbum = { trackId -> pushRoute(BrowseRoute.AlbumDetail(trackId)) },
-                                onOpenArtist = { artist -> pushRoute(BrowseRoute.ArtistDetail(artist)) },
+                                onOpenAlbum = ::openAlbumRoute,
+                                onOpenArtist = ::openArtistRoute,
+                                onOpenCollection = ::openCollectionRoute,
                                 onPopRoute = ::popRoute,
                                 onScrollCollapseSignal = { _, _ -> },
                                 bottomContentPadding = 96.dp,
-                                searchQuery = bridgeState?.searchQuery ?: "",
-                                searchResults = bridgeState?.searchResults ?: emptyList(),
-                                isSearching = bridgeState?.isSearching ?: false,
-                                onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange },
-                                onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true }
+                                bridgeState = bridgeState,
+                                bridgeActions = bridgeActions,
+                                onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true },
+                                onDismissSearch = { isSearchActive = false }
                             )
                             if (layoutClass != LayoutClass.DESKTOP_MAC) {
                                 Row(
@@ -896,6 +934,35 @@ fun AppleMusicFluidRoot(
                 onDismiss = { showHoldPlaySheet = false },
             )
         }
+        val activeToast = bridgeState?.toastMessage
+        AnimatedVisibility(
+            visible = !activeToast.isNullOrBlank(),
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(top = 12.dp, start = 24.dp, end = 24.dp)
+        ) {
+            if (!activeToast.isNullOrBlank()) {
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(ApplePalette.SolidPillElevated)
+                        .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = activeToast,
+                        color = ApplePalette.VibrancyPrimary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -926,14 +993,14 @@ private fun BrowseRouteHost(
     onSelectTrack: (AppleTrack, Boolean) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenCollection: (AppleCollectionSummary) -> Unit = {},
     onPopRoute: () -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp,
-    searchQuery: String = "",
-    searchResults: List<AppleTrack> = emptyList(),
-    isSearching: Boolean = false,
-    onSearchQueryChange: ((String) -> Unit)? = null,
-    onOpenSettings: () -> Unit = {}
+    bridgeState: AppleBridgeUiState? = null,
+    bridgeActions: AppleBridgeActions? = null,
+    onOpenSettings: () -> Unit = {},
+    onDismissSearch: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -978,14 +1045,14 @@ private fun BrowseRouteHost(
                     onSelectTrack = onSelectTrack,
                     onOpenAlbum = onOpenAlbum,
                     onOpenArtist = onOpenArtist,
+                    onOpenCollection = onOpenCollection,
                     onPopRoute = onPopRoute,
                     onScrollCollapseSignal = { _, _ -> },
                     bottomContentPadding = bottomContentPadding,
-                    searchQuery = searchQuery,
-                    searchResults = searchResults,
-                    isSearching = isSearching,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onOpenSettings = onOpenSettings
+                    bridgeState = bridgeState,
+                    bridgeActions = bridgeActions,
+                    onOpenSettings = onOpenSettings,
+                    onDismissSearch = onDismissSearch
                 )
                 Box(
                     modifier = Modifier
@@ -1077,14 +1144,14 @@ private fun BrowseRouteHost(
                     onSelectTrack = onSelectTrack,
                     onOpenAlbum = onOpenAlbum,
                     onOpenArtist = onOpenArtist,
+                    onOpenCollection = onOpenCollection,
                     onPopRoute = onPopRoute,
                     onScrollCollapseSignal = onScrollCollapseSignal,
                     bottomContentPadding = bottomContentPadding,
-                    searchQuery = searchQuery,
-                    searchResults = searchResults,
-                    isSearching = isSearching,
-                    onSearchQueryChange = onSearchQueryChange,
-                    onOpenSettings = onOpenSettings
+                    bridgeState = bridgeState,
+                    bridgeActions = bridgeActions,
+                    onOpenSettings = onOpenSettings,
+                    onDismissSearch = onDismissSearch
                 )
             }
         }
@@ -1167,14 +1234,14 @@ private fun RenderRoute(
     onSelectTrack: (AppleTrack, Boolean) -> Unit,
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
+    onOpenCollection: (AppleCollectionSummary) -> Unit = {},
     onPopRoute: () -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp,
-    searchQuery: String = "",
-    searchResults: List<AppleTrack> = emptyList(),
-    isSearching: Boolean = false,
-    onSearchQueryChange: ((String) -> Unit)? = null,
-    onOpenSettings: () -> Unit = {}
+    bridgeState: AppleBridgeUiState? = null,
+    bridgeActions: AppleBridgeActions? = null,
+    onOpenSettings: () -> Unit = {},
+    onDismissSearch: () -> Unit = {}
 ) {
     when (route) {
         BrowseRoute.TabRoot -> {
@@ -1193,15 +1260,40 @@ private fun RenderRoute(
                 onOpenArtist = onOpenArtist,
                 onScrollCollapseSignal = onScrollCollapseSignal,
                 bottomContentPadding = bottomContentPadding,
-                searchQuery = searchQuery,
-                searchResults = searchResults,
-                isSearching = isSearching,
-                onSearchQueryChange = onSearchQueryChange,
-                onOpenSettings = onOpenSettings
+                searchQuery = bridgeState?.searchQuery ?: "",
+                searchResults = bridgeState?.searchResults ?: emptyList(),
+                isSearching = bridgeState?.isSearching ?: false,
+                onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange },
+                onOpenSettings = onOpenSettings,
+                onCreatePlaylist = { bridgeActions?.onShuffleAllLibrary() },
+                onDismissSearch = onDismissSearch,
+                homeShelves = bridgeState?.homeShelves ?: emptyList(),
+                recommendedTracks = bridgeState?.recommendedTracks ?: emptyList(),
+                recentlyPlayedTracks = bridgeState?.recentlyPlayedTracks ?: emptyList(),
+                libraryTracks = bridgeState?.libraryTracks ?: emptyList(),
+                libraryPlaylists = bridgeState?.libraryPlaylists ?: emptyList(),
+                libraryAlbums = bridgeState?.libraryAlbums ?: emptyList(),
+                searchArtists = bridgeState?.searchArtists ?: emptyList(),
+                searchAlbums = bridgeState?.searchAlbums ?: emptyList(),
+                searchPlaylists = bridgeState?.searchPlaylists ?: emptyList(),
+                librarySearchResults = bridgeState?.librarySearchResults ?: emptyList(),
+                onOpenCollection = onOpenCollection,
+                onStartMoodStation = bridgeActions?.let { it::onStartMoodStation },
+                onStartSongRadio = bridgeActions?.let { it::onStartSongRadio },
+                onPlayNextInQueue = bridgeActions?.let { it::onPlayNextInQueue },
+                onShuffleAllLibrary = bridgeActions?.let { it::onShuffleAllLibrary },
             )
         }
         is BrowseRoute.AlbumDetail -> {
-            val albumTrack = tracks.firstOrNull { it.id == route.trackId } ?: currentTrack
+            val albumTrack = tracks.firstOrNull { it.id == route.trackId }
+                ?: bridgeState?.searchResults?.firstOrNull { it.id == route.trackId }
+                ?: bridgeState?.libraryTracks?.firstOrNull { it.id == route.trackId }
+                ?: currentTrack
+            val activeCol = bridgeState?.activeCollection?.takeUnless {
+                it.type.equals("ARTIST", ignoreCase = true)
+            }
+            val pinId = activeCol?.browseId ?: albumTrack.id
+            val isPinned = pinId in (bridgeState?.pinnedBrowseIds ?: emptySet())
             AppleAlbumDetailScreen(
                 track = albumTrack,
                 allTracks = tracks,
@@ -1213,10 +1305,36 @@ private fun RenderRoute(
                 onSelectTrack = onSelectTrack,
                 onOpenArtist = onOpenArtist,
                 onScrollCollapseSignal = onScrollCollapseSignal,
-                bottomContentPadding = bottomContentPadding
+                bottomContentPadding = bottomContentPadding,
+                isPlaylist = activeCol?.type.equals("PLAYLIST", ignoreCase = true),
+                activeCollection = activeCol,
+                isLoadingCollection = bridgeState?.isLoadingCollection ?: false,
+                isPinned = isPinned,
+                onPlayTracks = bridgeActions?.let { actions ->
+                    { list, start, shuffle -> actions.onPlayCollectionTracks(list, start, shuffle) }
+                },
+                onPlayNextInQueue = bridgeActions?.let { it::onPlayNextInQueue },
+                onAddToLibrary = {
+                    bridgeActions?.onTogglePinCollection(
+                        AppleCollectionSummary(
+                            id = pinId,
+                            browseId = pinId,
+                            title = activeCol?.title ?: albumTrack.displayAlbum,
+                            subtitle = activeCol?.subtitle ?: albumTrack.primaryArtist,
+                            artUrl = activeCol?.artUrl ?: albumTrack.artUrl,
+                            type = activeCol?.type ?: "ALBUM",
+                        )
+                    )
+                },
             )
         }
         is BrowseRoute.ArtistDetail -> {
+            val activeCol = bridgeState?.activeCollection?.takeIf {
+                it.type.equals("ARTIST", ignoreCase = true) ||
+                    it.title.equals(route.artistName, ignoreCase = true)
+            }
+            val pinId = activeCol?.browseId ?: "artist_${route.artistName.lowercase()}"
+            val isPinned = pinId in (bridgeState?.pinnedBrowseIds ?: emptySet())
             AppleArtistDetailScreen(
                 artistName = route.artistName,
                 allTracks = tracks,
@@ -1228,8 +1346,112 @@ private fun RenderRoute(
                 onSelectTrack = onSelectTrack,
                 onOpenAlbum = onOpenAlbum,
                 onScrollCollapseSignal = onScrollCollapseSignal,
-                bottomContentPadding = bottomContentPadding
+                bottomContentPadding = bottomContentPadding,
+                activeCollection = activeCol,
+                isLoadingCollection = bridgeState?.isLoadingCollection ?: false,
+                isPinned = isPinned,
+                onPlayTracks = bridgeActions?.let { actions ->
+                    { list, start, shuffle -> actions.onPlayCollectionTracks(list, start, shuffle) }
+                },
+                onOpenCollection = onOpenCollection,
+                onPlayNextInQueue = bridgeActions?.let { it::onPlayNextInQueue },
+                onDownloadTrack = bridgeActions?.let { it::onDownloadTrack },
+                onToggleFavorite = {
+                    bridgeActions?.onTogglePinCollection(
+                        AppleCollectionSummary(
+                            id = pinId,
+                            browseId = pinId,
+                            title = activeCol?.title ?: route.artistName,
+                            subtitle = "Artist",
+                            artUrl = activeCol?.artUrl,
+                            type = "ARTIST",
+                        )
+                    )
+                },
             )
+        }
+        is BrowseRoute.CollectionDetail -> {
+            val activeCol = bridgeState?.activeCollection?.takeIf {
+                it.browseId == route.browseId || it.title.equals(route.fallbackTitle, ignoreCase = true)
+            }
+            val isPinned = route.browseId in (bridgeState?.pinnedBrowseIds ?: emptySet())
+            if (route.isArtist || activeCol?.type.equals("ARTIST", ignoreCase = true)) {
+                AppleArtistDetailScreen(
+                    artistName = activeCol?.title ?: route.fallbackTitle,
+                    allTracks = tracks,
+                    currentTrack = currentTrack,
+                    isPlaying = isPlaying,
+                    animateEqualizer = isBrowseVisible,
+                    reduceMotion = reduceMotion,
+                    onBack = onPopRoute,
+                    onSelectTrack = onSelectTrack,
+                    onOpenAlbum = onOpenAlbum,
+                    onScrollCollapseSignal = onScrollCollapseSignal,
+                    bottomContentPadding = bottomContentPadding,
+                    activeCollection = activeCol,
+                    isLoadingCollection = bridgeState?.isLoadingCollection ?: false,
+                    isPinned = isPinned,
+                    onPlayTracks = bridgeActions?.let { actions ->
+                        { list, start, shuffle -> actions.onPlayCollectionTracks(list, start, shuffle) }
+                    },
+                    onOpenCollection = onOpenCollection,
+                    onPlayNextInQueue = bridgeActions?.let { it::onPlayNextInQueue },
+                    onDownloadTrack = bridgeActions?.let { it::onDownloadTrack },
+                    onToggleFavorite = {
+                        bridgeActions?.onTogglePinCollection(
+                            AppleCollectionSummary(
+                                id = route.browseId,
+                                browseId = route.browseId,
+                                title = activeCol?.title ?: route.fallbackTitle,
+                                subtitle = "Artist",
+                                artUrl = activeCol?.artUrl ?: route.fallbackArtUrl,
+                                type = "ARTIST",
+                            )
+                        )
+                    },
+                )
+            } else {
+                val seedTrack = (activeCol?.tracks?.firstOrNull() ?: currentTrack).copy(
+                    album = activeCol?.title ?: route.fallbackTitle,
+                    primaryArtist = activeCol?.subtitle?.ifBlank { route.fallbackSubtitle } ?: route.fallbackSubtitle.ifBlank { currentTrack.primaryArtist },
+                    artist = activeCol?.subtitle?.ifBlank { route.fallbackSubtitle } ?: route.fallbackSubtitle.ifBlank { currentTrack.artist },
+                    artUrl = activeCol?.artUrl ?: route.fallbackArtUrl ?: currentTrack.artUrl,
+                )
+                AppleAlbumDetailScreen(
+                    track = seedTrack,
+                    allTracks = tracks,
+                    currentTrack = currentTrack,
+                    isPlaying = isPlaying,
+                    animateEqualizer = isBrowseVisible,
+                    reduceMotion = reduceMotion,
+                    onBack = onPopRoute,
+                    onSelectTrack = onSelectTrack,
+                    onOpenArtist = onOpenArtist,
+                    onScrollCollapseSignal = onScrollCollapseSignal,
+                    bottomContentPadding = bottomContentPadding,
+                    isPlaylist = route.isApplePlaylist || activeCol?.type.equals("PLAYLIST", ignoreCase = true),
+                    activeCollection = activeCol,
+                    isLoadingCollection = bridgeState?.isLoadingCollection ?: false,
+                    isPinned = isPinned,
+                    onPlayTracks = bridgeActions?.let { actions ->
+                        { list, start, shuffle -> actions.onPlayCollectionTracks(list, start, shuffle) }
+                    },
+                    onPlayNextInQueue = bridgeActions?.let { it::onPlayNextInQueue },
+                    onAddToLibrary = {
+                        bridgeActions?.onTogglePinCollection(
+                            AppleCollectionSummary(
+                                id = route.browseId,
+                                browseId = route.browseId,
+                                title = activeCol?.title ?: route.fallbackTitle,
+                                subtitle = activeCol?.subtitle ?: route.fallbackSubtitle,
+                                artUrl = activeCol?.artUrl ?: route.fallbackArtUrl,
+                                type = activeCol?.type ?: if (route.isApplePlaylist) "PLAYLIST" else "ALBUM",
+                                isApplePlaylist = route.isApplePlaylist,
+                            )
+                        )
+                    },
+                )
+            }
         }
     }
 }

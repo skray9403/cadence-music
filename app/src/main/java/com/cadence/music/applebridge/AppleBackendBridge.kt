@@ -1,24 +1,27 @@
 package com.cadence.music.applebridge
 
-import com.cadence.music.catalog.AppleMusicMatcher
-
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cadence.music.appleui.AppleCatalog
 import com.cadence.music.appleui.AppleLyricLine
 import com.cadence.music.appleui.AppleRepeatMode
 import com.cadence.music.appleui.AppleTrack
+import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.catalog.AppleMusicMatcher
 import com.cadence.music.data.CadenceFeaturePrefs
 import com.cadence.music.lyrics.LyricsDocument
+import com.cadence.music.model.Album
+import com.cadence.music.model.AppleMusicLibraryPlaylist
 import com.cadence.music.model.PlayerUiState
 import com.cadence.music.model.RepeatMode
 import com.cadence.music.model.Track
-import com.cadence.music.audio.dsp.CadenceDspStore
+import com.cadence.music.model.YtCollection
+import com.cadence.music.model.YtShelf
 import com.cadence.music.playback.AudioSourceModulePrefs
 import com.cadence.music.playback.AudioSourceResolverRegistry
 import com.cadence.music.playback.AudioStatsSnapshot
@@ -70,6 +73,42 @@ object AppleBackendMapper {
         RepeatMode.ALL -> AppleRepeatMode.ALL
         RepeatMode.ONE -> AppleRepeatMode.ONE
     }
+
+    fun mapCollection(collection: YtCollection): AppleCollectionSummary = AppleCollectionSummary(
+        id = collection.browseId,
+        browseId = collection.browseId,
+        title = collection.title,
+        subtitle = collection.subtitle,
+        artUrl = collection.artUri?.trim()?.takeIf { it.isNotEmpty() },
+        type = collection.type.ifBlank { "ALBUM" },
+        isApplePlaylist = false,
+    )
+
+    fun mapApplePlaylist(playlist: AppleMusicLibraryPlaylist): AppleCollectionSummary = AppleCollectionSummary(
+        id = "am_pl_${playlist.id}",
+        browseId = playlist.id,
+        title = playlist.name,
+        subtitle = playlist.trackCount?.let { "$it songs" } ?: "Playlist",
+        artUrl = playlist.artworkUrl?.trim()?.takeIf { it.isNotEmpty() },
+        type = "PLAYLIST",
+        isApplePlaylist = true,
+    )
+
+    fun mapLocalAlbum(album: Album): AppleCollectionSummary = AppleCollectionSummary(
+        id = "local_album_${album.id}",
+        browseId = "local_album_${album.id}",
+        title = album.title,
+        subtitle = "${album.artist} · ${album.trackCount} songs",
+        artUrl = album.artUri?.trim()?.takeIf { it.isNotEmpty() },
+        type = "ALBUM",
+        isApplePlaylist = false,
+    )
+
+    fun mapShelf(shelf: YtShelf, startIndex: Int = 0): AppleShelf = AppleShelf(
+        title = shelf.title,
+        tracks = shelf.tracks.mapIndexed { idx, t -> mapTrack(t, startIndex + idx) },
+        collections = shelf.collections.map(::mapCollection),
+    )
 
     fun mapTrack(
         track: Track,
@@ -190,7 +229,7 @@ object AppleBackendMapper {
         audioStats: AudioStatsSnapshot = AudioStatsSnapshot(),
         vocalReductionAmount: Float = 0f,
     ): AppleBridgeUiState {
-        val rawCatalog = (player.ytHomeTracks + player.tracks + player.appleMusicRecommendedTracks)
+        val rawCatalog = (player.ytHomeTracks + player.tracks + player.appleMusicRecommendedTracks + player.ytRecommendedTracks)
             .distinctBy { it.ytVideoId ?: it.id.toString() }
         val mappedCatalog = if (rawCatalog.isNotEmpty()) {
             rawCatalog.mapIndexed { idx, t -> mapTrack(t, idx) }
@@ -215,7 +254,8 @@ object AppleBackendMapper {
             bitrateKbps = effectiveBitrate,
             isBitPerfectActive = preBitPerfect,
         )
-        val currentMapped = currentTrackModelPre?.let { mapTrack(it, 0, lyricsDoc = player.lyricsDoc, badgeOverride = liveBadge) } ?: mappedCatalog.firstOrNull()
+        val currentMapped = currentTrackModelPre?.let { mapTrack(it, 0, lyricsDoc = player.lyricsDoc, badgeOverride = liveBadge) }
+            ?: mappedCatalog.firstOrNull()
         val mappedQueue = if (player.ytQueue.isNotEmpty()) {
             val curVideoId = currentTrackModelPre?.ytVideoId
             val curIdx = if (curVideoId != null) {
@@ -237,6 +277,98 @@ object AppleBackendMapper {
         val mappedSearch = (player.ytSearchResults + player.appleSearchResults)
             .distinctBy { it.ytVideoId ?: it.id.toString() }
             .mapIndexed { idx, t -> mapTrack(t, idx) }
+
+        val mappedSearchArtists = (player.appleSearchArtists + player.ytSearchArtists)
+            .distinctBy { it.browseId }
+            .map(::mapCollection)
+        val mappedSearchAlbums = (player.appleSearchAlbums + player.ytSearchAlbums)
+            .distinctBy { it.browseId }
+            .map(::mapCollection)
+        val mappedSearchPlaylists = (player.appleDirectSearchPlaylists + player.appleSearchPlaylists)
+            .distinctBy { it.browseId }
+            .map(::mapCollection)
+
+        val qLower = player.searchQuery.trim().lowercase()
+        val localLibraryMatches = if (qLower.isNotEmpty()) {
+            (player.tracks + player.downloadedTracks)
+                .distinctBy { it.ytVideoId ?: it.id.toString() }
+                .filter {
+                    it.title.lowercase().contains(qLower) ||
+                        it.artist.lowercase().contains(qLower) ||
+                        it.album.lowercase().contains(qLower)
+                }
+        } else {
+            emptyList()
+        }
+        val mappedLibrarySearch = (player.appleLibrarySearchResults + localLibraryMatches)
+            .distinctBy { it.ytVideoId ?: it.id.toString() }
+            .mapIndexed { idx, t -> mapTrack(t, idx) }
+
+        val mappedShelves = (player.appleHomeShelves + player.ytHomeShelves)
+            .filter { it.tracks.isNotEmpty() || it.collections.isNotEmpty() }
+            .mapIndexed { idx, shelf -> mapShelf(shelf, idx * 4) }
+
+        val mappedRecommended = (player.appleMusicRecommendedTracks + player.ytRecommendedTracks)
+            .distinctBy { it.ytVideoId ?: it.id.toString() }
+            .mapIndexed { idx, t -> mapTrack(t, idx) }
+
+        val mappedRecentlyPlayed = (player.queueHistory.reversed() + player.ytHomeTracks)
+            .distinctBy { it.ytVideoId ?: it.id.toString() }
+            .mapIndexed { idx, t -> mapTrack(t, idx) }
+
+        val mappedLibraryTracks = (player.tracks + player.downloadedTracks)
+            .distinctBy { it.ytVideoId ?: it.id.toString() }
+            .mapIndexed { idx, t -> mapTrack(t, idx) }
+
+        val mappedLibraryPlaylists = (
+            player.appleMusicPlaylists.map(::mapApplePlaylist) +
+                player.pinnedCollections.filter { it.type.equals("PLAYLIST", ignoreCase = true) }.map(::mapCollection)
+            ).distinctBy { it.browseId }
+
+        val mappedLibraryAlbums = (
+            player.albums.map(::mapLocalAlbum) +
+                player.ytAlbums.map(::mapCollection) +
+                player.pinnedCollections.filterNot { it.type.equals("PLAYLIST", ignoreCase = true) }.map(::mapCollection)
+            ).distinctBy { it.browseId }
+
+        val activeCollectionState: AppleCollectionDetailState? = when {
+            player.activeYtCollection != null -> {
+                val c = player.activeYtCollection
+                AppleCollectionDetailState(
+                    browseId = c.browseId,
+                    title = c.title,
+                    subtitle = c.subtitle,
+                    meta = c.meta,
+                    artUrl = (c.upgradedArtUri ?: c.artUri)?.trim()?.takeIf { it.isNotEmpty() },
+                    type = c.type,
+                    tracks = c.tracks.mapIndexed { idx, t -> mapTrack(t, idx) },
+                    albums = c.albums.map(::mapCollection),
+                    isLoading = player.isLoadingYtBrowse,
+                )
+            }
+            player.activeAppleMusicPlaylistId != null -> {
+                val pl = player.appleMusicPlaylists.firstOrNull { it.id == player.activeAppleMusicPlaylistId }
+                AppleCollectionDetailState(
+                    browseId = player.activeAppleMusicPlaylistId,
+                    title = pl?.name ?: "Playlist",
+                    subtitle = "Apple Music",
+                    meta = pl?.trackCount?.let { "$it songs" },
+                    artUrl = pl?.artworkUrl?.trim()?.takeIf { it.isNotEmpty() },
+                    type = "PLAYLIST",
+                    tracks = player.appleMusicPlaylistTracks.mapIndexed { idx, t -> mapTrack(t, idx) },
+                    albums = emptyList(),
+                    isLoading = player.isLoadingAppleMusicLibrary,
+                )
+            }
+            else -> null
+        }
+
+        val favTrackIds = (rawCatalog + player.downloadedTracks + player.ytQueue)
+            .filter { it.id in player.favoriteIds }
+            .map { it.ytVideoId ?: "cadence_${it.id}" }
+            .toSet()
+
+        val pinnedIds = player.pinnedCollections.map { it.browseId }.toSet()
 
         val effectiveDuration = durationMs.takeIf { it > 0L } ?: player.durationMs
         val effectivePos = positionMs.coerceAtLeast(0L)
@@ -308,7 +440,23 @@ object AppleBackendMapper {
             settings = settings,
             searchQuery = player.searchQuery,
             searchResults = mappedSearch,
+            searchArtists = mappedSearchArtists,
+            searchAlbums = mappedSearchAlbums,
+            searchPlaylists = mappedSearchPlaylists,
+            librarySearchResults = mappedLibrarySearch,
             isSearching = player.isSearchingYt || player.isSearchingAppleMusic,
+            homeShelves = mappedShelves,
+            recommendedTracks = mappedRecommended,
+            recentlyPlayedTracks = mappedRecentlyPlayed,
+            libraryTracks = mappedLibraryTracks,
+            libraryPlaylists = mappedLibraryPlaylists,
+            libraryAlbums = mappedLibraryAlbums,
+            favoriteTrackIds = favTrackIds,
+            pinnedBrowseIds = pinnedIds,
+            activeCollection = activeCollectionState,
+            isLoadingCollection = player.isLoadingYtBrowse || player.isLoadingAppleMusicLibrary,
+            isLoadingHome = player.isLoadingYtHome,
+            toastMessage = player.toastMessage,
         )
     }
 
@@ -338,14 +486,36 @@ fun rememberAppleBackendBridge(
     val rawTrackIndex = remember(
         playerState.tracks,
         playerState.ytHomeTracks,
+        playerState.ytRecommendedTracks,
         playerState.appleMusicRecommendedTracks,
         playerState.ytSearchResults,
         playerState.appleSearchResults,
+        playerState.appleLibrarySearchResults,
         playerState.ytQueue,
+        playerState.queueHistory,
+        playerState.downloadedTracks,
+        playerState.activeYtCollection,
+        playerState.appleMusicPlaylistTracks,
+        playerState.ytHomeShelves,
+        playerState.appleHomeShelves,
     ) {
-        (playerState.ytHomeTracks + playerState.tracks + playerState.appleMusicRecommendedTracks +
-            playerState.ytSearchResults + playerState.appleSearchResults + playerState.ytQueue)
-            .associateBy { it.ytVideoId ?: "cadence_${it.id}" }
+        val shelfTracks = (playerState.ytHomeShelves + playerState.appleHomeShelves).flatMap { it.tracks }
+        val activeColTracks = playerState.activeYtCollection?.tracks.orEmpty()
+        (
+            playerState.ytHomeTracks +
+                playerState.tracks +
+                playerState.ytRecommendedTracks +
+                playerState.appleMusicRecommendedTracks +
+                playerState.ytSearchResults +
+                playerState.appleSearchResults +
+                playerState.appleLibrarySearchResults +
+                playerState.ytQueue +
+                playerState.queueHistory +
+                playerState.downloadedTracks +
+                activeColTracks +
+                playerState.appleMusicPlaylistTracks +
+                shelfTracks
+            ).associateBy { it.ytVideoId ?: "cadence_${it.id}" }
     }
 
     val bridgeState = remember(
@@ -375,7 +545,7 @@ fun rememberAppleBackendBridge(
         )
     }
 
-    val actions = remember(viewModel, context, rawTrackIndex, playerState.currentTrack) {
+    val actions = remember(viewModel, context, rawTrackIndex, playerState.currentTrack, playerState.isShuffleEnabled) {
         object : AppleBridgeActions {
             override fun onPlayPause() = viewModel.togglePlayPause()
             override fun onSkipNext() = viewModel.skipNext()
@@ -384,7 +554,11 @@ fun rememberAppleBackendBridge(
             override fun onSelectTrack(track: AppleTrack) {
                 val real = rawTrackIndex[track.id]
                 if (real != null) {
-                    viewModel.playTrack(real)
+                    if (real.isAppleMusicTrack && real.ytVideoId.isNullOrBlank()) {
+                        viewModel.playAppleMusicLibraryTrack(real)
+                    } else {
+                        viewModel.playTrack(real)
+                    }
                 } else {
                     viewModel.setSearchQuery("${track.title} ${track.primaryArtist}")
                 }
@@ -433,6 +607,112 @@ fun rememberAppleBackendBridge(
                 viewModel.setVocalReduction((1f - level).coerceIn(0f, 1f))
             override fun onReorderUpcoming(fromIndex: Int, toIndex: Int) =
                 viewModel.moveQueueItem(fromIndex, toIndex)
+
+            override fun onOpenCollection(browseId: String, isApplePlaylist: Boolean) {
+                if (browseId.isBlank()) return
+                if (isApplePlaylist) {
+                    viewModel.openAppleMusicPlaylist(browseId)
+                } else if (!browseId.startsWith("local_album_")) {
+                    viewModel.openYtCollection(browseId)
+                }
+            }
+
+            override fun onOpenArtistByTrack(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.openArtistForTrack(real)
+                }
+            }
+
+            override fun onOpenAlbumByTrack(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.openAlbumForTrack(real)
+                }
+            }
+
+            override fun onCloseCollection() {
+                viewModel.closeYtCollection()
+                viewModel.closeAppleMusicPlaylist()
+            }
+
+            override fun onPlayCollectionTracks(
+                tracks: List<AppleTrack>,
+                startTrack: AppleTrack,
+                shuffle: Boolean,
+            ) {
+                val realTracks = tracks.mapNotNull { rawTrackIndex[it.id] }
+                val startReal = rawTrackIndex[startTrack.id] ?: realTracks.firstOrNull()
+                if (realTracks.isNotEmpty() && startReal != null) {
+                    val ordered = if (shuffle) {
+                        (listOf(startReal) + realTracks.filterNot { it == startReal }.shuffled())
+                    } else {
+                        realTracks
+                    }
+                    viewModel.playFromYtCollection(ordered, startReal)
+                } else {
+                    onSelectTrack(startTrack)
+                }
+            }
+
+            override fun onStartMoodStation(mood: String) {
+                viewModel.showToast("Starting $mood radio…")
+                viewModel.startMoodStation(mood)
+            }
+
+            override fun onStartSongRadio(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.showToast("Starting ${track.title} station…")
+                    viewModel.startSongRadio(real)
+                } else {
+                    onSelectTrack(track)
+                }
+            }
+
+            override fun onToggleFavoriteTrack(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.toggleFavorite(real.id)
+                } else {
+                    viewModel.showToast("Saved ${track.title}")
+                }
+            }
+
+            override fun onTogglePinCollection(collection: AppleCollectionSummary) {
+                viewModel.togglePinCollection(
+                    YtCollection(
+                        browseId = collection.browseId,
+                        title = collection.title,
+                        subtitle = collection.subtitle,
+                        artUri = collection.artUrl,
+                        type = collection.type,
+                    )
+                )
+            }
+
+            override fun onPlayNextInQueue(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.playNextInQueue(real)
+                    viewModel.showToast("Playing \"${track.title}\" next")
+                }
+            }
+
+            override fun onDownloadTrack(track: AppleTrack) {
+                val real = rawTrackIndex[track.id]
+                if (real != null) {
+                    viewModel.downloadTrack(real)
+                }
+            }
+
+            override fun onShuffleAllLibrary() {
+                viewModel.shuffleAll()
+            }
+
+            override fun onRefreshHome() {
+                viewModel.refreshYouTubeHome()
+            }
         }
     }
 

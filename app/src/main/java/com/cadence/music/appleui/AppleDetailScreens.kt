@@ -69,6 +69,10 @@ import coil3.request.transformations
 import com.cadence.music.ui.components.ProgressiveArtTransformation
 import com.cadence.music.ui.components.TrimBlackBarsTransformation
 import com.cadence.music.ui.screens.CoverAspect
+import android.content.Intent
+import com.cadence.music.applebridge.AppleCollectionDetailState
+import com.cadence.music.applebridge.AppleCollectionSummary
+import com.slapps.cupertino.CupertinoActivityIndicator
 import com.slapps.cupertino.CupertinoHorizontalDivider
 import com.slapps.cupertino.icons.CupertinoIcons
 import com.slapps.cupertino.icons.outlined.ChevronForward
@@ -277,6 +281,11 @@ fun AppleAlbumDetailScreen(
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp = AppleRuler.BrowseBottomPadding,
     isPlaylist: Boolean = false,
+    activeCollection: AppleCollectionDetailState? = null,
+    isLoadingCollection: Boolean = false,
+    isPinned: Boolean = false,
+    onPlayTracks: ((List<AppleTrack>, AppleTrack, Boolean) -> Unit)? = null,
+    onPlayNextInQueue: ((AppleTrack) -> Unit)? = null,
     onShare: () -> Unit = {},
     onAddToLibrary: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -310,18 +319,35 @@ fun AppleAlbumDetailScreen(
         }
     }
 
-    val albumTracks = remember(track.id, allTracks) {
-        val companions = allTracks.filter { it.id != track.id }.take(5)
-        listOf(track) + companions
+    val context = LocalContext.current
+    val resolvedHeroTrack = remember(track, activeCollection) {
+        val colArt = activeCollection?.artUrl?.takeIf { it.isNotBlank() }
+        val colTitle = activeCollection?.title?.takeIf { it.isNotBlank() }
+        val colSub = activeCollection?.subtitle?.takeIf { it.isNotBlank() }
+        track.copy(
+            album = colTitle ?: track.album,
+            primaryArtist = colSub ?: track.primaryArtist,
+            artist = colSub ?: track.artist,
+            artUrl = colArt ?: track.artUrl,
+        )
+    }
+    val albumTracks = remember(track.id, allTracks, activeCollection) {
+        val colTracks = activeCollection?.tracks.orEmpty()
+        if (colTracks.isNotEmpty()) {
+            colTracks
+        } else {
+            val companions = allTracks.filter { it.id != track.id }.take(5)
+            listOf(track) + companions
+        }
     }
     val totalMinutes = remember(albumTracks) {
         (albumTracks.sumOf { it.durationSec } / 60).coerceAtLeast(1)
     }
-    val albumTitle = track.displayAlbum
+    val albumTitle = activeCollection?.title?.takeIf { it.isNotBlank() } ?: track.displayAlbum
     val hazeState = rememberHazeState()
 
     // Extract artwork-tinted dark backdrop (matches #2A1E24 / #24231E in Apple refs)
-    val artData: Any? = track.artUrl?.takeIf { it.isNotBlank() } ?: track.artRes.takeIf { it != 0 }
+    val artData: Any? = resolvedHeroTrack.artUrl?.takeIf { it.isNotBlank() } ?: resolvedHeroTrack.artRes.takeIf { it != 0 }
     val chromaPalette = rememberAppleChromaBackdropPalette(
         data = artData,
         paletteKey = "album_detail_${track.id}|${track.artUrl.orEmpty()}|${track.artRes}",
@@ -335,7 +361,7 @@ fun AppleAlbumDetailScreen(
     }
 
     var isNoteExpanded by remember(track.id) { mutableStateOf(false) }
-    var isAddedToLibrary by remember(track.id) { mutableStateOf(false) }
+    var isAddedToLibrary by remember(track.id, isPinned) { mutableStateOf(isPinned) }
 
     Box(
         modifier = modifier
@@ -349,7 +375,7 @@ fun AppleAlbumDetailScreen(
         ) {
         // Pinned full-bleed hero behind LazyColumn (stretches on overscroll, parallaxes & blurs on scroll)
         FullBleedDetailHeroBackdrop(
-            track = track,
+            track = resolvedHeroTrack,
             heroHeight = AppleRuler.AlbumHeroHeight,
             fadeIntoColor = tintedBackdrop,
             listState = listState,
@@ -453,7 +479,10 @@ fun AppleAlbumDetailScreen(
                             icon = CupertinoIcons.Outlined.Shuffle,
                             contentDescription = "Shuffle",
                             size = AppleRuler.ArtistSecondaryCircleSize,
-                            onClick = { onSelectTrack(albumTracks.random(), true) }
+                            onClick = {
+                                val pick = albumTracks.random()
+                                if (onPlayTracks != null) onPlayTracks(albumTracks, pick, true) else onSelectTrack(pick, true)
+                            }
                         )
 
                         // Wide solid white Play pill with dark ink
@@ -466,7 +495,10 @@ fun AppleAlbumDetailScreen(
                                 .appleSpringPress(
                                     reduceMotion = reduceMotion,
                                     role = Role.Button,
-                                    onClick = { onSelectTrack(albumTracks.first(), true) },
+                                    onClick = {
+                                        val first = albumTracks.first()
+                                        if (onPlayTracks != null) onPlayTracks(albumTracks, first, false) else onSelectTrack(first, true)
+                                    },
                                 ),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
@@ -520,6 +552,19 @@ fun AppleAlbumDetailScreen(
                 )
             }
 
+            if (isLoadingCollection && activeCollection == null) {
+                item(key = "album_loading_indicator") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 20.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CupertinoActivityIndicator()
+                    }
+                }
+            }
+
             // 2. Tracklist rows (Album numbered style or Playlist thumbnail style)
             itemsIndexed(albumTracks, key = { idx, item -> "album_${item.id}_$idx" }) { index, item ->
                 val isCurrent = item.id == currentTrack.id
@@ -531,8 +576,12 @@ fun AppleAlbumDetailScreen(
                         isPlaying = isPlaying,
                         animateEqualizer = animateEqualizer,
                         reduceMotion = reduceMotion,
-                        onClick = { onSelectTrack(item, true) },
-                        onMore = { onOpenArtist(item.primaryArtist) },
+                        onClick = {
+                            if (onPlayTracks != null) onPlayTracks(albumTracks, item, false) else onSelectTrack(item, true)
+                        },
+                        onMore = {
+                            if (onPlayNextInQueue != null) onPlayNextInQueue(item) else onOpenArtist(item.primaryArtist)
+                        },
                     )
                 } else {
                     AlbumDetailTrackRow(
@@ -543,8 +592,12 @@ fun AppleAlbumDetailScreen(
                         isPlaying = isPlaying,
                         animateEqualizer = animateEqualizer,
                         reduceMotion = reduceMotion,
-                        onClick = { onSelectTrack(item, true) },
-                        onMore = { onOpenArtist(item.primaryArtist) },
+                        onClick = {
+                            if (onPlayTracks != null) onPlayTracks(albumTracks, item, false) else onSelectTrack(item, true)
+                        },
+                        onMore = {
+                            if (onPlayNextInQueue != null) onPlayNextInQueue(item) else onOpenArtist(item.primaryArtist)
+                        },
                     )
                 }
                 CupertinoHorizontalDivider(
@@ -598,8 +651,17 @@ fun AppleAlbumDetailScreen(
             hazeState = hazeState,
             reduceMotion = reduceMotion,
             onBack = onBack,
-            onShare = onShare,
-            onMore = { onOpenArtist(track.primaryArtist) }
+            onShare = {
+                onShare()
+                runCatching {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, "$albumTitle — ${resolvedHeroTrack.primaryArtist}")
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share $albumTitle"))
+                }
+            },
+            onMore = { onOpenArtist(resolvedHeroTrack.primaryArtist) }
         )
     }
 }
@@ -626,6 +688,13 @@ fun AppleArtistDetailScreen(
     onOpenAlbum: (String) -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp = AppleRuler.BrowseBottomPadding,
+    activeCollection: AppleCollectionDetailState? = null,
+    isLoadingCollection: Boolean = false,
+    isPinned: Boolean = false,
+    onPlayTracks: ((List<AppleTrack>, AppleTrack, Boolean) -> Unit)? = null,
+    onOpenCollection: (AppleCollectionSummary) -> Unit = {},
+    onPlayNextInQueue: ((AppleTrack) -> Unit)? = null,
+    onDownloadTrack: ((AppleTrack) -> Unit)? = null,
     onShare: () -> Unit = {},
     onToggleFavorite: (Boolean) -> Unit = {},
     onShowBio: () -> Unit = {},
@@ -660,22 +729,34 @@ fun AppleArtistDetailScreen(
         }
     }
 
-    val artistTracks = remember(artistName, allTracks) {
-        val exact = allTracks.filter {
-            it.primaryArtist.equals(artistName, ignoreCase = true) ||
-                it.artist.contains(artistName, ignoreCase = true)
+    val context = LocalContext.current
+    val resolvedArtistName = activeCollection?.title?.takeIf { it.isNotBlank() } ?: artistName
+    val artistTracks = remember(resolvedArtistName, allTracks, activeCollection) {
+        val colTracks = activeCollection?.tracks.orEmpty()
+        if (colTracks.isNotEmpty()) {
+            colTracks
+        } else {
+            val exact = allTracks.filter {
+                it.primaryArtist.equals(resolvedArtistName, ignoreCase = true) ||
+                    it.artist.contains(resolvedArtistName, ignoreCase = true)
+            }
+            exact.ifEmpty { allTracks }
         }
-        exact.ifEmpty { allTracks }
     }
-    val topSongs = remember(artistTracks) { artistTracks.take(5) }
+    val topSongs = remember(artistTracks) { artistTracks.take(8) }
     val uniqueAlbums = remember(artistTracks) {
         artistTracks.distinctBy { it.displayAlbum.lowercase() }
     }
-    val heroTrack = artistTracks.firstOrNull() ?: currentTrack
+    val backendAlbums = activeCollection?.albums.orEmpty()
+    val baseHeroTrack = artistTracks.firstOrNull() ?: currentTrack
+    val heroTrack = remember(baseHeroTrack, activeCollection) {
+        val colArt = activeCollection?.artUrl?.takeIf { it.isNotBlank() }
+        if (colArt != null) baseHeroTrack.copy(artUrl = colArt) else baseHeroTrack
+    }
     val latestRelease = uniqueAlbums.firstOrNull() ?: heroTrack
     val hazeState = rememberHazeState()
 
-    var isFavoriteArtist by remember(artistName) { mutableStateOf(false) }
+    var isFavoriteArtist by remember(resolvedArtistName, isPinned) { mutableStateOf(isPinned) }
     var isBioVisible by remember(artistName) { mutableStateOf(false) }
     var isLatestAdded by remember(latestRelease.id) { mutableStateOf(false) }
 
@@ -759,7 +840,10 @@ fun AppleArtistDetailScreen(
                                 .appleSpringPress(
                                     reduceMotion = reduceMotion,
                                     role = Role.Button,
-                                    onClick = { onSelectTrack(heroTrack, true) },
+                                    onClick = {
+                                        val first = topSongs.firstOrNull() ?: heroTrack
+                                        if (onPlayTracks != null) onPlayTracks(topSongs, first, false) else onSelectTrack(first, true)
+                                    },
                                 )
                                 .semantics { contentDescription = "Play $artistName" },
                             contentAlignment = Alignment.Center
@@ -872,7 +956,10 @@ fun AppleArtistDetailScreen(
                         modifier = Modifier
                             .size(48.dp)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button) { isLatestAdded = !isLatestAdded }
+                            .clickable(role = Role.Button) {
+                                isLatestAdded = !isLatestAdded
+                                onDownloadTrack?.invoke(latestRelease)
+                            }
                             .semantics { contentDescription = "Add latest release" },
                         contentAlignment = Alignment.Center
                     ) {
@@ -925,7 +1012,9 @@ fun AppleArtistDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onSelectTrack(item, true) }
+                        .clickable {
+                            if (onPlayTracks != null) onPlayTracks(topSongs, item, false) else onSelectTrack(item, true)
+                        }
                         .padding(
                             start = AppleRuler.BrowseGutter,
                             end = 8.dp,
@@ -980,7 +1069,9 @@ fun AppleArtistDetailScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(CircleShape)
-                                .clickable(role = Role.Button) { onOpenAlbum(item.id) }
+                                .clickable(role = Role.Button) {
+                                    if (onPlayNextInQueue != null) onPlayNextInQueue(item) else onOpenAlbum(item.id)
+                                }
                                 .semantics { contentDescription = "More options for ${item.title}" },
                             contentAlignment = Alignment.Center
                         ) {
@@ -1018,6 +1109,56 @@ fun AppleArtistDetailScreen(
                     contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    if (backendAlbums.isNotEmpty()) {
+                        itemsIndexed(backendAlbums, key = { idx, al -> "be_artist_alb_${al.browseId}_$idx" }) { _, album ->
+                            Column(
+                                modifier = Modifier
+                                    .width(152.dp)
+                                    .clickable { onOpenCollection(album) }
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(152.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(ApplePalette.DarkElevatedSurface)
+                                ) {
+                                    if (!album.artUrl.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = album.artUrl,
+                                            contentDescription = album.title,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    } else {
+                                        MinimalArtworkPlaceholder(
+                                            title = album.title,
+                                            accentColor = ApplePalette.Tint,
+                                            modifier = Modifier.fillMaxSize()
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = album.title,
+                                    color = ApplePalette.VibrancyPrimary,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (album.subtitle.isNotBlank()) {
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = album.subtitle,
+                                        color = ApplePalette.VibrancySecondary,
+                                        fontSize = 12.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else {
                     items(uniqueAlbums, key = { "artist_alb_${it.id}" }) { albumTrack ->
                         Column(
                             modifier = Modifier
@@ -1051,6 +1192,7 @@ fun AppleArtistDetailScreen(
                             }
                         }
                     }
+                    }
                 }
             }
         }
@@ -1058,13 +1200,22 @@ fun AppleArtistDetailScreen(
         }
 
         DetailTopBar(
-            title = artistName,
+            title = resolvedArtistName,
             topBarTitleAlphaProvider = { topBarDockAlpha },
             dockBackgroundColor = ApplePalette.DetailHeroBackdropDark,
             hazeState = hazeState,
             reduceMotion = reduceMotion,
             onBack = onBack,
-            onShare = onShare,
+            onShare = {
+                onShare()
+                runCatching {
+                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, resolvedArtistName)
+                    }
+                    context.startActivity(Intent.createChooser(shareIntent, "Share $resolvedArtistName"))
+                }
+            },
             onMore = {
                 isBioVisible = !isBioVisible
                 onShowBio()

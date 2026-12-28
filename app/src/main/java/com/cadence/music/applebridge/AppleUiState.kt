@@ -15,6 +15,37 @@ data class SourceHealthUiRow(
 )
 
 @Immutable
+data class AppleCollectionSummary(
+    val id: String,
+    val browseId: String,
+    val title: String,
+    val subtitle: String,
+    val artUrl: String? = null,
+    val type: String = "ALBUM",
+    val isApplePlaylist: Boolean = false,
+)
+
+@Immutable
+data class AppleShelf(
+    val title: String,
+    val tracks: List<AppleTrack> = emptyList(),
+    val collections: List<AppleCollectionSummary> = emptyList(),
+)
+
+@Immutable
+data class AppleCollectionDetailState(
+    val browseId: String,
+    val title: String,
+    val subtitle: String,
+    val meta: String? = null,
+    val artUrl: String? = null,
+    val type: String = "ALBUM",
+    val tracks: List<AppleTrack> = emptyList(),
+    val albums: List<AppleCollectionSummary> = emptyList(),
+    val isLoading: Boolean = false,
+)
+
+@Immutable
 data class AppleSettingsSnapshot(
     val waitForBestSource: Boolean = false,
     val preferOnlineLosslessOverDownloads: Boolean = false,
@@ -57,7 +88,23 @@ data class AppleBridgeUiState(
     val settings: AppleSettingsSnapshot = AppleSettingsSnapshot(),
     val searchQuery: String = "",
     val searchResults: List<AppleTrack> = emptyList(),
+    val searchArtists: List<AppleCollectionSummary> = emptyList(),
+    val searchAlbums: List<AppleCollectionSummary> = emptyList(),
+    val searchPlaylists: List<AppleCollectionSummary> = emptyList(),
+    val librarySearchResults: List<AppleTrack> = emptyList(),
     val isSearching: Boolean = false,
+    val homeShelves: List<AppleShelf> = emptyList(),
+    val recommendedTracks: List<AppleTrack> = emptyList(),
+    val recentlyPlayedTracks: List<AppleTrack> = emptyList(),
+    val libraryTracks: List<AppleTrack> = emptyList(),
+    val libraryPlaylists: List<AppleCollectionSummary> = emptyList(),
+    val libraryAlbums: List<AppleCollectionSummary> = emptyList(),
+    val favoriteTrackIds: Set<String> = emptySet(),
+    val pinnedBrowseIds: Set<String> = emptySet(),
+    val activeCollection: AppleCollectionDetailState? = null,
+    val isLoadingCollection: Boolean = false,
+    val isLoadingHome: Boolean = false,
+    val toastMessage: String? = null,
     val positionMsProvider: () -> Long = { positionMs },
     val durationMsProvider: () -> Long = { durationMs },
 )
@@ -90,4 +137,17 @@ interface AppleBridgeActions {
     fun onToggleAutoplay(enabled: Boolean) {}
     fun onSetVocalLevel(level: Float) {}
     fun onReorderUpcoming(fromIndex: Int, toIndex: Int) {}
+    fun onOpenCollection(browseId: String, isApplePlaylist: Boolean = false) {}
+    fun onOpenArtistByTrack(track: AppleTrack) {}
+    fun onOpenAlbumByTrack(track: AppleTrack) {}
+    fun onCloseCollection() {}
+    fun onPlayCollectionTracks(tracks: List<AppleTrack>, startTrack: AppleTrack, shuffle: Boolean = false) {}
+    fun onStartMoodStation(mood: String) {}
+    fun onStartSongRadio(track: AppleTrack) {}
+    fun onToggleFavoriteTrack(track: AppleTrack) {}
+    fun onTogglePinCollection(collection: AppleCollectionSummary) {}
+    fun onPlayNextInQueue(track: AppleTrack) {}
+    fun onDownloadTrack(track: AppleTrack) {}
+    fun onShuffleAllLibrary() {}
+    fun onRefreshHome() {}
 }
