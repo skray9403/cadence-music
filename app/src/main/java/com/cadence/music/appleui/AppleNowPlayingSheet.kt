@@ -298,12 +298,14 @@ fun AppleNowPlayingOverlay(
         val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
         val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
         val innerUpperHeightDp = (viewportHeightDp - statusBarTopDp.dp - navBarBottomDp.dp).coerceAtLeast(240.dp)
-        val unifiedAdaptiveArtSize = minOf(
-            (viewportWidthDp - 40.dp).coerceAtLeast(260.dp),
-            372.dp,
-            (viewportHeightDp - 360.dp).coerceAtLeast(260.dp),
-        )
         val unifiedTitleBandReserveDp = 88.dp
+        val maxAvailableHeroHeightDp = (innerUpperHeightDp - measuredDockHeightDp - unifiedTitleBandReserveDp - 24.dp)
+            .coerceAtLeast(180.dp)
+        val unifiedAdaptiveArtSize = minOf(
+            (viewportWidthDp - 40.dp).coerceAtLeast(220.dp),
+            372.dp,
+            maxAvailableHeroHeightDp,
+        )
         val unifiedHeroAreaHeightDp = (innerUpperHeightDp - measuredDockHeightDp - unifiedTitleBandReserveDp)
             .coerceAtLeast(unifiedAdaptiveArtSize)
         val unifiedHeroSizePx = with(density) { unifiedAdaptiveArtSize.toPx() }.coerceAtLeast(1f)
