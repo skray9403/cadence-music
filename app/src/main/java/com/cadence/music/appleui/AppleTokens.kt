@@ -43,10 +43,10 @@ object AppleRuler {
     val ScrubberHeight = 4.5.dp
     val ScrubberActiveHeight = 10.dp
     val ScrubberTouchHeight = 44.dp
-    val DockBottomPadding = 20.dp
-    val DockScrubberToTransportGap = 20.dp
-    val DockTransportToModesGap = 26.dp
-    val TitleToScrubberGap = 10.dp
+    val DockBottomPadding = 26.dp
+    val DockScrubberToTransportGap = 36.dp
+    val DockTransportToModesGap = 44.dp
+    val TitleToScrubberGap = 16.dp
     val LosslessWidth = 80.dp
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp

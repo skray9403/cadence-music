@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import com.cadence.music.appleui.AppleBackdropUtils
@@ -120,6 +122,24 @@ class AppleNowPlayingVisualTest {
         }
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.onNodeWithText("Lossless").assertIsDisplayed()
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val rootWidth = (rootBounds.right - rootBounds.left).value.coerceAtLeast(1f)
+        val prevBounds = composeRule.onNodeWithContentDescription("Previous").getUnclippedBoundsInRoot()
+        val pauseBounds = composeRule.onNodeWithContentDescription("Pause").getUnclippedBoundsInRoot()
+        val nextBounds = composeRule.onNodeWithContentDescription("Next").getUnclippedBoundsInRoot()
+        val losslessBounds = composeRule.onNodeWithText("Lossless").getUnclippedBoundsInRoot()
+        val lyricsBtnBounds = composeRule.onNodeWithContentDescription("Lyrics").getUnclippedBoundsInRoot()
+
+        val prevCenterPct = ((prevBounds.left + prevBounds.right).value * 0.5f) / rootWidth
+        val pauseCenterPct = ((pauseBounds.left + pauseBounds.right).value * 0.5f) / rootWidth
+        val nextCenterPct = ((nextBounds.left + nextBounds.right).value * 0.5f) / rootWidth
+        assertTrue("Previous center drifted: $prevCenterPct", prevCenterPct in 0.18f..0.32f)
+        assertTrue("Pause center drifted: $pauseCenterPct", pauseCenterPct in 0.46f..0.54f)
+        assertTrue("Next center drifted: $nextCenterPct", nextCenterPct in 0.68f..0.82f)
+        val scrubToTransportDp = (pauseBounds.top - losslessBounds.bottom).value
+        val transportToModesDp = (lyricsBtnBounds.top - pauseBounds.bottom).value
+        assertTrue("Scrubber->Transport cramped: ${scrubToTransportDp}dp", scrubToTransportDp >= 20f)
+        assertTrue("Transport->Modes cramped: ${transportToModesDp}dp", transportToModesDp >= 28f)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_now_playing_white_backdrop.png")
     }
 

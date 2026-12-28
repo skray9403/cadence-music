@@ -181,7 +181,7 @@ fun AppleNowPlayingOverlay(
     var showMoreSheet by remember { mutableStateOf(false) }
     var lyricsControlsVisible by remember { mutableStateOf(true) }
     var lyricsControlsInteractionTick by remember { mutableIntStateOf(0) }
-    var measuredDockHeightDp by remember { mutableStateOf(268.dp) }
+    var measuredDockHeightDp by remember { mutableStateOf(278.dp) }
 
     // Agent 5 / F-18: Hoist LazyListStates and secondary crossfade ABOVE if (showSecondaryLayer)
     // so scroll position and transition state survive Artwork <-> Lyrics/Queue round-trips.
@@ -299,9 +299,9 @@ fun AppleNowPlayingOverlay(
         val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
         val innerUpperHeightDp = (viewportHeightDp - statusBarTopDp.dp - navBarBottomDp.dp).coerceAtLeast(240.dp)
         val unifiedAdaptiveArtSize = minOf(
-            (viewportWidthDp - 80.dp).coerceAtLeast(240.dp),
-            328.dp,
-            (viewportHeightDp - 360.dp).coerceAtLeast(240.dp),
+            (viewportWidthDp - 40.dp).coerceAtLeast(260.dp),
+            372.dp,
+            (viewportHeightDp - 360.dp).coerceAtLeast(260.dp),
         )
         val unifiedTitleBandReserveDp = 88.dp
         val unifiedHeroAreaHeightDp = (innerUpperHeightDp - measuredDockHeightDp - unifiedTitleBandReserveDp)
@@ -313,24 +313,8 @@ fun AppleNowPlayingOverlay(
 
         val hasMeasuredMiniArt = miniArtRect != Rect.Zero && miniArtRect.width > 10f && miniArtRect.height > 10f
 
-        // Agent 2: Flying artwork handoff active during pill <-> fullscreen morph (square hero art mode)
-        val isFlyingArtActive by remember(
-            hasMeasuredMiniArt,
-            hasPortraitPoster,
-            fullBleedPoster,
-            mode,
-            reduceMotion,
-        ) {
-            derivedStateOf {
-                AppleSheetMotion.shouldUseFlyingArtHandoff(
-                    progress = expansion.value,
-                    hasMeasuredMiniArt = hasMeasuredMiniArt,
-                    hasFullBleedOrPoster = hasPortraitPoster || fullBleedPoster,
-                    isArtworkMode = mode == PlayerMode.ARTWORK,
-                    reduceMotion = reduceMotion,
-                )
-            }
-        }
+        // Unified rounded-top slide-up sheet rides artwork inside the card cleanly across all modes (no stationary fade-in)
+        val isFlyingArtActive = false
 
         val densityScale = density.density
         // SPStorkController scroll-to-dismiss handoff with race-free snap Job & self-clearing pendingProgress
@@ -493,18 +477,11 @@ fun AppleNowPlayingOverlay(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
-                    if (isNonArtworkMode) {
-                        translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
-                        alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion)
-                        val shouldRound = !reduceMotion && p < 0.999f
-                        shape = if (shouldRound) nonArtworkCardShape else RectangleShape
-                        clip = shouldRound
-                    } else {
-                        translationY = 0f
-                        shape = RectangleShape
-                        clip = false
-                        alpha = AppleSheetMotion.computeContainerBackdropAlpha(expansion.value, reduceMotion)
-                    }
+                    translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
+                    alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion)
+                    val shouldRound = !reduceMotion && p < 0.999f
+                    shape = if (shouldRound) nonArtworkCardShape else RectangleShape
+                    clip = shouldRound
                 }
                 .then(dragModifier)
         ) {
@@ -539,7 +516,7 @@ fun AppleNowPlayingOverlay(
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
                             val p = expansion.value.coerceIn(0f, 1f)
-                            translationY = if (reduceMotion || isNonArtworkMode) 0f else (1f - p) * fullHeightPx * 0.14f
+                            translationY = 0f
                             alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
                             clip = true
@@ -601,9 +578,7 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
-                            val p = expansion.value.coerceIn(0f, 1f)
                             compositingStrategy = CompositingStrategy.Offscreen
-                            translationY = if (reduceMotion || isNonArtworkMode) 0f else (1f - p) * fullHeightPx * 0.14f
                         }
                         .drawWithContent {
                             drawContent()
@@ -622,26 +597,12 @@ fun AppleNowPlayingOverlay(
             }
 
             // Agent 3: Outer Box so Lyrics/Queue span full viewport underneath overlaid dock
-            // Agent 2: Expanded controls crossfade in smoothly over p = 0.22f..0.68f
+            // Slice 23: Whole sheet body rides up solidly inside the physical rounded-top slide-up card (alpha = 1f, zero double-translation)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .graphicsLayer {
-                        if (isNonArtworkMode) {
-                            alpha = 1f
-                            translationY = 0f
-                        } else {
-                            alpha = AppleSheetMotion.computeSheetBodyRevealAlpha(expansion.value, reduceMotion)
-                            val p = expansion.value.coerceIn(0f, 1f)
-                            translationY = when {
-                                reduceMotion -> 0f
-                                hasPortraitPoster || fullBleedPoster -> (1f - p) * fullHeightPx * 0.14f
-                                else -> 0f
-                            }
-                        }
-                    }
             ) {
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize()
@@ -1237,10 +1198,8 @@ fun PinnedPlayerBottomDock(
 
         // 2. True-Ink Transport Controls (44dp Rewind, 44dp Play/Pause, 44dp Forward)
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
             TransportGlyphButton(

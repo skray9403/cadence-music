@@ -61,10 +61,14 @@ class AppleSheetMotionTest {
         assertEquals(44.dp, AppleRuler.TransportSkipWidth)
         assertEquals(25.dp, AppleRuler.TransportSkipHeight)
         assertEquals(32.dp, AppleRuler.ActionCircleSize)
-        assertEquals(20.dp, AppleRuler.DockBottomPadding)
-        assertEquals(20.dp, AppleRuler.DockScrubberToTransportGap)
-        assertEquals(26.dp, AppleRuler.DockTransportToModesGap)
-        assertEquals(10.dp, AppleRuler.TitleToScrubberGap)
+        assertTrue("Title->Scrubber gap cramped", AppleRuler.TitleToScrubberGap >= 14.dp)
+        assertTrue("Scrubber->Transport gap cramped", AppleRuler.DockScrubberToTransportGap >= 32.dp)
+        assertTrue("Transport->Modes gap cramped", AppleRuler.DockTransportToModesGap >= 40.dp)
+        assertTrue("Dock bottom padding cramped", AppleRuler.DockBottomPadding >= 24.dp)
+        assertEquals(26.dp, AppleRuler.DockBottomPadding)
+        assertEquals(36.dp, AppleRuler.DockScrubberToTransportGap)
+        assertEquals(44.dp, AppleRuler.DockTransportToModesGap)
+        assertEquals(16.dp, AppleRuler.TitleToScrubberGap)
     }
 
     @Test
