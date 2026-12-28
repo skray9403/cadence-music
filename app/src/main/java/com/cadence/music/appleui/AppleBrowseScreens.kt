@@ -666,9 +666,9 @@ fun AppleBrowseContent(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
-                                        imageVector = AppleVectorIcons.BackArrow,
+                                        imageVector = AppleVectorIcons.ArrowBack,
                                         contentDescription = "Back to Library",
-                                        tint = ApplePalette.Tint,
+                                        tint = ApplePalette.BrandRed,
                                         modifier = Modifier.size(20.dp)
                                     )
                                     Spacer(Modifier.width(8.dp))
@@ -682,7 +682,7 @@ fun AppleBrowseContent(
                                     if (activeLibraryCategory == "songs" && onShuffleAllLibrary != null) {
                                         Text(
                                             text = "Shuffle",
-                                            color = ApplePalette.Tint,
+                                            color = ApplePalette.BrandRed,
                                             fontSize = 15.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             modifier = Modifier
@@ -2079,7 +2079,7 @@ private fun CollectionSquareCard(
             modifier = Modifier
                 .size(size)
                 .clip(if (isArtist) CircleShape else RoundedCornerShape(10.dp))
-                .background(ApplePalette.DarkElevatedSurface)
+                .background(ApplePalette.DarkSurface)
         ) {
             if (!collection.artUrl.isNullOrBlank()) {
                 AsyncImage(
@@ -2089,11 +2089,7 @@ private fun CollectionSquareCard(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                MinimalArtworkPlaceholder(
-                    title = collection.title,
-                    accentColor = ApplePalette.Tint,
-                    modifier = Modifier.fillMaxSize()
-                )
+                MinimalArtworkPlaceholder(modifier = Modifier.fillMaxSize())
             }
         }
         Spacer(Modifier.height(7.dp))
@@ -2135,7 +2131,7 @@ private fun CollectionListRow(
             modifier = Modifier
                 .size(52.dp)
                 .clip(if (isCircular) CircleShape else RoundedCornerShape(8.dp))
-                .background(ApplePalette.DarkElevatedSurface)
+                .background(ApplePalette.DarkSurface)
         ) {
             if (!collection.artUrl.isNullOrBlank()) {
                 AsyncImage(
@@ -2145,11 +2141,7 @@ private fun CollectionListRow(
                     modifier = Modifier.fillMaxSize()
                 )
             } else {
-                MinimalArtworkPlaceholder(
-                    title = collection.title,
-                    accentColor = ApplePalette.Tint,
-                    modifier = Modifier.fillMaxSize()
-                )
+                MinimalArtworkPlaceholder(modifier = Modifier.fillMaxSize())
             }
         }
         Spacer(Modifier.width(12.dp))

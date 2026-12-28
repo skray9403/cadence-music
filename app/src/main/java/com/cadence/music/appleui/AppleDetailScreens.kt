@@ -1120,7 +1120,7 @@ fun AppleArtistDetailScreen(
                                     modifier = Modifier
                                         .size(152.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(ApplePalette.DarkElevatedSurface)
+                                        .background(ApplePalette.DarkSurface)
                                 ) {
                                     if (!album.artUrl.isNullOrBlank()) {
                                         AsyncImage(
@@ -1130,11 +1130,7 @@ fun AppleArtistDetailScreen(
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     } else {
-                                        MinimalArtworkPlaceholder(
-                                            title = album.title,
-                                            accentColor = ApplePalette.Tint,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
+                                        MinimalArtworkPlaceholder(modifier = Modifier.fillMaxSize())
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
