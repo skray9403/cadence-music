@@ -2,6 +2,8 @@ package com.cadence.music.appleui
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -17,6 +19,23 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
+ * Shared elastic overscroll state so pinned full-bleed heroes (Artist / Album Detail)
+ * can read [overshootPx] inside [graphicsLayer] with zero recompositions while the
+ * scrolling content translates 1:1 with the rubber-band pull.
+ */
+@Stable
+class AppleElasticOverscrollState internal constructor() {
+    internal val overshoot = Animatable(0f)
+    val overshootPx: Float
+        get() = overshoot.value
+}
+
+@Composable
+fun rememberAppleElasticOverscrollState(): AppleElasticOverscrollState = remember {
+    AppleElasticOverscrollState()
+}
+
+/**
  * Pure Jetpack Compose iOS-style vertical rubber-band overscroll modifier.
  * - Uses [AppleMotion.rubberband] exponential resistance so edges feel physical, never frozen
  * - Reads [overshoot] exclusively inside [graphicsLayer] (zero recompositions during drag/snap-back)
@@ -25,18 +44,20 @@ import kotlin.math.abs
 fun Modifier.appleVerticalElasticOverscroll(
     enabled: Boolean = true,
     maxStretchPx: Float = 160f,
+    state: AppleElasticOverscrollState? = null,
+    applyTranslation: Boolean = true,
 ): Modifier {
     if (!enabled) return this
     return composed {
         val scope = rememberCoroutineScope()
-        val overshoot = remember { Animatable(0f) }
-        val connection = remember(maxStretchPx) {
+        val overshoot = state?.overshoot ?: remember { Animatable(0f) }
+        val connection = remember(maxStretchPx, overshoot) {
             object : NestedScrollConnection {
                 private var rawAccumulated = 0f
                 private var snapJob: Job? = null
 
                 private fun updateStretch(newRaw: Float) {
-                    val maxRaw = maxStretchPx.coerceAtLeast(1f) * 2f
+                    val maxRaw = maxStretchPx.coerceAtLeast(1f) * 2.4f
                     rawAccumulated = newRaw.coerceIn(-maxRaw, maxRaw)
                     val visual = AppleMotion.rubberband(
                         overshoot = rawAccumulated,
@@ -110,8 +131,14 @@ fun Modifier.appleVerticalElasticOverscroll(
         }
         this
             .nestedScroll(connection)
-            .graphicsLayer {
-                translationY = overshoot.value
-            }
+            .then(
+                if (applyTranslation) {
+                    Modifier.graphicsLayer {
+                        translationY = overshoot.value
+                    }
+                } else {
+                    Modifier
+                }
+            )
     }
 }

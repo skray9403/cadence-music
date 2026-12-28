@@ -26,38 +26,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
-import com.slapps.cupertino.icons.outlined.MusicNoteList
-import com.slapps.cupertino.icons.outlined.Sparkles
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
-import com.slapps.cupertino.CupertinoActivityIndicator
-import com.slapps.cupertino.CupertinoHorizontalDivider
-import com.slapps.cupertino.CupertinoSearchTextField
-import com.slapps.cupertino.CupertinoSearchTextFieldDefaults
-import com.slapps.cupertino.rememberCupertinoSearchTextFieldState
-import com.slapps.cupertino.ExperimentalCupertinoApi
-import com.slapps.cupertino.icons.CupertinoIcons
-import com.slapps.cupertino.icons.outlined.ChevronForward
-import com.slapps.cupertino.icons.outlined.MagnifyingGlass
-import com.slapps.cupertino.theme.CupertinoTheme
-import com.valentinilk.shimmer.ShimmerBounds
-import com.valentinilk.shimmer.defaultShimmerTheme
-import com.valentinilk.shimmer.rememberShimmer
-import com.valentinilk.shimmer.shimmer
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -68,7 +50,9 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -77,24 +61,144 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.slapps.cupertino.CupertinoActivityIndicator
+import com.slapps.cupertino.CupertinoHorizontalDivider
+import com.slapps.cupertino.icons.CupertinoIcons
+import com.slapps.cupertino.icons.outlined.ChevronForward
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
+
+@Immutable
+private data class RadioStationTile(
+    val id: String,
+    val wordmark: String,
+    val subLabel: String,
+    val accentColor: Color,
+    val bandTint: Color,
+    val scheduleText: String,
+    val description: String,
+    val isItalic: Boolean = false,
+)
+
+@Immutable
+private data class SearchCategoryTile(
+    val label: String,
+    val startColor: Color,
+    val endColor: Color,
+)
+
+@Immutable
+private data class LibraryCategoryRowSpec(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+)
+
+private val AppleRadioStations = listOf(
+    RadioStationTile(
+        id = "station_1",
+        wordmark = "1",
+        subLabel = "Cadence 1",
+        accentColor = Color(0xFFFA233B),
+        bandTint = Color(0xFFB39EA4),
+        scheduleText = "11:30 am–1:30 pm",
+        description = "The world's best new music is on Cadence 1.",
+    ),
+    RadioStationTile(
+        id = "station_hits",
+        wordmark = "HITS",
+        subLabel = "Cadence Hits",
+        accentColor = Color(0xFF0099F7),
+        bandTint = Color(0xFF6B8DA6),
+        scheduleText = "1:30 pm–3:30 pm",
+        description = "Nonstop chart-topping hits across every era.",
+        isItalic = true,
+    ),
+    RadioStationTile(
+        id = "station_country",
+        wordmark = "COUNTRY",
+        subLabel = "Cadence Country",
+        accentColor = Color(0xFF0047AB),
+        bandTint = Color(0xFF8C7B5C),
+        scheduleText = "3:30 pm–5:30 pm",
+        description = "Today's country favorites and rising Nashville stars.",
+    ),
+    RadioStationTile(
+        id = "station_musica",
+        wordmark = "MÚSICA\nUNO",
+        subLabel = "Música Uno",
+        accentColor = Color(0xFFE61C7F),
+        bandTint = Color(0xFF9E5A7A),
+        scheduleText = "5:30 pm–7:30 pm",
+        description = "Global Latin rhythms, urbano, and pop essentials.",
+        isItalic = true,
+    ),
+    RadioStationTile(
+        id = "station_club",
+        wordmark = "club",
+        subLabel = "Cadence Club",
+        accentColor = Color(0xFF1C1C1E),
+        bandTint = Color(0xFF52545C),
+        scheduleText = "Live DJ Mixes",
+        description = "Continuous dancefloor sets and late-night mixes.",
+        isItalic = true,
+    ),
+    RadioStationTile(
+        id = "station_chill",
+        wordmark = "Chill",
+        subLabel = "Cadence Chill",
+        accentColor = Color(0xFF1C9BEF),
+        bandTint = Color(0xFF4F7A94),
+        scheduleText = "All Day",
+        description = "Unwind with mellow acoustic, ambient, and lo-fi grooves.",
+    ),
+)
+
+private val AppleSearchCategories = listOf(
+    SearchCategoryTile("DJ Mixes", Color(0xFF00C86B), Color(0xFF007A43)),
+    SearchCategoryTile("Pop", Color(0xFFFF6E9C), Color(0xFFD62E68)),
+    SearchCategoryTile("Indian Independent", Color(0xFF00C9A7), Color(0xFF007A68)),
+    SearchCategoryTile("Bollywood", Color(0xFFA276FF), Color(0xFF5E35B8)),
+    SearchCategoryTile("Punjabi", Color(0xFFB86AB8), Color(0xFF6B357A)),
+    SearchCategoryTile("Tamil", Color(0xFF9C59D1), Color(0xFF53257F)),
+    SearchCategoryTile("Telugu", Color(0xFF3A8DFF), Color(0xFF1B4FA8)),
+    SearchCategoryTile("Cadence Radio", Color(0xFFFF2442), Color(0xFFA8001A)),
+    SearchCategoryTile("Charts", Color(0xFF9B9B1F), Color(0xFF47470A)),
+    SearchCategoryTile("Hip-Hop", Color(0xFFFF7A2F), Color(0xFFAD3B08)),
+)
+
+private val AppleLibraryCategories = listOf(
+    LibraryCategoryRowSpec("playlists", "Playlists", AppleVectorIcons.LibPlaylists),
+    LibraryCategoryRowSpec("artists", "Artists", AppleVectorIcons.LibArtists),
+    LibraryCategoryRowSpec("albums", "Albums", AppleVectorIcons.LibraryTab),
+    LibraryCategoryRowSpec("songs", "Songs", AppleVectorIcons.LibSongs),
+    LibraryCategoryRowSpec("tv_movies", "TV & Movies", AppleVectorIcons.LibTvMovies),
+)
 
 /**
- * Browse screens (Home, New, Radio, Library, Search) with:
- * - 180ms smooth crossfade between tabs
- * - 1:1 direct-tracked collapsing top bar header inside graphicsLayer (zero composition churn)
- * - IME padding on Search content so the soft keyboard never obscures results
- * - Remembered search filtering for zero scroll-frame allocation
- * - Accumulated directional scroll signal + isAtTop for bottom chrome morphing
- * - Direct Album Detail & Artist Detail drill-down wiring
- * - Clean real metadata only (no debug/source-branding badge leaks)
+ * Browse screens (Home, New, Radio, Library, Search) calibrated 1:1 to Apple Music Android:
+ * - Home (`1000147524`): `Top Picks for You` tall editorial cards + `Recently Played >` + `Featured Artists`
+ * - New (`1000147539`): Above-card metadata editorial hero + `The Top Songs of 2026 >` + `Best New Songs >`
+ * - Radio (`1000147538`): 3x2 white station tile grid + `On Air Now` card + `Latest Radio Episodes >`
+ * - Library (`1000147537`): `+playlist` & `⋮` top actions + 5 category rows + `Recently Added` 2-col grid
+ * - Search (`1000147541` / `1000147540`): Pill bar + 2-col colorful category grid; active mode with
+ *   `←`/pill/`×` + `Catalog | Your Library` blue underline tabs + autocomplete + mixed Artist/Song/Album results
  */
-@OptIn(ExperimentalCupertinoApi::class)
 @Composable
 fun AppleBrowseContent(
     selectedTab: AppleNavTab,
@@ -117,6 +221,10 @@ fun AppleBrowseContent(
     onSearchQueryChange: ((String) -> Unit)? = null,
     onOpenSettings: () -> Unit = {},
     userInitials: String = "SK",
+    onCreatePlaylist: () -> Unit = {},
+    onLibraryCategoryClick: (String) -> Unit = {},
+    onSearchCategoryClick: (String) -> Unit = {},
+    onDismissSearch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tabKey = if (isSearchActive) "search" else selectedTab.name
@@ -125,9 +233,13 @@ fun AppleBrowseContent(
     val updateQuery: (String) -> Unit = { q ->
         if (onSearchQueryChange != null) onSearchQueryChange(q) else localSearchQuery = q
     }
+    var searchScopeIndex by remember { mutableIntStateOf(0) } // 0 = Catalog, 1 = Your Library
 
     val uniqueArtists = remember(tracks) {
         tracks.distinctBy { it.primaryArtist.trim().lowercase() }
+    }
+    val uniqueAlbums = remember(tracks) {
+        tracks.distinctBy { it.displayAlbum.trim().lowercase() }
     }
 
     val localSearchMatches = remember(tracks, activeQuery) {
@@ -142,523 +254,701 @@ fun AppleBrowseContent(
             }
         }
     }
-    val hasRemoteSearch = onSearchQueryChange != null
-    val displayedSearchResults = remember(hasRemoteSearch, activeQuery, searchResults, localSearchMatches) {
-        if (hasRemoteSearch && activeQuery.isNotBlank()) {
-            (searchResults + localSearchMatches).distinctBy { it.id }
-        } else {
+
+    val displayedSearchResults = remember(searchScopeIndex, searchResults, localSearchMatches) {
+        if (searchScopeIndex == 1) {
             localSearchMatches
+        } else {
+            if (searchResults.isNotEmpty()) {
+                val seen = HashSet<String>()
+                buildList {
+                    searchResults.forEach { if (seen.add(it.id)) add(it) }
+                    localSearchMatches.forEach { if (seen.add(it.id)) add(it) }
+                }
+            } else {
+                localSearchMatches
+            }
         }
+    }
+
+    val matchingArtists = remember(displayedSearchResults, activeQuery) {
+        if (activeQuery.isBlank()) emptyList()
+        else displayedSearchResults
+            .distinctBy { it.primaryArtist.trim().lowercase() }
+            .take(2)
+    }
+
+    val autocompleteSuggestions = remember(activeQuery, displayedSearchResults) {
+        val q = activeQuery.trim()
+        if (q.isBlank()) emptyList()
+        else buildList {
+            add(q)
+            displayedSearchResults.firstOrNull()?.primaryArtist?.let { artist ->
+                if (!artist.equals(q, ignoreCase = true)) add("$q $artist".take(36))
+            }
+            displayedSearchResults.firstOrNull()?.title?.let { title ->
+                if (!title.equals(q, ignoreCase = true) && size < 3) add(title)
+            }
+        }.distinct().take(3)
     }
 
     AnimatedContent(
         targetState = tabKey,
         transitionSpec = {
-            fadeIn(animationSpec = tween(durationMillis = 180)) togetherWith
-                fadeOut(animationSpec = tween(durationMillis = 140))
+            if (reduceMotion) {
+                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+            } else {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(120))
+            }
         },
         modifier = modifier
             .fillMaxSize()
             .background(ApplePalette.DarkBackground),
-        label = "browse_tab_crossfade"
+        label = "browseTabTransition"
     ) { activeKey ->
-        val density = LocalDensity.current
-        val maxHeaderOffsetPx = with(density) { 72.dp.toPx() }
-        var headerOffsetPx by remember(activeKey) { mutableFloatStateOf(0f) }
         val listState = rememberLazyListState()
+        val density = LocalDensity.current
+        val collapseDistancePx = with(density) { 48.dp.toPx() }
+        val isSearchFocusedActive = activeKey == "search" && activeQuery.isNotBlank()
+
         val isAtTop by remember {
             derivedStateOf {
                 listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
             }
         }
+        val collapseFraction by remember {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) 1f
+                else (listState.firstVisibleItemScrollOffset / collapseDistancePx).coerceIn(0f, 1f)
+            }
+        }
 
-        val nestedScrollConnection = remember(maxHeaderOffsetPx, isAtTop) {
+        val nestedScrollConnection = remember(isAtTop) {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    val dy = available.y
-                    headerOffsetPx = (headerOffsetPx + dy).coerceIn(-maxHeaderOffsetPx, 0f)
-                    onScrollCollapseSignal(-dy, isAtTop)
+                    onScrollCollapseSignal(-available.y, isAtTop)
                     return Offset.Zero
                 }
             }
         }
 
-        val activeTab = AppleNavTab.entries.firstOrNull { it.name == activeKey }
-        val focusManager = LocalFocusManager.current
-        val searchFieldState = rememberCupertinoSearchTextFieldState()
-        val headerTitle = if (activeKey == "search") "Search" else (activeTab?.label ?: "Home")
-        val hazeState = rememberHazeState()
+        val headerTitle = when (activeKey) {
+            "search" -> "Search"
+            AppleNavTab.Home.name -> "Home"
+            AppleNavTab.New.name -> "New"
+            AppleNavTab.Radio.name -> "Radio"
+            AppleNavTab.Library.name -> "Library"
+            else -> "Home"
+        }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(ApplePalette.DarkBackground)
-                .nestedScroll(nestedScrollConnection)
-        ) {
+        val hazeState = rememberHazeState()
+        val focusManager = LocalFocusManager.current
+
+        Box(modifier = Modifier.fillMaxSize()) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .hazeSource(state = hazeState)
+                    .nestedScroll(nestedScrollConnection)
                     .appleVerticalElasticOverscroll(enabled = !reduceMotion)
                     .then(if (activeKey == "search") Modifier.imePadding() else Modifier),
                 contentPadding = PaddingValues(
-                    top = 112.dp,
+                    top = if (isSearchFocusedActive) 168.dp else 112.dp,
                     bottom = bottomContentPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(26.dp)
+                )
             ) {
-                if (activeKey == "search") {
-                    item(key = "search_input") {
-                        CupertinoTheme(colorScheme = AppleCupertinoDarkColorScheme) {
-                            CupertinoSearchTextField(
-                                value = activeQuery,
-                                onValueChange = updateQuery,
-                                state = searchFieldState,
-                                placeholder = {
-                                    Text(
-                                        "Artists, Songs, Lyrics, and More",
-                                        color = ApplePalette.VibrancyTertiary,
-                                        fontSize = 16.sp,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                textStyle = LocalTextStyle.current.copy(fontSize = 16.sp),
-                                keyboardActions = KeyboardActions(
-                                    onSearch = { focusManager.clearFocus(true) }
-                                ),
-                                paddingValues = PaddingValues(horizontal = AppleRuler.BrowseGutter),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = CupertinoSearchTextFieldDefaults.colors(
-                                    focusedTextColor = ApplePalette.VibrancyPrimary,
-                                    unfocusedTextColor = ApplePalette.VibrancyPrimary,
-                                    focusedContainerColor = ApplePalette.DarkSurface,
-                                    unfocusedContainerColor = ApplePalette.DarkSurface,
-                                    cursorColor = ApplePalette.BrandRed,
-                                    focusedLeadingIconColor = ApplePalette.VibrancySecondary,
-                                    unfocusedLeadingIconColor = ApplePalette.VibrancySecondary,
-                                    focusedTrailingIconColor = ApplePalette.VibrancySecondary,
-                                    unfocusedTrailingIconColor = ApplePalette.VibrancySecondary,
-                                    focusedPlaceholderColor = ApplePalette.VibrancyTertiary,
-                                    unfocusedPlaceholderColor = ApplePalette.VibrancyTertiary,
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                when (activeKey) {
+                    // =========================================================
+                    // HOME (1000147524.png)
+                    // =========================================================
+                    AppleNavTab.Home.name -> {
+                        item(key = "home_top_picks_hdr") {
+                            SectionHeader("Top Picks for You", showChevron = false)
                         }
-                    }
-
-                    if (isSearching && activeQuery.isNotBlank()) {
-                        item(key = "searching_status") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = AppleRuler.BrowseGutter),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        item(key = "home_top_picks_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                CupertinoActivityIndicator(
-                                    color = ApplePalette.VibrancySecondary,
-                                    size = 18.dp
-                                )
-                                Text(
-                                    text = "Searching…",
-                                    color = ApplePalette.VibrancySecondary,
-                                    fontSize = 14.sp
-                                )
+                                itemsIndexed(tracks.take(6), key = { idx, t -> "hero_${t.id}_$idx" }) { index, track ->
+                                    HomeEditorialPickCard(
+                                        track = track,
+                                        eyebrow = if (index == 0) "Made for You" else (track.displayGenre ?: "New Release"),
+                                        isStationStyle = index == 0,
+                                        onClick = { onOpenAlbum(track.id) }
+                                    )
+                                }
                             }
+                            Spacer(Modifier.height(26.dp))
                         }
-                        if (displayedSearchResults.isEmpty()) {
-                            item(key = "search_shimmer_skeletons") {
-                                val searchShimmer = rememberShimmer(
-                                    shimmerBounds = ShimmerBounds.View,
-                                    theme = AppleSearchShimmerTheme,
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .shimmer(searchShimmer)
-                                        .padding(horizontal = AppleRuler.BrowseGutter),
-                                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                                ) {
-                                    repeat(6) { index ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(52.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color.White.copy(alpha = 0.22f))
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                verticalArrangement = Arrangement.spacedBy(7.dp),
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(if (index % 2 == 0) 0.68f else 0.56f)
-                                                        .height(14.dp)
-                                                        .clip(RoundedCornerShape(4.dp))
-                                                        .background(Color.White.copy(alpha = 0.24f))
-                                                )
-                                                Box(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth(if (index % 2 == 0) 0.42f else 0.48f)
-                                                        .height(11.dp)
-                                                        .clip(RoundedCornerShape(4.dp))
-                                                        .background(Color.White.copy(alpha = 0.15f))
-                                                )
-                                            }
-                                        }
-                                    }
+
+                        item(key = "home_recent_hdr") {
+                            SectionHeader("Recently Played", showChevron = true)
+                        }
+                        item(key = "home_recent_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(tracks, key = { "recent_${it.id}" }) { track ->
+                                    SquareAlbumCard(
+                                        track = track,
+                                        size = AppleRuler.AlbumCardSize,
+                                        isCurrent = track.id == currentTrack.id,
+                                        onClick = { onSelectTrack(track, true) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(26.dp))
+                        }
+
+                        item(key = "home_artists_hdr") {
+                            SectionHeader("Featured Artists", showChevron = false)
+                        }
+                        item(key = "home_artists_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                items(uniqueArtists, key = { "artist_${it.id}" }) { artistTrack ->
+                                    ArtistAvatarCard(
+                                        track = artistTrack,
+                                        onClick = { onOpenArtist(artistTrack.primaryArtist) }
+                                    )
                                 }
                             }
                         }
                     }
 
-                    if (activeQuery.isBlank() && displayedSearchResults.isNotEmpty()) {
-                        item(key = "search_suggested_header") {
-                            SectionHeader(title = "Suggested", subtitle = "")
+                    // =========================================================
+                    // NEW (1000147539.png) — Completely distinct from Radio
+                    // =========================================================
+                    AppleNavTab.New.name -> {
+                        item(key = "new_editorial_carousel") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                itemsIndexed(tracks.take(5), key = { idx, t -> "new_hero_${t.id}_$idx" }) { index, track ->
+                                    NewEditorialFeatureCard(
+                                        track = track,
+                                        eyebrow = if (index == 0) "UPDATED PLAYLIST" else (track.heroEyebrow ?: "NEW RELEASE"),
+                                        onClick = { onOpenAlbum(track.id) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(28.dp))
+                        }
+
+                        item(key = "new_top_songs_hdr") {
+                            SectionHeader("The Top Songs of 2026", showChevron = true)
+                        }
+                        item(key = "new_top_songs_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(tracks.take(6), key = { "new_top_${it.id}" }) { track ->
+                                    SquareAlbumCard(
+                                        track = track,
+                                        size = 164.dp,
+                                        isCurrent = track.id == currentTrack.id,
+                                        onClick = { onOpenAlbum(track.id) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(26.dp))
+                        }
+
+                        item(key = "new_best_songs_hdr") {
+                            SectionHeader("Best New Songs", showChevron = true)
+                        }
+                        itemsIndexed(tracks, key = { idx, t -> "new_best_${t.id}_$idx" }) { _, track ->
+                            CompactTrackRow(
+                                track = track,
+                                isCurrent = track.id == currentTrack.id,
+                                isPlaying = isPlaying,
+                                animateEqualizer = animateEqualizer,
+                                reduceMotion = reduceMotion,
+                                onClick = { onSelectTrack(track, true) },
+                                onMore = { onOpenAlbum(track.id) }
+                            )
+                            CupertinoHorizontalDivider(
+                                color = ApplePalette.HairlineDark,
+                                thickness = AppleRuler.HairlineWidth,
+                                modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                            )
                         }
                     }
 
-                    if (displayedSearchResults.isEmpty() && activeQuery.isNotBlank() && !isSearching) {
-                        item(key = "no_search_results") {
+                    // =========================================================
+                    // RADIO (1000147538.png) — 3x2 Station Grid + On Air Now
+                    // =========================================================
+                    AppleNavTab.Radio.name -> {
+                        item(key = "radio_station_grid") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = AppleRuler.BrowseGutter, vertical = 48.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
+                                    .padding(horizontal = AppleRuler.BrowseGutter),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                AppleRadioStations.chunked(3).forEach { rowStations ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        rowStations.forEachIndexed { colIdx, station ->
+                                            val fallbackTrack = tracks.getOrNull(colIdx % tracks.size.coerceAtLeast(1))
+                                                ?: currentTrack
+                                            RadioStationGridTile(
+                                                station = station,
+                                                onClick = { onSelectTrack(fallbackTrack, true) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.height(26.dp))
+                        }
+
+                        item(key = "radio_on_air_hdr") {
+                            SectionHeader("On Air Now", showChevron = false)
+                        }
+                        item(key = "radio_on_air_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                itemsIndexed(AppleRadioStations.take(4), key = { _, s -> "onair_${s.id}" }) { idx, station ->
+                                    val stationTrack = tracks.getOrNull(idx % tracks.size.coerceAtLeast(1))
+                                        ?: currentTrack
+                                    RadioOnAirCard(
+                                        station = station,
+                                        onClick = { onSelectTrack(stationTrack, true) }
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(26.dp))
+                        }
+
+                        item(key = "radio_episodes_hdr") {
+                            SectionHeader("Latest Radio Episodes", showChevron = true)
+                        }
+                        item(key = "radio_episodes_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(tracks, key = { "radio_ep_${it.id}" }) { track ->
+                                    SquareAlbumCard(
+                                        track = track,
+                                        size = AppleRuler.AlbumCardSize,
+                                        isCurrent = track.id == currentTrack.id,
+                                        onClick = { onSelectTrack(track, true) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // LIBRARY (1000147537.png) — 5 Category Rows + Recently Added
+                    // =========================================================
+                    AppleNavTab.Library.name -> {
+                        itemsIndexed(AppleLibraryCategories, key = { _, cat -> "lib_cat_${cat.id}" }) { _, category ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(AppleRuler.LibraryCategoryRowHeight)
+                                    .clickable {
+                                        onLibraryCategoryClick(category.id)
+                                        if (category.id == "artists") {
+                                            uniqueArtists.firstOrNull()?.let { onOpenArtist(it.primaryArtist) }
+                                        } else if (category.id == "albums") {
+                                            uniqueAlbums.firstOrNull()?.let { onOpenAlbum(it.id) }
+                                        }
+                                    }
+                                    .padding(horizontal = AppleRuler.BrowseGutter),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
-                                    imageVector = CupertinoIcons.Outlined.MagnifyingGlass,
+                                    imageVector = category.icon,
                                     contentDescription = null,
-                                    tint = ApplePalette.VibrancyTertiary,
-                                    modifier = Modifier.size(36.dp)
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
                                 )
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.width(16.dp))
                                 Text(
-                                    text = "No Results",
+                                    text = category.label,
                                     color = ApplePalette.VibrancyPrimary,
                                     fontSize = 18.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "No matches for \"$activeQuery\". Try a different song, artist, or album.",
-                                    color = ApplePalette.VibrancySecondary,
-                                    fontSize = 14.sp,
-                                    textAlign = TextAlign.Center
+                                    fontWeight = FontWeight.Normal,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        }
-                    } else if (displayedSearchResults.isEmpty() && activeQuery.isBlank()) {
-                        item(key = "search_empty_catalog") {
-                            BrowseEmptyState(
-                                title = "Search Music",
-                                message = "Type a song, artist, or album to start listening."
+                            CupertinoHorizontalDivider(
+                                color = ApplePalette.HairlineDark,
+                                thickness = AppleRuler.HairlineWidth,
+                                modifier = Modifier.padding(start = 58.dp, end = AppleRuler.BrowseGutter)
                             )
                         }
+
+                        item(key = "lib_recent_hdr") {
+                            Spacer(Modifier.height(22.dp))
+                            SectionHeader("Recently Added", showChevron = false)
+                        }
+
+                        val rows = uniqueAlbums.chunked(2)
+                        itemsIndexed(rows, key = { idx, _ -> "lib_grid_row_$idx" }) { _, pair ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AppleRuler.BrowseGutter, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                pair.forEach { albumTrack ->
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clickable { onOpenAlbum(albumTrack.id) }
+                                    ) {
+                                        EditorialArtwork(
+                                            track = albumTrack,
+                                            cornerRadius = 10.dp,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                        )
+                                        Spacer(Modifier.height(7.dp))
+                                        Text(
+                                            text = albumTrack.displayAlbum,
+                                            color = ApplePalette.VibrancyPrimary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = albumTrack.primaryArtist,
+                                            color = ApplePalette.VibrancySecondary,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                                if (pair.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+
+                    // =========================================================
+                    // SEARCH (1000147541.png Landing & 1000147540.png Active)
+                    // =========================================================
+                    "search" -> {
+                        if (!isSearchFocusedActive) {
+                            // Landing: Rounded pill search bar + 2-column colorful category grid
+                            item(key = "search_landing_bar") {
+                                SearchPillInput(
+                                    query = activeQuery,
+                                    onQueryChange = updateQuery,
+                                    isActiveMode = false,
+                                    onBack = onDismissSearch,
+                                    onClear = { updateQuery("") },
+                                    onDone = { focusManager.clearFocus() },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = AppleRuler.BrowseGutter)
+                                )
+                                Spacer(Modifier.height(20.dp))
+                            }
+
+                            val categoryRows = AppleSearchCategories.chunked(2)
+                            itemsIndexed(categoryRows, key = { idx, _ -> "search_cat_row_$idx" }) { _, rowTiles ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = AppleRuler.BrowseGutter, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowTiles.forEach { tile ->
+                                        SearchCategoryCard(
+                                            tile = tile,
+                                            onClick = {
+                                                onSearchCategoryClick(tile.label)
+                                                updateQuery(tile.label)
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (rowTiles.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        } else {
+                            // Active Search Results: Autocomplete suggestions + Mixed Artist / Song / Album rows
+                            if (isSearching) {
+                                item(key = "search_loading") {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 24.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        CupertinoActivityIndicator()
+                                    }
+                                }
+                            }
+
+                            // Autocomplete rows
+                            itemsIndexed(autocompleteSuggestions, key = { idx, s -> "auto_${idx}_$s" }) { _, suggestion ->
+                                SearchAutocompleteRow(
+                                    query = activeQuery,
+                                    suggestion = suggestion,
+                                    onClick = {
+                                        updateQuery(suggestion)
+                                        focusManager.clearFocus()
+                                    }
+                                )
+                                CupertinoHorizontalDivider(
+                                    color = ApplePalette.HairlineDark,
+                                    thickness = AppleRuler.HairlineWidth,
+                                    modifier = Modifier.padding(start = 54.dp, end = AppleRuler.BrowseGutter)
+                                )
+                            }
+
+                            // Matching Artist circular rows
+                            items(matchingArtists, key = { "search_artist_${it.id}" }) { artistTrack ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            focusManager.clearFocus()
+                                            onOpenArtist(artistTrack.primaryArtist)
+                                        }
+                                        .padding(horizontal = AppleRuler.BrowseGutter, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    EditorialArtwork(
+                                        track = artistTrack,
+                                        cornerRadius = 26.dp,
+                                        modifier = Modifier
+                                            .size(52.dp)
+                                            .clip(CircleShape)
+                                    )
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = artistTrack.primaryArtist,
+                                            color = ApplePalette.VibrancyPrimary,
+                                            fontSize = 16.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(
+                                            text = "Artist",
+                                            color = ApplePalette.VibrancySecondary,
+                                            fontSize = 14.sp,
+                                        )
+                                    }
+                                }
+                                CupertinoHorizontalDivider(
+                                    color = ApplePalette.HairlineDark,
+                                    thickness = AppleRuler.HairlineWidth,
+                                    modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                )
+                            }
+
+                            // Song results
+                            if (displayedSearchResults.isEmpty() && !isSearching) {
+                                item(key = "search_empty") {
+                                    Text(
+                                        text = "No matches for \"$activeQuery\"",
+                                        color = ApplePalette.VibrancySecondary,
+                                        fontSize = 15.sp,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 32.dp, vertical = 40.dp)
+                                    )
+                                }
+                            } else {
+                                itemsIndexed(
+                                    displayedSearchResults,
+                                    key = { idx, t -> "search_song_${t.id}_$idx" }
+                                ) { _, track ->
+                                    SearchSongResultRow(
+                                        track = track,
+                                        isCurrent = track.id == currentTrack.id,
+                                        isPlaying = isPlaying,
+                                        animateEqualizer = animateEqualizer,
+                                        reduceMotion = reduceMotion,
+                                        onClick = {
+                                            focusManager.clearFocus()
+                                            onSelectTrack(track, true)
+                                        },
+                                        onMore = { onOpenAlbum(track.id) }
+                                    )
+                                    CupertinoHorizontalDivider(
+                                        color = ApplePalette.HairlineDark,
+                                        thickness = AppleRuler.HairlineWidth,
+                                        modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Top Chrome: Active Search Header vs Standard Collapsing Browse Header
+            if (isSearchFocusedActive) {
+                ActiveSearchTopHeader(
+                    query = activeQuery,
+                    onQueryChange = updateQuery,
+                    selectedScope = searchScopeIndex,
+                    onSelectScope = { searchScopeIndex = it },
+                    onBack = {
+                        updateQuery("")
+                        focusManager.clearFocus()
+                        onDismissSearch()
+                    },
+                    onClear = { updateQuery("") },
+                    onDone = { focusManager.clearFocus() },
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            } else {
+                BrowseTopBar(
+                    title = headerTitle,
+                    isLibraryTab = activeKey == AppleNavTab.Library.name,
+                    collapseFractionProvider = { collapseFraction },
+                    hazeState = hazeState,
+                    reduceMotion = reduceMotion,
+                    onCreatePlaylist = onCreatePlaylist,
+                    onOpenSettings = onOpenSettings,
+                    modifier = Modifier.align(Alignment.TopCenter)
+                )
+            }
+        }
+    }
+}
+
+// =============================================================================
+// Private Top Chrome & Headers
+// =============================================================================
+
+@Composable
+private fun BrowseTopBar(
+    title: String,
+    isLibraryTab: Boolean,
+    collapseFractionProvider: () -> Float,
+    hazeState: dev.chrisbanes.haze.HazeState,
+    reduceMotion: Boolean,
+    onCreatePlaylist: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val barHazeStyle = remember {
+        HazeStyle(
+            backgroundColor = ApplePalette.DarkBackground.copy(alpha = 0.85f),
+            tint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.65f)),
+            blurRadius = 22.dp,
+            noiseFactor = 0.02f,
+        )
+    }
+    Box(modifier = modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = collapseFractionProvider() }
+                .then(
+                    if (!reduceMotion) {
+                        Modifier.hazeEffect(state = hazeState, style = barHazeStyle)
                     } else {
-                        items(displayedSearchResults, key = { "search_${it.id}" }) { track ->
-                            CompactTrackRow(
-                                track = track,
-                                isActive = track.id == currentTrack.id,
-                                        isPlaying = isPlaying,
-                                        animateEqualizer = animateEqualizer,
-                                        reduceMotion = reduceMotion,
-                                onClick = { onSelectTrack(track, true) },
-                                onOpenAlbum = { onOpenAlbum(track.id) }
-                            )
-                        }
+                        Modifier.background(ApplePalette.TopNavScrim)
                     }
-                } else if (tracks.isEmpty()) {
-                    item(key = "browse_empty_$activeKey") {
-                        BrowseEmptyState(
-                            title = "Nothing Here Yet",
-                            message = "Your music will appear here once tracks are available."
-                        )
-                    }
-                } else {
-                    when (activeTab ?: AppleNavTab.Home) {
-                        AppleNavTab.Home -> {
-                            item(key = "home_top_picks") {
-                                SectionHeader(title = "Top Picks for You", subtitle = "")
-                                Spacer(Modifier.height(12.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(tracks, key = { "hero_${it.id}" }) { track ->
-                                        FeaturedHeroCard(
-                                            track = track,
-                                reduceMotion = reduceMotion,
-                                            onClick = { onOpenAlbum(track.id) }
-                                        )
-                                    }
-                                }
-                            }
+                )
+        )
 
-                            item(key = "home_recent") {
-                                SectionHeader(title = "Recently Played", subtitle = "")
-                                Spacer(Modifier.height(12.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(tracks.reversed(), key = { "recent_${it.id}" }) { track ->
-                                        SquareAlbumCard(
-                                            track = track,
-                                reduceMotion = reduceMotion,
-                                            onClick = { onOpenAlbum(track.id) }
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (uniqueArtists.isNotEmpty()) {
-                                item(key = "home_artists") {
-                                    SectionHeader(title = "Featured Artists", subtitle = "")
-                                    Spacer(Modifier.height(12.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        items(uniqueArtists, key = { "artist_${it.id}" }) { track ->
-                                            ArtistAvatarCard(
-                                                track = track,
-                                reduceMotion = reduceMotion,
-                                                onClick = { onOpenArtist(track.primaryArtist) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            item(key = "home_new_releases") {
-                                SectionHeader(title = "New Releases", subtitle = "")
-                                Spacer(Modifier.height(10.dp))
-                                Column {
-                                    tracks.forEachIndexed { idx, track ->
-                                        CompactTrackRow(
-                                            track = track,
-                                            isActive = track.id == currentTrack.id,
-                                        isPlaying = isPlaying,
-                                        animateEqualizer = animateEqualizer,
-                                        reduceMotion = reduceMotion,
-                                            onClick = { onSelectTrack(track, true) },
-                                            onOpenAlbum = { onOpenAlbum(track.id) }
-                                        )
-                                        if (idx < tracks.lastIndex) {
-                                            CupertinoHorizontalDivider(
-                                                color = ApplePalette.HairlineDark,
-                                                thickness = AppleRuler.HairlineWidth,
-                                                modifier = Modifier.padding(
-                                                    start = AppleRuler.BrowseGutter + AppleRuler.TrackRowArtSize + 12.dp,
-                                                    end = AppleRuler.BrowseGutter
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        AppleNavTab.New, AppleNavTab.Radio -> {
-                            item(key = "tab_featured_$activeKey") {
-                                SectionHeader(
-                                    title = if (activeTab == AppleNavTab.New) "Featured Releases" else "Live Radio Stations",
-                                    subtitle = if (activeTab == AppleNavTab.New) "Latest albums and singles" else "Curated stations and mixes"
-                                )
-                                Spacer(Modifier.height(12.dp))
-                                LazyRow(
-                                    contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
-                                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                ) {
-                                    items(tracks, key = { "tab_${it.id}" }) { track ->
-                                        FeaturedHeroCard(
-                                            track = track,
-                                reduceMotion = reduceMotion,
-                                            onClick = { onOpenAlbum(track.id) }
-                                        )
-                                    }
-                                }
-                            }
-                            item(key = "tab_essential_$activeKey") {
-                                SectionHeader(title = "Essential Tracks", subtitle = "")
-                                Spacer(Modifier.height(10.dp))
-                                Column {
-                                    tracks.forEachIndexed { idx, track ->
-                                        CompactTrackRow(
-                                            track = track,
-                                            isActive = track.id == currentTrack.id,
-                                        isPlaying = isPlaying,
-                                        animateEqualizer = animateEqualizer,
-                                        reduceMotion = reduceMotion,
-                                            onClick = { onSelectTrack(track, true) },
-                                            onOpenAlbum = { onOpenAlbum(track.id) }
-                                        )
-                                        if (idx < tracks.lastIndex) {
-                                            CupertinoHorizontalDivider(
-                                                color = ApplePalette.HairlineDark,
-                                                thickness = AppleRuler.HairlineWidth,
-                                                modifier = Modifier.padding(
-                                                    start = AppleRuler.BrowseGutter + AppleRuler.TrackRowArtSize + 12.dp,
-                                                    end = AppleRuler.BrowseGutter
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        AppleNavTab.Library -> {
-                            if (uniqueArtists.isNotEmpty()) {
-                                item(key = "lib_artists") {
-                                    val artistCountLabel = if (uniqueArtists.size == 1) "1 Artist" else "${uniqueArtists.size} Artists"
-                                    SectionHeader(title = "Artists", subtitle = artistCountLabel)
-                                    Spacer(Modifier.height(12.dp))
-                                    LazyRow(
-                                        contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter),
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                                    ) {
-                                        items(uniqueArtists, key = { "lib_artist_${it.id}" }) { track ->
-                                            ArtistAvatarCard(
-                                                track = track,
-                                reduceMotion = reduceMotion,
-                                                onClick = { onOpenArtist(track.primaryArtist) }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            item(key = "lib_recently_added") {
-                                val albumCountLabel = if (tracks.size == 1) "1 Album" else "${tracks.size} Albums"
-                                SectionHeader(title = "Recently Added", subtitle = albumCountLabel)
-                                Spacer(Modifier.height(12.dp))
-                                Column(
-                                    modifier = Modifier.padding(horizontal = AppleRuler.BrowseGutter),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    tracks.chunked(2).forEach { pair ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                                        ) {
-                                            pair.forEach { track ->
-                                                Column(
-                                                    modifier = Modifier
-                                                        .weight(1f)
-                                                        .clickable { onOpenAlbum(track.id) }
-                                                ) {
-                                                    EditorialArtwork(
-                                                        track = track,
-                                                        cornerRadius = 10.dp,
-                                                        modifier = Modifier
-                                                            .fillMaxWidth()
-                                                            .aspectRatio(1f)
-                                                            .border(
-                                                                AppleRuler.HairlineWidth,
-                                                                ApplePalette.HairlineDark.copy(alpha = 0.5f),
-                                                                RoundedCornerShape(10.dp)
-                                                            )
-                                                    )
-                                                    Spacer(Modifier.height(8.dp))
-                                                    Text(
-                                                        text = track.displayAlbum,
-                                                        color = ApplePalette.VibrancyPrimary,
-                                                        fontSize = 14.sp,
-                                                        fontWeight = FontWeight.SemiBold,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Spacer(Modifier.height(2.dp))
-                                                    Text(
-                                                        text = track.primaryArtist.ifBlank { "Unknown Artist" },
-                                                        color = ApplePalette.VibrancySecondary,
-                                                        fontSize = 13.sp,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                }
-                                            }
-                                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Collapsing Top Bar Header: Pinned hazeEffect backdrop (zero drift) + draw-phase inner Row translationY (F-08)
-            Box(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(start = AppleRuler.BrowseGutter, end = 12.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                color = ApplePalette.VibrancyPrimary,
+                fontSize = 34.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.7).sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .hazeEffect(state = hazeState, style = AppleBrowseHeaderHazeStyle) {
-                        val hidden = (-headerOffsetPx / maxHeaderOffsetPx).coerceIn(0f, 1f)
-                        alpha = 1f - hidden
-                        mask = AppleBrowseHeaderMask
+                    .weight(1f)
+                    .graphicsLayer {
+                        val f = collapseFractionProvider()
+                        val s = 1f - 0.14f * f
+                        scaleX = s
+                        scaleY = s
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
                     }
-                    .drawWithCache {
-                        val scrimBrush = Brush.verticalGradient(
-                            0.0f to ApplePalette.DarkBackground.copy(alpha = 0.24f),
-                            0.72f to ApplePalette.DarkBackground.copy(alpha = 0.10f),
-                            1.0f to Color.Transparent
-                        )
-                        onDrawBehind {
-                            val hidden = (-headerOffsetPx / maxHeaderOffsetPx).coerceIn(0f, 1f)
-                            drawRect(brush = scrimBrush, alpha = 1f - hidden)
-                        }
-                    }
-                    .statusBarsPadding()
-                    .padding(horizontal = AppleRuler.BrowseGutter, vertical = 14.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            val hidden = (-headerOffsetPx / maxHeaderOffsetPx).coerceIn(0f, 1f)
-                            translationY = headerOffsetPx
-                            alpha = 1f - hidden
-                        },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = headerTitle,
-                        color = ApplePalette.VibrancyPrimary,
-                        fontSize = 34.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.7).sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(ApplePalette.SolidPillElevated)
-                            .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
-                            .clickable(role = Role.Button, onClick = onOpenSettings)
-                            .semantics { contentDescription = "Settings" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = userInitials.take(2).uppercase(),
-                            color = ApplePalette.BrandRed,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
+            )
+
+            if (isLibraryTab) {
+                TopHeaderCircleIconButton(
+                    icon = AppleVectorIcons.PlaylistAdd,
+                    contentDescription = "New Playlist",
+                    onClick = onCreatePlaylist,
+                )
             }
+            TopHeaderCircleIconButton(
+                icon = AppleVectorIcons.MoreVert,
+                contentDescription = "Settings and more",
+                onClick = onOpenSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopHeaderCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(AppleRuler.TopBarTouchTarget)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(AppleRuler.TopBarCircleSize)
+                .clip(CircleShape)
+                .background(ApplePalette.SolidPillDark)
+                .border(0.75.dp, ApplePalette.SolidPillBorder, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(21.dp)
+            )
         }
     }
 }
@@ -666,196 +956,686 @@ fun AppleBrowseContent(
 @Composable
 private fun SectionHeader(
     title: String,
-    subtitle: String,
-    showChevron: Boolean = false
+    showChevron: Boolean = false,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = AppleRuler.BrowseGutter),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = AppleRuler.BrowseGutter, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                color = ApplePalette.VibrancyPrimary,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.4).sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (subtitle.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    color = ApplePalette.VibrancySecondary,
-                    fontSize = 13.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-        if (showChevron) {
-            Icon(
-                imageVector = CupertinoIcons.Outlined.ChevronForward,
-                contentDescription = null,
-                tint = ApplePalette.VibrancyTertiary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun BrowseEmptyState(
-    title: String,
-    message: String
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = AppleRuler.BrowseGutter, vertical = 64.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            imageVector = CupertinoIcons.Outlined.MusicNoteList,
-            contentDescription = null,
-            tint = ApplePalette.VibrancyTertiary,
-            modifier = Modifier.size(40.dp)
-        )
-        Spacer(Modifier.height(12.dp))
         Text(
             text = title,
             color = ApplePalette.VibrancyPrimary,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.4).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = message,
-            color = ApplePalette.VibrancySecondary,
-            fontSize = 14.sp,
-            textAlign = TextAlign.Center
-        )
+        if (showChevron) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = CupertinoIcons.Outlined.ChevronForward,
+                contentDescription = null,
+                tint = ApplePalette.VibrancySecondary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
     }
 }
 
+// =============================================================================
+// Home & New Editorial Cards
+// =============================================================================
+
 @Composable
-private fun FeaturedHeroCard(
+private fun HomeEditorialPickCard(
     track: AppleTrack,
+    eyebrow: String,
+    isStationStyle: Boolean,
     onClick: () -> Unit,
-    reduceMotion: Boolean,
 ) {
-    val eyebrow = track.heroEyebrow
     Box(
         modifier = Modifier
-            .width(AppleRuler.HeroCardWidth)
-            .height(AppleRuler.HeroCardHeight)
-            .appleSpringPress(
-                onClick = onClick,
-                pressedScale = 0.96f,
-                reduceMotion = reduceMotion,
-            )
-            .clip(RoundedCornerShape(14.dp))
-            .border(0.75.dp, ApplePalette.SolidPillBorder, RoundedCornerShape(14.dp))
+            .width(AppleRuler.HomeHeroCardWidth)
+            .height(AppleRuler.HomeHeroCardHeight)
+            .clip(RoundedCornerShape(AppleRuler.HomeHeroRadius))
+            .clickable(onClick = onClick)
     ) {
         EditorialArtwork(
             track = track,
-            cornerRadius = 14.dp,
+            cornerRadius = AppleRuler.HomeHeroRadius,
             modifier = Modifier.fillMaxSize()
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.42f to Color.Transparent,
-                        0.74f to ApplePalette.BottomScrimMid.copy(alpha = 0.72f),
-                        1.0f to ApplePalette.BottomScrimSolid
+                .drawWithCache {
+                    val scrim = Brush.verticalGradient(
+                        0.00f to Color.Transparent,
+                        0.55f to Color.Transparent,
+                        0.80f to Color.Black.copy(alpha = 0.50f),
+                        1.00f to Color.Black.copy(alpha = 0.86f),
                     )
-                )
+                    onDrawBehind { drawRect(brush = scrim) }
+                }
         )
         Column(
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .fillMaxWidth()
                 .padding(14.dp)
         ) {
-            if (!eyebrow.isNullOrBlank()) {
-                Text(
-                    text = eyebrow,
-                    color = track.warmPillTint,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.7.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.height(3.dp))
-            }
             Text(
-                text = track.title,
-                color = ApplePalette.VibrancyPrimary,
-                fontSize = 17.sp,
-                lineHeight = 21.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(Modifier.height(1.dp))
-            Text(
-                text = track.primaryArtist.ifBlank { "Unknown Artist" },
-                color = ApplePalette.VibrancySecondary,
+                text = eyebrow,
+                color = Color.White.copy(alpha = 0.78f),
                 fontSize = 13.sp,
+                fontWeight = FontWeight.Normal,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (isStationStyle) "${track.primaryArtist}'s Station" else track.displayAlbum,
+                color = Color.White,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!isStationStyle) {
+                Spacer(Modifier.height(1.dp))
+                Text(
+                    text = track.primaryArtist,
+                    color = Color.White.copy(alpha = 0.72f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun SquareAlbumCard(
+private fun NewEditorialFeatureCard(
     track: AppleTrack,
+    eyebrow: String,
     onClick: () -> Unit,
-    reduceMotion: Boolean,
 ) {
     Column(
         modifier = Modifier
-            .width(AppleRuler.AlbumCardSize)
-            .appleSpringPress(
-                onClick = onClick,
-                pressedScale = 0.96f,
-                reduceMotion = reduceMotion,
+            .width(AppleRuler.NewHeroCardWidth)
+            .clickable(onClick = onClick)
+    ) {
+        // Above-card metadata matching Apple Music New tab (1000147539.png)
+        Text(
+            text = eyebrow,
+            color = ApplePalette.VibrancySecondary,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.6.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = track.displayAlbum,
+            color = ApplePalette.VibrancyPrimary,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = track.primaryArtist,
+            color = ApplePalette.VibrancySecondary,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AppleRuler.NewHeroCardHeight)
+                .clip(RoundedCornerShape(AppleRuler.HomeHeroRadius))
+        ) {
+            EditorialArtwork(
+                track = track,
+                cornerRadius = AppleRuler.HomeHeroRadius,
+                modifier = Modifier.fillMaxSize()
             )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val scrim = Brush.verticalGradient(
+                            0.55f to Color.Transparent,
+                            1.00f to Color.Black.copy(alpha = 0.78f),
+                        )
+                        onDrawBehind { drawRect(brush = scrim) }
+                    }
+            )
+            val caption = track.editorialNote.ifBlank { "${track.title} — ${track.primaryArtist}" }
+            Text(
+                text = caption,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 14.dp, vertical = 12.dp)
+            )
+        }
+    }
+}
+
+// =============================================================================
+// Radio Station Tiles & On Air Now Card (1000147538.png)
+// =============================================================================
+
+@Composable
+private fun RadioStationGridTile(
+    station: RadioStationTile,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1.02f)
+            .clip(RoundedCornerShape(12.dp))
+            .background(ApplePalette.RadioCardWhite)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = station.wordmark,
+            color = station.accentColor,
+            fontSize = when {
+                station.wordmark == "1" -> 42.sp
+                station.wordmark.contains('\n') -> 16.sp
+                station.wordmark.length > 5 -> 16.sp
+                else -> 24.sp
+            },
+            fontWeight = FontWeight.Black,
+            fontStyle = if (station.isItalic) FontStyle.Italic else FontStyle.Normal,
+            letterSpacing = (-0.8).sp,
+            lineHeight = 18.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(bottom = 14.dp)
+        )
+        Text(
+            text = buildAnnotatedString {
+                withStyle(SpanStyle(color = ApplePalette.RadioWordmarkDark, fontWeight = FontWeight.SemiBold)) {
+                    append("music ")
+                }
+                withStyle(SpanStyle(color = station.accentColor, fontWeight = FontWeight.Bold)) {
+                    append("radio")
+                }
+            },
+            fontSize = 10.sp,
+            maxLines = 1,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
+    }
+}
+
+@Composable
+private fun RadioOnAirCard(
+    station: RadioStationTile,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(AppleRuler.NewHeroCardWidth)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+    ) {
+        // Upper white branded panel
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(204.dp)
+                .background(ApplePalette.RadioCardWhite),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = station.wordmark.replace("\n", " "),
+                    color = station.accentColor,
+                    fontSize = if (station.wordmark == "1") 84.sp else 44.sp,
+                    fontWeight = FontWeight.Black,
+                    fontStyle = if (station.isItalic) FontStyle.Italic else FontStyle.Normal,
+                    letterSpacing = (-1.4).sp,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = buildAnnotatedString {
+                        withStyle(SpanStyle(color = ApplePalette.RadioWordmarkDark, fontWeight = FontWeight.SemiBold)) {
+                            append("music ")
+                        }
+                        withStyle(SpanStyle(color = station.accentColor, fontWeight = FontWeight.Bold)) {
+                            append("radio")
+                        }
+                    },
+                    fontSize = 18.sp,
+                )
+            }
+        }
+        // Bottom tinted show info band
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(station.bandTint)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "${station.subLabel} • ${station.scheduleText}",
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = station.subLabel,
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = station.description,
+                color = Color.White.copy(alpha = 0.85f),
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+// =============================================================================
+// Search Components (1000147541.png & 1000147540.png)
+// =============================================================================
+
+@Composable
+private fun SearchPillInput(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    isActiveMode: Boolean,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .height(if (isActiveMode) AppleRuler.SearchActivePillHeight else AppleRuler.SearchPillHeight)
+            .clip(CircleShape)
+            .background(ApplePalette.DarkSurface)
+            .padding(horizontal = if (isActiveMode) 6.dp else 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (isActiveMode) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onBack)
+                    .semantics { contentDescription = "Back" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppleVectorIcons.ArrowBack,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        } else {
+            Icon(
+                imageVector = AppleVectorIcons.SearchTab,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            if (query.isEmpty()) {
+                Text(
+                    text = "Artists, Songs, Lyrics and more",
+                    color = ApplePalette.VibrancySecondary,
+                    fontSize = 16.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            BasicTextField(
+                value = query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                textStyle = TextStyle(
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Normal,
+                ),
+                cursorBrush = SolidColor(ApplePalette.BrandRed),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { onDone() }),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (query.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onClear)
+                    .semantics { contentDescription = "Clear search" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppleVectorIcons.CloseX,
+                    contentDescription = null,
+                    tint = ApplePalette.VibrancySecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActiveSearchTopHeader(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    selectedScope: Int,
+    onSelectScope: (Int) -> Unit,
+    onBack: () -> Unit,
+    onClear: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(ApplePalette.DarkBackground)
+            .statusBarsPadding()
+    ) {
+        SearchPillInput(
+            query = query,
+            onQueryChange = onQueryChange,
+            isActiveMode = true,
+            onBack = onBack,
+            onClear = onClear,
+            onDone = onDone,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+
+        // Two-tab underline scope selector: Catalog | Your Library (blue active underline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf("Catalog", "Your Library").forEachIndexed { idx, label ->
+                val isSelected = selectedScope == idx
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxSize()
+                        .clickable { onSelectScope(idx) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = label,
+                        color = if (isSelected) ApplePalette.SearchTabBlue else ApplePalette.VibrancySecondary,
+                        fontSize = 15.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .width(84.dp)
+                                .height(3.dp)
+                                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
+                                .background(ApplePalette.SearchTabBlue)
+                        )
+                    }
+                }
+            }
+        }
+        CupertinoHorizontalDivider(
+            color = ApplePalette.HairlineDark,
+            thickness = AppleRuler.HairlineWidth,
+        )
+    }
+}
+
+@Composable
+private fun SearchCategoryCard(
+    tile: SearchCategoryTile,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1.7f)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(tile.startColor, tile.endColor),
+                    start = Offset.Zero,
+                    end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                )
+            )
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val scrim = Brush.verticalGradient(
+                        0.45f to Color.Transparent,
+                        1.00f to Color.Black.copy(alpha = 0.42f),
+                    )
+                    onDrawBehind { drawRect(brush = scrim) }
+                }
+        )
+        Text(
+            text = tile.label,
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
+        )
+    }
+}
+
+@Composable
+private fun SearchAutocompleteRow(
+    query: String,
+    suggestion: String,
+    onClick: () -> Unit,
+) {
+    val styled = remember(query, suggestion) {
+        val idx = suggestion.indexOf(query.trim(), ignoreCase = true)
+        buildAnnotatedString {
+            if (idx >= 0 && query.isNotBlank()) {
+                val end = (idx + query.trim().length).coerceAtMost(suggestion.length)
+                withStyle(SpanStyle(color = ApplePalette.VibrancySecondary)) {
+                    append(suggestion.substring(0, idx))
+                }
+                withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Medium)) {
+                    append(suggestion.substring(idx, end))
+                }
+                withStyle(SpanStyle(color = ApplePalette.VibrancySecondary)) {
+                    append(suggestion.substring(end))
+                }
+            } else {
+                withStyle(SpanStyle(color = Color.White)) {
+                    append(suggestion)
+                }
+            }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = AppleRuler.BrowseGutter),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = AppleVectorIcons.SearchTab,
+            contentDescription = null,
+            tint = ApplePalette.VibrancySecondary,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(Modifier.width(16.dp))
+        Text(
+            text = styled,
+            fontSize = 16.sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun SearchSongResultRow(
+    track: AppleTrack,
+    isCurrent: Boolean,
+    isPlaying: Boolean,
+    animateEqualizer: Boolean,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = AppleRuler.BrowseGutter, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        EditorialArtwork(
+            track = track,
+            cornerRadius = 8.dp,
+            modifier = Modifier.size(AppleRuler.TrackRowArtSize)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                color = if (isCurrent) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Song • ${track.primaryArtist}",
+                color = ApplePalette.VibrancySecondary,
+                fontSize = 14.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (isCurrent) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AppleNowPlayingEqualizer(
+                    isPlaying = isPlaying,
+                    animate = animateEqualizer,
+                    reduceMotion = reduceMotion,
+                    color = ApplePalette.BrandRed,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onMore)
+                    .semantics { contentDescription = "More options for ${track.title}" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppleVectorIcons.MoreVert,
+                    contentDescription = null,
+                    tint = ApplePalette.VibrancySecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+// =============================================================================
+// Shared Browse Cards & Compact Track Row
+// =============================================================================
+
+@Composable
+private fun SquareAlbumCard(
+    track: AppleTrack,
+    size: Dp,
+    isCurrent: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(size)
+            .clickable(onClick = onClick)
     ) {
         EditorialArtwork(
             track = track,
             cornerRadius = 10.dp,
-            modifier = Modifier
-                .size(AppleRuler.AlbumCardSize)
-                .border(
-                    AppleRuler.HairlineWidth,
-                    ApplePalette.HairlineDark.copy(alpha = 0.5f),
-                    RoundedCornerShape(10.dp)
-                )
+            modifier = Modifier.size(size)
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(7.dp))
         Text(
-            text = track.displayAlbum,
-            color = ApplePalette.VibrancyPrimary,
+            text = track.title,
+            color = if (isCurrent) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
             fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
-            text = track.primaryArtist.ifBlank { "Unknown Artist" },
+            text = track.primaryArtist,
             color = ApplePalette.VibrancySecondary,
             fontSize = 13.sp,
             maxLines = 1,
@@ -868,29 +1648,23 @@ private fun SquareAlbumCard(
 private fun ArtistAvatarCard(
     track: AppleTrack,
     onClick: () -> Unit,
-    reduceMotion: Boolean,
 ) {
     Column(
         modifier = Modifier
             .width(AppleRuler.ArtistAvatarColumnWidth)
-            .appleSpringPress(
-                onClick = onClick,
-                pressedScale = 0.95f,
-                reduceMotion = reduceMotion,
-            ),
+            .clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         EditorialArtwork(
             track = track,
-            cornerRadius = 48.dp,
+            cornerRadius = AppleRuler.ArtistAvatarSize / 2,
             modifier = Modifier
                 .size(AppleRuler.ArtistAvatarSize)
                 .clip(CircleShape)
-                .border(0.75.dp, ApplePalette.SolidPillBorder, CircleShape)
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = track.primaryArtist.ifBlank { "Unknown Artist" },
+            text = track.primaryArtist,
             color = ApplePalette.VibrancyPrimary,
             fontSize = 13.sp,
             fontWeight = FontWeight.Medium,
@@ -904,37 +1678,30 @@ private fun ArtistAvatarCard(
 @Composable
 private fun CompactTrackRow(
     track: AppleTrack,
-    isActive: Boolean,
+    isCurrent: Boolean,
     isPlaying: Boolean,
     animateEqualizer: Boolean,
     reduceMotion: Boolean,
     onClick: () -> Unit,
-    onOpenAlbum: () -> Unit,
+    onMore: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }
-            .padding(horizontal = AppleRuler.BrowseGutter, vertical = 8.dp),
+            .clickable(onClick = onClick)
+            .padding(start = AppleRuler.BrowseGutter, end = 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         EditorialArtwork(
             track = track,
-            cornerRadius = 7.dp,
-            modifier = Modifier
-                .size(AppleRuler.TrackRowArtSize)
-                .border(
-                    AppleRuler.HairlineWidth,
-                    ApplePalette.HairlineDark.copy(alpha = 0.5f),
-                    RoundedCornerShape(7.dp)
-                )
-                .clickable { onOpenAlbum() }
+            cornerRadius = 8.dp,
+            modifier = Modifier.size(AppleRuler.TrackRowArtSize)
         )
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = track.title,
-                color = if (isActive) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
+                color = if (isCurrent) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
@@ -949,44 +1716,35 @@ private fun CompactTrackRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        Spacer(Modifier.width(10.dp))
-        if (isActive) {
-            AppleNowPlayingEqualizer(
-                isPlaying = isPlaying,
-                animate = animateEqualizer,
-                reduceMotion = reduceMotion,
-                modifier = Modifier.size(18.dp)
-            )
-        } else if (track.durationSec > 0) {
-            Text(
-                text = formatTimeSeconds(track.durationSec),
-                color = ApplePalette.VibrancyTertiary,
-                fontSize = 13.sp,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-            )
+        if (isCurrent) {
+            Box(
+                modifier = Modifier.size(48.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                AppleNowPlayingEqualizer(
+                    isPlaying = isPlaying,
+                    animate = animateEqualizer,
+                    reduceMotion = reduceMotion,
+                    color = ApplePalette.BrandRed,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onMore)
+                    .semantics { contentDescription = "More options for ${track.title}" },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = AppleVectorIcons.MoreVert,
+                    contentDescription = null,
+                    tint = ApplePalette.VibrancySecondary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
     }
 }
-
-private val AppleBrowseHeaderHazeStyle = HazeStyle(
-    backgroundColor = ApplePalette.DarkBackground,
-    tint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.60f)),
-    blurRadius = 20.dp,
-    noiseFactor = 0f,
-    fallbackTint = HazeTint(ApplePalette.DarkBackground.copy(alpha = 0.64f)),
-)
-
-private val AppleBrowseHeaderMask = Brush.verticalGradient(
-    0.0f to Color.Black,
-    0.72f to Color.Black.copy(alpha = 0.65f),
-    1.0f to Color.Transparent,
-)
-
-private val AppleSearchShimmerTheme = defaultShimmerTheme.copy(
-    shimmerWidth = 320.dp,
-    shaderColors = listOf(
-        Color.White.copy(alpha = 0.45f),
-        Color.White.copy(alpha = 1.0f),
-        Color.White.copy(alpha = 0.45f),
-    ),
-)

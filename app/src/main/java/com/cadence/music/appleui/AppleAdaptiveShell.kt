@@ -49,7 +49,6 @@ import com.slapps.cupertino.icons.filled.Backward
 import com.slapps.cupertino.icons.filled.Forward
 import com.slapps.cupertino.icons.filled.Pause
 import com.slapps.cupertino.icons.filled.Play
-import com.slapps.cupertino.icons.outlined.MagnifyingGlass
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import dev.chrisbanes.haze.HazeDefaults
@@ -661,7 +660,7 @@ fun AppleMusicFluidRoot(
                             horizontalArrangement = if (layoutClass == LayoutClass.FOLDABLE_DUO) Arrangement.Center else Arrangement.Start
                         ) {
                             Icon(
-                                imageVector = CupertinoIcons.Outlined.MagnifyingGlass,
+                                imageVector = AppleVectorIcons.SearchTab,
                                 contentDescription = "Search",
                                 tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                 modifier = Modifier.size(21.dp)

@@ -31,12 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import com.slapps.cupertino.icons.CupertinoIcons
-import com.slapps.cupertino.icons.filled.House
-import com.slapps.cupertino.icons.outlined.DotRadiowavesLeftAndRight
-import com.slapps.cupertino.icons.outlined.Grid
-import com.slapps.cupertino.icons.outlined.MagnifyingGlass
-import com.slapps.cupertino.icons.outlined.MusicNoteList
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import dev.chrisbanes.haze.HazeState
@@ -114,10 +108,10 @@ private fun Rect.differsFrom(other: Rect?, epsilonPx: Float = BOUNDS_EPSILON_PX)
 }
 
 fun tabIcon(tab: AppleNavTab): ImageVector = when (tab) {
-    AppleNavTab.Home -> CupertinoIcons.Filled.House
-    AppleNavTab.New -> CupertinoIcons.Outlined.Grid
-    AppleNavTab.Radio -> CupertinoIcons.Outlined.DotRadiowavesLeftAndRight
-    AppleNavTab.Library -> CupertinoIcons.Outlined.MusicNoteList
+    AppleNavTab.Home -> AppleVectorIcons.HomeTab
+    AppleNavTab.New -> AppleVectorIcons.NewTab
+    AppleNavTab.Radio -> AppleVectorIcons.RadioTab
+    AppleNavTab.Library -> AppleVectorIcons.LibraryTab
 }
 
 /**
@@ -520,7 +514,7 @@ fun AppleMorphingBottomChrome(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = CupertinoIcons.Outlined.MagnifyingGlass,
+                    imageVector = AppleVectorIcons.SearchTab,
                     contentDescription = "Search",
                     tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                     modifier = Modifier.size(23.dp)

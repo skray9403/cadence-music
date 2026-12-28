@@ -131,7 +131,7 @@ private val AppleBackdropPaletteCache = object : LinkedHashMap<String, ArtworkMe
         size > 32
 }
 
-private data class AnimatedBackdropColors(
+internal data class AnimatedBackdropColors(
     val top: Color,
     val mid: Color,
     val bottom: Color,
@@ -139,7 +139,7 @@ private data class AnimatedBackdropColors(
 )
 
 @Composable
-private fun rememberAppleChromaBackdropPalette(
+internal fun rememberAppleChromaBackdropPalette(
     data: Any?,
     paletteKey: String,
 ): AnimatedBackdropColors {
@@ -345,7 +345,7 @@ fun PreBlurredTrackBackdrop(
 }
 
 @Composable
-private fun MinimalArtworkPlaceholder(modifier: Modifier = Modifier) {
+internal fun MinimalArtworkPlaceholder(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.background(ApplePalette.DarkSurface),
         contentAlignment = Alignment.Center,

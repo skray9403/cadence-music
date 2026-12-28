@@ -79,6 +79,34 @@ object AppleRuler {
     val BrowseBottomPadding = 168.dp
     val ScrollCollapseThreshold = 28.dp
     val ScrollExpandThreshold = 20.dp
+
+    // Browse 1:1 parity geometry (Home, New, Radio, Library, Search)
+    val HomeHeroCardWidth = 260.dp
+    val HomeHeroCardHeight = 336.dp
+    val HomeHeroRadius = 14.dp
+    val NewHeroCardWidth = 332.dp
+    val NewHeroCardHeight = 212.dp
+    val TopBarCircleSize = 40.dp
+    val TopBarTouchTarget = 48.dp
+    val SearchPillHeight = 50.dp
+    val SearchActivePillHeight = 48.dp
+    val LibraryCategoryRowHeight = 50.dp
+
+    // Detail 1:1 parity geometry + Ed Sheeran measured scroll-blur & stretch thresholds
+    val ArtistHeroHeight = 510.dp
+    val AlbumHeroHeight = 470.dp
+    val ArtistHeroTitleTopSpacer = 340.dp
+    val ArtistPlayCircleSize = 72.dp
+    val ArtistSecondaryCircleSize = 48.dp
+    val AlbumPlayPillWidth = 160.dp
+    val AlbumPlayPillHeight = 48.dp
+    val DetailHeroParallaxFactor = 0.41f
+    val DetailHeroBlurStartDp = 175.dp
+    val DetailHeroBlurPeakDp = 260.dp
+    val DetailHeroBlurMaxRadius = 28.dp
+    val DetailHeroDockStartDp = 220.dp
+    val DetailHeroDockEndDp = 285.dp
+    val DetailHeroMaxOverscrollDp = 160.dp
 }
 
 object ApplePalette {
@@ -131,6 +159,16 @@ object ApplePalette {
     val LosslessPillBg = Color(0x2EFFFFFF)
     val FloatingTranslucentBar = Color(0xD61C1C1E)
     val FloatingTranslucentMini = Color(0xDE242426)
+    val DetailHeroBackdropDark = Color(0xFF0B0D10)
+    val DetailTopCircleBg = Color(0x7A1C1C1E)
+    val DetailTopCircleBorder = Color(0x28FFFFFF)
+    val DetailFrostedButtonBg = Color(0x3DFFFFFF)
+    val DetailFrostedCardBg = Color(0x1CFFFFFF)
+    val DetailFrostedCardBorder = Color(0x26FFFFFF)
+    val DetailPlayInk = Color(0xFF141212)
+    val SearchTabBlue = Color(0xFF0A84FF)
+    val RadioCardWhite = Color(0xFFFFFFFF)
+    val RadioWordmarkDark = Color(0xFF2C2C2E)
 }
 
 enum class AppleNavTab(val label: String) {
