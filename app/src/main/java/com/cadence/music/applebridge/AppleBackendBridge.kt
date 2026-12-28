@@ -4,7 +4,9 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.cadence.music.appleui.AppleCatalog
@@ -165,11 +167,11 @@ object AppleBackendMapper {
             title = track.title.ifBlank { template.title },
             artist = track.artist.ifBlank { template.artist },
             primaryArtist = track.artist.substringBefore(",").substringBefore("&").trim().ifBlank { template.primaryArtist },
-            album = track.album.ifBlank { template.album },
-            albumYear = template.albumYear,
-            releaseDate = template.releaseDate,
-            copyright = template.copyright,
-            genre = if (track.isLossless) "Lossless Audio" else template.genre,
+            album = track.album.trim(),
+            albumYear = "",
+            releaseDate = "",
+            copyright = "",
+            genre = "",
             badgeLabel = badgeOverride ?: badge,
             durationSec = durationSec,
             artRes = 0,
@@ -177,8 +179,8 @@ object AppleBackendMapper {
             posterRes = null,
             accentColor = paletteAccent(track.paletteKey, template.accentColor),
             warmPillTint = template.warmPillTint,
-            editorialNote = template.editorialNote,
-            artistBio = template.artistBio,
+            editorialNote = "",
+            artistBio = "",
             lyrics = parsedLyrics,
             artUrl = track.artUri?.trim()?.takeIf { it.isNotEmpty() }
                 ?: track.ytVideoId?.trim()?.takeIf { it.isNotEmpty() }
@@ -518,6 +520,18 @@ fun rememberAppleBackendBridge(
             ).associateBy { it.ytVideoId ?: "cadence_${it.id}" }
     }
 
+    val recentPrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("cadence_apple_recent_searches", Context.MODE_PRIVATE)
+    }
+    var recentSearches by remember(recentPrefs) {
+        val saved = recentPrefs.getString("queries", "")
+            ?.split("\u001F")
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            .orEmpty()
+        mutableStateOf(saved)
+    }
+
     val bridgeState = remember(
         playerState,
         waitForBest,
@@ -525,6 +539,7 @@ fun rememberAppleBackendBridge(
         sourceStatuses,
         audioStats,
         dspConfig.vocalReductionAmount,
+        recentSearches,
     ) {
         val base = AppleBackendMapper.mapUiState(
             player = playerState,
@@ -538,6 +553,7 @@ fun rememberAppleBackendBridge(
             vocalReductionAmount = dspConfig.vocalReductionAmount,
         )
         base.copy(
+            recentSearches = recentSearches,
             positionMsProvider = { playbackPosState.value.positionMs.coerceAtLeast(0L) },
             durationMsProvider = {
                 playbackPosState.value.durationMs.takeIf { it > 0L } ?: base.durationMs
@@ -712,6 +728,17 @@ fun rememberAppleBackendBridge(
 
             override fun onRefreshHome() {
                 viewModel.refreshYouTubeHome()
+            }
+            override fun onAddRecentSearch(query: String) {
+                val clean = query.trim()
+                if (clean.length < 2) return
+                val updated = (listOf(clean) + recentSearches.filterNot { it.equals(clean, ignoreCase = true) }).take(12)
+                recentSearches = updated
+                recentPrefs.edit().putString("queries", updated.joinToString("\u001F")).apply()
+            }
+            override fun onClearRecentSearches() {
+                recentSearches = emptyList()
+                recentPrefs.edit().remove("queries").apply()
             }
         }
     }

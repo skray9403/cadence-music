@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageShader
@@ -341,6 +342,36 @@ fun PreBlurredTrackBackdrop(
                     )
                 )
         )
+    }
+}
+
+@Composable
+internal fun NetworkArtworkBox(
+    artUrl: String?,
+    contentDescription: String?,
+    shape: Shape,
+    modifier: Modifier = Modifier,
+) {
+    var loadFailed by remember(artUrl) { mutableStateOf(false) }
+    var loaded by remember(artUrl) { mutableStateOf(false) }
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(ApplePalette.DarkSurface)
+    ) {
+        if (artUrl.isNullOrBlank() || loadFailed || !loaded) {
+            MinimalArtworkPlaceholder(modifier = Modifier.fillMaxSize())
+        }
+        if (!artUrl.isNullOrBlank() && !loadFailed) {
+            AsyncImage(
+                model = artUrl,
+                contentDescription = contentDescription,
+                contentScale = ContentScale.Crop,
+                onSuccess = { loaded = true },
+                onError = { loadFailed = true },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 

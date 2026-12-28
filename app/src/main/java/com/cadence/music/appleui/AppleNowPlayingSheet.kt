@@ -45,7 +45,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -75,6 +77,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -183,8 +186,8 @@ fun AppleNowPlayingOverlay(
 
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    var showMoreSheet by remember { mutableStateOf(false) }
-    var lyricsControlsVisible by remember { mutableStateOf(true) }
+    var showMoreSheet by rememberSaveable { mutableStateOf(false) }
+    var lyricsControlsVisible by rememberSaveable { mutableStateOf(true) }
     var lyricsControlsInteractionTick by remember { mutableIntStateOf(0) }
     var measuredDockHeightDp by remember { mutableStateOf(282.dp) }
 
@@ -299,6 +302,7 @@ fun AppleNowPlayingOverlay(
         val fullHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
         val viewportWidthDp = maxWidth
         val viewportHeightDp = maxHeight
+        val isCompactLandscape = viewportWidthDp >= 600.dp && viewportHeightDp < 500.dp
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
         val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
         val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
@@ -554,7 +558,7 @@ fun AppleNowPlayingOverlay(
             )
 
             // Full-bleed motion poster / portrait cover morphing directly into the 60dp compact header slot
-            if (showPosterLayer && hasPortraitPoster) {
+            if (!isCompactLandscape && showPosterLayer && hasPortraitPoster) {
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = 24f
@@ -657,6 +661,55 @@ fun AppleNowPlayingOverlay(
                 )
             }
 
+            if (isCompactLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp, vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (mode == PlayerMode.ARTWORK) {
+                        BoxWithConstraints(modifier = Modifier.weight(0.44f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                            val artSize = minOf(maxWidth - 8.dp, maxHeight - 8.dp).coerceIn(160.dp, 260.dp)
+                            EditorialArtwork(track = track, cornerRadius = 14.dp, elevation = 16.dp, placeholderPainter = cachedHeroPainter, onArtLoaded = { cachedHeroPainter = it }, modifier = Modifier.size(artSize))
+                        }
+                        Column(modifier = Modifier.weight(0.56f).fillMaxHeight(), verticalArrangement = Arrangement.Center) {
+                            Row(modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    FadingMarqueeText(text = track.title, style = TextStyle(fontSize = 19.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.25).sp), color = ApplePalette.VibrancyPrimary)
+                                    Spacer(Modifier.height(2.dp))
+                                    FadingMarqueeText(text = track.artist, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal), color = ApplePalette.VibrancySecondary, modifier = Modifier.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { scope.launch { expansion.animateTo(0f, AppleMotion.SheetSpring) }; onOpenArtist(track.primaryArtist) })
+                                }
+                                Spacer(Modifier.width(4.dp))
+                                PlayerActionCircle(icon = if (isFavorite) CupertinoIcons.Filled.Star else CupertinoIcons.Outlined.Star, contentDescription = "Favorite", tint = ApplePalette.VibrancyPrimary, onClick = onToggleFavorite)
+                                Spacer(Modifier.width(4.dp))
+                                PlayerActionCircle(icon = AppleVectorIcons.MoreVert, contentDescription = "More", tint = ApplePalette.VibrancyPrimary, onClick = { showMoreSheet = true })
+                            }
+                            PinnedPlayerBottomDock(track = track, isPlaying = isPlaying, progressFraction = progressFraction, positionMsProvider = positionMsProvider, durationMsProvider = durationMsProvider, mode = mode, interactive = true, compact = true, onTogglePlay = onTogglePlay, onHoldPlay = onHoldPlay, onSkipPrev = onSkipPrev, onSkipNext = onSkipNext, onSeekFraction = onSeekFraction, onModeChange = onModeChange, onOpenSources = onOpenSources, reduceMotion = reduceMotion, onUserInteraction = { lyricsControlsInteractionTick++ })
+                        }
+                    } else {
+                        Column(modifier = Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.SpaceBetween) {
+                            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                EditorialArtwork(track = track, cornerRadius = 8.dp, modifier = Modifier.size(56.dp).clickable { onModeChange(PlayerMode.ARTWORK) })
+                                Spacer(Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    FadingMarqueeText(text = track.title, style = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold), color = ApplePalette.VibrancyPrimary)
+                                    Spacer(Modifier.height(2.dp))
+                                    FadingMarqueeText(text = track.artist, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Normal), color = ApplePalette.VibrancySecondary)
+                                }
+                                PlayerActionCircle(icon = if (isFavorite) CupertinoIcons.Filled.Star else CupertinoIcons.Outlined.Star, contentDescription = "Favorite", tint = ApplePalette.VibrancyPrimary, onClick = onToggleFavorite)
+                            }
+                            PinnedPlayerBottomDock(track = track, isPlaying = isPlaying, progressFraction = progressFraction, positionMsProvider = positionMsProvider, durationMsProvider = durationMsProvider, mode = mode, interactive = true, compact = true, onTogglePlay = onTogglePlay, onHoldPlay = onHoldPlay, onSkipPrev = onSkipPrev, onSkipNext = onSkipNext, onSeekFraction = onSeekFraction, onModeChange = onModeChange, onOpenSources = onOpenSources, reduceMotion = reduceMotion, onUserInteraction = { lyricsControlsInteractionTick++ })
+                        }
+                        Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
+                            if (mode == PlayerMode.LYRICS) {
+                                AppleLyricsBody(track = track, currentTimeSec = progressFraction * track.durationSec, positionMsProvider = positionMsProvider, listState = lyricsListState, dockVisible = false, dockAlphaProvider = { 0f }, isPlaying = isPlaying, reduceMotion = reduceMotion, vocalLevel = vocalLevel, onVocalLevelChange = onVocalLevelChange, onSeekToSec = { sec -> onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f)) }, onSeekToMs = { ms -> val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L); if (durMs > 0L) onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)) }, onCanvasTap = {}, onUserScroll = {}, modifier = Modifier.fillMaxSize())
+                            } else {
+                                AppleQueueBody(currentTrack = track, queue = queue, shuffleEnabled = shuffleEnabled, repeatMode = repeatMode, autoplayEnabled = autoplayEnabled, listState = queueListState, dockVisible = false, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat, onToggleAutoplay = onToggleAutoplay, onClearHistory = {}, onSelectTrack = onSelectTrack, onMoveUpcomingItem = onMoveUpcomingItem, modifier = Modifier.fillMaxSize())
+                            }
+                        }
+                    }
+                }
+            } else {
             // Agent 3: Outer Box so Lyrics/Queue span full viewport underneath overlaid dock
             // Slice 9/24: Lockstep sheet content rise inside the morphing pill container (fast early reveal, zero stationary fade-in)
             Box(
@@ -1038,10 +1091,11 @@ fun AppleNowPlayingOverlay(
                         }
                 )
             }
+            }
         }
 
         // Slice 10: Unified single-formula flying artwork landing at exact resting hero coordinates (0.0px handoff delta)
-        if (isFlyingArtActive) {
+        if (!isCompactLandscape && isFlyingArtActive) {
             val targetArtSizePx = unifiedHeroSizePx
             val targetArtSizeDp = unifiedAdaptiveArtSize
             val targetLeft = unifiedHeroLeftPx
@@ -1249,6 +1303,7 @@ fun PinnedPlayerBottomDock(
     onModeChange: (PlayerMode) -> Unit,
     onOpenSources: () -> Unit = {},
     interactive: Boolean = true,
+    compact: Boolean = false,
     reduceMotion: Boolean = false,
     onUserInteraction: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -1256,8 +1311,8 @@ fun PinnedPlayerBottomDock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = AppleRuler.PlayerGutter)
-            .padding(bottom = AppleRuler.DockBottomPadding)
+            .padding(horizontal = if (compact) 0.dp else AppleRuler.PlayerGutter)
+            .padding(bottom = if (compact) 4.dp else AppleRuler.DockBottomPadding)
     ) {
         // 1. Isolated Live Scrubber + Timestamps (7dp resting pill -> 11dp swell; isolates playback-tick recompositions)
         LiveScrubberAndTimestamps(
@@ -1272,7 +1327,7 @@ fun PinnedPlayerBottomDock(
             onUserInteraction = onUserInteraction,
         )
 
-        Spacer(Modifier.height(AppleRuler.DockScrubberToTransportGap))
+        Spacer(Modifier.height(if (compact) 14.dp else AppleRuler.DockScrubberToTransportGap))
 
         // 2. True-Ink Transport Controls (44dp Rewind, 44dp Play/Pause, 44dp Forward)
         Row(
@@ -1321,7 +1376,7 @@ fun PinnedPlayerBottomDock(
             )
         }
 
-        Spacer(Modifier.height(AppleRuler.DockTransportToModesGap))
+        Spacer(Modifier.height(if (compact) 12.dp else AppleRuler.DockTransportToModesGap))
 
         // 3. Bottom 3 Mode Icons (Lyrics bubble, Cast, Queue) on symmetric 3-column centers
         Row(

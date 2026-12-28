@@ -106,6 +106,8 @@ object AppleRuler {
     val DetailHeroBlurMaxRadius = 28.dp
     val DetailHeroDockStartDp = 220.dp
     val DetailHeroDockEndDp = 285.dp
+    val ArtistHeroDockStartDp = 315.dp
+    val ArtistHeroDockEndDp = 365.dp
     val DetailHeroMaxOverscrollDp = 160.dp
 }
 
@@ -182,7 +184,7 @@ enum class PlayerMode { ARTWORK, LYRICS, QUEUE }
 
 enum class AppleRepeatMode { OFF, ALL, ONE }
 
-enum class LayoutClass { COMPACT_PHONE, FOLDABLE_DUO, TABLET_IPAD, DESKTOP_MAC }
+enum class LayoutClass { COMPACT_PHONE, COMPACT_LANDSCAPE, FOLDABLE_DUO, TABLET_IPAD, DESKTOP_MAC }
 
 sealed interface BrowseRoute {
     data object TabRoot : BrowseRoute
@@ -195,6 +197,11 @@ sealed interface BrowseRoute {
         val fallbackArtUrl: String? = null,
         val isArtist: Boolean = false,
         val isApplePlaylist: Boolean = false,
+    ) : BrowseRoute
+    data class GenreHub(
+        val genreName: String,
+        val startColorArgb: Long = 0xFF7A56EC,
+        val endColorArgb: Long = 0xFF4227A8,
     ) : BrowseRoute
 }
 

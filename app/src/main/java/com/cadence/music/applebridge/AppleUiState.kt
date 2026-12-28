@@ -92,6 +92,7 @@ data class AppleBridgeUiState(
     val searchAlbums: List<AppleCollectionSummary> = emptyList(),
     val searchPlaylists: List<AppleCollectionSummary> = emptyList(),
     val librarySearchResults: List<AppleTrack> = emptyList(),
+    val recentSearches: List<String> = emptyList(),
     val isSearching: Boolean = false,
     val homeShelves: List<AppleShelf> = emptyList(),
     val recommendedTracks: List<AppleTrack> = emptyList(),
@@ -150,4 +151,6 @@ interface AppleBridgeActions {
     fun onDownloadTrack(track: AppleTrack) {}
     fun onShuffleAllLibrary() {}
     fun onRefreshHome() {}
+    fun onAddRecentSearch(query: String) {}
+    fun onClearRecentSearches() {}
 }

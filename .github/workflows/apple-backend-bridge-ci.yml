@@ -38,6 +38,7 @@ jobs:
           gradle :app:recordRoborazziDebug \
             --tests "com.cadence.music.visual.AppleNowPlayingVisualTest" \
             --tests "com.cadence.music.visual.AppleBrowseAndDetailVisualTest" \
+            --tests "com.cadence.music.visual.AppleLandscapeVisualTest" \
             --stacktrace
       - name: Upload Apple UI Screenshots
         uses: actions/upload-artifact@v4

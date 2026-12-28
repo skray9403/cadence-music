@@ -35,6 +35,12 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,6 +73,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -75,6 +82,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -126,15 +134,15 @@ fun AppleMusicFluidRoot(
     }
 
     val fallbackTracks = remember { AppleCatalog.tracks }
-    var currentIndex by remember { mutableIntStateOf(0) }
+    var currentIndex by rememberSaveable { mutableIntStateOf(0) }
     val tracks = bridgeState?.tracks?.takeIf { it.isNotEmpty() } ?: fallbackTracks
     val currentTrack = bridgeState?.currentTrack ?: tracks[currentIndex.coerceIn(0, tracks.lastIndex)]
-    var showAudioOutputSheet by remember { mutableStateOf(false) }
-    var showSettingsSheet by remember { mutableStateOf(false) }
-    var showHoldPlaySheet by remember { mutableStateOf(false) }
+    var showAudioOutputSheet by rememberSaveable { mutableStateOf(false) }
+    var showSettingsSheet by rememberSaveable { mutableStateOf(false) }
+    var showHoldPlaySheet by rememberSaveable { mutableStateOf(false) }
 
-    var selectedTab by remember { mutableStateOf(AppleNavTab.Home) }
-    var isSearchActive by remember { mutableStateOf(false) }
+    var selectedTab by rememberSaveable { mutableStateOf(AppleNavTab.Home) }
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
 
     // Per-tab navigation backstack (TabRoot -> AlbumDetail / ArtistDetail)
     val tabStacks = remember {
@@ -146,21 +154,21 @@ fun AppleMusicFluidRoot(
     val activeRoute = activeStack.lastOrNull() ?: BrowseRoute.TabRoot
 
     var scrollCollapseState by remember { mutableStateOf(ScrollCollapseState()) }
-    var localIsPlaying by remember { mutableStateOf(true) }
-    var localProgressFraction by remember { mutableFloatStateOf(0.04f) }
-    var volumeFraction by remember { mutableFloatStateOf(0.68f) }
-    var playerMode by remember { mutableStateOf(PlayerMode.ARTWORK) }
-    var localIsFavorite by remember { mutableStateOf(false) }
-    var localShuffleEnabled by remember { mutableStateOf(false) }
-    var localRepeatMode by remember { mutableStateOf(AppleRepeatMode.OFF) }
+    var localIsPlaying by rememberSaveable { mutableStateOf(true) }
+    var localProgressFraction by rememberSaveable { mutableFloatStateOf(0.04f) }
+    var volumeFraction by rememberSaveable { mutableFloatStateOf(0.68f) }
+    var playerMode by rememberSaveable { mutableStateOf(PlayerMode.ARTWORK) }
+    var localIsFavorite by rememberSaveable { mutableStateOf(false) }
+    var localShuffleEnabled by rememberSaveable { mutableStateOf(false) }
+    var localRepeatMode by rememberSaveable { mutableStateOf(AppleRepeatMode.OFF) }
 
     val isPlaying = bridgeState?.isPlaying ?: localIsPlaying
     val progressFraction = bridgeState?.progressFraction ?: localProgressFraction
     val isFavorite = bridgeState?.isFavorite ?: localIsFavorite
     val shuffleEnabled = bridgeState?.shuffleEnabled ?: localShuffleEnabled
     val repeatMode = bridgeState?.repeatMode ?: localRepeatMode
-    var localAutoplayEnabled by remember { mutableStateOf(true) }
-    var localVocalLevel by remember { mutableFloatStateOf(1.0f) }
+    var localAutoplayEnabled by rememberSaveable { mutableStateOf(true) }
+    var localVocalLevel by rememberSaveable { mutableFloatStateOf(1.0f) }
     val autoplayEnabled = bridgeState?.autoplayEnabled ?: localAutoplayEnabled
     val vocalLevel = bridgeState?.vocalLevel ?: localVocalLevel
 
@@ -196,8 +204,8 @@ fun AppleMusicFluidRoot(
     val initialBgMotion = remember(animatorDurationScale) {
         AppleMotion.defaultBackgroundMotionEnabled(Build.VERSION.SDK_INT, animatorDurationScale)
     }
-    var backgroundMotionEnabled by remember { mutableStateOf(initialBgMotion) }
-    var fullBleedPosterOverride by remember { mutableStateOf<Boolean?>(null) }
+    var backgroundMotionEnabled by rememberSaveable { mutableStateOf(initialBgMotion) }
+    var fullBleedPosterOverride by rememberSaveable { mutableStateOf<Boolean?>(null) }
     val fullBleedActive = fullBleedPosterOverride ?: (currentTrack.posterRes != null || (!currentTrack.motionPosterUrl.isNullOrBlank() && currentTrack.motionIsTall))
 
     // Anchored shared-geometry bounds reported by AppleMorphingBottomChrome (always unscaled root coords)
@@ -280,6 +288,13 @@ fun AppleMusicFluidRoot(
                 isApplePlaylist = col.isApplePlaylist,
             )
         )
+    }
+
+    fun openGenreHubRoute(genreName: String) {
+        val tile = AppleSearchCategories.firstOrNull { it.label.equals(genreName, ignoreCase = true) }
+        val startArgb = tile?.startColor?.toArgb()?.toLong()?.and(0xFFFFFFFFL) ?: 0xFFA276FFL
+        val endArgb = tile?.endColor?.toArgb()?.toLong()?.and(0xFFFFFFFFL) ?: 0xFF5E35B8L
+        pushRoute(BrowseRoute.GenreHub(genreName = genreName, startColorArgb = startArgb, endColorArgb = endArgb))
     }
 
     fun selectTrack(track: AppleTrack, openPlayer: Boolean) {
@@ -397,6 +412,7 @@ fun AppleMusicFluidRoot(
     ) {
         val layoutClass = when {
             maxWidth < 600.dp -> LayoutClass.COMPACT_PHONE
+            maxHeight < 500.dp -> LayoutClass.COMPACT_LANDSCAPE
             maxWidth < 840.dp -> LayoutClass.FOLDABLE_DUO
             maxWidth < 1200.dp -> LayoutClass.TABLET_IPAD
             else -> LayoutClass.DESKTOP_MAC
@@ -470,6 +486,7 @@ fun AppleMusicFluidRoot(
                             onOpenAlbum = ::openAlbumRoute,
                             onOpenArtist = ::openArtistRoute,
                             onOpenCollection = ::openCollectionRoute,
+                            onOpenGenreHub = ::openGenreHubRoute,
                             onPopRoute = ::popRoute,
                             onScrollCollapseSignal = ::handleScrollCollapse,
                             bottomContentPadding = AppleRuler.BrowseBottomPadding,
@@ -629,8 +646,11 @@ fun AppleMusicFluidRoot(
                 )
             }
 
-            LayoutClass.FOLDABLE_DUO, LayoutClass.TABLET_IPAD, LayoutClass.DESKTOP_MAC -> {
+            LayoutClass.COMPACT_LANDSCAPE, LayoutClass.FOLDABLE_DUO, LayoutClass.TABLET_IPAD, LayoutClass.DESKTOP_MAC -> {
+                val isCompactRail = layoutClass == LayoutClass.COMPACT_LANDSCAPE || layoutClass == LayoutClass.FOLDABLE_DUO
+                val isPhoneLandscape = layoutClass == LayoutClass.COMPACT_LANDSCAPE
                 val sidebarWidth = when (layoutClass) {
+                    LayoutClass.COMPACT_LANDSCAPE -> 68.dp
                     LayoutClass.FOLDABLE_DUO -> 84.dp
                     LayoutClass.TABLET_IPAD -> 216.dp
                     else -> 240.dp
@@ -642,11 +662,11 @@ fun AppleMusicFluidRoot(
                             .width(sidebarWidth)
                             .fillMaxHeight()
                             .background(ApplePalette.DarkSurface)
-                            .statusBarsPadding()
-                            .padding(horizontal = 12.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                            .padding(horizontal = if (isPhoneLandscape) 8.dp else 12.dp, vertical = if (isPhoneLandscape) 8.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (isPhoneLandscape) 4.dp else 6.dp)
                     ) {
-                        if (layoutClass != LayoutClass.FOLDABLE_DUO) {
+                        if (!isCompactRail) {
                             Text(
                                 text = "Music",
                                 color = ApplePalette.VibrancyPrimary,
@@ -668,7 +688,7 @@ fun AppleMusicFluidRoot(
                                     }
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = if (layoutClass == LayoutClass.FOLDABLE_DUO) Arrangement.Center else Arrangement.Start
+                                horizontalArrangement = if (isCompactRail) Arrangement.Center else Arrangement.Start
                             ) {
                                 Icon(
                                     imageVector = tabIcon(tab),
@@ -676,7 +696,7 @@ fun AppleMusicFluidRoot(
                                     tint = if (selected) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                     modifier = Modifier.size(21.dp)
                                 )
-                                if (layoutClass != LayoutClass.FOLDABLE_DUO) {
+                                if (!isCompactRail) {
                                     Spacer(Modifier.width(12.dp))
                                     Text(
                                         text = tab.label,
@@ -695,7 +715,7 @@ fun AppleMusicFluidRoot(
                                 .clickable { isSearchActive = !isSearchActive }
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = if (layoutClass == LayoutClass.FOLDABLE_DUO) Arrangement.Center else Arrangement.Start
+                            horizontalArrangement = if (isCompactRail) Arrangement.Center else Arrangement.Start
                         ) {
                             Icon(
                                 imageVector = AppleVectorIcons.SearchTab,
@@ -703,7 +723,7 @@ fun AppleMusicFluidRoot(
                                 tint = if (isSearchActive) ApplePalette.BrandRedOnPill else ApplePalette.VibrancyPrimary,
                                 modifier = Modifier.size(21.dp)
                             )
-                            if (layoutClass != LayoutClass.FOLDABLE_DUO) {
+                            if (!isCompactRail) {
                                 Spacer(Modifier.width(12.dp))
                                 Text("Search", color = ApplePalette.VibrancyPrimary, fontSize = 15.sp)
                             }
@@ -774,31 +794,31 @@ fun AppleMusicFluidRoot(
                                 onOpenAlbum = ::openAlbumRoute,
                                 onOpenArtist = ::openArtistRoute,
                                 onOpenCollection = ::openCollectionRoute,
+                                onOpenGenreHub = ::openGenreHubRoute,
                                 onPopRoute = ::popRoute,
                                 onScrollCollapseSignal = { _, _ -> },
-                                bottomContentPadding = 96.dp,
+                                bottomContentPadding = if (isPhoneLandscape) 68.dp else 96.dp,
                                 bridgeState = bridgeState,
                                 bridgeActions = bridgeActions,
                                 onOpenSettings = { if (bridgeActions != null) showSettingsSheet = true },
                                 onDismissSearch = { isSearchActive = false }
                             )
                             if (layoutClass != LayoutClass.DESKTOP_MAC) {
+                                val pillModifier = if (isPhoneLandscape) {
+                                    Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp).widthIn(min = 240.dp, max = 360.dp).height(48.dp)
+                                } else {
+                                    Modifier.align(Alignment.BottomCenter).padding(16.dp).fillMaxWidth(0.76f).height(58.dp)
+                                }
                                 Row(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(16.dp)
-                                        .fillMaxWidth(0.76f)
-                                        .height(58.dp)
+                                    modifier = pillModifier
                                         .clip(CircleShape)
                                         .background(ApplePalette.SolidPillElevated)
                                         .border(1.dp, ApplePalette.SolidPillBorder, CircleShape)
-                                        .clickable {
-                                            scope.launch { expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.44f)) }
-                                        }
+                                        .clickable { scope.launch { expansion.animateTo(1f, AppleMotion.springSpec(1.0f, 0.44f)) } }
                                         .padding(horizontal = 12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    EditorialArtwork(currentTrack, 8.dp, Modifier.size(40.dp))
+                                    EditorialArtwork(currentTrack, 8.dp, Modifier.size(if (isPhoneLandscape) 34.dp else 40.dp))
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(currentTrack.title, color = ApplePalette.VibrancyPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -994,6 +1014,7 @@ private fun BrowseRouteHost(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenCollection: (AppleCollectionSummary) -> Unit = {},
+    onOpenGenreHub: (String) -> Unit = {},
     onPopRoute: () -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp,
@@ -1046,6 +1067,7 @@ private fun BrowseRouteHost(
                     onOpenAlbum = onOpenAlbum,
                     onOpenArtist = onOpenArtist,
                     onOpenCollection = onOpenCollection,
+                    onOpenGenreHub = onOpenGenreHub,
                     onPopRoute = onPopRoute,
                     onScrollCollapseSignal = { _, _ -> },
                     bottomContentPadding = bottomContentPadding,
@@ -1145,6 +1167,7 @@ private fun BrowseRouteHost(
                     onOpenAlbum = onOpenAlbum,
                     onOpenArtist = onOpenArtist,
                     onOpenCollection = onOpenCollection,
+                    onOpenGenreHub = onOpenGenreHub,
                     onPopRoute = onPopRoute,
                     onScrollCollapseSignal = onScrollCollapseSignal,
                     bottomContentPadding = bottomContentPadding,
@@ -1235,6 +1258,7 @@ private fun RenderRoute(
     onOpenAlbum: (String) -> Unit,
     onOpenArtist: (String) -> Unit,
     onOpenCollection: (AppleCollectionSummary) -> Unit = {},
+    onOpenGenreHub: (String) -> Unit = {},
     onPopRoute: () -> Unit,
     onScrollCollapseSignal: (Float, Boolean) -> Unit,
     bottomContentPadding: Dp,
@@ -1266,7 +1290,11 @@ private fun RenderRoute(
                 onSearchQueryChange = bridgeActions?.let { it::onSearchQueryChange },
                 onOpenSettings = onOpenSettings,
                 onCreatePlaylist = { bridgeActions?.onShuffleAllLibrary() },
+                onSearchCategoryClick = onOpenGenreHub,
                 onDismissSearch = onDismissSearch,
+                recentSearches = bridgeState?.recentSearches ?: emptyList(),
+                onAddRecentSearch = { q -> bridgeActions?.onAddRecentSearch(q) },
+                onClearRecentSearches = { bridgeActions?.onClearRecentSearches() },
                 homeShelves = bridgeState?.homeShelves ?: emptyList(),
                 recommendedTracks = bridgeState?.recommendedTracks ?: emptyList(),
                 recentlyPlayedTracks = bridgeState?.recentlyPlayedTracks ?: emptyList(),
@@ -1368,6 +1396,30 @@ private fun RenderRoute(
                         )
                     )
                 },
+            )
+        }
+        is BrowseRoute.GenreHub -> {
+            AppleGenreHubScreen(
+                genreName = route.genreName,
+                startColorArgb = route.startColorArgb,
+                endColorArgb = route.endColorArgb,
+                allTracks = tracks,
+                currentTrack = currentTrack,
+                isPlaying = isPlaying,
+                animateEqualizer = isBrowseVisible,
+                reduceMotion = reduceMotion,
+                searchResults = bridgeState?.searchResults ?: emptyList(),
+                searchPlaylists = bridgeState?.searchPlaylists ?: emptyList(),
+                searchAlbums = bridgeState?.searchAlbums ?: emptyList(),
+                isLoading = bridgeState?.isSearching ?: false,
+                onLoadGenre = { g -> bridgeActions?.onSearchQueryChange(g) },
+                onBack = onPopRoute,
+                onSelectTrack = { t -> onSelectTrack(t, true) },
+                onOpenAlbum = onOpenAlbum,
+                onOpenCollection = onOpenCollection,
+                onPlayNextInQueue = bridgeActions?.let { it::onPlayNextInQueue },
+                onScrollCollapseSignal = onScrollCollapseSignal,
+                bottomContentPadding = bottomContentPadding,
             )
         }
         is BrowseRoute.CollectionDetail -> {

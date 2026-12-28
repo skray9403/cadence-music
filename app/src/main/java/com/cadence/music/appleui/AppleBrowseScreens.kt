@@ -10,6 +10,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -42,11 +44,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -100,7 +104,7 @@ private data class RadioStationTile(
 )
 
 @Immutable
-private data class SearchCategoryTile(
+internal data class SearchCategoryTile(
     val label: String,
     val startColor: Color,
     val endColor: Color,
@@ -173,7 +177,7 @@ private val AppleRadioStations = listOf(
     ),
 )
 
-private val AppleSearchCategories = listOf(
+internal val AppleSearchCategories = listOf(
     SearchCategoryTile("DJ Mixes", Color(0xFF00C86B), Color(0xFF007A43)),
     SearchCategoryTile("Pop", Color(0xFFFF6E9C), Color(0xFFD62E68)),
     SearchCategoryTile("Indian Independent", Color(0xFF00C9A7), Color(0xFF007A68)),
@@ -244,16 +248,20 @@ fun AppleBrowseContent(
     onStartSongRadio: ((AppleTrack) -> Unit)? = null,
     onPlayNextInQueue: ((AppleTrack) -> Unit)? = null,
     onShuffleAllLibrary: (() -> Unit)? = null,
+    recentSearches: List<String> = emptyList(),
+    onAddRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val tabKey = if (isSearchActive) "search" else selectedTab.name
-    var localSearchQuery by remember { mutableStateOf("") }
+    var localSearchQuery by rememberSaveable { mutableStateOf("") }
     val activeQuery = if (onSearchQueryChange != null) searchQuery else localSearchQuery
     val updateQuery: (String) -> Unit = { q ->
         if (onSearchQueryChange != null) onSearchQueryChange(q) else localSearchQuery = q
     }
-    var searchScopeIndex by remember { mutableIntStateOf(0) } // 0 = Catalog, 1 = Your Library
-    var activeLibraryCategory by remember { mutableStateOf<String?>(null) }
+    var searchScopeIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Catalog, 1 = Your Library
+    var activeLibraryCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var isSearchInputFocused by rememberSaveable { mutableStateOf(false) }
     val homePicks = remember(recommendedTracks, tracks) {
         recommendedTracks.ifEmpty { tracks }
     }
@@ -312,11 +320,11 @@ fun AppleBrowseContent(
         if (q.isBlank()) emptyList()
         else buildList {
             add(q)
-            displayedSearchResults.firstOrNull()?.primaryArtist?.let { artist ->
-                if (!artist.equals(q, ignoreCase = true)) add("$q $artist".take(36))
-            }
             displayedSearchResults.firstOrNull()?.title?.let { title ->
-                if (!title.equals(q, ignoreCase = true) && size < 3) add(title)
+                if (title.isNotBlank() && !title.equals(q, ignoreCase = true)) add(title)
+            }
+            displayedSearchResults.firstOrNull()?.primaryArtist?.let { artist ->
+                if (artist.isNotBlank() && !artist.equals(q, ignoreCase = true) && size < 3) add(artist)
             }
         }.distinct().take(3)
     }
@@ -338,7 +346,9 @@ fun AppleBrowseContent(
         val listState = rememberLazyListState()
         val density = LocalDensity.current
         val collapseDistancePx = with(density) { 48.dp.toPx() }
-        val isSearchFocusedActive = activeKey == "search" && activeQuery.isNotBlank()
+        val isSearchResultsMode = activeKey == "search" && activeQuery.isNotBlank()
+        val isSearchRecentMode = activeKey == "search" && isSearchInputFocused && activeQuery.isBlank()
+        val isSearchFocusedActive = isSearchResultsMode || isSearchRecentMode
 
         val isAtTop by remember {
             derivedStateOf {
@@ -373,7 +383,25 @@ fun AppleBrowseContent(
         val hazeState = rememberHazeState()
         val focusManager = LocalFocusManager.current
 
-        Box(modifier = Modifier.fillMaxSize()) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val availWidth = maxWidth
+            val isCompactHeight = maxHeight < 500.dp
+            val topListPadding = when {
+                isSearchResultsMode -> if (isCompactHeight) 116.dp else 168.dp
+                isSearchRecentMode -> if (isCompactHeight) 68.dp else 108.dp
+                else -> if (isCompactHeight) 64.dp else 112.dp
+            }
+            val radioCols = if (availWidth >= 700.dp) 6 else 3
+            val libraryCols = when {
+                availWidth >= 900.dp -> 5
+                availWidth >= 600.dp -> 4
+                else -> 2
+            }
+            val searchCategoryCols = when {
+                availWidth >= 900.dp -> 4
+                availWidth >= 600.dp -> 3
+                else -> 2
+            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -383,7 +411,7 @@ fun AppleBrowseContent(
                     .appleVerticalElasticOverscroll(enabled = !reduceMotion)
                     .then(if (activeKey == "search") Modifier.imePadding() else Modifier),
                 contentPadding = PaddingValues(
-                    top = if (isSearchFocusedActive) 168.dp else 112.dp,
+                    top = topListPadding,
                     bottom = bottomContentPadding
                 )
             ) {
@@ -562,7 +590,7 @@ fun AppleBrowseContent(
                                     .padding(horizontal = AppleRuler.BrowseGutter),
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                AppleRadioStations.chunked(3).forEach { rowStations ->
+                                AppleRadioStations.chunked(radioCols).forEach { rowStations ->
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -874,7 +902,7 @@ fun AppleBrowseContent(
                             SectionHeader("Recently Added", showChevron = false)
                         }
 
-                        val rows = uniqueAlbums.chunked(2)
+                        val rows = uniqueAlbums.chunked(libraryCols)
                         itemsIndexed(rows, key = { idx, _ -> "lib_grid_row_$idx" }) { _, pair ->
                             Row(
                                 modifier = Modifier
@@ -914,7 +942,7 @@ fun AppleBrowseContent(
                                         )
                                     }
                                 }
-                                if (pair.size == 1) {
+                                repeat(libraryCols - pair.size) {
                                     Spacer(Modifier.weight(1f))
                                 }
                             }
@@ -927,7 +955,7 @@ fun AppleBrowseContent(
                     // =========================================================
                     "search" -> {
                         if (!isSearchFocusedActive) {
-                            // Landing: Rounded pill search bar + 2-column colorful category grid
+                            // Landing: Rounded pill search bar + adaptive colorful category grid
                             item(key = "search_landing_bar") {
                                 SearchPillInput(
                                     query = activeQuery,
@@ -935,7 +963,13 @@ fun AppleBrowseContent(
                                     isActiveMode = false,
                                     onBack = onDismissSearch,
                                     onClear = { updateQuery("") },
-                                    onDone = { focusManager.clearFocus() },
+                                    onDone = {
+                                        if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                                        focusManager.clearFocus()
+                                    },
+                                    onFocusChanged = { focused ->
+                                        if (focused) isSearchInputFocused = true
+                                    },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(horizontal = AppleRuler.BrowseGutter)
@@ -943,7 +977,7 @@ fun AppleBrowseContent(
                                 Spacer(Modifier.height(20.dp))
                             }
 
-                            val categoryRows = AppleSearchCategories.chunked(2)
+                            val categoryRows = AppleSearchCategories.chunked(searchCategoryCols)
                             itemsIndexed(categoryRows, key = { idx, _ -> "search_cat_row_$idx" }) { _, rowTiles ->
                                 Row(
                                     modifier = Modifier
@@ -955,15 +989,43 @@ fun AppleBrowseContent(
                                         SearchCategoryCard(
                                             tile = tile,
                                             onClick = {
+                                                focusManager.clearFocus()
+                                                isSearchInputFocused = false
                                                 onSearchCategoryClick(tile.label)
-                                                updateQuery(tile.label)
                                             },
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
-                                    if (rowTiles.size == 1) {
+                                    repeat(searchCategoryCols - rowTiles.size) {
                                         Spacer(Modifier.weight(1f))
                                     }
+                                }
+                            }
+                        } else if (isSearchRecentMode) {
+                            item(key = "recent_search_header") {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = AppleRuler.BrowseGutter, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(text = "Recently Searched", color = ApplePalette.VibrancyPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
+                                    if (recentSearches.isNotEmpty()) {
+                                        Box(modifier = Modifier.height(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClearRecentSearches).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                            Text(text = "Clear", color = ApplePalette.BrandRed, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                }
+                            }
+                            if (recentSearches.isEmpty()) {
+                                item(key = "recent_search_empty") {
+                                    Text(text = "Search for artists, songs, albums, or playlists.", color = ApplePalette.VibrancySecondary, fontSize = 15.sp, modifier = Modifier.padding(horizontal = AppleRuler.BrowseGutter, vertical = 16.dp))
+                                }
+                            } else {
+                                itemsIndexed(recentSearches, key = { idx, q -> "recent_q_${idx}_$q" }) { _, recentQuery ->
+                                    SearchAutocompleteRow(query = "", suggestion = recentQuery, onClick = { updateQuery(recentQuery); onAddRecentSearch(recentQuery); focusManager.clearFocus() })
+                                    CupertinoHorizontalDivider(color = ApplePalette.HairlineDark, thickness = AppleRuler.HairlineWidth, modifier = Modifier.padding(start = 54.dp, end = AppleRuler.BrowseGutter))
                                 }
                             }
                         } else {
@@ -988,6 +1050,7 @@ fun AppleBrowseContent(
                                     suggestion = suggestion,
                                     onClick = {
                                         updateQuery(suggestion)
+                                        onAddRecentSearch(suggestion)
                                         focusManager.clearFocus()
                                     }
                                 )
@@ -1106,6 +1169,7 @@ fun AppleBrowseContent(
                                         animateEqualizer = animateEqualizer,
                                         reduceMotion = reduceMotion,
                                         onClick = {
+                                            if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
                                             focusManager.clearFocus()
                                             onSelectTrack(track, true)
                                         },
@@ -1130,13 +1194,15 @@ fun AppleBrowseContent(
                     onQueryChange = updateQuery,
                     selectedScope = searchScopeIndex,
                     onSelectScope = { searchScopeIndex = it },
+                    showScopeTabs = isSearchResultsMode,
                     onBack = {
                         updateQuery("")
+                        isSearchInputFocused = false
                         focusManager.clearFocus()
-                        onDismissSearch()
+                        if (!isSearchRecentMode) onDismissSearch()
                     },
-                    onClear = { updateQuery("") },
-                    onDone = { focusManager.clearFocus() },
+                    onClear = { updateQuery(""); isSearchInputFocused = true },
+                    onDone = { if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery); focusManager.clearFocus() },
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             } else {
@@ -1146,6 +1212,7 @@ fun AppleBrowseContent(
                     collapseFractionProvider = { collapseFraction },
                     hazeState = hazeState,
                     reduceMotion = reduceMotion,
+                    compactHeight = isCompactHeight,
                     onCreatePlaylist = onCreatePlaylist,
                     onOpenSettings = onOpenSettings,
                     modifier = Modifier.align(Alignment.TopCenter)
@@ -1166,6 +1233,7 @@ private fun BrowseTopBar(
     collapseFractionProvider: () -> Float,
     hazeState: dev.chrisbanes.haze.HazeState,
     reduceMotion: Boolean,
+    compactHeight: Boolean = false,
     onCreatePlaylist: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -1196,13 +1264,14 @@ private fun BrowseTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(start = AppleRuler.BrowseGutter, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                .displayCutoutPadding()
+                .padding(start = AppleRuler.BrowseGutter, end = 12.dp, top = if (compactHeight) 4.dp else 10.dp, bottom = if (compactHeight) 4.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = title,
                 color = ApplePalette.VibrancyPrimary,
-                fontSize = 34.sp,
+                fontSize = if (compactHeight) 26.sp else 34.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.7).sp,
                 maxLines = 1,
@@ -1591,6 +1660,7 @@ private fun SearchPillInput(
     onBack: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1652,7 +1722,7 @@ private fun SearchPillInput(
                 cursorBrush = SolidColor(ApplePalette.BrandRed),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onDone() }),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.isFocused) }
             )
         }
 
@@ -1682,6 +1752,7 @@ private fun ActiveSearchTopHeader(
     onQueryChange: (String) -> Unit,
     selectedScope: Int,
     onSelectScope: (Int) -> Unit,
+    showScopeTabs: Boolean = true,
     onBack: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
@@ -1692,6 +1763,7 @@ private fun ActiveSearchTopHeader(
             .fillMaxWidth()
             .background(ApplePalette.DarkBackground)
             .statusBarsPadding()
+            .displayCutoutPadding()
     ) {
         SearchPillInput(
             query = query,
@@ -1705,37 +1777,15 @@ private fun ActiveSearchTopHeader(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
-        // Two-tab underline scope selector: Catalog | Your Library (blue active underline)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(44.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            listOf("Catalog", "Your Library").forEachIndexed { idx, label ->
-                val isSelected = selectedScope == idx
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize()
-                        .clickable { onSelectScope(idx) },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = label,
-                        color = if (isSelected) ApplePalette.SearchTabBlue else ApplePalette.VibrancySecondary,
-                        fontSize = 15.sp,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                    )
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .width(84.dp)
-                                .height(3.dp)
-                                .clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp))
-                                .background(ApplePalette.SearchTabBlue)
-                        )
+        if (showScopeTabs) {
+            Row(modifier = Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                listOf("Catalog", "Your Library").forEachIndexed { idx, label ->
+                    val isSelected = selectedScope == idx
+                    Box(modifier = Modifier.weight(1f).fillMaxSize().clickable { onSelectScope(idx) }, contentAlignment = Alignment.Center) {
+                        Text(text = label, color = if (isSelected) ApplePalette.BrandRed else ApplePalette.VibrancySecondary, fontSize = 15.sp, fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium)
+                        if (isSelected) {
+                            Box(modifier = Modifier.align(Alignment.BottomCenter).width(84.dp).height(3.dp).clip(RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)).background(ApplePalette.BrandRed))
+                        }
                     }
                 }
             }
@@ -2075,23 +2125,7 @@ private fun CollectionSquareCard(
             .width(size)
             .clickable(onClick = onClick)
     ) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .clip(if (isArtist) CircleShape else RoundedCornerShape(10.dp))
-                .background(ApplePalette.DarkSurface)
-        ) {
-            if (!collection.artUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = collection.artUrl,
-                    contentDescription = collection.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                MinimalArtworkPlaceholder(modifier = Modifier.fillMaxSize())
-            }
-        }
+        NetworkArtworkBox(artUrl = collection.artUrl, contentDescription = collection.title, shape = if (isArtist) CircleShape else RoundedCornerShape(10.dp), modifier = Modifier.size(size))
         Spacer(Modifier.height(7.dp))
         Text(
             text = collection.title,
@@ -2127,23 +2161,7 @@ private fun CollectionListRow(
             .padding(horizontal = AppleRuler.BrowseGutter, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(52.dp)
-                .clip(if (isCircular) CircleShape else RoundedCornerShape(8.dp))
-                .background(ApplePalette.DarkSurface)
-        ) {
-            if (!collection.artUrl.isNullOrBlank()) {
-                AsyncImage(
-                    model = collection.artUrl,
-                    contentDescription = collection.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                MinimalArtworkPlaceholder(modifier = Modifier.fillMaxSize())
-            }
-        }
+        NetworkArtworkBox(artUrl = collection.artUrl, contentDescription = collection.title, shape = if (isCircular) CircleShape else RoundedCornerShape(8.dp), modifier = Modifier.size(52.dp))
         Spacer(Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
