@@ -13,7 +13,7 @@ import com.cadence.music.R
  * and iOS 26 morphing bottom chrome reference.
  */
 object AppleRuler {
-    val PlayerGutter = 24.dp
+    val PlayerGutter = 28.dp
     val BrowseGutter = 20.dp
 
     // Now Playing standard artwork & framing (1000145678.png)
@@ -43,10 +43,10 @@ object AppleRuler {
     val ScrubberHeight = 4.5.dp
     val ScrubberActiveHeight = 10.dp
     val ScrubberTouchHeight = 44.dp
-    val DockBottomPadding = 26.dp
-    val DockScrubberToTransportGap = 36.dp
-    val DockTransportToModesGap = 44.dp
-    val TitleToScrubberGap = 16.dp
+    val DockBottomPadding = 24.dp
+    val DockScrubberToTransportGap = 50.dp
+    val DockTransportToModesGap = 48.dp
+    val TitleToScrubberGap = 2.dp
     val LosslessWidth = 80.dp
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp

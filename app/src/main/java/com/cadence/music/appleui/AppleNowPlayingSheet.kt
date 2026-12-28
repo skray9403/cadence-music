@@ -81,6 +81,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -181,7 +186,7 @@ fun AppleNowPlayingOverlay(
     var showMoreSheet by remember { mutableStateOf(false) }
     var lyricsControlsVisible by remember { mutableStateOf(true) }
     var lyricsControlsInteractionTick by remember { mutableIntStateOf(0) }
-    var measuredDockHeightDp by remember { mutableStateOf(278.dp) }
+    var measuredDockHeightDp by remember { mutableStateOf(282.dp) }
 
     // Agent 5 / F-18: Hoist LazyListStates and secondary crossfade ABOVE if (showSecondaryLayer)
     // so scroll position and transition state survive Artwork <-> Lyrics/Queue round-trips.
@@ -313,10 +318,28 @@ fun AppleNowPlayingOverlay(
         val unifiedHeroTopPx = statusBarTopPx +
             with(density) { ((unifiedHeroAreaHeightDp - unifiedAdaptiveArtSize) * 0.5f).coerceAtLeast(0.dp).toPx() }
 
+        val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
         val hasMeasuredMiniArt = miniArtRect != Rect.Zero && miniArtRect.width > 10f && miniArtRect.height > 10f
+        val anchorRect = if (hasMeasuredMini) miniPillRect else miniArtRect
 
-        // Unified rounded-top slide-up sheet rides artwork inside the card cleanly across all modes (no stationary fade-in)
-        val isFlyingArtActive = false
+        // Slice 9/24: Flying artwork handoff active during pill <-> fullscreen morph (square hero art mode)
+        val isFlyingArtActive by remember(
+            hasMeasuredMiniArt,
+            hasPortraitPoster,
+            fullBleedPoster,
+            mode,
+            reduceMotion,
+        ) {
+            derivedStateOf {
+                AppleSheetMotion.shouldUseFlyingArtHandoff(
+                    progress = expansion.value,
+                    hasMeasuredMiniArt = hasMeasuredMiniArt,
+                    hasFullBleedOrPoster = hasPortraitPoster || fullBleedPoster,
+                    isArtworkMode = mode == PlayerMode.ARTWORK,
+                    reduceMotion = reduceMotion,
+                )
+            }
+        }
 
         val densityScale = density.density
         // SPStorkController scroll-to-dismiss handoff with race-free snap Job & self-clearing pendingProgress
@@ -479,11 +502,47 @@ fun AppleNowPlayingOverlay(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
-                    translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
                     alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion)
-                    val shouldRound = !reduceMotion && p < 0.999f
-                    shape = if (shouldRound) nonArtworkCardShape else RectangleShape
-                    clip = shouldRound
+                    if (isNonArtworkMode) {
+                        translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
+                        val shouldRound = !reduceMotion && p < 0.999f
+                        shape = if (shouldRound) nonArtworkCardShape else RectangleShape
+                        clip = shouldRound
+                    } else {
+                        translationY = 0f
+                        shape = RectangleShape
+                        clip = false
+                    }
+                }
+                .drawWithCache {
+                    val reusableClipPath = Path()
+                    onDrawWithContent {
+                        if (isNonArtworkMode || reduceMotion || expansion.value >= 0.999f) {
+                            this@onDrawWithContent.drawContent()
+                        } else {
+                            val clipRect = AppleSheetMotion.computeSharedContainerClipRect(
+                                progress = expansion.value,
+                                miniRect = anchorRect,
+                                fullWidthPx = size.width,
+                                fullHeightPx = size.height,
+                                reduceMotion = false,
+                            )
+                            val cornerPx = clipRect.cornerRadiusDp.dp.toPx()
+                            reusableClipPath.reset()
+                            reusableClipPath.addRoundRect(
+                                RoundRect(
+                                    left = clipRect.left,
+                                    top = clipRect.top,
+                                    right = clipRect.right,
+                                    bottom = clipRect.bottom,
+                                    cornerRadius = CornerRadius(cornerPx, cornerPx),
+                                )
+                            )
+                            clipPath(reusableClipPath) {
+                                this@onDrawWithContent.drawContent()
+                            }
+                        }
+                    }
                 }
                 .then(dragModifier)
         ) {
@@ -599,12 +658,29 @@ fun AppleNowPlayingOverlay(
             }
 
             // Agent 3: Outer Box so Lyrics/Queue span full viewport underneath overlaid dock
-            // Slice 23: Whole sheet body rides up solidly inside the physical rounded-top slide-up card (alpha = 1f, zero double-translation)
+            // Slice 9/24: Lockstep sheet content rise inside the morphing pill container (fast early reveal, zero stationary fade-in)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
+                    .graphicsLayer {
+                        if (isNonArtworkMode || reduceMotion) {
+                            alpha = 1f
+                            translationY = 0f
+                        } else {
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            alpha = ((p - 0.08f) / 0.28f).coerceIn(0f, 1f)
+                            val sheetShiftY = AppleSheetMotion.computeSheetContentTranslationY(
+                                progress = p,
+                                miniRect = anchorRect,
+                                fullHeightPx = fullHeightPx,
+                                reduceMotion = false,
+                            )
+                            val lockstepFactor = if (hasPortraitPoster || fullBleedPoster) 1f else 0.12f
+                            translationY = sheetShiftY * lockstepFactor
+                        }
+                    }
             ) {
                 BoxWithConstraints(
                     modifier = Modifier.fillMaxSize()
@@ -689,7 +765,7 @@ fun AppleNowPlayingOverlay(
                                     }
                                     .padding(
                                         start = AppleRuler.PlayerGutter,
-                                        end = 18.dp,
+                                        end = 22.dp,
                                         bottom = measuredDockHeightDp + AppleRuler.TitleToScrubberGap
                                     ),
                                 verticalAlignment = Alignment.CenterVertically

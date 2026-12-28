@@ -466,20 +466,22 @@ fun AppleLyricsBody(
                 contentType = { _, line -> if (line.wordTimings.isNotEmpty()) "lyric_word" else "lyric_line" },
             ) { index, line ->
                 val isActive = activeLineIndex >= 0 && index == activeLineIndex
+                val isPreStartLead = activeLineIndex < 0 && index == 0
+                val isHighlighted = isActive || isPreStartLead
                 val isPast = activeLineIndex >= 0 && index < activeLineIndex
-                val distance = if (activeLineIndex >= 0) abs(index - activeLineIndex) else index + 1
+                val distance = if (activeLineIndex >= 0) abs(index - activeLineIndex) else index
                 val nextStartMs = track.lyrics.getOrNull(index + 1)?.startMs
                     ?: line.endMs.coerceAtLeast(line.startMs + 4500L)
                 val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
                 val scaleState = animateFloatAsState(
-                    targetValue = if (reduceMotion || isActive) 1.0f else 0.96f,
+                    targetValue = if (reduceMotion || isHighlighted) 1.0f else 0.96f,
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_scale"
                 )
                 val lineAlphaState = animateFloatAsState(
                     targetValue = when {
-                        isActive -> 1.0f
+                        isHighlighted -> 1.0f
                         isPast -> 0.40f
                         distance == 1 -> 0.58f
                         distance == 2 -> 0.44f
@@ -488,7 +490,7 @@ fun AppleLyricsBody(
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_depth_alpha"
                 )
-                val targetBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isActive) {
+                val targetBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isHighlighted) {
                     LyricsClock.computeInactiveLineBlurDp(distance, reduceMotion)
                 } else {
                     0f
