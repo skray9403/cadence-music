@@ -382,7 +382,7 @@ fun AppleAlbumDetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    val artSize = minOf(maxWidth * 0.28f, maxHeight * 0.46f).coerceIn(136.dp, 240.dp)
+                    val artSize = minOf(this@BoxWithConstraints.maxWidth * 0.28f, this@BoxWithConstraints.maxHeight * 0.46f).coerceIn(136.dp, 240.dp)
                     EditorialArtwork(track = resolvedHeroTrack, cornerRadius = 12.dp, modifier = Modifier.size(artSize))
                     Spacer(Modifier.height(12.dp))
                     Text(text = albumTitle, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -835,7 +835,7 @@ fun AppleArtistDetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    val portraitSize = minOf(maxWidth * 0.26f, maxHeight * 0.44f).coerceIn(124.dp, 220.dp)
+                    val portraitSize = minOf(this@BoxWithConstraints.maxWidth * 0.26f, this@BoxWithConstraints.maxHeight * 0.44f).coerceIn(124.dp, 220.dp)
                     NetworkArtworkBox(artUrl = heroTrack.artUrl, contentDescription = resolvedArtistName, shape = CircleShape, modifier = Modifier.size(portraitSize))
                     Spacer(Modifier.height(12.dp))
                     Text(text = resolvedArtistName, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -845,7 +845,7 @@ fun AppleArtistDetailScreen(
                         Box(modifier = Modifier.size(56.dp).clip(CircleShape).background(Color.White).clickable { val first = topSongs.firstOrNull() ?: heroTrack; if (onPlayTracks != null && topSongs.isNotEmpty()) onPlayTracks(topSongs, first, false) else onSelectTrack(first, false) }, contentAlignment = Alignment.Center) {
                             Icon(AppleVectorIcons.Play, "Play $resolvedArtistName", tint = ApplePalette.DetailPlayInk, modifier = Modifier.size(22.dp))
                         }
-                        FrostedDetailCircleButton(icon = if (isFavoriteArtist) AppleVectorIcons.StarFilled else AppleVectorIcons.StarOutline, contentDescription = if (isFavoriteArtist) "Unfavorite artist" else "Favorite artist", size = 44.dp, tint = if (isFavoriteArtist) ApplePalette.BrandRed else Color.White, onClick = { isFavoriteArtist = !isFavoriteArtist; onToggleFavoriteArtist() })
+                        FrostedDetailCircleButton(icon = if (isFavoriteArtist) AppleVectorIcons.StarFilled else AppleVectorIcons.StarOutline, contentDescription = if (isFavoriteArtist) "Unfavorite artist" else "Favorite artist", size = 44.dp, tint = if (isFavoriteArtist) ApplePalette.BrandRed else Color.White, onClick = { isFavoriteArtist = !isFavoriteArtist; onToggleFavorite(isFavoriteArtist) })
                     }
                 }
                 LazyColumn(state = listState, modifier = Modifier.weight(0.60f).fillMaxHeight(), contentPadding = PaddingValues(top = 56.dp, bottom = bottomContentPadding, end = 20.dp)) {
@@ -893,7 +893,7 @@ fun AppleArtistDetailScreen(
                     }
                 }
             }
-            DetailTopBar(title = resolvedArtistName, topBarTitleAlphaProvider = { 0f }, dockBackgroundColor = ApplePalette.DetailHeroBackdropDark, hazeState = hazeState, reduceMotion = reduceMotion, onBack = onBack, onShare = { val shareIntent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, resolvedArtistName); putExtra(Intent.EXTRA_TEXT, "Listen to $resolvedArtistName on Cadence") }; runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share $resolvedArtistName")) }; onShare() }, onMore = { isFavoriteArtist = !isFavoriteArtist; onToggleFavoriteArtist() })
+            DetailTopBar(title = resolvedArtistName, topBarTitleAlphaProvider = { 0f }, dockBackgroundColor = ApplePalette.DetailHeroBackdropDark, hazeState = hazeState, reduceMotion = reduceMotion, onBack = onBack, onShare = { val shareIntent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_SUBJECT, resolvedArtistName); putExtra(Intent.EXTRA_TEXT, "Listen to $resolvedArtistName on Cadence") }; runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share $resolvedArtistName")) }; onShare() }, onMore = { isFavoriteArtist = !isFavoriteArtist; onToggleFavorite(isFavoriteArtist) })
             return@BoxWithConstraints
         }
         Box(
