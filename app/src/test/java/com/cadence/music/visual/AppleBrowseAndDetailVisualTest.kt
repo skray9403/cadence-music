@@ -50,7 +50,7 @@ class AppleBrowseAndDetailVisualTest {
         composeRule.onNodeWithText("Home").assertIsDisplayed()
         composeRule.onNodeWithText("Top Picks for You").assertIsDisplayed()
         composeRule.onNodeWithText("Recently Played").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_home_tab.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_home_tab.png")
     }
 
     @Test
@@ -73,7 +73,7 @@ class AppleBrowseAndDetailVisualTest {
         composeRule.onNodeWithText("New").assertIsDisplayed()
         composeRule.onNodeWithText("UPDATED PLAYLIST").assertIsDisplayed()
         composeRule.onNodeWithText("The Top Songs of 2026").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_new_tab.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_new_tab.png")
     }
 
     @Test
@@ -95,7 +95,7 @@ class AppleBrowseAndDetailVisualTest {
         }
         composeRule.onNodeWithText("Radio").assertIsDisplayed()
         composeRule.onNodeWithText("On Air Now").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_radio_tab.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_radio_tab.png")
     }
 
     @Test
@@ -122,7 +122,7 @@ class AppleBrowseAndDetailVisualTest {
         composeRule.onNodeWithText("Songs").assertIsDisplayed()
         composeRule.onNodeWithText("TV & Movies").assertIsDisplayed()
         composeRule.onNodeWithText("Recently Added").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_library_tab.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_library_tab.png")
     }
 
     @Test
@@ -148,7 +148,7 @@ class AppleBrowseAndDetailVisualTest {
         composeRule.onNodeWithText("Artists, Songs, Lyrics and more").assertIsDisplayed()
         composeRule.onNodeWithText("DJ Mixes").assertIsDisplayed()
         composeRule.onNodeWithText("Bollywood").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_search_landing.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_search_landing.png")
     }
 
     @Test
@@ -172,7 +172,7 @@ class AppleBrowseAndDetailVisualTest {
         }
         composeRule.onNodeWithText("Catalog").assertIsDisplayed()
         composeRule.onNodeWithText("Your Library").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_search_active.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_search_active.png")
     }
 
     @Test
@@ -192,7 +192,7 @@ class AppleBrowseAndDetailVisualTest {
         composeRule.onAllNodesWithText(sampleTrack.primaryArtist)[0].assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Play ${sampleTrack.primaryArtist}").assertIsDisplayed()
         composeRule.onNodeWithText("Top Songs").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_artist_detail.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_artist_detail.png")
     }
 
     @Test
@@ -212,6 +212,6 @@ class AppleBrowseAndDetailVisualTest {
         composeRule.onNodeWithText("Play").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Shuffle").assertIsDisplayed()
         composeRule.onNodeWithText("Lossless").assertIsDisplayed()
-        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/apple_album_detail.png")
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/apple_album_detail.png")
     }
 }
