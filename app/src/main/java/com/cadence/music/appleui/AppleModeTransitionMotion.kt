@@ -14,7 +14,7 @@ object AppleModeTransitionMotion {
 
     const val MAIN_BODY_FADE_END: Float = 0.42f
     const val COMPACT_HEADER_FADE_START: Float = 0.68f
-    const val SECONDARY_BODY_FADE_START: Float = 0.40f
+    const val SECONDARY_BODY_FADE_START: Float = 0.52f
     const val SECONDARY_BODY_SLIDE_DP: Float = 14f
 
     const val SPRING_STIFFNESS: Float = 260f

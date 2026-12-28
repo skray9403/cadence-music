@@ -3,6 +3,8 @@ package com.cadence.music.appleui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
@@ -272,6 +274,51 @@ object AppleVectorIcons {
                 lineTo(12f, 21f)
                 curveTo(12f, 14.92f, 7.07f, 10f, 1f, 10f)
                 close()
+            }
+        }.build()
+    }
+
+    /** Apple Music iconic triple-wave Lossless badge glyph. */
+    val LosslessWave: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "AppleLosslessWave",
+            defaultWidth = 18.dp,
+            defaultHeight = 12.dp,
+            viewportWidth = 24f,
+            viewportHeight = 16f,
+        ).apply {
+            // Top tilted wave
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(2.0f, 6.2f)
+                curveTo(5.6f, 2.0f, 9.2f, 2.0f, 12.0f, 4.8f)
+                curveTo(14.8f, 7.6f, 18.4f, 7.6f, 22.0f, 3.4f)
+            }
+            // Middle tilted wave
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(2.0f, 9.6f)
+                curveTo(5.6f, 5.4f, 9.2f, 5.4f, 12.0f, 8.2f)
+                curveTo(14.8f, 11.0f, 18.4f, 11.0f, 22.0f, 6.8f)
+            }
+            // Bottom tilted wave
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(2.0f, 13.0f)
+                curveTo(5.6f, 8.8f, 9.2f, 8.8f, 12.0f, 11.6f)
+                curveTo(14.8f, 14.4f, 18.4f, 14.4f, 22.0f, 10.2f)
             }
         }.build()
     }

@@ -213,17 +213,14 @@ jobs:
           assert_foreground "after_search_close"
 
           # 03 Now Playing (Artwork mode)
-          dump_ui
-          if coords="$(find_node_center "id_contains" "mini_player" "$(pct_y 0.70)" "$H")"; then
-            # shellcheck disable=SC2086
-            adb shell input tap $coords
-          elif coords="$(find_node_center "desc_contains" "cover art" "$(pct_y 0.70)" "$H")"; then
-            # shellcheck disable=SC2086
-            adb shell input tap $coords
-          else
-            adb shell input tap "$(pct_x 0.44)" "$(pct_y 0.86)"
-          fi
+          tap_node_or_pct "mini_player" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
           sleep 2
+          dump_ui
+          if ! find_node_center "desc" "Lyrics" "$(pct_y 0.75)" "$H" >/dev/null; then
+            echo "[mini_player] Retry proportional tap at 0.40W 0.83H to open Now Playing"
+            adb shell input tap "$(pct_x 0.40)" "$(pct_y 0.83)"
+            sleep 2
+          fi
           capture_screen "03_now_playing_artwork.png"
 
           adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
@@ -246,7 +243,7 @@ jobs:
           capture_screen "05_now_playing_lyrics_dock_hidden.png"
 
           # Wake dock back up before switching to Queue
-          adb shell input tap "$(pct_x 0.50)" "$(pct_y 0.88)"
+          adb shell input tap "$(pct_x 0.50)" "$(pct_y 0.50)"
           sleep 0.5
 
           # 06 Now Playing (Queue / Up Next mode)

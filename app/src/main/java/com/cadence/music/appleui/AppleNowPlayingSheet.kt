@@ -63,7 +63,6 @@ import com.slapps.cupertino.icons.outlined.ListBullet
 import com.slapps.cupertino.section.SectionItem
 import com.slapps.cupertino.theme.CupertinoTheme
 import com.slapps.cupertino.icons.outlined.Star
-import com.slapps.cupertino.icons.outlined.Waveform
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -1402,10 +1401,10 @@ private fun LiveScrubberAndTimestamps(
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Icon(
-                    imageVector = CupertinoIcons.Outlined.Waveform,
+                    imageVector = AppleVectorIcons.LosslessWave,
                     contentDescription = null,
                     tint = ApplePalette.VibrancySecondary,
-                    modifier = Modifier.size(12.dp)
+                    modifier = Modifier.size(width = 14.dp, height = 10.dp)
                 )
                 Text(
                     text = "Lossless",
