@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.request.transformations
 import com.cadence.music.ui.components.ProgressiveArtTransformation
 import com.cadence.music.ui.components.TrimBlackBarsTransformation
 import com.cadence.music.ui.screens.CoverAspect
