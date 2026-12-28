@@ -67,7 +67,13 @@ import com.cadence.music.applebridge.SourceHealthUiRow
 import com.cadence.music.applemusic.AppleMusicConnectPanel
 import com.cadence.music.applemusic.LocalAppleMusicDirect
 import com.cadence.music.audio.OutputMediumAnalyzer
+import android.webkit.CookieManager
+import androidx.compose.runtime.rememberCoroutineScope
 import com.cadence.music.auth.LosslessVerifyDialog
+import com.cadence.music.auth.YouTubeLoginDialog
+import com.cadence.music.data.PreferencesRepository
+import com.cadence.music.model.CadencePreferences
+import kotlinx.coroutines.launch
 import com.cadence.music.catalog.LosslessProvider
 import com.slapps.cupertino.icons.CupertinoIcons
 import com.slapps.cupertino.icons.outlined.ChevronBackward
@@ -337,7 +343,7 @@ fun AppleSourcesAndQualitySheet(
 private enum class AppleSettingsPage(val title: String) {
     ROOT("Settings"),
     AUDIO_QUALITY("Audio Quality"),
-    SOURCES_PRIORITY("Sources & Priority"),
+    SOURCES_PRIORITY("Audio Sources & Priority"),
     ARTWORK_MOTION("Album Art & Motion"),
     SOURCE_HEALTH("Source Health"),
 }
@@ -386,6 +392,11 @@ fun AppleSettingsScreen(
     val tidalVerified by LosslessProvider.Tidal.session.verified.collectAsStateWithLifecycle()
     val qobuzVerified by LosslessProvider.Qobuz.session.verified.collectAsStateWithLifecycle()
     var verifyLosslessProvider by remember { mutableStateOf<LosslessProvider?>(null) }
+    var showYouTubeLogin by remember { mutableStateOf(false) }
+    val settingsScope = rememberCoroutineScope()
+    val prefsRepo = remember(context) { PreferencesRepository(context.applicationContext) }
+    val cadencePrefs by prefsRepo.preferencesFlow.collectAsStateWithLifecycle(initialValue = CadencePreferences())
+    val ytSignedIn = cadencePrefs.ytCookie.isNotBlank()
     var currentPage by remember { mutableStateOf(AppleSettingsPage.ROOT) }
 
     var musicOrder by remember(prefs) {
@@ -557,6 +568,25 @@ fun AppleSettingsScreen(
                                         }
                                     }
                                     SectionAccountVerifyRow(
+                                        title = "YouTube Music",
+                                        verified = ytSignedIn,
+                                        verifiedDetail = "Signed in · library, history & fallback active",
+                                        unverifiedDetail = "Sign in to sync YouTube Music library & streams",
+                                        onAction = {
+                                            if (ytSignedIn) {
+                                                settingsScope.launch {
+                                                    runCatching {
+                                                        CookieManager.getInstance().removeAllCookies(null)
+                                                        CookieManager.getInstance().flush()
+                                                    }
+                                                    prefsRepo.setYtCookie("")
+                                                }
+                                            } else {
+                                                showYouTubeLogin = true
+                                            }
+                                        },
+                                    )
+                                    SectionAccountVerifyRow(
                                         title = "Tidal Lossless",
                                         verified = tidalVerified,
                                         verifiedDetail = "Signed in · FLAC lossless ready",
@@ -579,7 +609,7 @@ fun AppleSettingsScreen(
                                         onClick = { currentPage = AppleSettingsPage.AUDIO_QUALITY },
                                     )
                                     SectionNavigationRow(
-                                        title = "Sources & Priority",
+                                        title = "Audio Sources & Priority",
                                         detail = musicOrder.firstOrNull().orEmpty(),
                                         onClick = { currentPage = AppleSettingsPage.SOURCES_PRIORITY },
                                     )
@@ -952,6 +982,15 @@ fun AppleSettingsScreen(
         LosslessVerifyDialog(
             provider = provider,
             onDone = { verifyLosslessProvider = null },
+        )
+    }
+    if (showYouTubeLogin) {
+        YouTubeLoginDialog(
+            onCookieCaptured = { cookie ->
+                settingsScope.launch { prefsRepo.setYtCookie(cookie) }
+                showYouTubeLogin = false
+            },
+            onDismiss = { showYouTubeLogin = false },
         )
     }
 }

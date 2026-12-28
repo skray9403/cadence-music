@@ -726,7 +726,7 @@ fun AppleNowPlayingOverlay(
                                     }
                                     .padding(
                                         start = AppleRuler.PlayerGutter,
-                                        end = 16.dp,
+                                        end = 18.dp,
                                         bottom = measuredDockHeightDp + AppleRuler.TitleToScrubberGap
                                     ),
                                 verticalAlignment = Alignment.CenterVertically
@@ -736,8 +736,8 @@ fun AppleNowPlayingOverlay(
                                         text = track.title,
                                         style = TextStyle(
                                             fontSize = 20.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            letterSpacing = (-0.2).sp
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = (-0.25).sp
                                         ),
                                         color = ApplePalette.VibrancyPrimary
                                     )
@@ -768,6 +768,7 @@ fun AppleNowPlayingOverlay(
                                     tint = ApplePalette.VibrancyPrimary,
                                     onClick = onToggleFavorite
                                 )
+                                Spacer(Modifier.width(4.dp))
                                 PlayerActionCircle(
                                     icon = AppleVectorIcons.MoreVert,
                                     contentDescription = "More",
@@ -1236,8 +1237,10 @@ fun PinnedPlayerBottomDock(
 
         // 2. True-Ink Transport Controls (44dp Rewind, 44dp Play/Pause, 44dp Forward)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             TransportGlyphButton(

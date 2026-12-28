@@ -60,7 +60,7 @@ class AppleSheetMotionTest {
         assertEquals(50.dp, AppleRuler.TransportPlaySize)
         assertEquals(44.dp, AppleRuler.TransportSkipWidth)
         assertEquals(25.dp, AppleRuler.TransportSkipHeight)
-        assertEquals(28.dp, AppleRuler.ActionCircleSize)
+        assertEquals(32.dp, AppleRuler.ActionCircleSize)
         assertEquals(20.dp, AppleRuler.DockBottomPadding)
         assertEquals(20.dp, AppleRuler.DockScrubberToTransportGap)
         assertEquals(26.dp, AppleRuler.DockTransportToModesGap)

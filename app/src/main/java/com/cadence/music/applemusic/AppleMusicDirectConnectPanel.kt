@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -97,13 +99,13 @@ internal fun AppleMusicDirectConnectPanel(
                 modifier = Modifier
                     .size(40.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.tertiaryContainer),
+                    .background(Color(0x28FFFFFF)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.MusicNote,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -112,15 +114,15 @@ internal fun AppleMusicDirectConnectPanel(
                     text = "Apple Music",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = Color.White,
                 )
                 Text(
                     text = statusText,
                     style = MaterialTheme.typography.bodySmall,
                     color = if (state is AppleMusicDirectState.Failed) {
-                        MaterialTheme.colorScheme.error
+                        Color(0xFFFF6961)
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        Color(0xA6FFFFFF)
                     },
                 )
             }
@@ -130,6 +132,10 @@ internal fun AppleMusicDirectConnectPanel(
                     FilledTonalButton(
                         onClick = { showLogin = true },
                         shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = Color(0xFF2C2C2E),
+                            contentColor = Color.White,
+                        ),
                     ) { Text("Connect") }
                 }
                 AppleMusicDirectState.Connecting,

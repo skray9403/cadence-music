@@ -74,6 +74,7 @@ import androidx.compose.runtime.withFrameNanos
 import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import android.os.Build
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -81,6 +82,9 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -129,7 +133,7 @@ fun CompactPlayerTopHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 24.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (showArtwork) {
@@ -181,6 +185,7 @@ fun CompactPlayerTopHeader(
             tint = ApplePalette.VibrancyPrimary,
             onClick = onToggleFavorite
         )
+        Spacer(Modifier.width(4.dp))
         PlayerActionCircle(
             icon = AppleVectorIcons.MoreVert,
             contentDescription = "More options",
@@ -366,8 +371,8 @@ fun AppleLyricsBody(
                     listState.animateScrollBy(
                         value = delta,
                         animationSpec = spring(
-                            dampingRatio = 0.92f,
-                            stiffness = 175f,
+                            dampingRatio = 0.96f,
+                            stiffness = 145f,
                         ),
                     )
                 }
@@ -467,9 +472,9 @@ fun AppleLyricsBody(
                     ?: line.endMs.coerceAtLeast(line.startMs + 4500L)
                 val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
-                val scale by animateFloatAsState(
+                val scaleState = animateFloatAsState(
                     targetValue = if (reduceMotion || isActive) 1.0f else 0.96f,
-                    animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
+                    animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_scale"
                 )
                 val lineAlphaState = animateFloatAsState(
@@ -480,10 +485,20 @@ fun AppleLyricsBody(
                         distance == 2 -> 0.44f
                         else -> 0.34f
                     },
-                    animationSpec = AppleMotion.springSpec(1.0f, 0.30f),
+                    animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_depth_alpha"
                 )
-                val highlightBg by animateColorAsState(
+                val targetBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isActive) {
+                    LyricsClock.computeInactiveLineBlurDp(distance, reduceMotion)
+                } else {
+                    0f
+                }
+                val blurDpState = animateFloatAsState(
+                    targetValue = targetBlurDp,
+                    animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
+                    label = "lyric_blur_dp",
+                )
+                val highlightBgState = animateColorAsState(
                     targetValue = if (tappedIndex == index) ApplePalette.TapHighlightPill else Color.Transparent,
                     label = "lyric_tap_pill"
                 )
@@ -504,7 +519,13 @@ fun AppleLyricsBody(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(highlightBg)
+                        .drawBehind {
+                            val bg = highlightBgState.value
+                            if (bg.alpha > 0.001f) {
+                                val r = 12.dp.toPx()
+                                drawRoundRect(color = bg, cornerRadius = CornerRadius(r, r))
+                            }
+                        }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -520,11 +541,19 @@ fun AppleLyricsBody(
                         }
                         .padding(vertical = 8.dp, horizontal = 12.dp)
                         .graphicsLayer {
-                            val combinedScale = scale * tapScaleState.value
+                            val combinedScale = scaleState.value * tapScaleState.value
                             scaleX = combinedScale
                             scaleY = combinedScale
                             alpha = lineAlphaState.value
                             transformOrigin = TransformOrigin(0f, 0.5f)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val blurPx = blurDpState.value.dp.toPx()
+                                renderEffect = if (blurPx > 0.25f) {
+                                    BlurEffect(blurPx, blurPx, TileMode.Decal)
+                                } else {
+                                    null
+                                }
+                            }
                         }
                 ) {
                     Column {
@@ -537,11 +566,6 @@ fun AppleLyricsBody(
                                 reduceMotion = reduceMotion,
                             )
                         } else {
-                            val blurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                LyricsClock.computeInactiveLineBlurDp(distance, reduceMotion)
-                            } else {
-                                0f
-                            }
                             Text(
                                 text = lineText,
                                 color = ApplePalette.VibrancyPrimary,
@@ -549,7 +573,6 @@ fun AppleLyricsBody(
                                 lineHeight = AppleRuler.LyricLineHeight,
                                 fontWeight = FontWeight.Bold,
                                 letterSpacing = (-0.56).sp,
-                                modifier = if (blurDp > 0f) Modifier.blur(blurDp.dp) else Modifier,
                             )
                         }
                         if (!line.romanization.isNullOrBlank()) {

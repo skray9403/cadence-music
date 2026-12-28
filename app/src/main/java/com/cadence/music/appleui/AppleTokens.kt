@@ -33,8 +33,8 @@ object AppleRuler {
     val SearchFieldHeight = 56.dp
     val HairlineWidth = 0.5.dp
 
-    // Title / Action circles (visual 28dp inside 44dp invisible touch target)
-    val ActionCircleSize = 28.dp
+    // Title / Action circles (visual 32dp inside 44dp invisible touch target)
+    val ActionCircleSize = 32.dp
     val ActionCircleTouchTarget = 44.dp
     val ActionCircleGap = 10.dp
     val MarqueeFadeWidth = 16.dp
@@ -119,7 +119,7 @@ object ApplePalette {
     val ActiveModePillBg = Color(0xD9FFFFFF)
     val ActiveModePillInk = Color(0xFF2B1B14)
     val ScrubberActiveFill = Color(0xFFFFFFFF)
-    val ScrubberIdleFill = Color(0xCCFFFFFF)
+    val ScrubberIdleFill = Color(0xF5FFFFFF)
     val ScrubberTrack = Color(0x36FFFFFF)
     val SingPillSurface = Color(0x991C1C1E)
     val SingPillBorder = Color(0x26FFFFFF)
