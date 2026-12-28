@@ -158,7 +158,7 @@ fun CompactPlayerTopHeader(
                 text = track.title,
                 style = TextStyle(
                     fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     letterSpacing = (-0.3).sp
                 ),
                 color = ApplePalette.VibrancyPrimary

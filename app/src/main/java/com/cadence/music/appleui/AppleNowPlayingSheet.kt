@@ -775,7 +775,7 @@ fun AppleNowPlayingOverlay(
                                         text = track.title,
                                         style = TextStyle(
                                             fontSize = 20.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            fontWeight = FontWeight.SemiBold,
                                             letterSpacing = (-0.25).sp
                                         ),
                                         color = ApplePalette.VibrancyPrimary

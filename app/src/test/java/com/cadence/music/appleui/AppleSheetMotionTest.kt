@@ -56,10 +56,10 @@ class AppleSheetMotionTest {
 
     @Test
     fun appleRulerMatchesCalibratedAppleMusicProportions() {
-        assertEquals(4.5.dp, AppleRuler.ScrubberHeight)
-        assertEquals(50.dp, AppleRuler.TransportPlaySize)
-        assertEquals(44.dp, AppleRuler.TransportSkipWidth)
-        assertEquals(25.dp, AppleRuler.TransportSkipHeight)
+        assertEquals(6.dp, AppleRuler.ScrubberHeight)
+        assertEquals(52.dp, AppleRuler.TransportPlaySize)
+        assertEquals(46.dp, AppleRuler.TransportSkipWidth)
+        assertEquals(26.dp, AppleRuler.TransportSkipHeight)
         assertEquals(32.dp, AppleRuler.ActionCircleSize)
         assertTrue("Title->Scrubber gap over-expanded", AppleRuler.TitleToScrubberGap in 0.dp..8.dp)
         assertTrue("Scrubber->Transport gap cramped", AppleRuler.DockScrubberToTransportGap >= 44.dp)
