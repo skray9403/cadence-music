@@ -153,7 +153,12 @@ fun AppleMusicFluidRoot(
     val activeStack = tabStacks[selectedTab] ?: listOf(BrowseRoute.TabRoot)
     val activeRoute = activeStack.lastOrNull() ?: BrowseRoute.TabRoot
 
-    var scrollCollapseState by remember { mutableStateOf(ScrollCollapseState()) }
+    val scrollCollapseHolder = remember { ScrollCollapseHolder() }
+    var isBottomBarCollapsed by remember { mutableStateOf(false) }
+    fun resetScrollCollapse() {
+        scrollCollapseHolder.state = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+        if (isBottomBarCollapsed) isBottomBarCollapsed = false
+    }
     var localIsPlaying by rememberSaveable { mutableStateOf(true) }
     var localProgressFraction by rememberSaveable { mutableFloatStateOf(0.04f) }
     var volumeFraction by rememberSaveable { mutableFloatStateOf(0.68f) }
@@ -242,14 +247,14 @@ fun AppleMusicFluidRoot(
         if (current.lastOrNull() != route) {
             tabStacks[selectedTab] = current + route
         }
-        scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+        resetScrollCollapse()
     }
 
     fun popRoute() {
         val current = tabStacks[selectedTab] ?: listOf(BrowseRoute.TabRoot)
         if (current.size > 1) {
             tabStacks[selectedTab] = current.dropLast(1)
-            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+            resetScrollCollapse()
             if (current.size <= 2) {
                 bridgeActions?.onCloseCollection()
             }
@@ -366,13 +371,17 @@ fun AppleMusicFluidRoot(
     }
 
     fun handleScrollCollapse(deltaDownPx: Float, isAtTop: Boolean) {
-        scrollCollapseState = AppleMotion.accumulateScrollCollapse(
-            state = scrollCollapseState,
+        val next = AppleMotion.accumulateScrollCollapse(
+            state = scrollCollapseHolder.state,
             deltaDownPx = deltaDownPx,
             isAtTop = isAtTop,
             collapseThresholdPx = collapseThresholdPx,
             expandThresholdPx = expandThresholdPx
         )
+        scrollCollapseHolder.state = next
+        if (isBottomBarCollapsed != next.isCollapsed) {
+            isBottomBarCollapsed = next.isCollapsed
+        }
     }
 
     fun openArtistFromNowPlaying(artistName: String) {
@@ -508,11 +517,11 @@ fun AppleMusicFluidRoot(
                             }
                             isSearchActive = false
                             selectedTab = tab
-                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                            resetScrollCollapse()
                         },
                         onSearchClick = {
                             isSearchActive = !isSearchActive
-                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                            resetScrollCollapse()
                         },
                         currentTrack = currentTrack,
                         isPlaying = isPlaying,
@@ -558,9 +567,9 @@ fun AppleMusicFluidRoot(
                         },
                         onMiniPillBoundsChanged = { miniPillRect = it },
                         onMiniArtBoundsChanged = { miniArtRect = it },
-                        isCollapsed = scrollCollapseState.isCollapsed,
+                        isCollapsed = isBottomBarCollapsed,
                         onRestoreTabs = {
-                            scrollCollapseState = ScrollCollapseState(isCollapsed = false, accumulatedPx = 0f)
+                            resetScrollCollapse()
                         },
                         hazeState = if (isBottomChromeBlurEnabled) bottomChromeHazeState else null,
                         modifier = Modifier.align(Alignment.BottomCenter)
@@ -610,6 +619,7 @@ fun AppleMusicFluidRoot(
                     progressFraction = progressFraction,
                     positionMsProvider = bridgeState?.positionMsProvider,
                     durationMsProvider = bridgeState?.durationMsProvider,
+                    isLyricsLoadingProvider = { bridgeState?.isLoadingLyrics ?: false },
                     mode = playerMode,
                     isFavorite = isFavorite,
                     shuffleEnabled = shuffleEnabled,
@@ -857,6 +867,7 @@ fun AppleMusicFluidRoot(
                                 track = currentTrack,
                                 currentTimeSec = progressFraction * currentTrack.durationSec,
                                 currentTimeMs = bridgeState?.positionMsProvider?.invoke(),
+                                isLyricsLoading = bridgeState?.isLoadingLyrics ?: false,
                                 vocalLevel = vocalLevel,
                                 onVocalLevelChange = {
                                     localVocalLevel = it
@@ -883,6 +894,7 @@ fun AppleMusicFluidRoot(
                     progressFraction = progressFraction,
                     positionMsProvider = bridgeState?.positionMsProvider,
                     durationMsProvider = bridgeState?.durationMsProvider,
+                    isLyricsLoadingProvider = { bridgeState?.isLoadingLyrics ?: false },
                     mode = playerMode,
                     isFavorite = isFavorite,
                     shuffleEnabled = shuffleEnabled,
@@ -1358,7 +1370,7 @@ private fun RenderRoute(
         }
         is BrowseRoute.ArtistDetail -> {
             val activeCol = bridgeState?.activeCollection?.takeIf {
-                it.type.equals("ARTIST", ignoreCase = true) ||
+                it.type.equals("ARTIST", ignoreCase = true) &&
                     it.title.equals(route.artistName, ignoreCase = true)
             }
             val pinId = activeCol?.browseId ?: "artist_${route.artistName.lowercase()}"
@@ -1373,7 +1385,7 @@ private fun RenderRoute(
                 onBack = onPopRoute,
                 onSelectTrack = onSelectTrack,
                 onOpenAlbum = onOpenAlbum,
-                onScrollCollapseSignal = onScrollCollapseSignal,
+                onScrollCollapseSignal = { _, _ -> },
                 bottomContentPadding = bottomContentPadding,
                 activeCollection = activeCol,
                 isLoadingCollection = bridgeState?.isLoadingCollection ?: false,
@@ -1438,7 +1450,7 @@ private fun RenderRoute(
                     onBack = onPopRoute,
                     onSelectTrack = onSelectTrack,
                     onOpenAlbum = onOpenAlbum,
-                    onScrollCollapseSignal = onScrollCollapseSignal,
+                    onScrollCollapseSignal = { _, _ -> },
                     bottomContentPadding = bottomContentPadding,
                     activeCollection = activeCol,
                     isLoadingCollection = bridgeState?.isLoadingCollection ?: false,
@@ -1513,3 +1525,5 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+private class ScrollCollapseHolder(var state: ScrollCollapseState = ScrollCollapseState())

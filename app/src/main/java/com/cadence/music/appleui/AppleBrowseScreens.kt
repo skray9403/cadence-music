@@ -39,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +52,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -62,6 +66,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -382,6 +387,8 @@ fun AppleBrowseContent(
 
         val hazeState = rememberHazeState()
         val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val activeSearchFocusRequester = remember { FocusRequester() }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val availWidth = maxWidth
@@ -1189,20 +1196,38 @@ fun AppleBrowseContent(
 
             // Top Chrome: Active Search Header vs Standard Collapsing Browse Header
             if (isSearchFocusedActive) {
+                LaunchedEffect(isSearchInputFocused) {
+                    if (isSearchInputFocused) {
+                        withFrameNanos { }
+                        runCatching { activeSearchFocusRequester.requestFocus() }
+                        keyboardController?.show()
+                    }
+                }
                 ActiveSearchTopHeader(
                     query = activeQuery,
                     onQueryChange = updateQuery,
                     selectedScope = searchScopeIndex,
                     onSelectScope = { searchScopeIndex = it },
                     showScopeTabs = isSearchResultsMode,
+                    focusRequester = activeSearchFocusRequester,
                     onBack = {
                         updateQuery("")
                         isSearchInputFocused = false
                         focusManager.clearFocus()
+                        keyboardController?.hide()
                         if (!isSearchRecentMode) onDismissSearch()
                     },
-                    onClear = { updateQuery(""); isSearchInputFocused = true },
-                    onDone = { if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery); focusManager.clearFocus() },
+                    onClear = {
+                        updateQuery("")
+                        isSearchInputFocused = true
+                        runCatching { activeSearchFocusRequester.requestFocus() }
+                        keyboardController?.show()
+                    },
+                    onDone = {
+                        if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    },
                     modifier = Modifier.align(Alignment.TopCenter)
                 )
             } else {
@@ -1661,6 +1686,7 @@ private fun SearchPillInput(
     onClear: () -> Unit,
     onDone: () -> Unit,
     onFocusChanged: (Boolean) -> Unit = {},
+    focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -1668,6 +1694,13 @@ private fun SearchPillInput(
             .height(if (isActiveMode) AppleRuler.SearchActivePillHeight else AppleRuler.SearchPillHeight)
             .clip(CircleShape)
             .background(ApplePalette.DarkSurface)
+            .then(
+                if (!isActiveMode) {
+                    Modifier.clickable { onFocusChanged(true) }
+                } else {
+                    Modifier
+                }
+            )
             .padding(horizontal = if (isActiveMode) 6.dp else 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -1722,7 +1755,10 @@ private fun SearchPillInput(
                 cursorBrush = SolidColor(ApplePalette.BrandRed),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { onDone() }),
-                modifier = Modifier.fillMaxWidth().onFocusChanged { onFocusChanged(it.isFocused) }
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                    .onFocusChanged { onFocusChanged(it.isFocused) }
             )
         }
 
@@ -1753,6 +1789,7 @@ private fun ActiveSearchTopHeader(
     selectedScope: Int,
     onSelectScope: (Int) -> Unit,
     showScopeTabs: Boolean = true,
+    focusRequester: FocusRequester? = null,
     onBack: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
@@ -1769,6 +1806,7 @@ private fun ActiveSearchTopHeader(
             query = query,
             onQueryChange = onQueryChange,
             isActiveMode = true,
+            focusRequester = focusRequester,
             onBack = onBack,
             onClear = onClear,
             onDone = onDone,

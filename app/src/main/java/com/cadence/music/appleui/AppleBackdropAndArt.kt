@@ -293,9 +293,14 @@ fun PreBlurredTrackBackdrop(
                 x = w * (0.28f + 0.16f * cos(p)),
                 y = h * (0.22f + 0.10f * sin(p * 0.85f)),
             )
+            val a1 = meshAlpha
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(topLobe.copy(alpha = meshAlpha), Color.Transparent),
+                    0.00f to topLobe.copy(alpha = a1),
+                    0.30f to topLobe.copy(alpha = a1 * 0.62f),
+                    0.62f to topLobe.copy(alpha = a1 * 0.24f),
+                    0.85f to topLobe.copy(alpha = a1 * 0.06f),
+                    1.00f to topLobe.copy(alpha = 0f),
                     center = c1,
                     radius = w * 0.95f,
                 )
@@ -305,9 +310,14 @@ fun PreBlurredTrackBackdrop(
                 x = w * (0.76f + 0.14f * sin(p * 0.75f + 1.4f)),
                 y = h * (0.52f + 0.12f * cos(p * 0.65f + 0.8f)),
             )
+            val a2 = meshAlpha * 0.82f
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(accentLobe.copy(alpha = meshAlpha * 0.82f), Color.Transparent),
+                    0.00f to accentLobe.copy(alpha = a2),
+                    0.30f to accentLobe.copy(alpha = a2 * 0.62f),
+                    0.62f to accentLobe.copy(alpha = a2 * 0.24f),
+                    0.85f to accentLobe.copy(alpha = a2 * 0.06f),
+                    1.00f to accentLobe.copy(alpha = 0f),
                     center = c2,
                     radius = w * 0.90f,
                 )
@@ -317,31 +327,34 @@ fun PreBlurredTrackBackdrop(
                 x = w * (0.42f + 0.15f * cos(p * 0.6f + 2.8f)),
                 y = h * (0.84f + 0.08f * sin(p * 0.9f + 2.1f)),
             )
+            val a3 = meshAlpha * 0.85f
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(bottomLobe.copy(alpha = meshAlpha * 0.85f), Color.Transparent),
+                    0.00f to bottomLobe.copy(alpha = a3),
+                    0.30f to bottomLobe.copy(alpha = a3 * 0.62f),
+                    0.62f to bottomLobe.copy(alpha = a3 * 0.24f),
+                    0.85f to bottomLobe.copy(alpha = a3 * 0.06f),
+                    1.00f to bottomLobe.copy(alpha = 0f),
                     center = c3,
                     radius = w * 0.95f,
+                )
+            )
+
+            // Gentle localized contrast scrim behind bottom transport controls (merged into Canvas to save an overdraw layer)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.00f to Color.Transparent,
+                    0.68f to Color.Transparent,
+                    0.78f to Color(0x0D000000),
+                    0.88f to Color(0x1E000000),
+                    0.95f to Color(0x2E000000),
+                    1.00f to Color(0x3D000000),
                 )
             )
 
             // Subtle 64x64 anti-banding dither noise
             drawRect(brush = noiseBrush)
         }
-
-        // Gentle localized contrast scrim behind bottom transport controls only
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Transparent,
-                        0.72f to Color.Transparent,
-                        0.88f to Color(0x1E000000),
-                        1.0f to Color(0x3D000000),
-                    )
-                )
-        )
     }
 }
 

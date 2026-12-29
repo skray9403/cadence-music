@@ -173,6 +173,7 @@ fun AppleNowPlayingOverlay(
     fullBleedPoster: Boolean = false,
     positionMsProvider: (() -> Long)? = null,
     durationMsProvider: (() -> Long)? = null,
+    isLyricsLoadingProvider: () -> Boolean = { false },
     modifier: Modifier = Modifier
 ) {
     val isSheetMounted by remember {
@@ -747,7 +748,7 @@ fun AppleNowPlayingOverlay(
                         }
                         Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
                             if (mode == PlayerMode.LYRICS) {
-                                AppleLyricsBody(track = track, currentTimeSec = progressFraction * track.durationSec, positionMsProvider = positionMsProvider, listState = lyricsListState, dockVisible = false, dockAlphaProvider = { 0f }, isPlaying = isPlaying, reduceMotion = reduceMotion, vocalLevel = vocalLevel, onVocalLevelChange = onVocalLevelChange, onSeekToSec = { sec -> onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f)) }, onSeekToMs = { ms -> val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L); if (durMs > 0L) onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)) }, onCanvasTap = {}, onUserScroll = {}, bottomClearanceOverride = 16.dp, modifier = Modifier.fillMaxSize())
+                                AppleLyricsBody(track = track, currentTimeSec = progressFraction * track.durationSec, positionMsProvider = positionMsProvider, listState = lyricsListState, dockVisible = false, dockAlphaProvider = { 0f }, isPlaying = isPlaying, reduceMotion = reduceMotion, vocalLevel = vocalLevel, onVocalLevelChange = onVocalLevelChange, onSeekToSec = { sec -> onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f)) }, onSeekToMs = { ms -> val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L); if (durMs > 0L) onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)) }, onCanvasTap = {}, onUserScroll = {}, isLyricsLoading = isLyricsLoadingProvider(), bottomClearanceOverride = 16.dp, modifier = Modifier.fillMaxSize())
                             } else {
                                 AppleQueueBody(currentTrack = track, queue = queue, shuffleEnabled = shuffleEnabled, repeatMode = repeatMode, autoplayEnabled = autoplayEnabled, listState = queueListState, dockVisible = false, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat, onToggleAutoplay = onToggleAutoplay, onClearHistory = {}, onSelectTrack = onSelectTrack, onMoveUpcomingItem = onMoveUpcomingItem, modifier = Modifier.fillMaxSize())
                             }
@@ -954,6 +955,7 @@ fun AppleNowPlayingOverlay(
                                         dockAlphaProvider = dockAlphaProvider,
                                         isPlaying = isPlaying,
                                         reduceMotion = reduceMotion,
+                                        isLyricsLoading = isLyricsLoadingProvider(),
                                         vocalLevel = vocalLevel,
                                         onVocalLevelChange = onVocalLevelChange,
                                         onSeekToSec = { sec ->

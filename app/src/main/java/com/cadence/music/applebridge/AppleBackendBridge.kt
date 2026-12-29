@@ -458,6 +458,7 @@ object AppleBackendMapper {
             activeCollection = activeCollectionState,
             isLoadingCollection = player.isLoadingYtBrowse || player.isLoadingAppleMusicLibrary,
             isLoadingHome = player.isLoadingYtHome,
+            isLoadingLyrics = player.isLoadingLyrics,
             toastMessage = player.toastMessage,
         )
     }

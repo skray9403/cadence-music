@@ -105,6 +105,7 @@ data class AppleBridgeUiState(
     val activeCollection: AppleCollectionDetailState? = null,
     val isLoadingCollection: Boolean = false,
     val isLoadingHome: Boolean = false,
+    val isLoadingLyrics: Boolean = false,
     val toastMessage: String? = null,
     val positionMsProvider: () -> Long = { positionMs },
     val durationMsProvider: () -> Long = { durationMs },

@@ -37,6 +37,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,7 +182,7 @@ private fun FullBleedDetailHeroBackdrop(
                     transformOrigin = TransformOrigin(0.5f, 0f)
                     scaleX = 1f
                     scaleY = 1f
-                    translationY = if (reduceMotion) 0f else -scrollPx * AppleRuler.DetailHeroParallaxFactor
+                    translationY = if (reduceMotion) 0f else -scrollPx * 0.85f
                 }
             }
     ) {
@@ -215,11 +216,8 @@ private fun FullBleedDetailHeroBackdrop(
                     .graphicsLayer {
                         val overshootPx = overscrollState.overshootPx
                         val scrollPx = listState.detailScrollPx(heroHeightPx)
-                        alpha = if (overshootPx > 1f) {
-                            0f
-                        } else {
-                            smoothstep(blurStartPx, blurPeakPx, scrollPx)
-                        }
+                        val overscrollFade = 1f - (overshootPx / 16f).coerceIn(0f, 1f)
+                        alpha = smoothstep(blurStartPx, blurPeakPx, scrollPx) * overscrollFade
                     }
             )
         }
@@ -316,10 +314,14 @@ fun AppleAlbumDetailScreen(
         }
     }
 
-    val nestedScrollConnection = remember(isAtTop) {
+    val latestIsAtTop by rememberUpdatedState(isAtTop)
+    val latestOnScrollCollapse by rememberUpdatedState(onScrollCollapseSignal)
+    val nestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                onScrollCollapseSignal(-available.y, isAtTop)
+                if (source == NestedScrollSource.UserInput && overscrollState.overshootPx <= 0.5f) {
+                    latestOnScrollCollapse(-available.y, latestIsAtTop)
+                }
                 return Offset.Zero
             }
         }
@@ -777,10 +779,14 @@ fun AppleArtistDetailScreen(
         }
     }
 
-    val nestedScrollConnection = remember(isAtTop) {
+    val latestIsAtTop by rememberUpdatedState(isAtTop)
+    val latestOnScrollCollapse by rememberUpdatedState(onScrollCollapseSignal)
+    val nestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                onScrollCollapseSignal(-available.y, isAtTop)
+                if (source == NestedScrollSource.UserInput && overscrollState.overshootPx <= 0.5f) {
+                    latestOnScrollCollapse(-available.y, latestIsAtTop)
+                }
                 return Offset.Zero
             }
         }
@@ -788,16 +794,22 @@ fun AppleArtistDetailScreen(
 
     val context = LocalContext.current
     val resolvedArtistName = activeCollection?.title?.takeIf { it.isNotBlank() } ?: artistName
+    val isLiveSession = remember(allTracks, activeCollection, isLoadingCollection) {
+        isLoadingCollection || activeCollection != null || allTracks.any { it.backendTrackId != null }
+    }
     val isWaitingForArtist = isLoadingCollection && activeCollection == null
-    val artistTracks = remember(resolvedArtistName, allTracks, activeCollection, isWaitingForArtist) {
+    val artistTracks = remember(resolvedArtistName, allTracks, activeCollection, isWaitingForArtist, isLiveSession) {
         if (isWaitingForArtist) {
             emptyList()
         } else {
             val colTracks = activeCollection?.tracks.orEmpty()
             if (colTracks.isNotEmpty()) colTracks
             else {
-                val exact = allTracks.filter { it.primaryArtist.equals(resolvedArtistName, ignoreCase = true) || it.artist.contains(resolvedArtistName, ignoreCase = true) }
-                exact.ifEmpty { allTracks }
+                val exact = allTracks.filter {
+                    it.primaryArtist.equals(resolvedArtistName, ignoreCase = true) ||
+                        it.artist.contains(resolvedArtistName, ignoreCase = true)
+                }
+                if (isLiveSession) exact else exact.ifEmpty { allTracks }
             }
         }
     }
@@ -860,7 +872,7 @@ fun AppleArtistDetailScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(text = item.title, color = if (isCurrent) ApplePalette.BrandRed else ApplePalette.VibrancyPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = listOfNotNull(item.displayAlbum.takeUnless { it.equals(item.title, ignoreCase = true) }, item.displayYear).joinToString(" • ").ifBlank { item.primaryArtist }
+                                    val sub = formatArtistTrackSubtitle(item, resolvedArtistName)
                                     Text(text = sub, color = ApplePalette.VibrancySecondary, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -1172,10 +1184,7 @@ fun AppleArtistDetailScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(2.dp))
-                        val subtitle = listOfNotNull(
-                            item.displayAlbum.takeUnless { it.equals(item.title, ignoreCase = true) },
-                            item.displayYear
-                        ).joinToString(" • ").ifBlank { item.primaryArtist }
+                        val subtitle = formatArtistTrackSubtitle(item, resolvedArtistName)
                         Text(
                             text = subtitle,
                             color = ApplePalette.VibrancySecondary,
@@ -1225,6 +1234,7 @@ fun AppleArtistDetailScreen(
             }
 
             // 4. Essential Albums
+            if (!isWaitingForArtist && (backendAlbums.isNotEmpty() || uniqueAlbums.isNotEmpty())) {
             item(key = "artist_essential_albums_header") {
                 Spacer(Modifier.height(24.dp))
                 Text(
@@ -1307,6 +1317,7 @@ fun AppleArtistDetailScreen(
                     }
                     }
                 }
+            }
             }
         }
 
@@ -1848,4 +1859,17 @@ fun AppleGenreHubScreen(
             }
         }
     }
+}
+
+private fun formatArtistTrackSubtitle(item: AppleTrack, artistName: String): String {
+    val cleanAlbum = item.displayAlbum.trim().takeIf { it.isNotEmpty() }
+    val cleanYear = item.displayYear?.trim()?.takeIf { it.isNotEmpty() }
+    val albumPart = when {
+        cleanAlbum == null -> null
+        cleanAlbum.equals(item.title, ignoreCase = true) -> "Single"
+        else -> cleanAlbum
+    }
+    val combined = listOfNotNull(albumPart, cleanYear).joinToString(" • ")
+    if (combined.isNotEmpty()) return combined
+    return item.primaryArtist.takeUnless { it.equals(artistName, ignoreCase = true) }.orEmpty().ifBlank { "Single" }
 }
