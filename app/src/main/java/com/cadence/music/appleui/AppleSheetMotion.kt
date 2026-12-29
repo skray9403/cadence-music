@@ -193,6 +193,54 @@ object AppleSheetMotion {
     }
 
     /**
+     * Unified GPU card morph transform (TransformOrigin(0f, 0f)) that scales and translates the
+     * entire Now Playing sheet as one solid rounded portrait card from [anchorRect] (bottom-left
+     * MiniPlayer artwork slot) into the full-screen viewport with scale-compensated corner radius.
+     */
+    fun computeUnifiedCardMorphTransform(
+        progress: Float,
+        anchorRect: Rect,
+        fullWidthPx: Float,
+        fullHeightPx: Float,
+        reduceMotion: Boolean,
+    ): SharedContainerTransform {
+        val p = if (progress.isNaN()) 0f else progress.coerceIn(0f, 1f)
+        if (reduceMotion || p >= 0.999f) {
+            return SharedContainerTransform(
+                scaleX = 1f,
+                scaleY = 1f,
+                translationX = 0f,
+                translationY = 0f,
+                cornerRadiusDp = 0f,
+            )
+        }
+        val safeW = fullWidthPx.coerceAtLeast(1f)
+        val safeH = fullHeightPx.coerceAtLeast(1f)
+        val hasAnchor = anchorRect != Rect.Zero && anchorRect.width > 10f && anchorRect.height > 10f
+        if (!hasAnchor) {
+            return SharedContainerTransform(
+                scaleX = 1f,
+                scaleY = 1f,
+                translationX = 0f,
+                translationY = computeSheetTranslationY(p, safeH, reduceMotion = false),
+                cornerRadiusDp = 28f * (1f - p),
+            )
+        }
+        val startScale = (anchorRect.width / safeW).coerceIn(0.10f, 0.50f)
+        val currentScale = startScale + (1f - startScale) * p
+        val startY = (anchorRect.bottom - safeH * startScale).coerceIn(0f, anchorRect.top.coerceAtLeast(0f))
+        val visualCornerDp = (14f + 36f * p) * (1f - p)
+        val compensatedCornerDp = (visualCornerDp / currentScale).coerceAtMost(160f)
+        return SharedContainerTransform(
+            scaleX = currentScale,
+            scaleY = currentScale,
+            translationX = anchorRect.left * (1f - p),
+            translationY = startY * (1f - p),
+            cornerRadiusDp = compensatedCornerDp,
+        )
+    }
+
+    /**
      * Uniform aspect-locked scale (scaleX = scaleY) plus translation anchored to [miniRect]
      * (the bottom-left MiniPlayer thumbnail slot) using TransformOrigin(0f, 0f) and corner radius
      * animating smoothly from 28dp down to 0dp.

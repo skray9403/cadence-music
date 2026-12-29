@@ -18,6 +18,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -386,7 +387,7 @@ fun AppleMusicFluidRoot(
 
     fun openArtistFromNowPlaying(artistName: String) {
         scope.launch {
-            expansion.animateTo(0f, AppleMotion.SheetSpring)
+            expansion.animateTo(0f, if (reduceMotion) snap() else AppleSheetMotion.sheetSpring())
         }
         openArtistRoute(artistName)
     }
@@ -406,7 +407,7 @@ fun AppleMusicFluidRoot(
         when {
             expansion.value > 0.05f || expansion.targetValue > 0.5f -> {
                 scope.launch {
-                    expansion.animateTo(0f, AppleMotion.SheetSpring)
+                    expansion.animateTo(0f, if (reduceMotion) snap() else AppleSheetMotion.sheetSpring())
                 }
             }
             activeStack.size > 1 -> popRoute()
@@ -532,7 +533,7 @@ fun AppleMusicFluidRoot(
                         onSkipPrev = ::skipPrev,
                         onExpandPlayer = {
                             scope.launch {
-                                expansion.animateTo(1f, AppleMotion.SheetSpring)
+                                expansion.animateTo(1f, if (reduceMotion) snap() else AppleSheetMotion.sheetSpring())
                             }
                         },
                         onMiniPlayerDragStart = {
