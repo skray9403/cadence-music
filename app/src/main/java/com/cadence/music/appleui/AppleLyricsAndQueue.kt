@@ -72,22 +72,16 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
-import android.os.Build
 import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -102,6 +96,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -285,6 +280,8 @@ fun AppleLyricsBody(
     var singExpanded by remember { mutableStateOf(false) }
     var userScrollCooldownActive by remember(track.id) { mutableStateOf(false) }
     var lastAutoScrolledLine by remember(track.id) { mutableIntStateOf(-1) }
+    var pendingSeekTargetIndex by remember(track.id) { mutableIntStateOf(-1) }
+    var pendingSeekTick by remember(track.id) { mutableIntStateOf(0) }
 
     val latestCurrentTimeMs by rememberUpdatedState(currentTimeMs)
     val latestPositionMsProvider by rememberUpdatedState(positionMsProvider)
@@ -384,19 +381,31 @@ fun AppleLyricsBody(
         }
     }
 
-    LaunchedEffect(track.id, activeLineIndex, isPlaying, reduceMotion, userScrollCooldownActive) {
+    LaunchedEffect(pendingSeekTargetIndex, pendingSeekTick) {
+        if (pendingSeekTargetIndex >= 0) {
+            delay(900L)
+            pendingSeekTargetIndex = -1
+        }
+    }
+
+    LaunchedEffect(track.id, activeLineIndex, isPlaying, reduceMotion, userScrollCooldownActive, pendingSeekTargetIndex) {
+        if (pendingSeekTargetIndex >= 0 && activeLineIndex == pendingSeekTargetIndex) {
+            pendingSeekTargetIndex = -1
+        }
+        val awaitingSeek = pendingSeekTargetIndex >= 0 && activeLineIndex != pendingSeekTargetIndex
         val lineChanged = activeLineIndex != lastAutoScrolledLine
         if (
             track.lyrics.isNotEmpty() &&
             activeLineIndex >= 0 &&
             !userScrollCooldownActive &&
+            !awaitingSeek &&
             (isPlaying || lineChanged)
         ) {
             lastAutoScrolledLine = activeLineIndex
             val targetIdx = activeLineIndex
             val viewportHeight = listState.layoutInfo.viewportSize.height
-            // Apple Music Android: anchor active lyric near top (~10% down)
-            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.10f).toInt() else 72
+            // Apple Music Android (1000146867.mp4): pin active lyric right beneath header (~5% down)
+            val desiredOffset = if (viewportHeight > 0) (viewportHeight * 0.05f).toInt() else 36
             val visibleItem = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == targetIdx }
             if (reduceMotion) {
                 listState.scrollToItem(index = targetIdx, scrollOffset = -desiredOffset)
@@ -406,7 +415,7 @@ fun AppleLyricsBody(
                     listState.animateScrollBy(
                         value = delta,
                         animationSpec = spring(
-                            dampingRatio = 0.95f,
+                            dampingRatio = 1.0f,
                             stiffness = 260f,
                         ),
                     )
@@ -444,7 +453,7 @@ fun AppleLyricsBody(
             contentPadding = PaddingValues(
                 start = 12.dp,
                 end = if (showSingControl && singExpanded) 60.dp else 12.dp,
-                top = 20.dp,
+                top = 8.dp,
                 bottom = bottomPadding,
             ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -453,34 +462,47 @@ fun AppleLyricsBody(
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithCache {
                     val h = size.height.coerceAtLeast(1f)
-                    val liveDockAlpha = dockAlphaProvider?.invoke()?.coerceIn(0f, 1f)
-                    val clearanceDp = if (liveDockAlpha != null) {
-                        8.dp + (resolvedDockFadeClearance - 8.dp) * liveDockAlpha
-                    } else {
-                        bottomFadeClearanceDpState.value
-                    }
-                    val clearancePx = clearanceDp.toPx()
-                    val featherDp = if (liveDockAlpha != null) {
-                        148.dp - 8.dp * liveDockAlpha
-                    } else if (dockVisible) {
-                        140.dp
-                    } else {
-                        148.dp
-                    }
-                    val featherPx = featherDp.toPx()
-                    val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.14f, 0.99f)
-                    val fadeStartStop = ((h - clearancePx - featherPx) / h)
-                        .coerceIn(0.09f, (fadeEndStop - 0.02f).coerceAtLeast(0.09f))
-                    val fadeBrush = Brush.verticalGradient(
+                    var lastStart = -1f
+                    var lastEnd = -1f
+                    var cachedBrush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.05f to Color.Black,
-                        fadeStartStop to Color.Black,
-                        fadeEndStop to Color.Transparent,
+                        0.06f to Color.Black,
+                        0.60f to Color.Black,
+                        0.95f to Color.Transparent,
                         1.0f to Color.Transparent,
                     )
                     onDrawWithContent {
+                        val liveDockAlpha = dockAlphaProvider?.invoke()?.coerceIn(0f, 1f)
+                        val clearanceDp = if (liveDockAlpha != null) {
+                            8.dp + (resolvedDockFadeClearance - 8.dp) * liveDockAlpha
+                        } else {
+                            bottomFadeClearanceDpState.value
+                        }
+                        val clearancePx = clearanceDp.toPx()
+                        val featherDp = if (liveDockAlpha != null) {
+                            148.dp - 8.dp * liveDockAlpha
+                        } else if (dockVisible) {
+                            140.dp
+                        } else {
+                            148.dp
+                        }
+                        val featherPx = featherDp.toPx()
+                        val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.14f, 0.99f)
+                        val fadeStartStop = ((h - clearancePx - featherPx) / h)
+                            .coerceIn(0.06f, (fadeEndStop - 0.02f).coerceAtLeast(0.06f))
+                        if (abs(fadeStartStop - lastStart) > 0.002f || abs(fadeEndStop - lastEnd) > 0.002f) {
+                            lastStart = fadeStartStop
+                            lastEnd = fadeEndStop
+                            cachedBrush = Brush.verticalGradient(
+                                0.0f to Color.Transparent,
+                                0.06f to Color.Black,
+                                fadeStartStop to Color.Black,
+                                fadeEndStop to Color.Transparent,
+                                1.0f to Color.Transparent,
+                            )
+                        }
                         drawContent()
-                        drawRect(brush = fadeBrush, blendMode = BlendMode.DstIn)
+                        drawRect(brush = cachedBrush, blendMode = BlendMode.DstIn)
                     }
                 }
         ) {
@@ -526,20 +548,14 @@ fun AppleLyricsBody(
                 val lineAlphaState = animateFloatAsState(
                     targetValue = when {
                         isHighlighted -> 1.0f
-                        isPast -> 0.42f
-                        distance == 1 -> 0.48f
-                        distance == 2 -> 0.42f
-                        else -> 0.38f
+                        isPast -> 0.36f
+                        distance == 1 -> 0.46f
+                        distance == 2 -> 0.38f
+                        distance == 3 -> 0.30f
+                        else -> 0.22f
                     },
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_depth_alpha"
-                )
-                // Keep inactive lines sharp (Apple Music Android parity)
-                val targetBlurDp = 0f
-                val blurDpState = animateFloatAsState(
-                    targetValue = targetBlurDp,
-                    animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
-                    label = "lyric_blur_dp",
                 )
                 val highlightBgState = animateColorAsState(
                     targetValue = if (tappedIndex == index) ApplePalette.TapHighlightPill else Color.Transparent,
@@ -574,8 +590,10 @@ fun AppleLyricsBody(
                             indication = null
                         ) {
                             tappedIndex = index
-                            // Clear manual scroll cooldown so the tapped line recenters promptly
+                            // Clear manual scroll cooldown & hold auto-scroll until seek lands on tapped line
                             userScrollCooldownActive = false
+                            pendingSeekTargetIndex = index
+                            pendingSeekTick++
                             if (onSeekToMs != null) {
                                 onSeekToMs(line.startMs)
                             } else {
@@ -591,20 +609,12 @@ fun AppleLyricsBody(
                             alpha = lineAlphaState.value * entrance
                             translationY = if (reduceMotion) 0f else (1f - entrance) * 16.dp.toPx()
                             transformOrigin = TransformOrigin(0f, 0.5f)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val rawBlurPx = blurDpState.value.dp.toPx()
-                                val blurPx = (kotlin.math.round(rawBlurPx * 2f) / 2f)
-                                renderEffect = if (blurPx > 0.25f) {
-                                    BlurEffect(blurPx, blurPx, TileMode.Decal)
-                                } else {
-                                    null
-                                }
-                            }
                         }
                 ) {
                     Column {
                         if (isActive) {
                             ActiveKaraokeLyricLine(
+                                trackId = track.id,
                                 line = line,
                                 lineEndMs = effectiveEndMs,
                                 resolvePositionMs = resolveLivePositionMs,
@@ -862,6 +872,7 @@ private fun SingVocalSliderPill(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActiveKaraokeLyricLine(
+    trackId: String,
     line: AppleLyricLine,
     lineEndMs: Long,
     resolvePositionMs: () -> Long,
@@ -869,12 +880,12 @@ private fun ActiveKaraokeLyricLine(
     reduceMotion: Boolean,
 ) {
     val latestResolvePositionMs by rememberUpdatedState(resolvePositionMs)
-    var displayedTimeMs by remember(line.startMs, line.words) {
+    var displayedTimeMs by remember(trackId, line.startMs, lineEndMs, line.words, line.wordTimings) {
         val initial = resolvePositionMs().coerceAtLeast(0L).toDouble()
         mutableDoubleStateOf(if (!isPlaying && initial <= 0.0) 0.0 else initial)
     }
 
-    LaunchedEffect(line.startMs, line.words, isPlaying) {
+    LaunchedEffect(trackId, line.startMs, lineEndMs, line.words, line.wordTimings, isPlaying) {
         if (!isPlaying) {
             displayedTimeMs = latestResolvePositionMs().coerceAtLeast(0L).toDouble()
             return@LaunchedEffect
@@ -882,7 +893,7 @@ private fun ActiveKaraokeLyricLine(
         var lastFrameNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
-                val deltaMs = if (lastFrameNanos == 0L) 16.0 else (frameNanos - lastFrameNanos) / 1_000_000.0
+                val deltaMs = if (lastFrameNanos == 0L) 0.0 else (frameNanos - lastFrameNanos) / 1_000_000.0
                 lastFrameNanos = frameNanos
                 val polledMs = latestResolvePositionMs().coerceAtLeast(0L)
                 displayedTimeMs = LyricsClock.stepPositionMsPrecise(
@@ -895,7 +906,7 @@ private fun ActiveKaraokeLyricLine(
         }
     }
 
-    val clusters = remember(line.words, line.wordTimings, line.startMs, lineEndMs) {
+    val clusters = remember(trackId, line.words, line.wordTimings, line.startMs, lineEndMs) {
         LyricsClock.groupIntoWordClustersWithTimings(
             words = line.words,
             wordTimings = line.wordTimings,
@@ -914,10 +925,19 @@ private fun ActiveKaraokeLyricLine(
         )
     }
 
-    val displayedTimeMsProvider = remember(line.startMs, line.words) { { displayedTimeMs } }
+    val textMeasurer = rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val spaceWidthDp = remember(textMeasurer, baseStyle, density.fontScale, density.density) {
+        val measured = textMeasurer.measure(" ", style = baseStyle).size.width
+        with(density) { measured.toDp() }.coerceAtLeast(4.dp)
+    }
+
+    val displayedTimeMsProvider = remember(trackId, line.startMs, lineEndMs, line.words, line.wordTimings) {
+        { displayedTimeMs }
+    }
 
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(4.5.dp),
+        horizontalArrangement = Arrangement.spacedBy(spaceWidthDp),
         verticalArrangement = Arrangement.spacedBy(0.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -934,8 +954,9 @@ private fun ActiveKaraokeLyricLine(
 
 /**
  * Individual word cluster for [ActiveKaraokeLyricLine].
- * Reads [displayedTimeMsProvider] exclusively inside Layout/Draw phases (graphicsLayer & drawWithContent)
- * so 120Hz karaoke sweeps never recompose the FlowRow or Text nodes.
+ * Calm flat baseline (0dp lift, Apple Music Android parity), soft 0.42f feathered sweep
+ * from 0.42f unsung white to 1.0f white, and Offscreen FBO scoped strictly to actively
+ * sweeping words (0f < progress < 1f) to eliminate idle per-word GPU allocations.
  */
 @Composable
 private fun KaraokeWordCluster(
@@ -945,7 +966,9 @@ private fun KaraokeWordCluster(
     reduceMotion: Boolean,
 ) {
     val activeWhite = Color.White
-    val upcomingWhite = Color.White.copy(alpha = 0.40f)
+    val upcomingAlpha = 0.42f
+    val upcomingWhite = Color.White.copy(alpha = upcomingAlpha)
+    val featherWidth = LyricsClock.DEFAULT_FEATHER_WIDTH
 
     Text(
         text = cluster.text,
@@ -953,17 +976,6 @@ private fun KaraokeWordCluster(
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
-            .graphicsLayer {
-                val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
-                // Bell-curve rise & settle: 0dp -> -2dp peak mid-word -> settles back to 0dp on completion
-                val liftDp = if (reduceMotion || progress <= 0f || progress >= 1f) {
-                    0f
-                } else {
-                    -LyricsClock.ACTIVE_WORD_MAX_LIFT_DP * sin(progress * PI).toFloat()
-                }
-                translationY = liftDp.dp.toPx()
-                clip = false
-            }
             .drawBehind {
                 if (!reduceMotion) {
                     val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
@@ -973,8 +985,8 @@ private fun KaraokeWordCluster(
                         val radius = (size.width * 0.55f).coerceAtLeast(size.height * 0.75f)
                         drawCircle(
                             brush = Brush.radialGradient(
-                                0f to Color.White.copy(alpha = glowAlpha * 0.50f),
-                                0.6f to Color.White.copy(alpha = glowAlpha * 0.16f),
+                                0f to Color.White.copy(alpha = glowAlpha * 0.46f),
+                                0.6f to Color.White.copy(alpha = glowAlpha * 0.14f),
                                 1f to Color.Transparent,
                                 center = center,
                                 radius = radius,
@@ -986,45 +998,38 @@ private fun KaraokeWordCluster(
                 }
             }
             .graphicsLayer {
-                // Constant Offscreen on the active line eliminates per-word FBO alloc/teardown stutter
-                compositingStrategy = CompositingStrategy.Offscreen
-                alpha = 1f
+                val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
+                val isSweeping = progress > 0f && progress < 1f
+                compositingStrategy = if (isSweeping) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                alpha = if (progress <= 0f) upcomingAlpha else 1f
             }
             .drawWithContent {
                 val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
                 drawContent()
-                when {
-                    progress <= 0f -> {
-                        drawRect(
-                            color = upcomingWhite,
-                            blendMode = BlendMode.SrcIn,
+                if (progress > 0f && progress < 1f) {
+                    val stops = LyricsClock.computeFeatheredStops(progress, featherWidth = featherWidth)
+                    val featherEnd = stops.featherEnd.coerceAtLeast(0.02f)
+                    val sweepBrush = if (stops.solidEnd <= 0.005f) {
+                        val rawT = (progress / featherWidth).coerceIn(0f, 1f)
+                        val smoothT = rawT * rawT * (3f - 2f * rawT)
+                        val leadAlpha = upcomingAlpha + (1f - upcomingAlpha) * smoothT
+                        Brush.horizontalGradient(
+                            0f to Color.White.copy(alpha = leadAlpha),
+                            featherEnd to upcomingWhite,
+                            1f to upcomingWhite,
+                        )
+                    } else {
+                        Brush.horizontalGradient(
+                            0f to activeWhite,
+                            stops.solidEnd to activeWhite,
+                            featherEnd to upcomingWhite,
+                            1f to upcomingWhite,
                         )
                     }
-                    progress < 1f -> {
-                        val stops = LyricsClock.computeFeatheredStops(progress, featherWidth = 0.22f)
-                        val featherEnd = stops.featherEnd.coerceAtLeast(0.02f)
-                        val sweepBrush = if (stops.solidEnd <= 0.005f) {
-                            val rawT = (progress / 0.22f).coerceIn(0f, 1f)
-                            val smoothT = rawT * rawT * (3f - 2f * rawT)
-                            val leadAlpha = 0.40f + 0.60f * smoothT
-                            Brush.horizontalGradient(
-                                0f to Color.White.copy(alpha = leadAlpha),
-                                featherEnd to upcomingWhite,
-                                1f to upcomingWhite,
-                            )
-                        } else {
-                            Brush.horizontalGradient(
-                                0f to activeWhite,
-                                stops.solidEnd to activeWhite,
-                                featherEnd to upcomingWhite,
-                                1f to upcomingWhite,
-                            )
-                        }
-                        drawRect(
-                            brush = sweepBrush,
-                            blendMode = BlendMode.SrcIn,
-                        )
-                    }
+                    drawRect(
+                        brush = sweepBrush,
+                        blendMode = BlendMode.SrcIn,
+                    )
                 }
             },
     )
