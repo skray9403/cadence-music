@@ -53,7 +53,7 @@ object AppleRuler {
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp
     val TransportTouchTarget = 66.dp
-    val TransportPlaySize = 56.dp
+    val TransportPlaySize = 52.dp
     val TransportSkipWidth = 46.dp
     val TransportSkipHeight = 26.dp
     val ModeIconSize = 24.dp
