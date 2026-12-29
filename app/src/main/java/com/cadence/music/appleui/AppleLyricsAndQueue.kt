@@ -1,6 +1,7 @@
 package com.cadence.music.appleui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.runtime.mutableFloatStateOf
@@ -110,6 +111,10 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -268,6 +273,9 @@ fun AppleLyricsBody(
     dockAlphaProvider: (() -> Float)? = null,
     currentTimeMs: Long? = null,
     listState: LazyListState = rememberLazyListState(),
+    isLyricsLoading: Boolean = false,
+    dockHeightDp: Dp = 282.dp,
+    bottomClearanceOverride: Dp? = null,
     modifier: Modifier = Modifier
 ) {
     var tappedIndex by remember(track.id) { mutableIntStateOf(-1) }
@@ -308,27 +316,51 @@ fun AppleLyricsBody(
         }
     }
 
+    // Grace window for live backend tracks so empty lyrics show Apple-style ••• instead of flashing "unavailable"
+    var lyricsSettleExpired by remember(track.id) { mutableStateOf(track.backendTrackId == null) }
+    var hasSeenLyricsLoading by remember(track.id) { mutableStateOf(false) }
+    LaunchedEffect(track.id, track.lyrics.isEmpty(), isLyricsLoading) {
+        if (track.lyrics.isNotEmpty()) {
+            lyricsSettleExpired = true
+        } else if (isLyricsLoading) {
+            hasSeenLyricsLoading = true
+            lyricsSettleExpired = false
+        } else if (hasSeenLyricsLoading || track.backendTrackId == null) {
+            lyricsSettleExpired = true
+        } else {
+            lyricsSettleExpired = false
+            delay(1_200L)
+            lyricsSettleExpired = true
+        }
+    }
+    val showLyricsLoadingDots = track.lyrics.isEmpty() && (isLyricsLoading || !lyricsSettleExpired)
+
+    val lyricsEntranceAlphaState = animateFloatAsState(
+        targetValue = if (track.lyrics.isNotEmpty()) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
+        label = "lyrics_entrance_alpha",
+    )
+
     // Parent Box in AppleNowPlayingSheet already applies navigationBarsPadding().
-    // PinnedPlayerBottomDock total layout height is 268dp (active scrubber pill top = 251dp).
-    val targetBottomPadding = if (dockVisible) 276.dp else 64.dp
+    val effectiveDockHeight = dockHeightDp.coerceAtLeast(268.dp)
+    val targetBottomPadding = bottomClearanceOverride ?: if (dockVisible) effectiveDockHeight + 8.dp else 64.dp
     val bottomPadding by animateDpAsState(
         targetValue = targetBottomPadding,
         animationSpec = if (reduceMotion) {
             spring(dampingRatio = 1.0f, stiffness = 10_000f)
         } else {
-            AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f)
+            AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.24f)
         },
         label = "lyrics_bottom_padding",
     )
 
-    // Physical dp clearance from the bottom of the Lyrics viewport to above the 251dp active scrubber pill.
-    // Snapshot-tracked inside drawWithCache so the Brush rebuilds ONLY when size or clearance changes.
+    val resolvedDockFadeClearance = (effectiveDockHeight - 16.dp).coerceAtLeast(248.dp)
     val bottomFadeClearanceDpState = animateDpAsState(
-        targetValue = if (dockVisible) 256.dp else 8.dp,
+        targetValue = if (dockVisible) resolvedDockFadeClearance else 8.dp,
         animationSpec = if (reduceMotion) {
             spring(dampingRatio = 1.0f, stiffness = 10_000f)
         } else {
-            AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f)
+            AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.24f)
         },
         label = "lyrics_bottom_fade_clearance",
     )
@@ -392,6 +424,7 @@ fun AppleLyricsBody(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .background(ApplePalette.DarkBackground.copy(alpha = 0.20f))
             .then(
                 if (onCanvasTap != null) {
                     Modifier.clickable(
@@ -420,17 +453,17 @@ fun AppleLyricsBody(
                     val h = size.height.coerceAtLeast(1f)
                     val liveDockAlpha = dockAlphaProvider?.invoke()?.coerceIn(0f, 1f)
                     val clearanceDp = if (liveDockAlpha != null) {
-                        8.dp + 248.dp * liveDockAlpha
+                        8.dp + (resolvedDockFadeClearance - 8.dp) * liveDockAlpha
                     } else {
                         bottomFadeClearanceDpState.value
                     }
                     val clearancePx = clearanceDp.toPx()
                     val featherDp = if (liveDockAlpha != null) {
-                        132.dp - 44.dp * liveDockAlpha
+                        148.dp - 8.dp * liveDockAlpha
                     } else if (dockVisible) {
-                        88.dp
+                        140.dp
                     } else {
-                        132.dp
+                        148.dp
                     }
                     val featherPx = featherDp.toPx()
                     val fadeEndStop = ((h - clearancePx) / h).coerceIn(0.14f, 0.99f)
@@ -450,14 +483,23 @@ fun AppleLyricsBody(
                 }
         ) {
             if (track.lyrics.isEmpty()) {
-                item(key = "lyrics_empty", contentType = "lyrics_empty") {
-                    Text(
-                        text = "Lyrics aren't available for this song yet.",
-                        color = ApplePalette.VibrancySecondary,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 48.dp)
-                    )
+                if (showLyricsLoadingDots) {
+                    item(key = "lyrics_loading", contentType = "lyrics_loading") {
+                        AppleLyricsIntroDots(
+                            reduceMotion = reduceMotion,
+                            modifier = Modifier.padding(start = 16.dp, top = 52.dp),
+                        )
+                    }
+                } else {
+                    item(key = "lyrics_empty", contentType = "lyrics_empty") {
+                        Text(
+                            text = "Lyrics aren't available for this song yet.",
+                            color = ApplePalette.VibrancySecondary,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 48.dp)
+                        )
+                    }
                 }
             }
             itemsIndexed(
@@ -482,16 +524,16 @@ fun AppleLyricsBody(
                 val lineAlphaState = animateFloatAsState(
                     targetValue = when {
                         isHighlighted -> 1.0f
-                        isPast -> 0.40f
-                        distance == 1 -> 0.58f
-                        distance == 2 -> 0.44f
-                        else -> 0.34f
+                        isPast -> 0.22f
+                        distance == 1 -> 0.28f
+                        distance == 2 -> 0.22f
+                        else -> 0.17f
                     },
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_depth_alpha"
                 )
                 val targetBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isHighlighted) {
-                    LyricsClock.computeInactiveLineBlurDp(distance, reduceMotion)
+                    (LyricsClock.computeInactiveLineBlurDp(distance, reduceMotion) * 1.85f).coerceAtMost(5.5f)
                 } else {
                     0f
                 }
@@ -546,10 +588,13 @@ fun AppleLyricsBody(
                             val combinedScale = scaleState.value * tapScaleState.value
                             scaleX = combinedScale
                             scaleY = combinedScale
-                            alpha = lineAlphaState.value
+                            val entrance = lyricsEntranceAlphaState.value
+                            alpha = lineAlphaState.value * entrance
+                            translationY = if (reduceMotion) 0f else (1f - entrance) * 16.dp.toPx()
                             transformOrigin = TransformOrigin(0f, 0.5f)
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                val blurPx = blurDpState.value.dp.toPx()
+                                val rawBlurPx = blurDpState.value.dp.toPx()
+                                val blurPx = (kotlin.math.round(rawBlurPx * 2f) / 2f)
                                 renderEffect = if (blurPx > 0.25f) {
                                     BlurEffect(blurPx, blurPx, TileMode.Decal)
                                 } else {
@@ -607,26 +652,30 @@ fun AppleLyricsBody(
             )
         }
 
-        // Right-edge floating Apple Music Sing vocal slider pill
-        val singBottomClearance by animateDpAsState(
-            targetValue = if (dockVisible) 288.dp else 72.dp,
-            animationSpec = if (reduceMotion) {
-                spring(dampingRatio = 1.0f, stiffness = 10_000f)
-            } else {
-                AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.30f)
-            },
-            label = "sing_pill_clearance",
-        )
-        SingVocalSliderPill(
-            expanded = singExpanded,
-            vocalLevel = vocalLevel,
-            onToggleExpanded = { singExpanded = !singExpanded },
-            onVocalLevelChange = onVocalLevelChange,
-            reduceMotion = reduceMotion,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = singBottomClearance),
-        )
+        // Right-edge floating Apple Music Sing vocal slider pill (hidden when lyrics empty; clears -3:39 timestamp)
+        if (track.lyrics.isNotEmpty()) {
+            val singTargetClearance = bottomClearanceOverride
+                ?: if (dockVisible) effectiveDockHeight + 18.dp else 72.dp
+            val singBottomClearance by animateDpAsState(
+                targetValue = singTargetClearance,
+                animationSpec = if (reduceMotion) {
+                    spring(dampingRatio = 1.0f, stiffness = 10_000f)
+                } else {
+                    AppleMotion.springSpec<Dp>(dampingRatio = 1.0f, responseSec = 0.24f)
+                },
+                label = "sing_pill_clearance",
+            )
+            SingVocalSliderPill(
+                expanded = singExpanded,
+                vocalLevel = vocalLevel,
+                onToggleExpanded = { singExpanded = !singExpanded },
+                onVocalLevelChange = onVocalLevelChange,
+                reduceMotion = reduceMotion,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = singBottomClearance),
+            )
+        }
     }
 }
 
@@ -705,13 +754,14 @@ private fun SingVocalSliderPill(
             .clip(CircleShape)
             .background(activeBg)
             .border(1.dp, ApplePalette.SingPillBorder, CircleShape)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onToggleExpanded,
-            )
             .then(
-                if (expanded) {
+                if (!expanded) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onToggleExpanded,
+                    )
+                } else {
                     Modifier.pointerInput(Unit) {
                         var rawAccumulator = latestLevel
                         var hitBoundary = latestLevel <= 0.001f || latestLevel >= 0.999f
@@ -733,7 +783,7 @@ private fun SingVocalSliderPill(
                             },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
-                                val trackPx = (180.dp - 56.dp).toPx().coerceAtLeast(1f)
+                                val trackPx = (180.dp - 58.dp).toPx().coerceAtLeast(1f)
                                 val maxOvershootRaw = 0.035f / 0.16f
                                 rawAccumulator = (rawAccumulator - dragAmount / trackPx)
                                     .coerceIn(-maxOvershootRaw, 1f + maxOvershootRaw)
@@ -752,8 +802,6 @@ private fun SingVocalSliderPill(
                             },
                         )
                     }
-                } else {
-                    Modifier
                 }
             ),
         contentAlignment = Alignment.BottomCenter,
@@ -781,7 +829,18 @@ private fun SingVocalSliderPill(
         Box(
             modifier = Modifier
                 .size(AppleRuler.SingPillWidth)
-                .align(Alignment.BottomCenter),
+                .align(Alignment.BottomCenter)
+                .then(
+                    if (expanded) {
+                        Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onToggleExpanded,
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -887,7 +946,7 @@ private fun KaraokeWordCluster(
     reduceMotion: Boolean,
 ) {
     val activeWhite = Color.White
-    val upcomingWhite = Color.White.copy(alpha = 0.38f)
+    val upcomingWhite = Color.White.copy(alpha = 0.24f)
 
     Text(
         text = cluster.text,
@@ -919,7 +978,7 @@ private fun KaraokeWordCluster(
                         val sweepBrush = if (stops.solidEnd <= 0.005f) {
                             val rawT = (progress / 0.28f).coerceIn(0f, 1f)
                             val smoothT = rawT * rawT * (3f - 2f * rawT)
-                            val leadAlpha = 0.38f + 0.62f * smoothT
+                            val leadAlpha = 0.24f + 0.76f * smoothT
                             Brush.horizontalGradient(
                                 0f to Color.White.copy(alpha = leadAlpha),
                                 featherEnd to upcomingWhite,
@@ -1322,6 +1381,39 @@ private fun QueueModePill(
                         .offset(x = 3.dp, y = (-3).dp),
                 )
             }
+        }
+    }
+}
+
+
+@Composable
+private fun AppleLyricsIntroDots(
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val transition = rememberInfiniteTransition(label = "apple_lyrics_intro_dots")
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (i in 0 until 3) {
+            val dotAlpha by transition.animateFloat(
+                initialValue = 0.30f,
+                targetValue = 0.92f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 650, delayMillis = i * 180, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "lyrics_intro_dot_$i",
+            )
+            Box(
+                modifier = Modifier
+                    .size(11.dp)
+                    .graphicsLayer { alpha = if (reduceMotion) 0.65f else dotAlpha }
+                    .clip(CircleShape)
+                    .background(ApplePalette.VibrancyPrimary)
+            )
         }
     }
 }

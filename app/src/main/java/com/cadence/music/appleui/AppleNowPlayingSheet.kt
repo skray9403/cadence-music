@@ -181,7 +181,7 @@ fun AppleNowPlayingOverlay(
     if (!isSheetMounted) return
 
     val isClosingPassthrough by remember {
-        derivedStateOf { expansion.targetValue == 0f && expansion.value < 0.25f }
+        derivedStateOf { expansion.targetValue == 0f && expansion.value < 0.05f }
     }
 
     val scope = rememberCoroutineScope()
@@ -429,69 +429,88 @@ fun AppleNowPlayingOverlay(
             }
         }
 
+        val latestFullHeightPx by rememberUpdatedState(fullHeightPx)
+        val latestDensityScale by rememberUpdatedState(densityScale)
+        val latestReduceMotion by rememberUpdatedState(reduceMotion)
         val dragModifier = if (!isClosingPassthrough) {
-            Modifier.pointerInput(fullHeightPx, densityScale, reduceMotion) {
+            Modifier.pointerInput(Unit) {
                 val tracker = VelocityTracker()
                 var rawProgress = 1f
                 var adjustedProgress = 1f
+                var isDraggingSheet = false
                 var dragSnapJob: Job? = null
-                detectVerticalDragGestures(
-                    onDragStart = {
-                        tracker.resetTracking()
-                        rawProgress = expansion.value
-                        adjustedProgress = rawProgress
-                        dragSnapJob?.cancel()
-                        dragSnapJob = scope.launch { expansion.stop() }
-                    },
-                    onVerticalDrag = { change, dragAmount ->
-                        change.consume()
-                        tracker.addPosition(change.uptimeMillis, change.position)
-                        // Track linear rawProgress separately so rubberband never compounds frame-to-frame
-                        rawProgress -= dragAmount / fullHeightPx
-                        adjustedProgress = AppleMotion.applySheetOvershootRubberband(rawProgress)
-                        val snapTarget = adjustedProgress
-                        dragSnapJob?.cancel()
-                        dragSnapJob = scope.launch { expansion.snapTo(snapTarget) }
-                    },
-                    onDragEnd = {
-                        dragSnapJob?.cancel()
-                        val vY = tracker.calculateVelocity().y
-                        val target = AppleSheetMotion.resolveStorkDismissTarget(
-                            currentProgress = adjustedProgress,
-                            velocityPxPerSec = vY,
-                            fullTravelPx = fullHeightPx,
-                            densityScale = densityScale,
-                        )
-                        val damping = if (target == 0f) {
-                            AppleSheetMotion.collapseDampingFor(adjustedProgress, vY)
-                        } else {
-                            androidx.compose.animation.core.Spring.DampingRatioNoBouncy
-                        }
-                        dragSnapJob = scope.launch {
-                            expansion.animateTo(
-                                targetValue = target,
-                                animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
-                                initialVelocity = -vY / fullHeightPx
+                try {
+                    detectVerticalDragGestures(
+                        onDragStart = {
+                            isDraggingSheet = true
+                            tracker.resetTracking()
+                            rawProgress = expansion.value
+                            adjustedProgress = rawProgress
+                            dragSnapJob?.cancel()
+                            dragSnapJob = scope.launch { expansion.stop() }
+                        },
+                        onVerticalDrag = { change, dragAmount ->
+                            change.consume()
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val travelPx = latestFullHeightPx.coerceAtLeast(1f)
+                            rawProgress -= dragAmount / travelPx
+                            adjustedProgress = AppleMotion.applySheetOvershootRubberband(rawProgress)
+                            val snapTarget = adjustedProgress
+                            dragSnapJob?.cancel()
+                            dragSnapJob = scope.launch { expansion.snapTo(snapTarget) }
+                        },
+                        onDragEnd = {
+                            isDraggingSheet = false
+                            dragSnapJob?.cancel()
+                            val travelPx = latestFullHeightPx.coerceAtLeast(1f)
+                            val vY = tracker.calculateVelocity().y
+                            val target = AppleSheetMotion.resolveStorkDismissTarget(
+                                currentProgress = adjustedProgress,
+                                velocityPxPerSec = vY,
+                                fullTravelPx = travelPx,
+                                densityScale = latestDensityScale,
                             )
+                            val damping = if (target == 0f) {
+                                AppleSheetMotion.collapseDampingFor(adjustedProgress, vY)
+                            } else {
+                                androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+                            }
+                            dragSnapJob = scope.launch {
+                                expansion.animateTo(
+                                    targetValue = target,
+                                    animationSpec = if (latestReduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                    initialVelocity = -vY / travelPx
+                                )
+                            }
+                        },
+                        onDragCancel = {
+                            isDraggingSheet = false
+                            dragSnapJob?.cancel()
+                            val target = if (adjustedProgress >= 0.5f) 1f else 0f
+                            val damping = if (target == 0f) {
+                                AppleSheetMotion.collapseDampingFor(adjustedProgress, 0f)
+                            } else {
+                                androidx.compose.animation.core.Spring.DampingRatioNoBouncy
+                            }
+                            dragSnapJob = scope.launch {
+                                expansion.animateTo(
+                                    targetValue = target,
+                                    animationSpec = if (latestReduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                )
+                            }
                         }
-                    },
-                    onDragCancel = {
-                        dragSnapJob?.cancel()
-                        // System-cancelled drag restores cleanly by midpoint (never commits early dismiss)
+                    )
+                } finally {
+                    if (isDraggingSheet) {
                         val target = if (adjustedProgress >= 0.5f) 1f else 0f
-                        val damping = if (target == 0f) {
-                            AppleSheetMotion.collapseDampingFor(adjustedProgress, 0f)
-                        } else {
-                            androidx.compose.animation.core.Spring.DampingRatioNoBouncy
-                        }
-                        dragSnapJob = scope.launch {
+                        scope.launch {
                             expansion.animateTo(
                                 targetValue = target,
-                                animationSpec = if (reduceMotion) snap() else AppleSheetMotion.sheetSpring(dampingRatio = damping),
+                                animationSpec = if (latestReduceMotion) snap() else AppleSheetMotion.sheetSpring(),
                             )
                         }
                     }
-                )
+                }
             }
         } else {
             Modifier
@@ -506,7 +525,13 @@ fun AppleNowPlayingOverlay(
                 .fillMaxSize()
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
-                    alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion)
+                    alpha = if (isNonArtworkMode) {
+                        AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion)
+                    } else if (reduceMotion) {
+                        if (p > 0.004f) 1f else 0f
+                    } else {
+                        ((p - 0.01f) / 0.09f).coerceIn(0f, 1f)
+                    }
                     if (isNonArtworkMode) {
                         translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
                         val shouldRound = !reduceMotion && p < 0.999f
@@ -581,7 +606,16 @@ fun AppleNowPlayingOverlay(
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
                             val p = expansion.value.coerceIn(0f, 1f)
-                            translationY = 0f
+                            translationY = if (!isNonArtworkMode && !reduceMotion && p < 0.999f) {
+                                AppleSheetMotion.computeSheetContentTranslationY(
+                                    progress = p,
+                                    miniRect = anchorRect,
+                                    fullHeightPx = fullHeightPx,
+                                    reduceMotion = false,
+                                )
+                            } else {
+                                0f
+                            }
                             alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
                             clip = true
@@ -643,6 +677,17 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            translationY = if (!isNonArtworkMode && !reduceMotion && p < 0.999f) {
+                                AppleSheetMotion.computeSheetContentTranslationY(
+                                    progress = p,
+                                    miniRect = anchorRect,
+                                    fullHeightPx = fullHeightPx,
+                                    reduceMotion = false,
+                                )
+                            } else {
+                                0f
+                            }
                             compositingStrategy = CompositingStrategy.Offscreen
                         }
                         .drawWithContent {
@@ -702,7 +747,7 @@ fun AppleNowPlayingOverlay(
                         }
                         Box(modifier = Modifier.weight(0.58f).fillMaxHeight()) {
                             if (mode == PlayerMode.LYRICS) {
-                                AppleLyricsBody(track = track, currentTimeSec = progressFraction * track.durationSec, positionMsProvider = positionMsProvider, listState = lyricsListState, dockVisible = false, dockAlphaProvider = { 0f }, isPlaying = isPlaying, reduceMotion = reduceMotion, vocalLevel = vocalLevel, onVocalLevelChange = onVocalLevelChange, onSeekToSec = { sec -> onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f)) }, onSeekToMs = { ms -> val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L); if (durMs > 0L) onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)) }, onCanvasTap = {}, onUserScroll = {}, modifier = Modifier.fillMaxSize())
+                                AppleLyricsBody(track = track, currentTimeSec = progressFraction * track.durationSec, positionMsProvider = positionMsProvider, listState = lyricsListState, dockVisible = false, dockAlphaProvider = { 0f }, isPlaying = isPlaying, reduceMotion = reduceMotion, vocalLevel = vocalLevel, onVocalLevelChange = onVocalLevelChange, onSeekToSec = { sec -> onSeekFraction((sec.toFloat() / track.durationSec).coerceIn(0f, 1f)) }, onSeekToMs = { ms -> val durMs = durationMsProvider?.invoke() ?: (track.durationSec * 1000L); if (durMs > 0L) onSeekFraction((ms.toFloat() / durMs.toFloat()).coerceIn(0f, 1f)) }, onCanvasTap = {}, onUserScroll = {}, bottomClearanceOverride = 16.dp, modifier = Modifier.fillMaxSize())
                             } else {
                                 AppleQueueBody(currentTrack = track, queue = queue, shuffleEnabled = shuffleEnabled, repeatMode = repeatMode, autoplayEnabled = autoplayEnabled, listState = queueListState, dockVisible = false, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat, onToggleAutoplay = onToggleAutoplay, onClearHistory = {}, onSelectTrack = onSelectTrack, onMoveUpcomingItem = onMoveUpcomingItem, modifier = Modifier.fillMaxSize())
                             }
@@ -723,7 +768,7 @@ fun AppleNowPlayingOverlay(
                             translationY = 0f
                         } else {
                             val p = expansion.value.coerceIn(0f, 1f)
-                            alpha = ((p - 0.08f) / 0.28f).coerceIn(0f, 1f)
+                            alpha = ((p - 0.03f) / 0.22f).coerceIn(0f, 1f)
                             val sheetShiftY = AppleSheetMotion.computeSheetContentTranslationY(
                                 progress = p,
                                 miniRect = anchorRect,
@@ -779,9 +824,10 @@ fun AppleNowPlayingOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .graphicsLayer {
-                                        alpha = AppleModeTransitionMotion.computeMainBodyAlpha(
+                                        val raw = AppleModeTransitionMotion.computeMainBodyAlpha(
                                             modeHeaderProgressProvider()
                                         )
+                                        alpha = raw * raw * (3f - 2f * raw)
                                     }
                                     .pointerInput(track.id) {
                                         var totalDragX = 0f
@@ -878,7 +924,8 @@ fun AppleNowPlayingOverlay(
                                 .padding(top = 82.dp) // Full CompactPlayerTopHeader height: 6 + 8 + 60 + 8 dp
                                 .graphicsLayer {
                                     val p = modeHeaderProgressProvider()
-                                    alpha = AppleModeTransitionMotion.computeSecondaryBodyAlpha(p)
+                                    val rawSec = AppleModeTransitionMotion.computeSecondaryBodyAlpha(p)
+                                    alpha = rawSec * rawSec * (3f - 2f * rawSec)
                                     translationY = AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(
                                         progress = p,
                                         reduceMotion = reduceMotion,
@@ -928,6 +975,7 @@ fun AppleNowPlayingOverlay(
                                                 lyricsControlsInteractionTick++
                                             }
                                         },
+                                        dockHeightDp = measuredDockHeightDp,
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .then(
@@ -1116,7 +1164,8 @@ fun AppleNowPlayingOverlay(
                         val currentScale = (startScale + (endScale - startScale) * flyP).coerceAtLeast(0.05f)
                         val centeredTargetLeft = targetLeft + (targetArtSizePx * (1f - endScale)) * 0.5f
                         val centeredTargetTop = targetTop + (targetArtSizePx * (1f - endScale)) * 0.5f
-                        val cornerDp = 7f + (AppleModeTransitionMotion.HERO_CORNER_RADIUS_DP - 7f) * flyP
+                        val startCorner = AppleRuler.CompactArtRadius.value
+                        val cornerDp = startCorner + (AppleModeTransitionMotion.HERO_CORNER_RADIUS_DP - startCorner) * flyP
                         val elevationDp = 4f + (24f - 4f) * flyP
                         transformOrigin = TransformOrigin(0f, 0f)
                         scaleX = currentScale
@@ -1480,8 +1529,13 @@ private fun LiveScrubberAndTimestamps(
             style = TextStyle(fontFeatureSettings = "tnum"),
             modifier = Modifier.align(Alignment.CenterStart),
         )
-        val showLosslessBadge = track.badgeLabel.contains("Lossless", ignoreCase = true)
-        if (showLosslessBadge) {
+        val isLosslessBadge = track.badgeLabel.contains("Lossless", ignoreCase = true)
+        val badgeText = when {
+            isLosslessBadge -> "Lossless"
+            track.badgeLabel.isNotBlank() -> track.badgeLabel.substringBefore(" · ").trim()
+            else -> ""
+        }
+        if (badgeText.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -1495,17 +1549,20 @@ private fun LiveScrubberAndTimestamps(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = AppleVectorIcons.LosslessWave,
-                    contentDescription = null,
-                    tint = ApplePalette.VibrancySecondary,
-                    modifier = Modifier.size(width = 14.dp, height = 10.dp)
-                )
+                if (isLosslessBadge) {
+                    Icon(
+                        imageVector = AppleVectorIcons.LosslessWave,
+                        contentDescription = null,
+                        tint = ApplePalette.VibrancySecondary,
+                        modifier = Modifier.size(width = 14.dp, height = 10.dp)
+                    )
+                }
                 Text(
-                    text = "Lossless",
+                    text = badgeText,
                     color = ApplePalette.VibrancySecondary,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
                 )
             }
         }
@@ -1580,7 +1637,15 @@ fun LiquidPillSlider(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id }
-                        if (change == null || !change.pressed) {
+                        if (change == null) {
+                            committed = false
+                            dragging = false
+                            edgeOvershoot = 0f
+                            dragFraction = null
+                            latestOnScrubPreviewChange?.invoke(null)
+                            break
+                        }
+                        if (!change.pressed) {
                             committed = true
                             val commit = latest
                             latestOnValueChange(commit)
