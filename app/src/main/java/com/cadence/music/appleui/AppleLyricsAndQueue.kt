@@ -451,8 +451,8 @@ fun AppleLyricsBody(
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(
-                start = 12.dp,
-                end = if (showSingControl && singExpanded) 60.dp else 12.dp,
+                start = 8.dp,
+                end = if (showSingControl && singExpanded) 60.dp else 8.dp,
                 top = 8.dp,
                 bottom = bottomPadding,
             ),
@@ -577,11 +577,11 @@ fun AppleLyricsBody(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(16.dp))
                         .drawBehind {
                             val bg = highlightBgState.value
                             if (bg.alpha > 0.001f) {
-                                val r = 12.dp.toPx()
+                                val r = 16.dp.toPx()
                                 drawRoundRect(color = bg, cornerRadius = CornerRadius(r, r))
                             }
                         }

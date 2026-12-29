@@ -19,6 +19,8 @@ object AppleRuler {
     // Now Playing standard artwork & framing (1000145678.png)
     val ArtworkSize = 308.dp
     val ArtworkRadius = 12.dp
+    val ArtworkShadowPlaying = 15.dp
+    val ArtworkShadowPaused = 8.dp
     val CompactArtSize = 60.dp
     val CompactArtRadius = 8.dp
     val DetailCoverSize = 220.dp
@@ -26,7 +28,7 @@ object AppleRuler {
     // Browse cards & list geometry
     val HeroCardWidth = 236.dp
     val HeroCardHeight = 292.dp
-    val AlbumCardSize = 156.dp
+    val AlbumCardSize = 165.dp
     val ArtistAvatarSize = 92.dp
     val ArtistAvatarColumnWidth = 96.dp
     val TrackRowArtSize = 52.dp
@@ -50,19 +52,19 @@ object AppleRuler {
     val LosslessWidth = 80.dp
     val LosslessHeight = 20.dp
     val LosslessRadius = 4.dp
-    val TransportTouchTarget = 64.dp
-    val TransportPlaySize = 52.dp
+    val TransportTouchTarget = 66.dp
+    val TransportPlaySize = 56.dp
     val TransportSkipWidth = 46.dp
     val TransportSkipHeight = 26.dp
     val ModeIconSize = 24.dp
     val ModePillWidth = 34.dp
     val ModePillHeight = 28.dp
     val ModePillRadius = 8.dp
-    val ModeTouchTarget = 44.dp
+    val ModeTouchTarget = 56.dp
 
     // Lyrics & Up Next
-    val LyricFontSize = 29.sp
-    val LyricLineHeight = 35.sp
+    val LyricFontSize = 34.sp
+    val LyricLineHeight = 40.sp
     val SingPillWidth = 42.dp
     val UpNextPillHeight = 38.dp
     val UpNextPillGap = 12.dp
@@ -81,8 +83,8 @@ object AppleRuler {
     val ScrollExpandThreshold = 20.dp
 
     // Browse 1:1 parity geometry (Home, New, Radio, Library, Search)
-    val HomeHeroCardWidth = 260.dp
-    val HomeHeroCardHeight = 336.dp
+    val HomeHeroCardWidth = 254.dp
+    val HomeHeroCardHeight = 338.dp
     val HomeHeroRadius = 14.dp
     val NewHeroCardWidth = 332.dp
     val NewHeroCardHeight = 212.dp
@@ -117,17 +119,23 @@ object ApplePalette {
     val DarkBackground = Color(0xFF000000)
     val DarkSurface = Color(0xFF1C1C1E)
     val BackdropBase = Color(0xFF141212)
-    val SolidPillDark = Color(0xFF242426)
+    val SolidPillDark = Color(0xFF262628)
     val SolidPillElevated = Color(0xFF2C2C2E)
     val SolidPillActiveCapsule = Color(0xFF303033)
-    val SolidPillBorder = Color(0x1EFFFFFF)
+    val SolidPillBorder = Color(0x33FFFFFF)
 
     val VibrancyPrimary = Color(0xF0FFFFFF)   // 94%
     val VibrancySecondary = Color(0xA6FFFFFF) // 65%
     val VibrancyTertiary = Color(0x80FFFFFF)  // 50% (WCAG AA Normal on dark surfaces)
     val VibrancyMuted = Color(0x61FFFFFF)     // 38% (WCAG AA Large for 32sp upcoming lyrics)
     val VibrancyFaint = Color(0x38FFFFFF)     // 22%
-    val VibrancyFill = Color(0x20FFFFFF)      // 12%
+    val VibrancyFill = Color(0x1FFFFFFF)      // 12% (v7.1.0 active indicator)
+    val PlayerVibrancySecondary = Color(0x73FFFFFF) // 45%
+    val PlayerVibrancyTertiary = Color(0x2EFFFFFF)  // 18%
+    val PlayerVibrancyQuaternary = Color(0x14FFFFFF) // 8%
+    val LyricsScrimBlack = Color(0x80000000)        // 50%
+    val LyricsScrimWhite = Color(0x0DFFFFFF)        // 5%
+    val MotionLegibilityBase = Color(0xB3171717)
     val HairlineDark = Color(0x26FFFFFF)      // 15%
     val SpecularBorder = Color(0x26FFFFFF)
 
@@ -159,8 +167,8 @@ object ApplePalette {
     val ActionButtonBg = Color(0xFF2C2C2E)
     val ActionCircleFrostedBg = Color(0x38FFFFFF)
     val LosslessPillBg = Color(0x2EFFFFFF)
-    val FloatingTranslucentBar = Color(0xD61C1C1E)
-    val FloatingTranslucentMini = Color(0xDE242426)
+    val FloatingTranslucentBar = Color(0xBF262628)
+    val FloatingTranslucentMini = Color(0xDE222224)
     val DetailHeroBackdropDark = Color(0xFF0B0D10)
     val DetailTopCircleBg = Color(0x7A1C1C1E)
     val DetailTopCircleBorder = Color(0x28FFFFFF)

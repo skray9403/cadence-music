@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -48,9 +49,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -267,8 +270,10 @@ fun AppleMorphingBottomChrome(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .zIndex(2f)
                     .width(expandedTabWidth)
                     .height(circleSize)
+                    .clipToBounds()
                     .graphicsLayer {
                         val exp = latestExpansionProvider()
                         translationY = AppleSheetMotion.computeBottomChromeSlideDownPx(
@@ -477,6 +482,7 @@ fun AppleMorphingBottomChrome(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
+                    .zIndex(2f)
                     .size(circleSize)
                     .graphicsLayer {
                         val s = searchScaleState.value
@@ -533,6 +539,7 @@ fun AppleMorphingBottomChrome(
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
+                    .zIndex(1f)
                     // Layout-phase position: zero recomposition per morph frame
                     .offset {
                         val m = morphState.value
@@ -787,10 +794,10 @@ fun AppleMorphingBottomChrome(
                             )
                         }
                     }
-                    // 48dp accessible hit target for Play/Pause
+                    // 44dp guaranteed Play/Pause target so collapsed mini-player never clips Play icon
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .requiredSize(44.dp)
                             .clip(CircleShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },

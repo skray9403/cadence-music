@@ -1177,7 +1177,8 @@ fun AppleNowPlayingOverlay(
                         val baseY = heroYPx + (compactYPx - heroYPx) * p
                         val pauseInsetPx = (heroSizePx * (1f - playScale) * 0.5f) * (1f - p)
                         val targetCornerDp = AppleModeTransitionMotion.interpolateArtworkCornerRadiusDp(p)
-                        val targetElevationDp = 24f + (8f - 24f) * p
+                        val heroRestingElevationDp = if (isPlaying) AppleRuler.ArtworkShadowPlaying.value else AppleRuler.ArtworkShadowPaused.value
+                        val targetElevationDp = heroRestingElevationDp + (AppleRuler.ArtworkShadowPaused.value - heroRestingElevationDp) * p
                         val heroArcPx = AppleModeTransitionMotion.computeHeroArcOffsetDp(
                             progress = p,
                             reduceMotion = reduceMotion,

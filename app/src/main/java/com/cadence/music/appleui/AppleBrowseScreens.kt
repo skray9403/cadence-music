@@ -1548,7 +1548,6 @@ private fun BrowseTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .displayCutoutPadding()
                 .padding(start = AppleRuler.BrowseGutter, end = 12.dp, top = if (compactHeight) 4.dp else 10.dp, bottom = if (compactHeight) 4.dp else 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
