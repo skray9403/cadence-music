@@ -146,8 +146,8 @@ object ApplePalette {
 
     val TransportPressFill = Color(0x1FFFFFFF)
     val TapHighlightPill = Color(0x26FFFFFF)
-    val ActiveModePillBg = Color(0xD9FFFFFF)
-    val ActiveModePillInk = Color(0xFF2B1B14)
+    val ActiveModePillBg = Color(0x40FFFFFF)
+    val ActiveModePillInk = Color(0xF0FFFFFF)
     val ScrubberActiveFill = Color(0xFFFFFFFF)
     val ScrubberIdleFill = Color(0xF5FFFFFF)
     val ScrubberTrack = Color(0x36FFFFFF)

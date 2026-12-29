@@ -267,6 +267,16 @@ fun AppleBrowseContent(
     var searchScopeIndex by rememberSaveable { mutableIntStateOf(0) } // 0 = Catalog, 1 = Your Library
     var activeLibraryCategory by rememberSaveable { mutableStateOf<String?>(null) }
     var isSearchInputFocused by rememberSaveable { mutableStateOf(false) }
+    var isSearchSubmitted by rememberSaveable { mutableStateOf(false) }
+    var submittedFilterIndex by rememberSaveable { mutableIntStateOf(0) } // 0=Top Results, 1=Artists, 2=Albums, 3=Songs
+
+    LaunchedEffect(isSearchActive) {
+        if (!isSearchActive) {
+            isSearchInputFocused = false
+            isSearchSubmitted = false
+            submittedFilterIndex = 0
+        }
+    }
     val homePicks = remember(recommendedTracks, tracks) {
         recommendedTracks.ifEmpty { tracks }
     }
@@ -313,22 +323,64 @@ fun AppleBrowseContent(
         }
     }
 
-    val matchingArtists = remember(displayedSearchResults, activeQuery) {
+    val queryTokens = remember(activeQuery) {
+        activeQuery.lowercase().trim()
+            .split(Regex("[^a-z0-9]+"))
+            .filter { it.length >= 2 }
+    }
+    val matchesQueryTokens: (String) -> Boolean = remember(queryTokens) {
+        { text ->
+            if (queryTokens.isEmpty()) true
+            else {
+                val norm = text.lowercase()
+                queryTokens.any { norm.contains(it) }
+            }
+        }
+    }
+
+    val filteredSearchArtists = remember(searchArtists, matchesQueryTokens) {
+        searchArtists.filter { matchesQueryTokens(it.title) }
+    }
+    val filteredSearchAlbums = remember(searchAlbums, matchesQueryTokens) {
+        searchAlbums.filter { matchesQueryTokens("${it.title} ${it.subtitle}") }
+    }
+    val filteredSearchPlaylists = remember(searchPlaylists, matchesQueryTokens) {
+        searchPlaylists.filter { matchesQueryTokens("${it.title} ${it.subtitle}") }
+    }
+
+    // Score exact > prefix > substring so direct song matches beat unrelated remixes/artists
+    val rankedSearchSongs = remember(displayedSearchResults, activeQuery) {
+        val q = activeQuery.trim().lowercase()
+        if (q.isEmpty()) displayedSearchResults
+        else displayedSearchResults.sortedByDescending { track ->
+            val t = track.title.trim().lowercase()
+            val a = track.primaryArtist.trim().lowercase()
+            when {
+                t == q || a == q -> 100
+                t.startsWith(q) || a.startsWith(q) -> 80
+                t.contains(q) -> 60
+                a.contains(q) -> 40
+                else -> 10
+            }
+        }
+    }
+
+    val matchingArtists = remember(rankedSearchSongs, activeQuery) {
         if (activeQuery.isBlank()) emptyList()
-        else displayedSearchResults
+        else rankedSearchSongs
             .distinctBy { it.primaryArtist.trim().lowercase() }
             .take(2)
     }
 
-    val autocompleteSuggestions = remember(activeQuery, displayedSearchResults) {
+    val autocompleteSuggestions = remember(activeQuery, rankedSearchSongs) {
         val q = activeQuery.trim()
         if (q.isBlank()) emptyList()
         else buildList {
             add(q)
-            displayedSearchResults.firstOrNull()?.title?.let { title ->
+            rankedSearchSongs.firstOrNull()?.title?.let { title ->
                 if (title.isNotBlank() && !title.equals(q, ignoreCase = true)) add(title)
             }
-            displayedSearchResults.firstOrNull()?.primaryArtist?.let { artist ->
+            rankedSearchSongs.firstOrNull()?.primaryArtist?.let { artist ->
                 if (artist.isNotBlank() && !artist.equals(q, ignoreCase = true) && size < 3) add(artist)
             }
         }.distinct().take(3)
@@ -962,7 +1014,7 @@ fun AppleBrowseContent(
                     // =========================================================
                     "search" -> {
                         if (!isSearchFocusedActive) {
-                            // Landing: Rounded pill search bar + adaptive colorful category grid
+                            // Landing: Non-editable rounded pill trigger + adaptive colorful category grid
                             item(key = "search_landing_bar") {
                                 SearchPillInput(
                                     query = activeQuery,
@@ -974,8 +1026,9 @@ fun AppleBrowseContent(
                                         if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
                                         focusManager.clearFocus()
                                     },
-                                    onFocusChanged = { focused ->
-                                        if (focused) isSearchInputFocused = true
+                                    onActivate = {
+                                        isSearchInputFocused = true
+                                        isSearchSubmitted = false
                                     },
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -1031,7 +1084,19 @@ fun AppleBrowseContent(
                                 }
                             } else {
                                 itemsIndexed(recentSearches, key = { idx, q -> "recent_q_${idx}_$q" }) { _, recentQuery ->
-                                    SearchAutocompleteRow(query = "", suggestion = recentQuery, onClick = { updateQuery(recentQuery); onAddRecentSearch(recentQuery); focusManager.clearFocus() })
+                                    SearchAutocompleteRow(
+                                        query = "",
+                                        suggestion = recentQuery,
+                                        onClick = {
+                                            updateQuery(recentQuery)
+                                            isSearchSubmitted = true
+                                            isSearchInputFocused = false
+                                            submittedFilterIndex = 0
+                                            onAddRecentSearch(recentQuery)
+                                            focusManager.clearFocus()
+                                            keyboardController?.hide()
+                                        }
+                                    )
                                     CupertinoHorizontalDivider(color = ApplePalette.HairlineDark, thickness = AppleRuler.HairlineWidth, modifier = Modifier.padding(start = 54.dp, end = AppleRuler.BrowseGutter))
                                 }
                             }
@@ -1050,125 +1115,78 @@ fun AppleBrowseContent(
                                 }
                             }
 
-                            // Autocomplete rows
-                            itemsIndexed(autocompleteSuggestions, key = { idx, s -> "auto_${idx}_$s" }) { _, suggestion ->
-                                SearchAutocompleteRow(
-                                    query = activeQuery,
-                                    suggestion = suggestion,
-                                    onClick = {
-                                        updateQuery(suggestion)
-                                        onAddRecentSearch(suggestion)
-                                        focusManager.clearFocus()
-                                    }
-                                )
-                                CupertinoHorizontalDivider(
-                                    color = ApplePalette.HairlineDark,
-                                    thickness = AppleRuler.HairlineWidth,
-                                    modifier = Modifier.padding(start = 54.dp, end = AppleRuler.BrowseGutter)
-                                )
-                            }
-
-                            // Real backend Artist results (Catalog tab)
-                            if (searchScopeIndex == 0 && searchArtists.isNotEmpty()) {
-                                itemsIndexed(searchArtists.take(4), key = { idx, a -> "be_search_artist_${a.browseId}_$idx" }) { _, artistCol ->
-                                    CollectionListRow(
-                                        collection = artistCol.copy(subtitle = "Artist"),
-                                        isCircular = true,
+                            if (!isSearchSubmitted) {
+                                // While-typing hierarchy (Apple Music parity):
+                                // 1. Top 3 query completions
+                                itemsIndexed(autocompleteSuggestions, key = { idx, s -> "auto_${idx}_$s" }) { _, suggestion ->
+                                    SearchAutocompleteRow(
+                                        query = activeQuery,
+                                        suggestion = suggestion,
                                         onClick = {
+                                            updateQuery(suggestion)
+                                            isSearchSubmitted = true
+                                            isSearchInputFocused = false
+                                            submittedFilterIndex = 0
+                                            onAddRecentSearch(suggestion)
                                             focusManager.clearFocus()
-                                            onOpenCollection(artistCol.copy(type = "ARTIST"))
+                                            keyboardController?.hide()
                                         }
                                     )
                                     CupertinoHorizontalDivider(
                                         color = ApplePalette.HairlineDark,
                                         thickness = AppleRuler.HairlineWidth,
-                                        modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                        modifier = Modifier.padding(start = 54.dp, end = AppleRuler.BrowseGutter)
                                     )
                                 }
-                            } else {
-                            // Matching Artist circular rows (local fallback)
-                            items(matchingArtists, key = { "search_artist_${it.id}" }) { artistTrack ->
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            focusManager.clearFocus()
-                                            onOpenArtist(artistTrack.primaryArtist)
-                                        }
-                                        .padding(horizontal = AppleRuler.BrowseGutter, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    EditorialArtwork(
-                                        track = artistTrack,
-                                        cornerRadius = 26.dp,
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(CircleShape)
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = artistTrack.primaryArtist,
-                                            color = ApplePalette.VibrancyPrimary,
-                                            fontSize = 16.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+
+                                // 2. Single Top Result (highest-ranked song match first)
+                                val topSong = rankedSearchSongs.firstOrNull()
+                                if (topSong != null) {
+                                    item(key = "typing_top_result_song_${topSong.id}") {
+                                        SearchSongResultRow(
+                                            track = topSong,
+                                            isCurrent = topSong.id == currentTrack.id,
+                                            isPlaying = isPlaying,
+                                            animateEqualizer = animateEqualizer,
+                                            reduceMotion = reduceMotion,
+                                            onClick = {
+                                                if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                                onSelectTrack(topSong, true)
+                                            },
+                                            onMore = { onOpenAlbum(topSong.id) }
                                         )
-                                        Spacer(Modifier.height(2.dp))
-                                        Text(
-                                            text = "Artist",
-                                            color = ApplePalette.VibrancySecondary,
-                                            fontSize = 14.sp,
+                                        CupertinoHorizontalDivider(
+                                            color = ApplePalette.HairlineDark,
+                                            thickness = AppleRuler.HairlineWidth,
+                                            modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
                                         )
                                     }
                                 }
-                                CupertinoHorizontalDivider(
-                                    color = ApplePalette.HairlineDark,
-                                    thickness = AppleRuler.HairlineWidth,
-                                    modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
-                                )
-                            }
-                            }
 
-                            // Real backend Album & Playlist results (Catalog tab)
-                            if (searchScopeIndex == 0 && (searchAlbums.isNotEmpty() || searchPlaylists.isNotEmpty())) {
-                                val topCollections = (searchAlbums.take(3) + searchPlaylists.take(3))
-                                itemsIndexed(topCollections, key = { idx, c -> "be_search_col_${c.browseId}_$idx" }) { _, col ->
-                                    CollectionListRow(
-                                        collection = col,
-                                        isCircular = false,
-                                        onClick = {
-                                            focusManager.clearFocus()
-                                            onOpenCollection(col)
-                                        }
-                                    )
-                                    CupertinoHorizontalDivider(
-                                        color = ApplePalette.HairlineDark,
-                                        thickness = AppleRuler.HairlineWidth,
-                                        modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
-                                    )
+                                // 3. Up to 2 token-matched Artists + up to 4 additional direct song matches
+                                if (searchScopeIndex == 0 && filteredSearchArtists.isNotEmpty()) {
+                                    itemsIndexed(filteredSearchArtists.take(2), key = { idx, a -> "typing_artist_${a.browseId}_$idx" }) { _, artistCol ->
+                                        CollectionListRow(
+                                            collection = artistCol.copy(subtitle = "Artist"),
+                                            isCircular = true,
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                keyboardController?.hide()
+                                                onOpenCollection(artistCol.copy(type = "ARTIST"))
+                                            }
+                                        )
+                                        CupertinoHorizontalDivider(
+                                            color = ApplePalette.HairlineDark,
+                                            thickness = AppleRuler.HairlineWidth,
+                                            modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                        )
+                                    }
                                 }
-                            }
 
-                            // Song results
-                            if (displayedSearchResults.isEmpty() && !isSearching) {
-                                item(key = "search_empty") {
-                                    Text(
-                                        text = "No matches for \"$activeQuery\"",
-                                        color = ApplePalette.VibrancySecondary,
-                                        fontSize = 15.sp,
-                                        textAlign = TextAlign.Center,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 32.dp, vertical = 40.dp)
-                                    )
-                                }
-                            } else {
-                                itemsIndexed(
-                                    displayedSearchResults,
-                                    key = { idx, t -> "search_song_${t.id}_$idx" }
-                                ) { _, track ->
+                                val moreTypingSongs = rankedSearchSongs.drop(1).take(4)
+                                itemsIndexed(moreTypingSongs, key = { idx, t -> "typing_song_${t.id}_$idx" }) { _, track ->
                                     SearchSongResultRow(
                                         track = track,
                                         isCurrent = track.id == currentTrack.id,
@@ -1178,6 +1196,7 @@ fun AppleBrowseContent(
                                         onClick = {
                                             if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
                                             focusManager.clearFocus()
+                                            keyboardController?.hide()
                                             onSelectTrack(track, true)
                                         },
                                         onMore = { onOpenAlbum(track.id) }
@@ -1187,6 +1206,234 @@ fun AppleBrowseContent(
                                         thickness = AppleRuler.HairlineWidth,
                                         modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
                                     )
+                                }
+
+                                // 4. Show All Results row
+                                val hasCatalogMatches = searchScopeIndex == 0 && (filteredSearchArtists.isNotEmpty() || filteredSearchAlbums.isNotEmpty())
+                                if (rankedSearchSongs.isNotEmpty() || hasCatalogMatches) {
+                                    item(key = "show_all_results_btn") {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable(role = Role.Button) {
+                                                    isSearchSubmitted = true
+                                                    isSearchInputFocused = false
+                                                    submittedFilterIndex = 0
+                                                    if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                                                    focusManager.clearFocus()
+                                                    keyboardController?.hide()
+                                                }
+                                                .padding(horizontal = AppleRuler.BrowseGutter, vertical = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Show All Results",
+                                                color = ApplePalette.BrandRed,
+                                                fontSize = 16.sp,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                } else if (!isSearching) {
+                                    item(key = "search_empty_typing") {
+                                        Text(
+                                            text = "No matches for \"$activeQuery\"",
+                                            color = ApplePalette.VibrancySecondary,
+                                            fontSize = 15.sp,
+                                            textAlign = TextAlign.Center,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 32.dp, vertical = 40.dp)
+                                        )
+                                    }
+                                }
+                            } else {
+                                // Post-submit hierarchy: [Top Results | Artists | Albums | Songs] filter pill bar
+                                item(key = "search_submitted_filters") {
+                                    val filterLabels = listOf("Top Results", "Artists", "Albums", "Songs")
+                                    LazyRow(
+                                        contentPadding = PaddingValues(horizontal = AppleRuler.BrowseGutter, vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        itemsIndexed(filterLabels) { idx, label ->
+                                            val selected = submittedFilterIndex == idx
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(CircleShape)
+                                                    .background(if (selected) ApplePalette.BrandRed else ApplePalette.DarkSurface)
+                                                    .clickable(role = Role.Tab) { submittedFilterIndex = idx }
+                                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    color = if (selected) Color.White else ApplePalette.VibrancyPrimary,
+                                                    fontSize = 14.sp,
+                                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+
+                                val showArtists = submittedFilterIndex == 0 || submittedFilterIndex == 1
+                                val showAlbums = submittedFilterIndex == 0 || submittedFilterIndex == 2
+                                val showSongs = submittedFilterIndex == 0 || submittedFilterIndex == 3
+
+                                if (submittedFilterIndex == 0) {
+                                    val topSong = rankedSearchSongs.firstOrNull()
+                                    if (topSong != null) {
+                                        item(key = "sub_top_song_${topSong.id}") {
+                                            SearchSongResultRow(
+                                                track = topSong,
+                                                isCurrent = topSong.id == currentTrack.id,
+                                                isPlaying = isPlaying,
+                                                animateEqualizer = animateEqualizer,
+                                                reduceMotion = reduceMotion,
+                                                onClick = {
+                                                    if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                                                    focusManager.clearFocus()
+                                                    onSelectTrack(topSong, true)
+                                                },
+                                                onMore = { onOpenAlbum(topSong.id) }
+                                            )
+                                            CupertinoHorizontalDivider(
+                                                color = ApplePalette.HairlineDark,
+                                                thickness = AppleRuler.HairlineWidth,
+                                                modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (showArtists) {
+                                    val artistList = if (searchScopeIndex == 0) {
+                                        if (submittedFilterIndex == 0) filteredSearchArtists.take(3) else filteredSearchArtists
+                                    } else emptyList()
+                                    if (artistList.isNotEmpty()) {
+                                        itemsIndexed(artistList, key = { idx, a -> "be_search_artist_${a.browseId}_$idx" }) { _, artistCol ->
+                                            CollectionListRow(
+                                                collection = artistCol.copy(subtitle = "Artist"),
+                                                isCircular = true,
+                                                onClick = {
+                                                    focusManager.clearFocus()
+                                                    onOpenCollection(artistCol.copy(type = "ARTIST"))
+                                                }
+                                            )
+                                            CupertinoHorizontalDivider(
+                                                color = ApplePalette.HairlineDark,
+                                                thickness = AppleRuler.HairlineWidth,
+                                                modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                            )
+                                        }
+                                    } else if (matchingArtists.isNotEmpty()) {
+                                        items(matchingArtists, key = { "search_artist_${it.id}" }) { artistTrack ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        focusManager.clearFocus()
+                                                        onOpenArtist(artistTrack.primaryArtist)
+                                                    }
+                                                    .padding(horizontal = AppleRuler.BrowseGutter, vertical = 9.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                EditorialArtwork(
+                                                    track = artistTrack,
+                                                    cornerRadius = 26.dp,
+                                                    modifier = Modifier
+                                                        .size(52.dp)
+                                                        .clip(CircleShape)
+                                                )
+                                                Spacer(Modifier.width(12.dp))
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = artistTrack.primaryArtist,
+                                                        color = ApplePalette.VibrancyPrimary,
+                                                        fontSize = 16.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                    Spacer(Modifier.height(2.dp))
+                                                    Text(
+                                                        text = "Artist",
+                                                        color = ApplePalette.VibrancySecondary,
+                                                        fontSize = 14.sp,
+                                                    )
+                                                }
+                                            }
+                                            CupertinoHorizontalDivider(
+                                                color = ApplePalette.HairlineDark,
+                                                thickness = AppleRuler.HairlineWidth,
+                                                modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (showAlbums && searchScopeIndex == 0) {
+                                    val collections = if (submittedFilterIndex == 0) {
+                                        filteredSearchAlbums.take(3) + filteredSearchPlaylists.take(2)
+                                    } else {
+                                        filteredSearchAlbums + filteredSearchPlaylists
+                                    }
+                                    itemsIndexed(collections, key = { idx, c -> "be_search_col_${c.browseId}_$idx" }) { _, col ->
+                                        CollectionListRow(
+                                            collection = col,
+                                            isCircular = false,
+                                            onClick = {
+                                                focusManager.clearFocus()
+                                                onOpenCollection(col)
+                                            }
+                                        )
+                                        CupertinoHorizontalDivider(
+                                            color = ApplePalette.HairlineDark,
+                                            thickness = AppleRuler.HairlineWidth,
+                                            modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                        )
+                                    }
+                                }
+
+                                if (showSongs) {
+                                    val songsToShow = if (submittedFilterIndex == 0) rankedSearchSongs.drop(1) else rankedSearchSongs
+                                    if (rankedSearchSongs.isEmpty() && !isSearching && submittedFilterIndex == 3) {
+                                        item(key = "search_empty_songs") {
+                                            Text(
+                                                text = "No songs matching \"$activeQuery\"",
+                                                color = ApplePalette.VibrancySecondary,
+                                                fontSize = 15.sp,
+                                                textAlign = TextAlign.Center,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 32.dp, vertical = 40.dp)
+                                            )
+                                        }
+                                    } else {
+                                        itemsIndexed(
+                                            songsToShow,
+                                            key = { idx, t -> "search_song_${t.id}_$idx" }
+                                        ) { _, track ->
+                                            SearchSongResultRow(
+                                                track = track,
+                                                isCurrent = track.id == currentTrack.id,
+                                                isPlaying = isPlaying,
+                                                animateEqualizer = animateEqualizer,
+                                                reduceMotion = reduceMotion,
+                                                onClick = {
+                                                    if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                                                    focusManager.clearFocus()
+                                                    onSelectTrack(track, true)
+                                                },
+                                                onMore = { onOpenAlbum(track.id) }
+                                            )
+                                            CupertinoHorizontalDivider(
+                                                color = ApplePalette.HairlineDark,
+                                                thickness = AppleRuler.HairlineWidth,
+                                                modifier = Modifier.padding(start = 84.dp, end = AppleRuler.BrowseGutter)
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1205,7 +1452,10 @@ fun AppleBrowseContent(
                 }
                 ActiveSearchTopHeader(
                     query = activeQuery,
-                    onQueryChange = updateQuery,
+                    onQueryChange = { q ->
+                        updateQuery(q)
+                        if (isSearchSubmitted) isSearchSubmitted = false
+                    },
                     selectedScope = searchScopeIndex,
                     onSelectScope = { searchScopeIndex = it },
                     showScopeTabs = isSearchResultsMode,
@@ -1213,6 +1463,8 @@ fun AppleBrowseContent(
                     onBack = {
                         updateQuery("")
                         isSearchInputFocused = false
+                        isSearchSubmitted = false
+                        submittedFilterIndex = 0
                         focusManager.clearFocus()
                         keyboardController?.hide()
                         if (!isSearchRecentMode) onDismissSearch()
@@ -1220,11 +1472,18 @@ fun AppleBrowseContent(
                     onClear = {
                         updateQuery("")
                         isSearchInputFocused = true
+                        isSearchSubmitted = false
+                        submittedFilterIndex = 0
                         runCatching { activeSearchFocusRequester.requestFocus() }
                         keyboardController?.show()
                     },
                     onDone = {
-                        if (activeQuery.isNotBlank()) onAddRecentSearch(activeQuery)
+                        if (activeQuery.isNotBlank()) {
+                            onAddRecentSearch(activeQuery)
+                            isSearchSubmitted = true
+                            submittedFilterIndex = 0
+                        }
+                        isSearchInputFocused = false
                         focusManager.clearFocus()
                         keyboardController?.hide()
                     },
@@ -1685,6 +1944,7 @@ private fun SearchPillInput(
     onBack: () -> Unit,
     onClear: () -> Unit,
     onDone: () -> Unit,
+    onActivate: () -> Unit = {},
     onFocusChanged: (Boolean) -> Unit = {},
     focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
@@ -1696,7 +1956,7 @@ private fun SearchPillInput(
             .background(ApplePalette.DarkSurface)
             .then(
                 if (!isActiveMode) {
-                    Modifier.clickable { onFocusChanged(true) }
+                    Modifier.clickable(role = Role.Button, onClick = onActivate)
                 } else {
                     Modifier
                 }
@@ -1734,32 +1994,44 @@ private fun SearchPillInput(
             modifier = Modifier.weight(1f),
             contentAlignment = Alignment.CenterStart
         ) {
-            if (query.isEmpty()) {
+            if (!isActiveMode) {
+                // Non-editable landing trigger: avoids mounting a disposable BasicTextField
+                // whose unmount teardown races Gboard when ActiveSearchTopHeader requests focus.
                 Text(
-                    text = "Artists, Songs, Lyrics and more",
-                    color = ApplePalette.VibrancySecondary,
+                    text = query.ifEmpty { "Artists, Songs, Lyrics and more" },
+                    color = if (query.isEmpty()) ApplePalette.VibrancySecondary else Color.White,
                     fontSize = 16.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            } else {
+                if (query.isEmpty()) {
+                    Text(
+                        text = "Artists, Songs, Lyrics and more",
+                        color = ApplePalette.VibrancySecondary,
+                        fontSize = 16.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Normal,
+                    ),
+                    cursorBrush = SolidColor(ApplePalette.BrandRed),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onDone() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                        .onFocusChanged { onFocusChanged(it.isFocused) }
+                )
             }
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Normal,
-                ),
-                cursorBrush = SolidColor(ApplePalette.BrandRed),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { onDone() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                    .onFocusChanged { onFocusChanged(it.isFocused) }
-            )
         }
 
         if (query.isNotEmpty()) {

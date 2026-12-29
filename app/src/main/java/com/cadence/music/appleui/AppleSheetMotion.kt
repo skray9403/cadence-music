@@ -270,6 +270,40 @@ object AppleSheetMotion {
     }
 
     /**
+     * Portrait-card clip bounds interpolating cleanly from [anchorRect] (bottom-left MiniPlayer
+     * artwork slot, or miniPillRect fallback) into the full-screen viewport with smooth X/Y
+     * corner rounding so the sheet expands/collapses as a cohesive portrait card in all modes.
+     */
+    fun computePortraitCardClipRect(
+        progress: Float,
+        anchorRect: Rect,
+        fullWidthPx: Float,
+        fullHeightPx: Float,
+        reduceMotion: Boolean,
+    ): SharedContainerClipRect {
+        val p = progress.coerceIn(0f, 1f)
+        val w = fullWidthPx.coerceAtLeast(1f)
+        val h = fullHeightPx.coerceAtLeast(1f)
+        if (reduceMotion || anchorRect == Rect.Zero || anchorRect.width <= 10f || anchorRect.height <= 10f) {
+            return SharedContainerClipRect(
+                left = 0f,
+                top = 0f,
+                right = w,
+                bottom = h,
+                cornerRadiusDp = if (reduceMotion) 0f else 28f * (1f - p),
+            )
+        }
+        val cardP = 1f - (1f - p) * (1f - p)
+        return SharedContainerClipRect(
+            left = anchorRect.left * (1f - cardP),
+            top = anchorRect.top * (1f - p),
+            right = anchorRect.right + (w - anchorRect.right) * cardP,
+            bottom = anchorRect.bottom + (h - anchorRect.bottom) * cardP,
+            cornerRadiusDp = (STORK_CORNER_RADIUS_DP + (28f - STORK_CORNER_RADIUS_DP) * (1f - p)) * (1f - p),
+        )
+    }
+
+    /**
      * Returns true while the shared-geometry flying artwork overlay should own rendering in place
      * of the resting hero artwork so both layers swap atomically with zero double-art flicker.
      */

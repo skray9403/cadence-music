@@ -72,7 +72,9 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -276,6 +278,7 @@ fun AppleLyricsBody(
     isLyricsLoading: Boolean = false,
     dockHeightDp: Dp = 282.dp,
     bottomClearanceOverride: Dp? = null,
+    showSingControl: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var tappedIndex by remember(track.id) { mutableIntStateOf(-1) }
@@ -403,8 +406,8 @@ fun AppleLyricsBody(
                     listState.animateScrollBy(
                         value = delta,
                         animationSpec = spring(
-                            dampingRatio = 0.96f,
-                            stiffness = 145f,
+                            dampingRatio = 0.95f,
+                            stiffness = 260f,
                         ),
                     )
                 }
@@ -424,7 +427,6 @@ fun AppleLyricsBody(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(ApplePalette.DarkBackground.copy(alpha = 0.20f))
             .then(
                 if (onCanvasTap != null) {
                     Modifier.clickable(
@@ -441,7 +443,7 @@ fun AppleLyricsBody(
             state = listState,
             contentPadding = PaddingValues(
                 start = 12.dp,
-                end = if (singExpanded) 60.dp else 12.dp,
+                end = if (showSingControl && singExpanded) 60.dp else 12.dp,
                 top = 20.dp,
                 bottom = bottomPadding,
             ),
@@ -471,7 +473,7 @@ fun AppleLyricsBody(
                         .coerceIn(0.09f, (fadeEndStop - 0.02f).coerceAtLeast(0.09f))
                     val fadeBrush = Brush.verticalGradient(
                         0.0f to Color.Transparent,
-                        0.07f to Color.Black,
+                        0.05f to Color.Black,
                         fadeStartStop to Color.Black,
                         fadeEndStop to Color.Transparent,
                         1.0f to Color.Transparent,
@@ -524,19 +526,16 @@ fun AppleLyricsBody(
                 val lineAlphaState = animateFloatAsState(
                     targetValue = when {
                         isHighlighted -> 1.0f
-                        isPast -> 0.22f
-                        distance == 1 -> 0.28f
-                        distance == 2 -> 0.22f
-                        else -> 0.17f
+                        isPast -> 0.42f
+                        distance == 1 -> 0.48f
+                        distance == 2 -> 0.42f
+                        else -> 0.38f
                     },
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_depth_alpha"
                 )
-                val targetBlurDp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isHighlighted) {
-                    (LyricsClock.computeInactiveLineBlurDp(distance, reduceMotion) * 1.85f).coerceAtMost(5.5f)
-                } else {
-                    0f
-                }
+                // Keep inactive lines sharp (Apple Music Android parity)
+                val targetBlurDp = 0f
                 val blurDpState = animateFloatAsState(
                     targetValue = targetBlurDp,
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
@@ -652,8 +651,8 @@ fun AppleLyricsBody(
             )
         }
 
-        // Right-edge floating Apple Music Sing vocal slider pill (hidden when lyrics empty; clears -3:39 timestamp)
-        if (track.lyrics.isNotEmpty()) {
+        // Right-edge floating Apple Music Sing vocal slider pill (hidden by default for Apple Music Android parity)
+        if (showSingControl && track.lyrics.isNotEmpty()) {
             val singTargetClearance = bottomClearanceOverride
                 ?: if (dockVisible) effectiveDockHeight + 18.dp else 72.dp
             val singBottomClearance by animateDpAsState(
@@ -946,7 +945,7 @@ private fun KaraokeWordCluster(
     reduceMotion: Boolean,
 ) {
     val activeWhite = Color.White
-    val upcomingWhite = Color.White.copy(alpha = 0.24f)
+    val upcomingWhite = Color.White.copy(alpha = 0.40f)
 
     Text(
         text = cluster.text,
@@ -956,8 +955,37 @@ private fun KaraokeWordCluster(
         modifier = Modifier
             .graphicsLayer {
                 val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
-                val liftDp = if (progress > 0f) LyricsClock.computeActiveWordLiftDp(progress, reduceMotion) else 0f
+                // Bell-curve rise & settle: 0dp -> -2dp peak mid-word -> settles back to 0dp on completion
+                val liftDp = if (reduceMotion || progress <= 0f || progress >= 1f) {
+                    0f
+                } else {
+                    -LyricsClock.ACTIVE_WORD_MAX_LIFT_DP * sin(progress * PI).toFloat()
+                }
                 translationY = liftDp.dp.toPx()
+                clip = false
+            }
+            .drawBehind {
+                if (!reduceMotion) {
+                    val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
+                    val glowAlpha = LyricsClock.computeActiveWordGlowAlpha(progress)
+                    if (glowAlpha > 0.005f) {
+                        val center = Offset(size.width * progress.coerceIn(0.15f, 0.85f), size.height * 0.5f)
+                        val radius = (size.width * 0.55f).coerceAtLeast(size.height * 0.75f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                0f to Color.White.copy(alpha = glowAlpha * 0.50f),
+                                0.6f to Color.White.copy(alpha = glowAlpha * 0.16f),
+                                1f to Color.Transparent,
+                                center = center,
+                                radius = radius,
+                            ),
+                            radius = radius,
+                            center = center,
+                        )
+                    }
+                }
+            }
+            .graphicsLayer {
                 // Constant Offscreen on the active line eliminates per-word FBO alloc/teardown stutter
                 compositingStrategy = CompositingStrategy.Offscreen
                 alpha = 1f
@@ -973,12 +1001,12 @@ private fun KaraokeWordCluster(
                         )
                     }
                     progress < 1f -> {
-                        val stops = LyricsClock.computeFeatheredStops(progress, featherWidth = 0.56f)
+                        val stops = LyricsClock.computeFeatheredStops(progress, featherWidth = 0.22f)
                         val featherEnd = stops.featherEnd.coerceAtLeast(0.02f)
                         val sweepBrush = if (stops.solidEnd <= 0.005f) {
-                            val rawT = (progress / 0.28f).coerceIn(0f, 1f)
+                            val rawT = (progress / 0.22f).coerceIn(0f, 1f)
                             val smoothT = rawT * rawT * (3f - 2f * rawT)
-                            val leadAlpha = 0.24f + 0.76f * smoothT
+                            val leadAlpha = 0.40f + 0.60f * smoothT
                             Brush.horizontalGradient(
                                 0f to Color.White.copy(alpha = leadAlpha),
                                 featherEnd to upcomingWhite,

@@ -276,8 +276,16 @@ object AppleBackendMapper {
         } else {
             mappedCatalog.filter { it.id != currentMapped?.id }
         }
-        val mappedSearch = (player.ytSearchResults + player.appleSearchResults)
-            .distinctBy { it.ytVideoId ?: it.id.toString() }
+        val mappedSearch = (player.appleSearchResults + player.ytSearchResults)
+            .distinctBy { t ->
+                val normTitle = t.title.trim().lowercase()
+                val normArtist = t.artist.substringBefore(",").substringBefore("&").trim().lowercase()
+                if (normTitle.isNotEmpty() && normArtist.isNotEmpty()) {
+                    "$normTitle|$normArtist"
+                } else {
+                    t.ytVideoId ?: t.id.toString()
+                }
+            }
             .mapIndexed { idx, t -> mapTrack(t, idx) }
 
         val mappedSearchArtists = (player.appleSearchArtists + player.ytSearchArtists)

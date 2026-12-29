@@ -325,7 +325,7 @@ fun AppleNowPlayingOverlay(
 
         val hasMeasuredMini = miniPillRect != Rect.Zero && miniPillRect.width > 10f
         val hasMeasuredMiniArt = miniArtRect != Rect.Zero && miniArtRect.width > 10f && miniArtRect.height > 10f
-        val anchorRect = if (hasMeasuredMini) miniPillRect else miniArtRect
+        val anchorRect = if (hasMeasuredMiniArt) miniArtRect else miniPillRect
 
         // Slice 9/24: Flying artwork handoff active during pill <-> fullscreen morph (square hero art mode)
         val isFlyingArtActive by remember(
@@ -520,7 +520,6 @@ fun AppleNowPlayingOverlay(
         // Slice 10/11: Decoupled 3-layer expansion in ARTWORK mode; unified rounded-top sliding card
         // in LYRICS / QUEUE mode matching Apple Music Android (zero ghost fade / zero duplicate thumbnail).
         val isNonArtworkMode = mode != PlayerMode.ARTWORK
-        val nonArtworkCardShape = remember { RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -533,26 +532,19 @@ fun AppleNowPlayingOverlay(
                     } else {
                         ((p - 0.01f) / 0.09f).coerceIn(0f, 1f)
                     }
-                    if (isNonArtworkMode) {
-                        translationY = if (reduceMotion) 0f else (1f - p) * fullHeightPx
-                        val shouldRound = !reduceMotion && p < 0.999f
-                        shape = if (shouldRound) nonArtworkCardShape else RectangleShape
-                        clip = shouldRound
-                    } else {
-                        translationY = 0f
-                        shape = RectangleShape
-                        clip = false
-                    }
+                    translationY = 0f
+                    shape = RectangleShape
+                    clip = false
                 }
                 .drawWithCache {
                     val reusableClipPath = Path()
                     onDrawWithContent {
-                        if (isNonArtworkMode || reduceMotion || expansion.value >= 0.999f) {
+                        if (reduceMotion || expansion.value >= 0.999f) {
                             this@onDrawWithContent.drawContent()
                         } else {
-                            val clipRect = AppleSheetMotion.computeSharedContainerClipRect(
+                            val clipRect = AppleSheetMotion.computePortraitCardClipRect(
                                 progress = expansion.value,
-                                miniRect = anchorRect,
+                                anchorRect = anchorRect,
                                 fullWidthPx = size.width,
                                 fullHeightPx = size.height,
                                 reduceMotion = false,
@@ -588,7 +580,7 @@ fun AppleNowPlayingOverlay(
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = 24f
-                val compactY = statusBarTopDp + 14f
+                val compactY = statusBarTopDp + 26f
                 val fbFrame = AppleModeTransitionMotion.computePortraitPosterFrame(
                     progress = modeHeaderProgressProvider(),
                     fullWidthDp = fullWidthDp,
@@ -607,15 +599,22 @@ fun AppleNowPlayingOverlay(
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
                             val p = expansion.value.coerceIn(0f, 1f)
-                            translationY = if (!isNonArtworkMode && !reduceMotion && p < 0.999f) {
-                                AppleSheetMotion.computeSheetContentTranslationY(
+                            if (!reduceMotion && p < 0.999f) {
+                                val sheetShiftY = AppleSheetMotion.computeSheetContentTranslationY(
                                     progress = p,
                                     miniRect = anchorRect,
                                     fullHeightPx = fullHeightPx,
                                     reduceMotion = false,
                                 )
+                                val s = 0.88f + 0.12f * p
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationY = sheetShiftY * 0.18f
                             } else {
-                                0f
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationY = 0f
                             }
                             alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
@@ -646,7 +645,7 @@ fun AppleNowPlayingOverlay(
                 val fullWidthDp = this@BoxWithConstraints.maxWidth.value
                 val fullHeightDp = this@BoxWithConstraints.maxHeight.value
                 val compactX = 24f
-                val compactY = statusBarTopDp + 14f
+                val compactY = statusBarTopDp + 26f
                 val fbFrame = AppleModeTransitionMotion.computeFullBleedArtworkFrame(
                     progress = modeHeaderProgressProvider(),
                     fullWidthDp = fullWidthDp,
@@ -679,15 +678,22 @@ fun AppleNowPlayingOverlay(
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
                             val p = expansion.value.coerceIn(0f, 1f)
-                            translationY = if (!isNonArtworkMode && !reduceMotion && p < 0.999f) {
-                                AppleSheetMotion.computeSheetContentTranslationY(
+                            if (!reduceMotion && p < 0.999f) {
+                                val sheetShiftY = AppleSheetMotion.computeSheetContentTranslationY(
                                     progress = p,
                                     miniRect = anchorRect,
                                     fullHeightPx = fullHeightPx,
                                     reduceMotion = false,
                                 )
+                                val s = 0.88f + 0.12f * p
+                                transformOrigin = TransformOrigin(0.5f, 0f)
+                                scaleX = s
+                                scaleY = s
+                                translationY = sheetShiftY * 0.18f
                             } else {
-                                0f
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationY = 0f
                             }
                             compositingStrategy = CompositingStrategy.Offscreen
                         }
@@ -776,7 +782,7 @@ fun AppleNowPlayingOverlay(
                                 fullHeightPx = fullHeightPx,
                                 reduceMotion = false,
                             )
-                            val lockstepFactor = if (hasPortraitPoster || fullBleedPoster) 1f else 0.12f
+                            val lockstepFactor = if (hasPortraitPoster || fullBleedPoster) 0.18f else 0.12f
                             translationY = sheetShiftY * lockstepFactor
                         }
                     }
@@ -795,9 +801,9 @@ fun AppleNowPlayingOverlay(
                     val heroYPx = with(density) { ((heroArtAreaHeightDp - adaptiveArtSize) / 2f).coerceAtLeast(0.dp).toPx() }
                     val heroSizePx = with(density) { adaptiveArtSize.toPx() }.coerceAtLeast(1f)
                     val compactSizePx = with(density) { AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp.toPx() }
-                    // Matches CompactPlayerTopHeader: start = 24dp, top = 6dp (outer) + 8dp (Row) = 14dp
+                    // Matches CompactPlayerTopHeader: start = 24dp, top = 18dp (outer) + 8dp (Row) = 26dp
                     val compactXPx = with(density) { 24.dp.toPx() }
-                    val compactYPx = with(density) { 14.dp.toPx() }
+                    val compactYPx = with(density) { 26.dp.toPx() }
                     val compactScale = (compactSizePx / heroSizePx).coerceIn(0.05f, 1f)
 
                     if (showArtworkLayer) {
@@ -922,7 +928,7 @@ fun AppleNowPlayingOverlay(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(top = 82.dp) // Full CompactPlayerTopHeader height: 6 + 8 + 60 + 8 dp
+                                .padding(top = 94.dp) // Full CompactPlayerTopHeader height: 18 + 8 + 60 + 8 dp
                                 .graphicsLayer {
                                     val p = modeHeaderProgressProvider()
                                     val rawSec = AppleModeTransitionMotion.computeSecondaryBodyAlpha(p)
@@ -1040,7 +1046,7 @@ fun AppleNowPlayingOverlay(
                             artworkSize = AppleModeTransitionMotion.COMPACT_ARTWORK_SIZE_DP.dp,
                             modifier = Modifier
                                 .align(Alignment.TopCenter)
-                                .padding(top = 6.dp)
+                                .padding(top = 18.dp)
                                 .graphicsLayer {
                                     alpha = AppleModeTransitionMotion.computeCompactHeaderContentAlpha(
                                         modeHeaderProgressProvider()
@@ -1857,7 +1863,13 @@ private fun TransportPainterButton(
             painter = painter,
             contentDescription = contentDescription,
             tint = ApplePalette.VibrancyPrimary,
-            modifier = Modifier.size(width = glyphWidth, height = glyphHeight)
+            modifier = Modifier
+                .size(width = glyphWidth, height = glyphHeight)
+                .graphicsLayer {
+                    // Compensate for avd_play_to_pause 24dp viewport padding without altering TransportPlaySize (52.dp)
+                    scaleX = 1.24f
+                    scaleY = 1.24f
+                }
         )
     }
 }
