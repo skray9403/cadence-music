@@ -3,7 +3,9 @@ package com.cadence.music.appleui
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.ui.geometry.Rect
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.sin
 
 data class SharedContainerTransform(
     val scaleX: Float,
@@ -197,6 +199,60 @@ object AppleSheetMotion {
      * entire Now Playing sheet as one solid rounded portrait card from [anchorRect] (bottom-left
      * MiniPlayer artwork slot) into the full-screen viewport with scale-compensated corner radius.
      */
+    /**
+     * Flush-top Apple Music expanding card clip bounds anchored to [anchorRect] (bottom-left
+     * MiniPlayer artwork slot). Horizontal expansion leads vertical expansion (ease-out quad)
+     * so the card widens cleanly without forming a narrow vertical tube, while cardTop starts
+     * flush at anchorRect.top (zero floating box above the MiniPlayer) and corners round smoothly
+     * from 8dp -> 28dp mid-flight -> 0dp at full screen.
+     */
+    fun computeAppleCardClipRect(
+        progress: Float,
+        anchorRect: Rect,
+        fullWidthPx: Float,
+        fullHeightPx: Float,
+        reduceMotion: Boolean,
+    ): SharedContainerClipRect {
+        val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        val w = if (fullWidthPx.isFinite()) fullWidthPx.coerceAtLeast(1f) else 1f
+        val h = if (fullHeightPx.isFinite()) fullHeightPx.coerceAtLeast(1f) else 1f
+        if (reduceMotion || p >= 0.999f) {
+            return SharedContainerClipRect(
+                left = 0f,
+                top = 0f,
+                right = w,
+                bottom = h,
+                cornerRadiusDp = 0f,
+            )
+        }
+        val hasAnchor = anchorRect != Rect.Zero &&
+            anchorRect.left.isFinite() && anchorRect.top.isFinite() &&
+            anchorRect.right.isFinite() && anchorRect.bottom.isFinite() &&
+            anchorRect.width > 10f && anchorRect.height > 10f
+        if (!hasAnchor) {
+            return SharedContainerClipRect(
+                left = 0f,
+                top = computeSheetTranslationY(p, h, reduceMotion = false),
+                right = w,
+                bottom = h,
+                cornerRadiusDp = 28f * (1f - p),
+            )
+        }
+        val wP = 1f - (1f - p) * (1f - p)
+        val safeTop = anchorRect.top.coerceIn(0f, (h - 1f).coerceAtLeast(0f))
+        val safeBottom = anchorRect.bottom.coerceIn((safeTop + 1f).coerceAtMost(h), h)
+        val safeLeft = anchorRect.left.coerceIn(0f, (w - 1f).coerceAtLeast(0f))
+        val safeRight = anchorRect.right.coerceIn((safeLeft + 1f).coerceAtMost(w), w)
+        val cornerDp = (8f * (1f - p) + 28f * sin(p * PI).toFloat()).coerceIn(0f, 28f)
+        return SharedContainerClipRect(
+            left = safeLeft * (1f - wP),
+            top = safeTop * (1f - p),
+            right = safeRight + (w - safeRight) * wP,
+            bottom = safeBottom + (h - safeBottom) * wP,
+            cornerRadiusDp = cornerDp,
+        )
+    }
+
     fun computeUnifiedCardMorphTransform(
         progress: Float,
         anchorRect: Rect,

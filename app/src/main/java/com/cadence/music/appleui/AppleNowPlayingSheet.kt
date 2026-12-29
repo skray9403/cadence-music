@@ -84,6 +84,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -301,6 +308,7 @@ fun AppleNowPlayingOverlay(
         val isCompactLandscape = viewportWidthDp >= 600.dp && viewportHeightDp < 500.dp
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().value
         val navBarBottomDp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().value
+        val statusBarTopPx = with(density) { statusBarTopDp.dp.toPx() }
         val innerUpperHeightDp = (viewportHeightDp - statusBarTopDp.dp - navBarBottomDp.dp).coerceAtLeast(240.dp)
         val unifiedTitleBandReserveDp = 88.dp
         val maxAvailableHeroHeightDp = (innerUpperHeightDp - measuredDockHeightDp - unifiedTitleBandReserveDp - 24.dp)
@@ -484,7 +492,9 @@ fun AppleNowPlayingOverlay(
             Modifier
         }
 
-        // Unified GPU-transformed card morph (TransformOrigin(0f, 0f)) across all 4 modes:
+        val isArtworkMorphMode = mode == PlayerMode.ARTWORK && !isCompactLandscape
+
+        // Flush-top unscaled (1.0x) expanding card in ARTWORK mode; vertical sheet slide in LYRICS/QUEUE/landscape.
         // dragModifier sits BEFORE graphicsLayer so mid-flight catch-and-drag tracks 1:1 in root pixels.
         Box(
             modifier = Modifier
@@ -492,32 +502,57 @@ fun AppleNowPlayingOverlay(
                 .then(dragModifier)
                 .graphicsLayer {
                     val p = expansion.value.coerceIn(0f, 1f)
-                    val morph = AppleSheetMotion.computeUnifiedCardMorphTransform(
-                        progress = p,
-                        anchorRect = anchorRect,
-                        fullWidthPx = size.width,
-                        fullHeightPx = size.height,
-                        reduceMotion = reduceMotion,
-                    )
-                    transformOrigin = TransformOrigin(0f, 0f)
-                    scaleX = morph.scaleX
-                    scaleY = morph.scaleY
-                    translationX = morph.translationX
-                    translationY = morph.translationY
-                    alpha = if (reduceMotion) {
-                        if (p > 0.004f) 1f else 0f
-                    } else {
-                        (p / 0.08f).coerceIn(0f, 1f)
-                    }
-                    if (morph.cornerRadiusDp > 0.1f) {
-                        shape = RoundedCornerShape(morph.cornerRadiusDp.dp)
-                        clip = true
-                        shadowElevation = (20f * (1f - p) / morph.scaleX.coerceAtLeast(0.1f))
-                            .coerceAtMost(80f).dp.toPx()
-                    } else {
+                    scaleX = 1f
+                    scaleY = 1f
+                    translationX = 0f
+                    if (reduceMotion) {
+                        translationY = 0f
+                        alpha = p
                         shape = RectangleShape
                         clip = false
                         shadowElevation = 0f
+                    } else if (isArtworkMorphMode) {
+                        translationY = 0f
+                        alpha = (p / 0.06f).coerceIn(0f, 1f)
+                        if (p < 0.999f) {
+                            val clipRect = AppleSheetMotion.computeAppleCardClipRect(
+                                progress = p,
+                                anchorRect = anchorRect,
+                                fullWidthPx = size.width,
+                                fullHeightPx = size.height,
+                                reduceMotion = false,
+                            )
+                            shape = AppleCardClipShape(
+                                left = clipRect.left,
+                                top = clipRect.top,
+                                right = clipRect.right,
+                                bottom = clipRect.bottom,
+                                cornerPx = clipRect.cornerRadiusDp.dp.toPx(),
+                            )
+                            clip = true
+                            shadowElevation = (20f * (1f - p)).dp.toPx()
+                        } else {
+                            shape = RectangleShape
+                            clip = false
+                            shadowElevation = 0f
+                        }
+                    } else {
+                        translationY = AppleSheetMotion.computeSheetTranslationY(
+                            progress = p,
+                            fullHeightPx = size.height,
+                            reduceMotion = false,
+                        )
+                        alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion = false)
+                        val cornerDp = AppleSheetMotion.computeNonArtworkCardCornerDp(p, reduceMotion = false)
+                        if (cornerDp > 0.1f) {
+                            shape = RoundedCornerShape(cornerDp.dp)
+                            clip = true
+                            shadowElevation = (16f * (1f - p)).dp.toPx()
+                        } else {
+                            shape = RectangleShape
+                            clip = false
+                            shadowElevation = 0f
+                        }
                     }
                 }
         ) {
@@ -551,6 +586,34 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            if (isArtworkMorphMode && !reduceMotion && p < 0.999f) {
+                                val clipRect = AppleSheetMotion.computeAppleCardClipRect(
+                                    progress = p,
+                                    anchorRect = anchorRect,
+                                    fullWidthPx = fullWidthPx,
+                                    fullHeightPx = fullHeightPx,
+                                    reduceMotion = false,
+                                )
+                                val cardW = (clipRect.right - clipRect.left).coerceAtLeast(1f)
+                                val cardH = (clipRect.bottom - clipRect.top).coerceAtLeast(1f)
+                                val baseW = size.width.coerceAtLeast(1f)
+                                val baseH = size.height.coerceAtLeast(1f)
+                                val posterScale = maxOf(
+                                    cardW / baseW,
+                                    (cardH / baseH).coerceAtMost(1f),
+                                ).coerceIn(0.05f, 1f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = posterScale
+                                scaleY = posterScale
+                                translationX = clipRect.left + (cardW - baseW * posterScale) * 0.5f
+                                translationY = clipRect.top
+                            } else {
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationX = 0f
+                                translationY = 0f
+                            }
                             alpha = posterRevealAlphaState.value
                             shape = RoundedCornerShape(fbFrame.cornerRadiusDp.dp)
                             clip = true
@@ -612,6 +675,34 @@ fun AppleNowPlayingOverlay(
                         }
                         .size(width = fbFrame.widthDp.dp, height = fbFrame.heightDp.dp)
                         .graphicsLayer {
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            if (isArtworkMorphMode && !reduceMotion && p < 0.999f) {
+                                val clipRect = AppleSheetMotion.computeAppleCardClipRect(
+                                    progress = p,
+                                    anchorRect = anchorRect,
+                                    fullWidthPx = fullWidthPx,
+                                    fullHeightPx = fullHeightPx,
+                                    reduceMotion = false,
+                                )
+                                val cardW = (clipRect.right - clipRect.left).coerceAtLeast(1f)
+                                val cardH = (clipRect.bottom - clipRect.top).coerceAtLeast(1f)
+                                val baseW = size.width.coerceAtLeast(1f)
+                                val baseH = size.height.coerceAtLeast(1f)
+                                val posterScale = maxOf(
+                                    cardW / baseW,
+                                    (cardH / baseH).coerceAtMost(1f),
+                                ).coerceIn(0.05f, 1f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = posterScale
+                                scaleY = posterScale
+                                translationX = clipRect.left + (cardW - baseW * posterScale) * 0.5f
+                                translationY = clipRect.top
+                            } else {
+                                scaleX = 1f
+                                scaleY = 1f
+                                translationX = 0f
+                                translationY = 0f
+                            }
                             compositingStrategy = CompositingStrategy.Offscreen
                         }
                         .drawWithContent {
@@ -733,11 +824,17 @@ fun AppleNowPlayingOverlay(
                                         val raw = AppleModeTransitionMotion.computeMainBodyAlpha(
                                             modeHeaderProgressProvider()
                                         )
-                                        val controlsAlpha = AppleSheetMotion.computeExpandedControlsAlpha(
-                                            progress = expansion.value,
-                                            reduceMotion = reduceMotion,
-                                        )
-                                        alpha = (raw * raw * (3f - 2f * raw)) * controlsAlpha
+                                        val modeAlpha = raw * raw * (3f - 2f * raw)
+                                        val p = expansion.value.coerceIn(0f, 1f)
+                                        if (isArtworkMorphMode && !reduceMotion && p < 0.999f) {
+                                            val titleP = ((p - 0.32f) / 0.68f).coerceIn(0f, 1f)
+                                            val titleEase = 1f - (1f - titleP) * (1f - titleP)
+                                            translationY = (1f - titleEase) * (measuredDockHeightDp + 72.dp).toPx()
+                                            alpha = modeAlpha * ((p - 0.30f) / 0.25f).coerceIn(0f, 1f)
+                                        } else {
+                                            translationY = 0f
+                                            alpha = modeAlpha
+                                        }
                                     }
                                     .pointerInput(track.id) {
                                         var totalDragX = 0f
@@ -835,11 +932,7 @@ fun AppleNowPlayingOverlay(
                                 .graphicsLayer {
                                     val p = modeHeaderProgressProvider()
                                     val rawSec = AppleModeTransitionMotion.computeSecondaryBodyAlpha(p)
-                                    val controlsAlpha = AppleSheetMotion.computeExpandedControlsAlpha(
-                                        progress = expansion.value,
-                                        reduceMotion = reduceMotion,
-                                    )
-                                    alpha = (rawSec * rawSec * (3f - 2f * rawSec)) * controlsAlpha
+                                    alpha = rawSec * rawSec * (3f - 2f * rawSec)
                                     translationY = AppleModeTransitionMotion.computeSecondaryBodyOffsetYDp(
                                         progress = p,
                                         reduceMotion = reduceMotion,
@@ -955,13 +1048,9 @@ fun AppleNowPlayingOverlay(
                                 .align(Alignment.TopCenter)
                                 .padding(top = 18.dp)
                                 .graphicsLayer {
-                                    val controlsAlpha = AppleSheetMotion.computeExpandedControlsAlpha(
-                                        progress = expansion.value,
-                                        reduceMotion = reduceMotion,
-                                    )
                                     alpha = AppleModeTransitionMotion.computeCompactHeaderContentAlpha(
                                         modeHeaderProgressProvider()
-                                    ) * controlsAlpha
+                                    )
                                 }
                         )
                     }
@@ -984,19 +1073,41 @@ fun AppleNowPlayingOverlay(
                                 val targetCornerDp = AppleModeTransitionMotion.interpolateArtworkCornerRadiusDp(p)
                                 val targetElevationDp = 24f + (8f - 24f) * p
 
-                                transformOrigin = TransformOrigin(0f, 0f)
-                                scaleX = finalScale
-                                scaleY = finalScale
-                                translationX = baseX + pauseInsetPx
                                 val heroArcPx = AppleModeTransitionMotion.computeHeroArcOffsetDp(
                                     progress = p,
                                     reduceMotion = reduceMotion,
                                 ).dp.toPx()
-                                translationY = (baseY + pauseInsetPx + heroArcPx).coerceAtLeast(0f)
-                                alpha = 1f
-                                shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
-                                clip = true
-                                shadowElevation = (targetElevationDp / finalScale).dp.toPx()
+                                val restingX = baseX + pauseInsetPx
+                                val restingY = (baseY + pauseInsetPx + heroArcPx).coerceAtLeast(0f)
+                                val expP = expansion.value.coerceIn(0f, 1f)
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                if (isArtworkMorphMode && hasMeasuredMiniArt && !reduceMotion && expP < 0.999f) {
+                                    val wP = 1f - (1f - expP) * (1f - expP)
+                                    val startArtScale = (miniArtRect.width / heroSizePx).coerceIn(0.05f, 1f)
+                                    val curScale = (startArtScale + (finalScale - startArtScale) * wP).coerceAtLeast(0.05f)
+                                    val startX = miniArtRect.left
+                                    val startY = miniArtRect.top - statusBarTopPx
+                                    val curCornerDp = AppleRuler.CompactArtRadius.value +
+                                        (targetCornerDp - AppleRuler.CompactArtRadius.value) * expP
+                                    val curElevationDp = 4f + (targetElevationDp - 4f) * expP
+                                    scaleX = curScale
+                                    scaleY = curScale
+                                    translationX = startX + (restingX - startX) * wP
+                                    translationY = startY + (restingY - startY) * expP
+                                    alpha = 1f
+                                    shape = RoundedCornerShape((curCornerDp / curScale).dp)
+                                    clip = true
+                                    shadowElevation = (curElevationDp / curScale).dp.toPx()
+                                } else {
+                                    scaleX = finalScale
+                                    scaleY = finalScale
+                                    translationX = restingX
+                                    translationY = restingY
+                                    alpha = 1f
+                                    shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
+                                    clip = true
+                                    shadowElevation = (targetElevationDp / finalScale).dp.toPx()
+                                }
                             }
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
@@ -1053,12 +1164,18 @@ fun AppleNowPlayingOverlay(
                         }
                         .graphicsLayer {
                             val dockAlpha = dockAlphaProvider()
-                            val controlsAlpha = AppleSheetMotion.computeExpandedControlsAlpha(
-                                progress = expansion.value,
-                                reduceMotion = reduceMotion,
-                            )
-                            alpha = dockAlpha * controlsAlpha
-                            translationY = if (reduceMotion) 0f else (1f - dockAlpha) * 24.dp.toPx()
+                            val modeHideY = if (reduceMotion) 0f else (1f - dockAlpha) * 24.dp.toPx()
+                            val p = expansion.value.coerceIn(0f, 1f)
+                            if (isArtworkMorphMode && !reduceMotion && p < 0.999f) {
+                                val dockP = ((p - 0.42f) / 0.58f).coerceIn(0f, 1f)
+                                val dockEase = 1f - (1f - dockP) * (1f - dockP)
+                                val dockSlideY = (1f - dockEase) * measuredDockHeightDp.toPx()
+                                alpha = dockAlpha * ((p - 0.40f) / 0.28f).coerceIn(0f, 1f)
+                                translationY = modeHideY + dockSlideY
+                            } else {
+                                alpha = dockAlpha
+                                translationY = modeHideY
+                            }
                         }
                 )
             }
@@ -1824,4 +1941,26 @@ private fun PlayerModeToggleButton(
             )
         }
     }
+}
+
+private data class AppleCardClipShape(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+    val cornerPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline = Outline.Rounded(
+        RoundRect(
+            left = left,
+            top = top,
+            right = right,
+            bottom = bottom,
+            cornerRadius = CornerRadius(cornerPx.coerceAtLeast(0f), cornerPx.coerceAtLeast(0f)),
+        )
+    )
 }
