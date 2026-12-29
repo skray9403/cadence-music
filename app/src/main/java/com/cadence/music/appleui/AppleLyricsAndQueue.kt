@@ -456,7 +456,7 @@ fun AppleLyricsBody(
                 top = 8.dp,
                 bottom = bottomPadding,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
@@ -541,18 +541,18 @@ fun AppleLyricsBody(
                 val effectiveEndMs = minOf(line.endMs, nextStartMs).coerceAtLeast(line.startMs + 400L)
 
                 val scaleState = animateFloatAsState(
-                    targetValue = if (reduceMotion || isHighlighted) 1.0f else 0.96f,
+                    targetValue = if (reduceMotion || isHighlighted) 1.0f else 0.985f,
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_scale"
                 )
                 val lineAlphaState = animateFloatAsState(
                     targetValue = when {
                         isHighlighted -> 1.0f
-                        isPast -> 0.36f
-                        distance == 1 -> 0.46f
-                        distance == 2 -> 0.38f
-                        distance == 3 -> 0.30f
-                        else -> 0.22f
+                        isPast -> 0.34f
+                        distance == 1 -> 0.45f
+                        distance == 2 -> 0.37f
+                        distance == 3 -> 0.29f
+                        else -> 0.21f
                     },
                     animationSpec = if (reduceMotion) snap() else AppleMotion.springSpec(1.0f, 0.34f),
                     label = "lyric_depth_alpha"
@@ -600,7 +600,7 @@ fun AppleLyricsBody(
                                 onSeekToSec(line.timeSec)
                             }
                         }
-                        .padding(vertical = 8.dp, horizontal = 12.dp)
+                        .padding(vertical = 6.dp, horizontal = 12.dp)
                         .graphicsLayer {
                             val combinedScale = scaleState.value * tapScaleState.value
                             scaleX = combinedScale
@@ -966,7 +966,7 @@ private fun KaraokeWordCluster(
     reduceMotion: Boolean,
 ) {
     val activeWhite = Color.White
-    val upcomingAlpha = 0.42f
+    val upcomingAlpha = 0.50f
     val upcomingWhite = Color.White.copy(alpha = upcomingAlpha)
     val featherWidth = LyricsClock.DEFAULT_FEATHER_WIDTH
 
@@ -976,27 +976,6 @@ private fun KaraokeWordCluster(
         maxLines = 1,
         softWrap = false,
         modifier = Modifier
-            .drawBehind {
-                if (!reduceMotion) {
-                    val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
-                    val glowAlpha = LyricsClock.computeActiveWordGlowAlpha(progress)
-                    if (glowAlpha > 0.005f) {
-                        val center = Offset(size.width * progress.coerceIn(0.15f, 0.85f), size.height * 0.5f)
-                        val radius = (size.width * 0.55f).coerceAtLeast(size.height * 0.75f)
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                0f to Color.White.copy(alpha = glowAlpha * 0.46f),
-                                0.6f to Color.White.copy(alpha = glowAlpha * 0.14f),
-                                1f to Color.Transparent,
-                                center = center,
-                                radius = radius,
-                            ),
-                            radius = radius,
-                            center = center,
-                        )
-                    }
-                }
-            }
             .graphicsLayer {
                 val progress = LyricsClock.computeContinuousWordProgress(displayedTimeMsProvider(), cluster)
                 val isSweeping = progress > 0f && progress < 1f
