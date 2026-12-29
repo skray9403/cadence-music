@@ -74,7 +74,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Prepare emulator visual + gfxinfo script
+      - name: Ensure ffmpeg is available for filmstrip extraction
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: Prepare emulator visual + motion + gfxinfo script
         run: |
           cat <<'EOF' > /tmp/run_emulator_gate.sh
           #!/usr/bin/env bash
@@ -91,10 +97,6 @@ jobs:
             fi
             sleep 2
           done
-
-          adb shell wm size 1080x2400
-          adb shell wm density 420
-          sleep 1
 
           read -r W H < <(python3 - <<'PY'
           import re, subprocess
@@ -188,6 +190,17 @@ jobs:
             adb exec-out screencap -p > "$OUT/$filename"
           }
 
+          stop_recording_and_pull() {
+            local remote_mp4="$1"
+            local local_mp4="$2"
+            local rec_pid="$3"
+            adb shell pkill -2 screenrecord >/dev/null 2>&1 || true
+            wait "$rec_pid" >/dev/null 2>&1 || true
+            sleep 1
+            adb pull "$remote_mp4" "$local_mp4" >/dev/null 2>&1 || true
+            adb shell rm -f "$remote_mp4" >/dev/null 2>&1 || true
+          }
+
           APK="$(ls benchmark_apk/*.apk | head -n 1)"
           adb install -r "$APK"
           adb shell am start -W -n "$ACT"
@@ -214,16 +227,24 @@ jobs:
           sleep 2
           assert_foreground "after_search_close"
 
-          # 03 Now Playing (Artwork mode)
-          tap_node_or_pct "mini_player" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
-          sleep 2
-          dump_ui
-          if ! find_node_center "desc" "Lyrics" "$(pct_y 0.75)" "$H" >/dev/null; then
-            echo "[mini_player] Retry proportional tap at 0.40W 0.83H to open Now Playing"
-            adb shell input tap "$(pct_x 0.40)" "$(pct_y 0.83)"
-            sleep 2
-          fi
+          # Motion Capture A: Artwork Mode Tap-to-Open -> Half-Drag -> Fling-to-Close
+          adb shell screenrecord --bit-rate 4000000 --time-limit 12 /sdcard/artwork_open_close.mp4 &
+          REC_A_PID=$!
+          sleep 0.5
+          tap_node_or_pct "mini_player_open" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
+          sleep 1.5
           capture_screen "03_now_playing_artwork.png"
+          # Interactive drag halfway down then release back up
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.18)" "$(pct_x 0.50)" "$(pct_y 0.55)" 650
+          sleep 1.0
+          # Fling down to close
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.22)" "$(pct_x 0.50)" "$(pct_y 0.85)" 180
+          sleep 1.2
+          stop_recording_and_pull "/sdcard/artwork_open_close.mp4" "$OUT/player_artwork_open_close.mp4" "$REC_A_PID"
+
+          # Re-open Now Playing for Lyrics & Queue captures
+          tap_node_or_pct "mini_player_reopen" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
+          sleep 1.5
 
           adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 
@@ -239,6 +260,21 @@ jobs:
           tap_node_or_pct "lyrics_mode" "desc" "Lyrics" 0.22 0.93 "$(pct_y 0.75)" "$H"
           sleep 0.6
           capture_screen "04_now_playing_lyrics_dock_visible.png"
+
+          # Motion Capture B: Lyrics Mode Fling-to-Close -> Tap-to-Open -> Half-Drag
+          adb shell screenrecord --bit-rate 4000000 --time-limit 14 /sdcard/lyrics_open_close.mp4 &
+          REC_B_PID=$!
+          sleep 0.4
+          # Fling Lyrics sheet down to Mini-Player
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.16)" "$(pct_x 0.50)" "$(pct_y 0.85)" 180
+          sleep 1.2
+          # Tap Mini-Player to open directly back into Lyrics mode
+          tap_node_or_pct "mini_player_lyrics_reopen" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
+          sleep 1.2
+          # Interactive drag halfway down in Lyrics mode
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.16)" "$(pct_x 0.50)" "$(pct_y 0.58)" 700
+          sleep 1.0
+          stop_recording_and_pull "/sdcard/lyrics_open_close.mp4" "$OUT/player_lyrics_open_close.mp4" "$REC_B_PID"
 
           # 05 Now Playing (Lyrics mode — Dock Auto-Hidden after 4s)
           sleep 4
@@ -263,16 +299,30 @@ jobs:
           ls -lh "$OUT/"
           EOF
           chmod +x /tmp/run_emulator_gate.sh
-      - name: Run real emulator visual + gfxinfo gate
+      - name: Run real emulator visual + motion + gfxinfo gate
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: false
           script: bash /tmp/run_emulator_gate.sh
-      - name: Upload Emulator Real Screenshots & gfxinfo
+      - name: Extract transition filmstrips from emulator videos
+        if: always()
+        run: |
+          OUT="emulator_captures"
+          for name in player_artwork_open_close player_lyrics_open_close; do
+            if [ -f "$OUT/${name}.mp4" ]; then
+              ffmpeg -y -i "$OUT/${name}.mp4" -vf "fps=4,scale=270:-1,tile=6x4" -frames:v 1 "$OUT/filmstrip_${name}.jpg" || true
+            fi
+          done
+          ls -lh "$OUT/" || true
+      - name: Upload Emulator Real Screenshots, Videos, Filmstrips & gfxinfo
         uses: actions/upload-artifact@v4
         if: always()
         with:
