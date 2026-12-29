@@ -408,12 +408,12 @@ fun AppleNowPlayingOverlay(
         val latestFullHeightPx by rememberUpdatedState(fullHeightPx)
         val latestDensityScale by rememberUpdatedState(densityScale)
         val latestReduceMotion by rememberUpdatedState(reduceMotion)
+        var isDraggingSheet by remember { mutableStateOf(false) }
         val dragModifier = if (!isClosingPassthrough) {
             Modifier.pointerInput(Unit) {
                 val tracker = VelocityTracker()
                 var rawProgress = 1f
                 var adjustedProgress = 1f
-                var isDraggingSheet = false
                 var dragSnapJob: Job? = null
                 try {
                     detectVerticalDragGestures(
@@ -523,7 +523,7 @@ fun AppleNowPlayingOverlay(
                                 fullHeightPx = size.height,
                                 reduceMotion = false,
                             )
-                            alpha = AppleSheetMotion.computeRisingSheetAlpha(p, reduceMotion = false)
+                            alpha = if (isDraggingSheet) 1f else AppleSheetMotion.computeRisingSheetAlpha(p, reduceMotion = false)
                             val cornerDp = AppleSheetMotion.computeRisingSheetTopCornerDp(p, reduceMotion = false)
                             if (cornerDp > 0.1f) {
                                 shape = RoundedCornerShape(topStart = cornerDp.dp, topEnd = cornerDp.dp)
@@ -540,8 +540,10 @@ fun AppleNowPlayingOverlay(
                                 fullHeightPx = size.height,
                                 reduceMotion = false,
                             )
-                            alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion = false)
-                            val cornerDp = AppleSheetMotion.computeNonArtworkCardCornerDp(p, reduceMotion = false)
+                            // Apple Music Android 1:1: 100% opaque during finger drag (1000148602-03),
+                            // smooth translucent 0->1 fade during tap-open/release-close (1000148605-07)
+                            alpha = if (isDraggingSheet) 1f else AppleSheetMotion.computeContainerBackdropAlpha(p, reduceMotion = false)
+                            val cornerDp = AppleSheetMotion.computeRisingSheetTopCornerDp(p, reduceMotion = false)
                             if (cornerDp > 0.1f) {
                                 shape = RoundedCornerShape(topStart = cornerDp.dp, topEnd = cornerDp.dp)
                                 clip = true
@@ -773,7 +775,7 @@ fun AppleNowPlayingOverlay(
                                 fullHeightPx = size.height,
                                 reduceMotion = false,
                             )
-                            alpha = AppleSheetMotion.computeRisingSheetAlpha(p, reduceMotion = false)
+                            alpha = if (isDraggingSheet) 1f else AppleSheetMotion.computeRisingSheetAlpha(p, reduceMotion = false)
                             val cornerDp = AppleSheetMotion.computeRisingSheetTopCornerDp(p, reduceMotion = false)
                             if (cornerDp > 0.1f) {
                                 shape = RoundedCornerShape(topStart = cornerDp.dp, topEnd = cornerDp.dp)
@@ -788,8 +790,8 @@ fun AppleNowPlayingOverlay(
                                 fullHeightPx = size.height,
                                 reduceMotion = false,
                             )
-                            alpha = AppleSheetMotion.computeNonArtworkCardAlpha(p, reduceMotion = false)
-                            val cornerDp = AppleSheetMotion.computeNonArtworkCardCornerDp(p, reduceMotion = false)
+                            alpha = if (isDraggingSheet) 1f else AppleSheetMotion.computeContainerBackdropAlpha(p, reduceMotion = false)
+                            val cornerDp = AppleSheetMotion.computeRisingSheetTopCornerDp(p, reduceMotion = false)
                             if (cornerDp > 0.1f) {
                                 shape = RoundedCornerShape(topStart = cornerDp.dp, topEnd = cornerDp.dp)
                                 clip = true
@@ -1215,14 +1217,33 @@ fun AppleNowPlayingOverlay(
                             clip = true
                             shadowElevation = (curElevationDp / curScale).dp.toPx()
                         } else if (!isArtworkMorphMode && expP < 0.999f) {
-                            scaleX = finalScale
-                            scaleY = finalScale
-                            translationX = restingX
-                            translationY = restingYInRoot + AppleSheetMotion.computeSheetTranslationY(expP, fullHeightPx, reduceMotion = false)
-                            alpha = AppleSheetMotion.computeNonArtworkCardAlpha(expP, reduceMotion = false)
-                            shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
-                            clip = true
-                            shadowElevation = (targetElevationDp / finalScale).dp.toPx()
+                            if (!isDraggingSheet && hasMeasuredMiniArt) {
+                                // Apple Music Android 1:1 (frames 1000148605-07): opaque shared-element compact
+                                // thumbnail flies independently along a leading arc between mini-player and Lyrics header
+                                val artP = (1f - (1f - expP) * (1f - expP)).coerceIn(0f, 1f)
+                                val startArtScale = (miniArtRect.width / heroSizePx).coerceIn(0.05f, 1f)
+                                val curScale = (startArtScale + (finalScale - startArtScale) * artP).coerceAtLeast(0.05f)
+                                val curCornerDp = AppleRuler.CompactArtRadius.value +
+                                    (targetCornerDp - AppleRuler.CompactArtRadius.value) * artP
+                                scaleX = curScale
+                                scaleY = curScale
+                                translationX = miniArtRect.left + (restingX - miniArtRect.left) * artP
+                                translationY = miniArtRect.top + (restingYInRoot - miniArtRect.top) * artP
+                                alpha = (expP / 0.04f).coerceIn(0f, 1f)
+                                shape = RoundedCornerShape((curCornerDp / curScale).dp)
+                                clip = true
+                                shadowElevation = (targetElevationDp / curScale).dp.toPx()
+                            } else {
+                                // Interactive finger drag (frames 1000148602-03): rigidly locked & 100% opaque inside sheet
+                                scaleX = finalScale
+                                scaleY = finalScale
+                                translationX = restingX
+                                translationY = restingYInRoot + AppleSheetMotion.computeSheetTranslationY(expP, fullHeightPx, reduceMotion = false)
+                                alpha = if (isDraggingSheet) 1f else AppleSheetMotion.computeContainerBackdropAlpha(expP, reduceMotion = false)
+                                shape = RoundedCornerShape((targetCornerDp / finalScale).dp)
+                                clip = true
+                                shadowElevation = (targetElevationDp / finalScale).dp.toPx()
+                            }
                         } else {
                             scaleX = finalScale
                             scaleY = finalScale

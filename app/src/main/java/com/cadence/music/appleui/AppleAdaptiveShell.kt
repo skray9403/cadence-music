@@ -583,7 +583,7 @@ fun AppleMusicFluidRoot(
                                 .fillMaxSize()
                                 .graphicsLayer {
                                     val p = expansion.value.coerceIn(0f, 1f)
-                                    alpha = AppleSheetMotion.STORK_ALPHA_DIM * p
+                                    alpha = 0.08f * p
                                 }
                                 .background(Color.Black)
                         )
