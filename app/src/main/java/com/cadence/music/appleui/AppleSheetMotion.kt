@@ -206,6 +206,60 @@ object AppleSheetMotion {
      * flush at anchorRect.top (zero floating box above the MiniPlayer) and corners round smoothly
      * from 8dp -> 28dp mid-flight -> 0dp at full screen.
      */
+    /**
+     * Normalized horizontal/scale expansion progress for the shared artwork (both Portrait Poster
+     * and Square Artwork). Reaches 1.0 (full width / resting size) by p = 0.58 so the final 42%
+     * of the transition is a rigid full-width rounded sheet glide upward, matching real Apple Music
+     * (frames 1000148554 -> 1000148562).
+     */
+    fun computeArtworkExpandProgress(progress: Float): Float {
+        val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        return (p / 0.58f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Full-width rising sheet backdrop alpha: stays near 0 through p = 0.10 so only the crisp
+     * expanding artwork rises from the mini-player slot, then ramps smoothly 0 -> 1 over
+     * p = 0.10..0.55 behind the expanding artwork (matching real Apple Music frames 1000148556-59).
+     */
+    fun computeRisingSheetAlpha(progress: Float, reduceMotion: Boolean): Float {
+        val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        if (reduceMotion) return p
+        return ((p - 0.10f) / 0.45f).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Top corner radius (dp) of the full-width rising sheet: holds 28dp while gliding up through
+     * p = 0.92 (visible below the dimmed Home header in frame 1000148562), then flattens cleanly
+     * to 0dp as the sheet settles full-screen.
+     */
+    fun computeRisingSheetTopCornerDp(progress: Float, reduceMotion: Boolean): Float {
+        val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        if (reduceMotion || p >= 0.999f) return 0f
+        return if (p <= 0.92f) {
+            28f
+        } else {
+            28f * ((1f - p) / 0.08f).coerceIn(0f, 1f)
+        }
+    }
+
+    /**
+     * Corner radius (dp) for the expanding portrait poster card: starts at 8dp (mini thumbnail),
+     * rounds to 28dp to match the rising sheet top corners while expanding, then flattens to 0dp
+     * at full-screen settle.
+     */
+    fun computePosterMorphCornerDp(progress: Float, reduceMotion: Boolean): Float {
+        val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+        if (reduceMotion || p >= 0.999f) return 0f
+        val expandT = (p / 0.30f).coerceIn(0f, 1f)
+        val baseCorner = 8f + (28f - 8f) * expandT
+        return if (p <= 0.92f) {
+            baseCorner
+        } else {
+            baseCorner * ((1f - p) / 0.08f).coerceIn(0f, 1f)
+        }
+    }
+
     fun computeAppleCardClipRect(
         progress: Float,
         anchorRect: Rect,
