@@ -230,12 +230,11 @@ jobs:
           assert_foreground "after_search_close"
 
           # Motion Capture A: Artwork Mode Tap-to-Open -> Half-Drag -> Fling-to-Close
-          adb shell screenrecord --bit-rate 4000000 --time-limit 12 /sdcard/artwork_open_close.mp4 &
+          adb shell screenrecord --size 540x1200 --bit-rate 2000000 --time-limit 12 /sdcard/artwork_open_close.mp4 &
           REC_A_PID=$!
           sleep 0.5
           tap_node_or_pct "mini_player_open" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
           sleep 1.5
-          capture_screen "03_now_playing_artwork.png"
           # Interactive drag halfway down then release back up
           adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.18)" "$(pct_x 0.50)" "$(pct_y 0.55)" 650
           sleep 1.0
@@ -244,9 +243,10 @@ jobs:
           sleep 1.2
           stop_recording_and_pull "/sdcard/artwork_open_close.mp4" "$OUT/player_artwork_open_close.mp4" "$REC_A_PID"
 
-          # Re-open Now Playing for Lyrics & Queue captures
+          # Re-open Now Playing for Artwork screenshot, Lyrics & Queue captures (avoid screencap during screenrecord)
           tap_node_or_pct "mini_player_reopen" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
           sleep 1.5
+          capture_screen "03_now_playing_artwork.png"
 
           adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 
@@ -264,7 +264,7 @@ jobs:
           capture_screen "04_now_playing_lyrics_dock_visible.png"
 
           # Motion Capture B: Lyrics Mode Fling-to-Close -> Tap-to-Open -> Half-Drag
-          adb shell screenrecord --bit-rate 4000000 --time-limit 14 /sdcard/lyrics_open_close.mp4 &
+          adb shell screenrecord --size 540x1200 --bit-rate 2000000 --time-limit 14 /sdcard/lyrics_open_close.mp4 &
           REC_B_PID=$!
           sleep 0.4
           # Fling Lyrics sheet down to Mini-Player
