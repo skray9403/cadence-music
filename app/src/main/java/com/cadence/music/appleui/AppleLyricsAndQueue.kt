@@ -1138,7 +1138,7 @@ fun AppleQueueBody(
                 fontWeight = FontWeight.SemiBold,
             )
             val queueSubtitle = when {
-                autoplayEnabled && upcoming.isEmpty() -> "Autoplaying similar music"
+                autoplayEnabled && upcomingQueue.isEmpty() -> "Autoplaying similar music"
                 currentTrack.primaryArtist.isNotBlank() -> "From ${currentTrack.primaryArtist}"
                 autoplayEnabled -> "Similar music will keep playing"
                 else -> ""
