@@ -34,7 +34,7 @@ import com.cadence.music.applemusic.LocalAppleMusicDirect
 import com.cadence.music.playback.PlayerViewModel
 import kotlinx.coroutines.launch
 import com.cadence.music.applebridge.rememberAppleBackendBridge
-import com.cadence.music.appleui.AppleMusicFluidRoot
+import com.cadence.music.v710ui.V710SpecPureRoot
 import androidx.compose.ui.graphics.Color
 import com.cadence.music.ui.components.rememberPearArtworkPalette
 import com.cadence.music.ui.theme.CadenceTheme
@@ -169,7 +169,7 @@ class MainActivity : ComponentActivity() {
                         viewModel = viewModel,
                         context = this@MainActivity,
                     )
-                    AppleMusicFluidRoot(
+                    V710SpecPureRoot(
                         bridgeState = appleBridgeState,
                         bridgeActions = appleBridgeActions,
                     )
