@@ -50,6 +50,16 @@ data class V710ColorScheme(
     val lyricsWhiteScrim: Color,
     val artistGradientTop: Color,
     val artistGradientBottom: Color,
+    val motionBlackScrim: Color,
+    val motionWhiteScrim: Color,
+    val motionLegibilityBase: Color,
+    val playerBackdropBase: Color,
+    val nowPlayingHighlight: Color,
+    val swipePlayNext: Color,
+    val swipePlayLast: Color,
+    val swipeDownload: Color,
+    val swipeDelete: Color,
+    val swipeNeutral: Color,
 )
 
 object V710Colors {
@@ -75,6 +85,16 @@ object V710Colors {
         lyricsWhiteScrim = Color(0x0DFFFFFF),
         artistGradientTop = Color(0x40000000),
         artistGradientBottom = Color(0x52000000),
+        motionBlackScrim = Color(0x59000000),
+        motionWhiteScrim = Color(0x0AFFFFFF),
+        motionLegibilityBase = Color(0xB3171717),
+        playerBackdropBase = Color(0xFF0E0E10),
+        nowPlayingHighlight = Color(0xFFFF6B7A),
+        swipePlayNext = Color(0xFF5E5CE6),
+        swipePlayLast = Color(0xFFFF9F0A),
+        swipeDownload = Color(0xFF0A84FF),
+        swipeDelete = Color(0xFFFF453A),
+        swipeNeutral = Color(0xFF2C2C2E),
     )
 
     val Light = V710ColorScheme(
@@ -99,6 +119,16 @@ object V710Colors {
         lyricsWhiteScrim = Color(0x1AFFFFFF),
         artistGradientTop = Color(0x40000000),
         artistGradientBottom = Color(0x52000000),
+        motionBlackScrim = Color(0x59000000),
+        motionWhiteScrim = Color(0x0AFFFFFF),
+        motionLegibilityBase = Color(0xB3171717),
+        playerBackdropBase = Color(0xFF0E0E10),
+        nowPlayingHighlight = Color(0xFFFA233B),
+        swipePlayNext = Color(0xFF5856D6),
+        swipePlayLast = Color(0xFFFF9500),
+        swipeDownload = Color(0xFF007AFF),
+        swipeDelete = Color(0xFFFF3B30),
+        swipeNeutral = Color(0xFFE5E5EA),
     )
 }
 
@@ -144,6 +174,7 @@ object V710Dimens {
     val NowPlayingArtMarginTablet = 78.dp
     val NowPlayingArtShadowPlaying = 15.dp
     val NowPlayingArtShadowPaused = 8.dp
+    val MotionBarrierMargin = (-150).dp
     val NowPlayingCompactThumb = 60.dp
     val NowPlayingTransportPlaySize = 52.dp
     val NowPlayingTransportTouchTarget = 66.dp
@@ -350,9 +381,17 @@ object V710Typography {
     val LyricsActive = TextStyle(
         fontFamily = V710Fonts.InterDisplayBold,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 33.sp,
-        letterSpacing = (-0.3).sp,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.4).sp,
+    )
+
+    val LyricsActiveTablet = TextStyle(
+        fontFamily = V710Fonts.InterDisplayBold,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 31.sp,
+        letterSpacing = (-0.25).sp,
     )
 
     val LyricsInactive = TextStyle(

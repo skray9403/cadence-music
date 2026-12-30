@@ -1,13 +1,15 @@
 package com.cadence.music.v710ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,8 +42,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,9 +58,12 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cadence.music.appleui.AppleTrack
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /**
- * Floating v7.1.0 Bottom Chrome:
+ * Floating v7.1.0 Bottom Chrome (exact resolved dimens, zero call-site arithmetic drift):
  * - 48dp Mini-Player pill (80dp corner radius, 0.5dp material stroke, 30dp artwork, 32dp buttons)
  * - 8dp spacing (miniplayer_to_navtabs_spacing)
  * - 4-tab floating pill (30dp icons, 11sp labels, 9dp top / 13dp bottom / 12dp horizontal padding)
@@ -230,8 +236,8 @@ private fun V710PillNavItem(
                 onClick = onClick,
             )
             .padding(
-                top = V710Dimens.NavItemPaddingTop - 3.dp,
-                bottom = V710Dimens.NavItemPaddingBottom - 6.dp,
+                top = V710Dimens.NavItemPaddingTop,
+                bottom = V710Dimens.NavItemPaddingBottom,
             ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
@@ -240,7 +246,7 @@ private fun V710PillNavItem(
             imageVector = tabIcon(tab),
             contentDescription = tab.label,
             tint = tint,
-            modifier = Modifier.size(V710Dimens.NavIconSize - 6.dp),
+            modifier = Modifier.size(V710Dimens.NavIconSize),
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -262,20 +268,36 @@ fun V710MiniPlayerPill(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
+    isTablet: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    var swipeX by remember { mutableFloatStateOf(0f) }
-    var swipeY by remember { mutableFloatStateOf(0f) }
+    val scope = rememberCoroutineScope()
+    val dragX = remember { Animatable(0f) }
+    val dragY = remember { Animatable(0f) }
+    var nextPressed by remember { mutableStateOf(false) }
+
     val playScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.96f,
         animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
         label = "mini_play_scale",
     )
+    val nextScale by animateFloatAsState(
+        targetValue = if (nextPressed) 0.88f else 1.0f,
+        animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
+        label = "mini_next_scale",
+    )
+
+    val maxWidth = if (isTablet) V710Dimens.MiniPlayerMaxWidthTablet else V710Dimens.MiniPlayerMaxWidthPhone
 
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .widthIn(max = maxWidth)
             .height(V710Dimens.MiniPlayerHeight)
+            .graphicsLayer {
+                translationX = dragX.value * 0.35f
+                translationY = dragY.value.coerceAtMost(0f) * 0.45f
+            }
             .clip(RoundedCornerShape(V710Dimens.RadiusPill))
             .background(colors.materialBg)
             .border(
@@ -283,29 +305,58 @@ fun V710MiniPlayerPill(
                 color = colors.materialStroke,
                 shape = RoundedCornerShape(V710Dimens.RadiusPill),
             )
+            // Single unified gesture detector with deferred GPU drag-follow + spring settle
             .pointerInput(track.id) {
-                detectHorizontalDragGestures(
-                    onDragStart = { swipeX = 0f },
-                    onHorizontalDrag = { _, dragAmount -> swipeX += dragAmount },
+                var accumX = 0f
+                var accumY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        accumX = 0f
+                        accumY = 0f
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        accumX += dragAmount.x
+                        accumY += dragAmount.y
+                        scope.launch {
+                            if (abs(accumX) >= abs(accumY)) {
+                                dragX.snapTo(accumX.coerceIn(-160f, 160f))
+                                dragY.snapTo(0f)
+                            } else {
+                                dragY.snapTo(accumY.coerceIn(-100f, 16f))
+                                dragX.snapTo(0f)
+                            }
+                        }
+                    },
                     onDragEnd = {
                         when {
-                            swipeX < -64f -> onSkipNext()
-                            swipeX > 64f -> onSkipPrevious()
+                            abs(accumY) > abs(accumX) && accumY < -44f -> onClick()
+                            accumX < -84f -> onSkipNext()
+                            accumX > 84f -> onSkipPrevious()
                         }
-                        swipeX = 0f
+                        scope.launch {
+                            dragX.animateTo(
+                                targetValue = 0f,
+                                animationSpec = tween(
+                                    durationMillis = V710Motion.MiniBarSweepDurationMs,
+                                    easing = V710Motion.MiniBarSweepEasing,
+                                ),
+                            )
+                        }
+                        scope.launch {
+                            dragY.animateTo(
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.85f,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                            )
+                        }
                     },
-                    onDragCancel = { swipeX = 0f },
-                )
-            }
-            .pointerInput(track.id) {
-                detectVerticalDragGestures(
-                    onDragStart = { swipeY = 0f },
-                    onVerticalDrag = { _, dragAmount -> swipeY += dragAmount },
-                    onDragEnd = {
-                        if (swipeY < -36f) onClick()
-                        swipeY = 0f
+                    onDragCancel = {
+                        scope.launch { dragX.animateTo(0f, tween(V710Motion.MiniBarSweepDurationMs, easing = V710Motion.MiniBarSweepEasing)) }
+                        scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
                     },
-                    onDragCancel = { swipeY = 0f },
                 )
             }
             .clickable(onClick = onClick)
@@ -355,10 +406,21 @@ fun V710MiniPlayerPill(
             )
         }
         IconButton(
-            onClick = onSkipNext,
+            onClick = {
+                nextPressed = true
+                onSkipNext()
+                scope.launch {
+                    delay(V710Motion.NextPressDurationMs.toLong())
+                    nextPressed = false
+                }
+            },
             modifier = Modifier
                 .padding(V710Dimens.MiniPlayerInsetButtonPadding)
-                .size(V710Dimens.MiniPlayerButtonSize),
+                .size(V710Dimens.MiniPlayerButtonSize)
+                .graphicsLayer {
+                    scaleX = nextScale
+                    scaleY = nextScale
+                },
         ) {
             Icon(
                 imageVector = Icons.Rounded.FastForward,
@@ -404,7 +466,7 @@ fun V710TabletSideRail(
                     }
                     .padding(
                         horizontal = 22.dp,
-                        vertical = V710Dimens.DrawerItemPaddingVertical - 4.dp,
+                        vertical = V710Dimens.DrawerItemPaddingVertical,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

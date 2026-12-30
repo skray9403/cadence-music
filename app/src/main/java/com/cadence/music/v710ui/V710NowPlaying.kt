@@ -1,16 +1,19 @@
 package com.cadence.music.v710ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,6 +39,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.FormatQuote
@@ -54,36 +58,49 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
+import com.cadence.music.appleui.AppleLyricLine
 import com.cadence.music.appleui.AppleRepeatMode
 import com.cadence.music.appleui.AppleTrack
 import com.cadence.music.appleui.LyricsClock
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
- * Full-Screen v7.1.0 Now Playing Sheet:
- * - music_player.xml geometry (24dp phone / 78dp tablet artwork margins, 32dp seekbar padding)
- * - Playing (1.0x, 15dp shadow) vs Paused (0.84x, 8dp shadow) artwork state
- * - Synced Lyrics mode: 0dp flat baseline, 26sp active / 22sp secondary, 32dp synced / 40dp static gaps,
- *   10dp / 6dp intro dots, and 30dp DstIn vertical fade masks
- * - Queue mode: Shuffle / Repeat / Autoplay pills + exact v7.1.0 Autoplay copy
+ * Full-Screen v7.1.0 Now Playing Sheet (Hybrid Upgraded):
+ * - Eliminates 60fps full-sheet recomposition stall (playback-gated clock + deferred lambda reads)
+ * - Live artwork palette feeding 3-lobe ambient mesh backdrop
+ * - Spring drag-to-dismiss with fling velocity inside graphicsLayer
+ * - Word-by-word karaoke sweep lyrics (34sp phone / 24sp tablet, 0dp calm baseline, DstIn mask,
+ *   manual-scroll override pausing auto-scroll for 4s)
+ * - Drag-to-reorder queue via sh.calvin.reorderable + fixed Autoplay copy
+ * - Proper Track Action Sheet on `...`
  */
 @Composable
 fun V710NowPlayingSheet(
@@ -92,37 +109,48 @@ fun V710NowPlayingSheet(
     colors: V710ColorScheme,
     onDismiss: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit = {},
+    dynamicPrimary: Color? = null,
+    dynamicSecondary: Color? = null,
+    isExpandedWidth: Boolean = false,
+    isTabletop: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val track = state.currentTrack ?: return
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(V710PlayerMode.ARTWORK) }
-    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val dragOffsetY = remember { Animatable(0f) }
 
-    // 60fps smooth playback clock for scrubber + synced lyrics
-    var livePositionMs by remember(track.id) { mutableLongStateOf(state.positionMsProvider()) }
-    LaunchedEffect(track.id, state.isPlaying) {
+    // Playback-gated clock (stops ticking when paused; read via deferred lambda to avoid recomposing sheet)
+    val clockMs = remember(track.id) { mutableLongStateOf(state.positionMsProvider()) }
+    LaunchedEffect(track.id, state.isPlaying, mode) {
+        clockMs.longValue = state.positionMsProvider()
+        if (!state.isPlaying) return@LaunchedEffect
+        val intervalMs = if (mode == V710PlayerMode.LYRICS) 32L else 120L
         while (true) {
-            withFrameNanos {
-                livePositionMs = state.positionMsProvider()
-            }
+            clockMs.longValue = state.positionMsProvider()
+            delay(intervalMs)
         }
     }
+
+    val backdropPrimary = dynamicPrimary ?: track.accentColor
+    val backdropSecondary = dynamicSecondary ?: track.warmPillTint
 
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                translationY = dragOffsetY.coerceAtLeast(0f)
+                translationY = dragOffsetY.value.coerceAtLeast(0f)
             }
             .clip(RoundedCornerShape(topStart = V710Dimens.RadiusSheet, topEnd = V710Dimens.RadiusSheet))
-            .background(Color(0xFF0E0E10)),
+            .background(colors.playerBackdropBase),
     ) {
-        val isTablet = maxWidth >= 600.dp
+        val isTablet = isExpandedWidth || maxWidth >= 600.dp
 
         V710AmbientMeshBackdrop(
-            primaryColor = track.accentColor,
-            secondaryColor = track.warmPillTint,
+            primaryColor = backdropPrimary,
+            secondaryColor = backdropSecondary,
             isPlaying = state.isPlaying,
         )
 
@@ -133,23 +161,50 @@ fun V710NowPlayingSheet(
                 .windowInsetsPadding(WindowInsets.navigationBars),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Drag Handle (swipe down to dismiss)
+            // Drag Handle (swipe down with fling velocity + spring settle)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pointerInput(Unit) {
+                        val velocityTracker = VelocityTracker()
                         detectVerticalDragGestures(
-                            onVerticalDrag = { _, dragAmount ->
-                                dragOffsetY = (dragOffsetY + dragAmount).coerceAtLeast(0f)
+                            onDragStart = { velocityTracker.resetTracking() },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                scope.launch {
+                                    dragOffsetY.snapTo((dragOffsetY.value + dragAmount).coerceAtLeast(0f))
+                                }
                             },
                             onDragEnd = {
-                                if (dragOffsetY > 180f) {
+                                val velocityY = velocityTracker.calculateVelocity().y
+                                if (dragOffsetY.value > 220f || velocityY > 900f) {
                                     V710Haptics.gestureEnd(view)
                                     onDismiss()
+                                    scope.launch { dragOffsetY.snapTo(0f) }
+                                } else {
+                                    scope.launch {
+                                        dragOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = 0.85f,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
                                 }
-                                dragOffsetY = 0f
                             },
-                            onDragCancel = { dragOffsetY = 0f },
+                            onDragCancel = {
+                                scope.launch {
+                                    dragOffsetY.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.85f,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                }
+                            },
                         )
                     }
                     .padding(top = 12.dp, bottom = 10.dp),
@@ -180,34 +235,37 @@ fun V710NowPlayingSheet(
                     V710PlayerMode.ARTWORK -> V710ArtworkModeBody(
                         track = track,
                         state = state,
-                        livePositionMs = livePositionMs,
-                        isTablet = isTablet,
+                        positionMsProvider = { clockMs.longValue },
+                        isTablet = isTablet && !isTabletop,
                         actions = actions,
                         onOpenArtist = {
                             actions.onOpenArtistByTrack(track)
                             onDismiss()
                         },
                         onOpenSettings = onOpenSettings,
+                        onOpenTrackActions = { onOpenTrackActions(track) },
                     )
 
                     V710PlayerMode.LYRICS -> V710LyricsModeBody(
                         track = track,
                         state = state,
-                        livePositionMs = livePositionMs,
+                        positionMsProvider = { clockMs.longValue },
+                        isTablet = isTablet,
                         actions = actions,
-                        onOpenSettings = onOpenSettings,
+                        onOpenTrackActions = { onOpenTrackActions(track) },
                     )
 
                     V710PlayerMode.QUEUE -> V710QueueModeBody(
                         track = track,
                         state = state,
+                        colors = colors,
                         actions = actions,
-                        onOpenSettings = onOpenSettings,
+                        onOpenTrackActions = { onOpenTrackActions(track) },
                     )
                 }
             }
 
-            // Bottom Mode Toggle Row (Lyrics, Audio/Settings, Queue; Sing hidden by default)
+            // Bottom Mode Toggle Row (Lyrics, Audio Settings, Queue)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -251,11 +309,12 @@ fun V710NowPlayingSheet(
 private fun V710ArtworkModeBody(
     track: AppleTrack,
     state: AppleBridgeUiState,
-    livePositionMs: Long,
+    positionMsProvider: () -> Long,
     isTablet: Boolean,
     actions: AppleBridgeActions,
     onOpenArtist: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: () -> Unit,
 ) {
     val view = LocalView.current
     val artScale by animateFloatAsState(
@@ -278,7 +337,6 @@ private fun V710ArtworkModeBody(
     ) {
         Spacer(Modifier.weight(0.5f))
 
-        // Artwork Card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -303,7 +361,7 @@ private fun V710ArtworkModeBody(
 
         Spacer(Modifier.weight(0.6f))
 
-        // Metadata Row (Title, Artist, Favorite Star, More)
+        // Metadata Row (Title, Artist, Favorite Star, More -> Track Action Sheet)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -355,7 +413,7 @@ private fun V710ArtworkModeBody(
                     .background(Color.White.copy(alpha = 0.14f))
                     .clickable {
                         V710Haptics.scrubTick(view)
-                        onOpenSettings()
+                        onOpenTrackActions()
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -370,20 +428,19 @@ private fun V710ArtworkModeBody(
 
         Spacer(Modifier.height(16.dp))
 
-        // Minimal v7.1.0 Scrubber (32dp horizontal padding)
-        V710MinimalScrubber(
-            positionMs = livePositionMs,
-            durationMs = state.durationMsProvider(),
+        // Deferred-read minimal v7.1.0 Scrubber (32dp horizontal padding)
+        V710MinimalScrubberDeferred(
+            positionMsProvider = positionMsProvider,
+            durationMsProvider = state.durationMsProvider,
             onSeekFraction = actions::onSeekFraction,
             modifier = Modifier.padding(horizontal = V710Dimens.SeekbarPaddingHorizontal),
         )
 
-        // Audio Quality Badge Pill
         if (state.audioBadge.isNotBlank()) {
             Spacer(Modifier.height(6.dp))
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(V710Dimens.RadiusXs + 2.dp))
+                    .clip(RoundedCornerShape(V710Dimens.RadiusS))
                     .background(Color.White.copy(alpha = 0.14f))
                     .clickable(onClick = onOpenSettings)
                     .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -526,31 +583,49 @@ private fun V710CompactHeader(
 private fun V710LyricsModeBody(
     track: AppleTrack,
     state: AppleBridgeUiState,
-    livePositionMs: Long,
+    positionMsProvider: () -> Long,
+    isTablet: Boolean,
     actions: AppleBridgeActions,
-    onOpenSettings: () -> Unit,
+    onOpenTrackActions: () -> Unit,
 ) {
     val view = LocalView.current
     val lines = track.lyrics
     val listState = rememberLazyListState()
     val hasSynced = remember(lines) { lines.any { it.startMs > 0L } }
     val lineStartTimes = remember(lines) { lines.map { it.startMs } }
-    val activeIdx = remember(lineStartTimes, livePositionMs, state.isPlaying) {
-        if (lineStartTimes.isEmpty()) -1 else LyricsClock.resolveActiveLineIndex(lineStartTimes, livePositionMs, state.isPlaying)
+
+    // Only recomposes when the active line index actually changes (not every frame!)
+    val activeIdx by remember(lineStartTimes, state.isPlaying) {
+        derivedStateOf {
+            if (lineStartTimes.isEmpty()) -1
+            else LyricsClock.resolveActiveLineIndex(lineStartTimes, positionMsProvider(), state.isPlaying)
+        }
+    }
+
+    // Manual-scroll override: pause auto-scroll for 4s after user drags the list
+    var userScrollingUntilMs by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(listState) {
+        listState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start || interaction is DragInteraction.Stop) {
+                userScrollingUntilMs = System.currentTimeMillis() + 4000L
+            }
+        }
     }
 
     LaunchedEffect(activeIdx) {
-        if (activeIdx >= 0 && activeIdx < lines.size) {
+        if (activeIdx >= 0 && activeIdx < lines.size && System.currentTimeMillis() > userScrollingUntilMs) {
             listState.animateScrollToItem(index = activeIdx, scrollOffset = -180)
         }
     }
+
+    val activeStyle = if (isTablet) V710Typography.LyricsActiveTablet else V710Typography.LyricsActive
 
     Column(modifier = Modifier.fillMaxSize()) {
         V710CompactHeader(
             track = track,
             isFavorite = state.isFavorite,
             onToggleFavorite = actions::onToggleFavorite,
-            onMore = onOpenSettings,
+            onMore = onOpenTrackActions,
         )
 
         if (state.isLoadingLyrics) {
@@ -591,25 +666,60 @@ private fun V710LyricsModeBody(
                     val isActive = index == activeIdx
                     val textLine = remember(line.words) { line.words.joinToString(" ") }
                     val durationMs = state.durationMsProvider().coerceAtLeast(1L)
+                    val lineAlpha by animateFloatAsState(
+                        targetValue = if (isActive) 1.0f else 0.42f,
+                        animationSpec = tween(V710Motion.SlideDurationMs),
+                        label = "lyric_alpha_$index",
+                    )
 
-                    // Calm 0dp flat baseline (no vertical jump), crisp alpha & scale hierarchy
+                    // Calm 0dp flat baseline (no vertical jump, no reflow on line change!)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(V710Dimens.RadiusSheet))
                             .clickable {
                                 if (hasSynced && durationMs > 1L) {
+                                    userScrollingUntilMs = 0L
                                     V710Haptics.scrubTick(view)
                                     actions.onSeekFraction((line.startMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f))
                                 }
                             }
                             .padding(vertical = 2.dp),
                     ) {
-                        Text(
-                            text = textLine,
-                            style = if (isActive) V710Typography.LyricsActive else V710Typography.LyricsInactive,
-                            color = if (isActive) Color.White else Color.White.copy(alpha = 0.42f),
-                        )
+                        if (isActive && hasSynced) {
+                            Text(
+                                text = textLine,
+                                style = activeStyle,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val progress = resolveLineSweepProgress(line, positionMsProvider())
+                                        val featherPx = V710Dimens.LyricsFeatherHeight.toPx().coerceAtLeast(24f)
+                                        val edgeX = (size.width + featherPx) * progress
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(
+                                                    Color.White,
+                                                    Color.White.copy(alpha = 0.42f),
+                                                ),
+                                                startX = (edgeX - featherPx).coerceAtLeast(0f),
+                                                endX = edgeX.coerceAtLeast(1f),
+                                            ),
+                                            blendMode = BlendMode.Modulate,
+                                        )
+                                    },
+                            )
+                        } else {
+                            Text(
+                                text = textLine,
+                                style = activeStyle,
+                                color = Color.White,
+                                modifier = Modifier.graphicsLayer { alpha = lineAlpha },
+                            )
+                        }
+
                         if (!line.romanization.isNullOrBlank()) {
                             Spacer(Modifier.height(4.dp))
                             Text(
@@ -625,21 +735,44 @@ private fun V710LyricsModeBody(
     }
 }
 
+private fun resolveLineSweepProgress(line: AppleLyricLine, positionMs: Long): Float {
+    val start = line.startMs
+    val end = line.endMs.coerceAtLeast(start + 800L)
+    if (positionMs <= start) return 0f
+    if (positionMs >= end) return 1f
+    val timings = line.wordTimings
+    if (timings.size >= 2) {
+        val lastIdx = timings.lastIndex
+        val passed = timings.count { it.first <= positionMs }
+        return (passed.toFloat() / (lastIdx + 1).toFloat()).coerceIn(0f, 1f)
+    }
+    return ((positionMs - start).toFloat() / (end - start).toFloat()).coerceIn(0f, 1f)
+}
+
 @Composable
 private fun V710QueueModeBody(
     track: AppleTrack,
     state: AppleBridgeUiState,
+    colors: V710ColorScheme,
     actions: AppleBridgeActions,
-    onOpenSettings: () -> Unit,
+    onOpenTrackActions: () -> Unit,
 ) {
     val view = LocalView.current
+    val lazyListState = rememberLazyListState()
+    val upcoming = remember(state.queue) { state.queue }
+    val reorderState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        if (from.index in upcoming.indices && to.index in upcoming.indices) {
+            V710Haptics.scrubTick(view)
+            actions.onReorderUpcoming(from.index, to.index)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         V710CompactHeader(
             track = track,
             isFavorite = state.isFavorite,
             onToggleFavorite = actions::onToggleFavorite,
-            onMore = onOpenSettings,
+            onMore = onOpenTrackActions,
         )
 
         // Queue Controls Header (Continue Playing + Shuffle, Repeat, Autoplay)
@@ -662,9 +795,9 @@ private fun V710QueueModeBody(
                 )
                 Text(
                     text = if (state.autoplayEnabled) {
-                        "Autoplaying similar music"
-                    } else {
                         "Similar music will keep playing"
+                    } else {
+                        "Autoplay is off"
                     },
                     style = V710Typography.CardSubtitle,
                     color = Color.White.copy(alpha = 0.64f),
@@ -701,47 +834,61 @@ private fun V710QueueModeBody(
             )
         }
 
-        val upcoming = state.queue
         LazyColumn(
+            state = lazyListState,
             modifier = Modifier
                 .fillMaxSize()
                 .v710VerticalFadeMask(topFeather = 12.dp, bottomFeather = V710Dimens.QueueBottomGradientHeight),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            itemsIndexed(upcoming, key = { idx, item -> "${idx}_${item.id}" }) { _, item ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(V710Dimens.TrackRowHeight)
-                        .clickable {
-                            V710Haptics.confirm(view)
-                            actions.onSelectTrack(item)
-                        }
-                        .padding(horizontal = 24.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    V710Artwork(
-                        artUrl = item.artUrl,
-                        artRes = item.artRes,
-                        contentDescription = item.title,
-                        cornerRadius = V710Dimens.RadiusS,
-                        modifier = Modifier.size(44.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = item.title,
-                            style = V710Typography.RowTitle,
-                            color = if (item.id == track.id) Color(0xFFFF6B7A) else Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+            itemsIndexed(upcoming, key = { idx, item -> "${idx}_${item.id}" }) { idx, item ->
+                ReorderableItem(reorderState, key = "${idx}_${item.id}") { isDragging ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(V710Dimens.TrackRowHeight)
+                            .background(if (isDragging) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+                            .clickable {
+                                V710Haptics.confirm(view)
+                                actions.onSelectTrack(item)
+                            }
+                            .padding(horizontal = 24.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        V710Artwork(
+                            artUrl = item.artUrl,
+                            artRes = item.artRes,
+                            contentDescription = item.title,
+                            cornerRadius = V710Dimens.RadiusS,
+                            modifier = Modifier.size(44.dp),
                         )
-                        Text(
-                            text = item.artist,
-                            style = V710Typography.RowSubtitle,
-                            color = Color.White.copy(alpha = 0.65f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = V710Typography.RowTitle,
+                                color = if (item.id == track.id) colors.nowPlayingHighlight else Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = item.artist,
+                                style = V710Typography.RowSubtitle,
+                                color = Color.White.copy(alpha = 0.65f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.DragHandle,
+                            contentDescription = "Reorder",
+                            tint = Color.White.copy(alpha = 0.48f),
+                            modifier = Modifier
+                                .size(24.dp)
+                                .draggableHandle(
+                                    onDragStarted = { V710Haptics.longPress(view) },
+                                    onDragStopped = { V710Haptics.gestureEnd(view) },
+                                ),
                         )
                     }
                 }
@@ -787,19 +934,14 @@ private fun V710ModeToggleIcon(
             .size(42.dp)
             .clip(RoundedCornerShape(V710Dimens.RadiusL))
             .background(if (active) Color.White.copy(alpha = 0.88f) else Color.Transparent)
-            .border(
-                width = if (active) 0.dp else 0.dp,
-                color = Color.Transparent,
-                shape = RoundedCornerShape(V710Dimens.RadiusL),
-            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = if (active) Color.Black else Color.White.copy(alpha = 0.78f),
-            modifier = Modifier.size(24.dp),
+            tint = if (active) Color.Black else Color.White.copy(alpha = 0.72f),
+            modifier = Modifier.size(22.dp),
         )
     }
 }

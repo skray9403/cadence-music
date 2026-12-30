@@ -172,6 +172,10 @@ class MainActivity : ComponentActivity() {
                     V710SpecPureRoot(
                         bridgeState = appleBridgeState,
                         bridgeActions = appleBridgeActions,
+                        dynamicPrimary = if (activeTrack != null) activePalette.top else null,
+                        dynamicSecondary = if (activeTrack != null) activePalette.tint else null,
+                        isExpandedWidth = isExpandedWidth,
+                        isTabletop = isTabletop,
                     )
                 }
             }

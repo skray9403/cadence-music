@@ -178,26 +178,30 @@ fun V710DancingBars(
     tint: Color,
     modifier: Modifier = Modifier,
 ) {
-    val transition = rememberInfiniteTransition(label = "v710_eq")
-    val b1 by transition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.95f,
-        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq1",
-    )
-    val b2 by transition.animateFloat(
-        initialValue = 0.85f,
-        targetValue = 0.25f,
-        animationSpec = infiniteRepeatable(tween(510, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq2",
-    )
-    val b3 by transition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 0.90f,
-        animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
-        label = "eq3",
-    )
-    val heights = if (isPlaying) floatArrayOf(b1, b2, b3) else floatArrayOf(0.28f, 0.42f, 0.24f)
+    val heights = if (isPlaying) {
+        val transition = rememberInfiniteTransition(label = "v710_eq")
+        val b1 by transition.animateFloat(
+            initialValue = 0.22f,
+            targetValue = 0.95f,
+            animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq1",
+        )
+        val b2 by transition.animateFloat(
+            initialValue = 0.85f,
+            targetValue = 0.25f,
+            animationSpec = infiniteRepeatable(tween(510, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq2",
+        )
+        val b3 by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.90f,
+            animationSpec = infiniteRepeatable(tween(370, easing = LinearEasing), RepeatMode.Reverse),
+            label = "eq3",
+        )
+        floatArrayOf(b1, b2, b3)
+    } else {
+        floatArrayOf(0.28f, 0.42f, 0.24f)
+    }
 
     Canvas(modifier = modifier.size(V710Dimens.DancingBarSize)) {
         val gapPx = V710Dimens.DancingBarGap.toPx().coerceAtLeast(2f)
@@ -444,7 +448,7 @@ fun V710MinimalScrubber(
                     .fillMaxWidth()
                     .height(barHeight),
             ) {
-                val radius = size.height / 2f
+                val radius = V710Dimens.MinimalSeekbarRadius.toPx().coerceAtMost(size.height / 2f)
                 drawRoundRect(
                     color = trackColor,
                     cornerRadius = CornerRadius(radius, radius),
@@ -459,7 +463,7 @@ fun V710MinimalScrubber(
                 }
             }
         }
-        Spacer(Modifier.height(V710Dimens.MinimalSeekbarTimeMarginVertical - 6.dp))
+        Spacer(Modifier.height(V710Dimens.MinimalSeekbarTimeMarginVertical))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -482,8 +486,31 @@ fun formatV710Time(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val mins = totalSec / 60L
     val secs = totalSec % 60L
-    return "%d:%02d".format(mins, secs)
+    return "%d:%02d".format(java.util.Locale.ROOT, mins, secs)
 }
+
+/**
+ * Deferred-read scrubber wrapper so playback ticks never trigger full Now Playing recompositions.
+ */
+@Composable
+fun V710MinimalScrubberDeferred(
+    positionMsProvider: () -> Long,
+    durationMsProvider: () -> Long,
+    onSeekFraction: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    activeColor: Color = Color.White,
+    trackColor: Color = Color.White.copy(alpha = 0.24f),
+) {
+    V710MinimalScrubber(
+        positionMs = positionMsProvider(),
+        durationMs = durationMsProvider(),
+        onSeekFraction = onSeekFraction,
+        modifier = modifier,
+        activeColor = activeColor,
+        trackColor = trackColor,
+    )
+}
+
 
 /**
  * Pure Compose 3-lobe non-harmonic ambient mesh backdrop:
@@ -526,7 +553,7 @@ fun V710AmbientMeshBackdrop(
     }
 
     Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(Color(0xFF0E0E10))
+        drawRect(V710Colors.Dark.playerBackdropBase)
         val w = size.width
         val h = size.height
         val twoPi = (2.0 * PI).toFloat()

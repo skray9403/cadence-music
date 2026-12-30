@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -1035,7 +1036,7 @@ fun V710SearchScreen(
                         isCurrent = state.currentTrack?.id == track.id,
                         isPlaying = state.isPlaying,
                         isFavorite = track.id in state.favoriteTrackIds,
-                        artworkSize = V710Dimens.SearchListImageSize - 6.dp,
+                        artworkSize = V710Dimens.SearchListImageSize,
                         onClick = {
                             actions.onAddRecentSearch(state.searchQuery)
                             actions.onSelectTrack(track)
@@ -1086,6 +1087,20 @@ fun V710CollectionDetailScreen(
         contentPadding = PaddingValues(bottom = bottomPadding),
     ) {
         item(key = "detail_hero") {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(V710Dimens.ArtistGradientHeight)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(colors.motionBlackScrim, Color.Transparent),
+                            ),
+                        ),
+                )
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1176,6 +1191,7 @@ fun V710CollectionDetailScreen(
                     )
                 }
                 Spacer(Modifier.height(16.dp))
+            }
             }
         }
 
@@ -1279,9 +1295,10 @@ fun V710SettingsSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = V710Dimens.ActionSheetRadius + 6.dp, topEnd = V710Dimens.ActionSheetRadius + 6.dp))
+                .clip(RoundedCornerShape(topStart = V710Dimens.ActionSheetRadius, topEnd = V710Dimens.ActionSheetRadius))
                 .background(colors.backgroundLayer1)
                 .clickable(enabled = false, onClick = {})
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 20.dp, vertical = 18.dp),
         ) {
             Row(
@@ -1370,5 +1387,118 @@ private fun V710SettingToggleRow(
                 checkedTrackColor = colors.accentRed,
             ),
         )
+    }
+}
+
+
+@Composable
+fun V710TrackActionSheet(
+    track: AppleTrack,
+    isFavorite: Boolean,
+    colors: V710ColorScheme,
+    onDismiss: () -> Unit,
+    onPlayNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onOpenAlbum: () -> Unit,
+    onOpenArtist: () -> Unit,
+    onStartRadio: () -> Unit,
+    onDownload: () -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val view = LocalView.current
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.56f))
+            .clickable(onClick = onDismiss),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(
+                    RoundedCornerShape(
+                        topStart = V710Dimens.ActionSheetRadius,
+                        topEnd = V710Dimens.ActionSheetRadius,
+                    ),
+                )
+                .background(colors.backgroundLayer1)
+                .clickable(enabled = false, onClick = {})
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                V710Artwork(
+                    artUrl = track.artUrl,
+                    artRes = track.artRes,
+                    contentDescription = track.title,
+                    cornerRadius = V710Dimens.RadiusS,
+                    modifier = Modifier.size(V710Dimens.SmallListArtSize),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = V710Typography.BodyLarge,
+                        color = colors.labelPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.artist,
+                        style = V710Typography.CardSubtitle,
+                        color = colors.labelSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = colors.labelSecondary,
+                    )
+                }
+            }
+            val items = listOf(
+                Triple("Play Next", colors.swipePlayNext) { onPlayNext() },
+                Triple(if (isFavorite) "Remove Favorite" else "Favorite", colors.accentRed) { onToggleFavorite() },
+                Triple("Go to Album", colors.labelPrimary) { onOpenAlbum() },
+                Triple("Go to Artist", colors.labelPrimary) { onOpenArtist() },
+                Triple("Create Station", colors.labelPrimary) { onStartRadio() },
+                Triple("Download", colors.swipeDownload) { onDownload() },
+                Triple("Audio & Playback Settings", colors.labelSecondary) { onOpenSettings() },
+            )
+            items.forEachIndexed { idx, (label, tint, action) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(V710Dimens.DefaultRowHeight)
+                        .clickable {
+                            V710Haptics.confirm(view)
+                            action()
+                            onDismiss()
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        style = V710Typography.BodyLarge,
+                        color = tint,
+                    )
+                }
+                if (idx < items.lastIndex) {
+                    HorizontalDivider(
+                        thickness = V710Dimens.HairlineDivider,
+                        color = colors.separator.copy(alpha = 0.55f),
+                    )
+                }
+            }
+        }
     }
 }
