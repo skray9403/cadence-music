@@ -81,17 +81,17 @@ fun V710BottomChrome(
         if (colors.isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xD8323236),
-                    colors.materialBg.copy(alpha = 0.84f),
-                    Color(0xDC1C1C20),
+                    Color(0xC42C2C2E),
+                    Color(0xBF262628),
+                    Color(0xC41E1E20),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xE8FFFFFF),
-                    colors.materialBg.copy(alpha = 0.86f),
-                    Color(0xE4ECECF0),
+                    Color(0xEBF7F7FA),
+                    Color(0xE6F2F2F7),
+                    Color(0xE4EBEBF0),
                 ),
             )
         }
@@ -118,15 +118,8 @@ fun V710BottomChrome(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        colors.background.copy(alpha = 0.22f),
-                        colors.background.copy(alpha = 0.45f),
-                    ),
-                ),
-            )
+            // Zero bottom scrim behind floating Mini-Player and 5-tab pill (verified in Apple Music 7.1.0 captures)
+            .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = V710Dimens.NavPaddingHorizontal)
             .padding(top = V710Dimens.NavItemPaddingTop, bottom = V710Dimens.NavItemPaddingBottom - 3.dp),

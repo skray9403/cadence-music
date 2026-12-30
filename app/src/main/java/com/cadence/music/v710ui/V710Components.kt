@@ -462,22 +462,29 @@ fun V710TrackRow(
                                         isDraggingSwipe = true
                                     },
                                     onHorizontalDrag = { change, dragAmount ->
-                                        if (abs(dragAmount) > 2f) change.consume()
-                                        dragAccum = (dragAccum + dragAmount).coerceIn(-160f, 160f)
-                                        liveSwipeX = dragAccum
+                                        // SwipeToRevealConfig (mvk.smali): 30 deg angle lock (tan(30 deg) ~= 0.577)
+                                        val dy = abs(change.position.y - change.previousPosition.y)
+                                        val dx = abs(dragAmount)
+                                        if (dx > 2f && dy <= dx * 0.577f) {
+                                            change.consume()
+                                            dragAccum = (dragAccum + dragAmount).coerceIn(-160f, 160f)
+                                            liveSwipeX = dragAccum
+                                        }
                                     },
                                     onDragEnd = {
                                         val finalX = dragAccum
+                                        // SwipeToRevealConfig: positionalThresholdRatio = 0.5f of 160f reveal width (80f)
+                                        val commitThreshold = 160f * 0.5f
                                         when {
-                                            finalX > 92f && onSwipePlayNext != null -> {
+                                            finalX > commitThreshold && onSwipePlayNext != null -> {
                                                 V710Haptics.confirm(view)
                                                 onSwipePlayNext()
                                             }
-                                            finalX < -92f && onSwipeDelete != null -> {
+                                            finalX < -commitThreshold && onSwipeDelete != null -> {
                                                 V710Haptics.confirm(view)
                                                 onSwipeDelete()
                                             }
-                                            finalX < -92f && onSwipeDownload != null -> {
+                                            finalX < -commitThreshold && onSwipeDownload != null -> {
                                                 V710Haptics.confirm(view)
                                                 onSwipeDownload()
                                             }

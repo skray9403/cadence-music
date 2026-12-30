@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -510,11 +511,17 @@ private fun V710ArtworkModeBody(
                 }
                 if (cleanBadge.isNotBlank()) {
                     {
+                        val badgeInteraction = remember { MutableInteractionSource() }
+                        val badgePressed by badgeInteraction.collectIsPressedAsState()
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(V710Dimens.RadiusS))
-                                .background(Color.White.copy(alpha = 0.14f))
-                                .clickable(onClick = onOpenAudioOutput)
+                                .background(Color.White.copy(alpha = if (badgePressed) 0.05f else 0.08f))
+                                .clickable(
+                                    interactionSource = badgeInteraction,
+                                    indication = null,
+                                    onClick = onOpenAudioOutput,
+                                )
                                 .padding(horizontal = 7.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),

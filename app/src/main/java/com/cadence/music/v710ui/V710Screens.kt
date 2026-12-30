@@ -41,6 +41,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
@@ -157,10 +158,11 @@ private fun V710AccountAvatarPill(
     colors: V710ColorScheme,
     onClick: () -> Unit,
 ) {
+    // Matches Apple Music 7.1.0 top-right circular frosted MoreVert button (48dp touch target)
     val view = LocalView.current
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable {
                 V710Haptics.scrubTick(view)
@@ -170,17 +172,17 @@ private fun V710AccountAvatarPill(
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(36.dp)
                 .clip(CircleShape)
-                .background(colors.tertiaryBackground)
+                .background(if (colors.isDark) Color(0xCC242426) else Color(0xEEF2F2F7))
                 .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = "Account & Settings",
-                tint = colors.accentRed,
-                modifier = Modifier.size(17.dp),
+                imageVector = AppleVectorIcons.MoreVert,
+                contentDescription = "Settings & Options",
+                tint = colors.labelPrimary,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -996,15 +998,17 @@ fun V710RadioScreen(
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
+                                // ep_multiply_radio_showcase_param_basic_types: fill_mask (black_alpha_25) + super_hero_legibility_gradient (0 -> 30% -> 40%)
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.25f))
                                         .background(
                                             Brush.verticalGradient(
                                                 colors = listOf(
-                                                    Color.Black.copy(alpha = 0.18f),
                                                     Color.Transparent,
-                                                    Color.Black.copy(alpha = 0.72f),
+                                                    Color.Black.copy(alpha = 0.30f),
+                                                    Color.Black.copy(alpha = 0.44f),
                                                 ),
                                             ),
                                         ),
@@ -1012,7 +1016,7 @@ fun V710RadioScreen(
                                 Row(
                                     modifier = Modifier
                                         .align(Alignment.TopStart)
-                                        .padding(14.dp)
+                                        .padding(12.dp)
                                         .clip(RoundedCornerShape(V710Dimens.RadiusPill))
                                         .background(Color.Black.copy(alpha = 0.42f))
                                         .padding(horizontal = 9.dp, vertical = 4.dp),
@@ -1034,25 +1038,45 @@ fun V710RadioScreen(
                                         color = Color.White,
                                     )
                                 }
-                                Column(
+                                Row(
                                     modifier = Modifier
                                         .align(Alignment.BottomStart)
-                                        .padding(14.dp),
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
+                                    verticalAlignment = Alignment.Bottom,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Text(
-                                        text = st.fullName,
-                                        style = V710Typography.SectionTitle,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = artTrack?.let { "${it.title} • ${it.artist}" } ?: "${st.query} live broadcast",
-                                        style = V710Typography.RowSubtitle,
-                                        color = Color.White.copy(alpha = 0.86f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = st.fullName,
+                                            style = V710Typography.SectionTitle,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = artTrack?.let { "${it.title} • ${it.artist}" } ?: "${st.query} live broadcast",
+                                            style = V710Typography.RowSubtitle,
+                                            color = Color.White.copy(alpha = 0.88f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    // multiply_station_play_button circular play platter
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.92f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = AppleVectorIcons.Play,
+                                            contentDescription = "Play ${st.fullName}",
+                                            tint = Color.Black,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -2160,7 +2184,7 @@ fun V710CollectionDetailScreen(
                             },
                         )
                         .padding(horizontal = V710Dimens.DefaultPadding),
-                    horizontalAlignment = if (isArtist) Alignment.Start else Alignment.CenterHorizontally,
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     if (!isArtist) {
                         Box(
@@ -2188,16 +2212,16 @@ fun V710CollectionDetailScreen(
                     Text(
                         text = detail.title,
                         style = V710Typography.HeaderPageATitle,
-                        color = colors.labelPrimary,
-                        textAlign = if (isArtist) TextAlign.Start else TextAlign.Center,
+                        color = if (isArtist) Color.White else colors.labelPrimary,
+                        textAlign = TextAlign.Center,
                     )
                     if (detail.subtitle.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = detail.subtitle,
                             style = V710Typography.PlayerSubtitle,
-                            color = colors.accentRed,
-                            textAlign = if (isArtist) TextAlign.Start else TextAlign.Center,
+                            color = if (isArtist) Color.White.copy(alpha = 0.78f) else colors.labelSecondary,
+                            textAlign = TextAlign.Center,
                         )
                     }
                     if (!detail.meta.isNullOrBlank()) {
@@ -2211,66 +2235,163 @@ fun V710CollectionDetailScreen(
 
                     Spacer(Modifier.height(16.dp))
 
-                    // Play & Shuffle Primary Buttons (`ButtonAHeight = 50dp`)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
+                    // Apple Music 7.1.0 verified centered 3-button action group
+                    val circleGlassBg = if (colors.isDark) Color(0xCC242426) else colors.tertiaryBackground
+                    val primaryPillBg = if (colors.isDark) Color.White else Color(0xFF1C1C1E)
+                    val primaryPillFg = if (colors.isDark) Color.Black else Color.White
+                    if (isArtist) {
+                        // Artist Detail (1000149634): Shuffle circle | Large white Play circle | Favorite circle
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(V710Dimens.ButtonAHeight)
-                                .clip(RoundedCornerShape(V710Dimens.RadiusL))
-                                .background(colors.accentRed)
-                                .clickable {
-                                    detail.tracks.firstOrNull()?.let { first ->
-                                        V710Haptics.confirm(view)
-                                        actions.onPlayCollectionTracks(detail.tracks, first, shuffle = false)
-                                    }
-                                },
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                imageVector = AppleVectorIcons.Play,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Play",
-                                style = V710Typography.BodyLarge,
-                                color = Color.White,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(circleGlassBg)
+                                    .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
+                                    .clickable {
+                                        detail.tracks.firstOrNull()?.let { first ->
+                                            V710Haptics.confirm(view)
+                                            actions.onPlayCollectionTracks(detail.tracks, first, shuffle = true)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = "Shuffle Artist",
+                                    tint = colors.labelPrimary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(60.dp)
+                                    .clip(CircleShape)
+                                    .background(primaryPillBg)
+                                    .clickable {
+                                        detail.tracks.firstOrNull()?.let { first ->
+                                            V710Haptics.confirm(view)
+                                            actions.onPlayCollectionTracks(detail.tracks, first, shuffle = false)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = AppleVectorIcons.Play,
+                                    contentDescription = "Play Artist",
+                                    tint = primaryPillFg,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(circleGlassBg)
+                                    .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
+                                    .clickable {
+                                        V710Haptics.scrubTick(view)
+                                        firstTrack?.let { actions.onToggleFavoriteTrack(it) }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = AppleVectorIcons.StarOutline,
+                                    contentDescription = "Favorite Artist",
+                                    tint = colors.labelPrimary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
+                    } else {
+                        // Playlist / Album Detail (1000149633): Shuffle circle | Wide white Play pill | Pin/Add circle
                         Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(V710Dimens.ButtonAHeight)
-                                .clip(RoundedCornerShape(V710Dimens.RadiusL))
-                                .background(colors.tertiaryBackground)
-                                .clickable {
-                                    detail.tracks.firstOrNull()?.let { first ->
-                                        V710Haptics.confirm(view)
-                                        actions.onPlayCollectionTracks(detail.tracks, first, shuffle = true)
-                                    }
-                                },
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = null,
-                                tint = colors.accentRed,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = "Shuffle",
-                                style = V710Typography.BodyLarge,
-                                color = colors.accentRed,
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(V710Dimens.ButtonAHeight)
+                                    .clip(CircleShape)
+                                    .background(circleGlassBg)
+                                    .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
+                                    .clickable {
+                                        detail.tracks.firstOrNull()?.let { first ->
+                                            V710Haptics.confirm(view)
+                                            actions.onPlayCollectionTracks(detail.tracks, first, shuffle = true)
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = "Shuffle",
+                                    tint = colors.labelPrimary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .widthIn(min = 168.dp)
+                                    .height(V710Dimens.ButtonAHeight)
+                                    .clip(CircleShape)
+                                    .background(primaryPillBg)
+                                    .clickable {
+                                        detail.tracks.firstOrNull()?.let { first ->
+                                            V710Haptics.confirm(view)
+                                            actions.onPlayCollectionTracks(detail.tracks, first, shuffle = false)
+                                        }
+                                    }
+                                    .padding(horizontal = 32.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Icon(
+                                    imageVector = AppleVectorIcons.Play,
+                                    contentDescription = null,
+                                    tint = primaryPillFg,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    text = "Play",
+                                    style = V710Typography.BodyLarge,
+                                    color = primaryPillFg,
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(V710Dimens.ButtonAHeight)
+                                    .clip(CircleShape)
+                                    .background(circleGlassBg)
+                                    .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
+                                    .clickable {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onTogglePinCollection(
+                                            AppleCollectionSummary(
+                                                id = detail.browseId,
+                                                browseId = detail.browseId,
+                                                title = detail.title,
+                                                subtitle = detail.subtitle,
+                                                artUrl = detail.artUrl ?: firstTrack?.artUrl,
+                                                type = detail.type,
+                                            ),
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Pin to Library",
+                                    tint = colors.labelPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
                     }
 
