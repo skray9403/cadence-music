@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,8 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,6 +71,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontStyle
@@ -378,8 +382,8 @@ fun V710HomeScreen(
                     LazyRow(
                         state = rowState,
                         flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
-                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(start = V710Dimens.DefaultPadding, end = V710Dimens.DynamicGridPeek),
+                        horizontalArrangement = Arrangement.spacedBy(V710Dimens.DynamicGridGutter),
                     ) {
                         items(state.recentlyPlayedTracks.take(14), key = { "rec_${it.id}" }) { track ->
                             Column(
@@ -927,125 +931,227 @@ fun V710RadioScreen(
                 )
             }
 
-            // Live On Air Now Hero Card
-            item(key = "radio_on_air_hero") {
-                val live = stations.first()
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = V710Dimens.DefaultPadding)
-                        .height(148.dp)
-                        .clip(RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius))
-                        .background(Brush.linearGradient(listOf(live.startColor, live.endColor)))
-                        .border(
-                            V710Dimens.MaterialStroke,
-                            Color.White.copy(alpha = 0.18f),
-                            RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius),
-                        )
-                        .clickable {
-                            V710Haptics.confirm(view)
-                            actions.onStartMoodStation(live.query)
-                        }
-                        .padding(16.dp),
+            item(key = "radio_on_air_hdr") {
+                V710SectionHeader(title = "On Air Now", colors = colors)
+            }
+
+            // Peeking Horizontal On Air Now Broadcast Cards (DynamicGridPeek + RadioLiveItemSpacing)
+            item(key = "radio_on_air_carousel") {
+                val broadcastState = rememberLazyListState()
+                LazyRow(
+                    state = broadcastState,
+                    flingBehavior = rememberSnapFlingBehavior(lazyListState = broadcastState, snapPosition = SnapPosition.Start),
+                    contentPadding = PaddingValues(start = V710Dimens.DefaultPadding, end = V710Dimens.DynamicGridPeek),
+                    horizontalArrangement = Arrangement.spacedBy(V710Dimens.RadioLiveItemSpacing),
                 ) {
-                    Column(modifier = Modifier.align(Alignment.TopStart)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemsIndexed(stations, key = { _, st -> "on_air_${st.wordmark}" }) { idx, st ->
+                        val artTrack = state.recommendedTracks.getOrNull(idx)
+                        Column(
+                            modifier = Modifier
+                                .width(292.dp)
+                                .clickable {
+                                    V710Haptics.confirm(view)
+                                    actions.onStartMoodStation(st.query)
+                                },
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White),
-                            )
                             Text(
-                                text = "ON AIR NOW",
+                                text = st.schedule.uppercase(),
                                 fontFamily = V710Fonts.InterBold,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
-                                letterSpacing = 0.8.sp,
-                                color = Color.White.copy(alpha = 0.92f),
+                                letterSpacing = 0.6.sp,
+                                color = colors.labelSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = st.fullName,
+                                style = V710Typography.BodyLarge,
+                                color = colors.labelPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(206.dp)
+                                    .clip(RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius))
+                                    .background(Brush.linearGradient(listOf(st.startColor, st.endColor)))
+                                    .border(
+                                        V710Dimens.MaterialStroke,
+                                        Color.White.copy(alpha = 0.16f),
+                                        RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius),
+                                    ),
+                            ) {
+                                if (artTrack?.artUrl != null || artTrack?.artRes != null) {
+                                    V710Artwork(
+                                        artUrl = artTrack.artUrl,
+                                        artRes = artTrack.artRes,
+                                        contentDescription = st.fullName,
+                                        cornerRadius = V710Dimens.RadioLiveTileCornerRadius,
+                                        strokeColor = null,
+                                        decodeSizePx = 512,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.18f),
+                                                    Color.Transparent,
+                                                    Color.Black.copy(alpha = 0.72f),
+                                                ),
+                                            ),
+                                        ),
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(14.dp)
+                                        .clip(RoundedCornerShape(V710Dimens.RadiusPill))
+                                        .background(Color.Black.copy(alpha = 0.42f))
+                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.accentRed),
+                                    )
+                                    Text(
+                                        text = "LIVE",
+                                        fontFamily = V710Fonts.InterBold,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        letterSpacing = 0.7.sp,
+                                        color = Color.White,
+                                    )
+                                }
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(14.dp),
+                                ) {
+                                    Text(
+                                        text = st.fullName,
+                                        style = V710Typography.SectionTitle,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = artTrack?.let { "${it.title} • ${it.artist}" } ?: "${st.query} live broadcast",
+                                        style = V710Typography.RowSubtitle,
+                                        color = Color.White.copy(alpha = 0.86f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = live.fullName,
-                            style = V710Typography.SectionTitle,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = live.schedule,
-                            style = V710Typography.RowSubtitle,
-                            color = Color.White.copy(alpha = 0.82f),
-                        )
                     }
-                    Text(
-                        text = "Music 1",
-                        fontFamily = V710Fonts.InterDisplayBold,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 26.sp,
-                        color = Color.White.copy(alpha = 0.24f),
-                        modifier = Modifier.align(Alignment.BottomEnd),
-                    )
                 }
             }
 
-            item(key = "radio_stations_hdr") {
-                V710SectionHeader(title = "Live Broadcasts", colors = colors)
+            item(key = "radio_episodes_hdr") {
+                V710SectionHeader(title = "Latest Radio Episodes", colors = colors)
             }
 
-            // 3-Column Branded Station Showcase (uses GridCColumns / RadioShowcaseColumns = 3)
+            // Responsive Episode Grid (RadioShowcaseColumns = 3, falls back to 2 below 400dp)
             item(key = "radio_grid") {
+                val screenWidthDp = LocalConfiguration.current.screenWidthDp
+                val episodeCols = if (screenWidthDp < 400) 2 else V710Dimens.RadioShowcaseColumns
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = V710Dimens.DefaultPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(V710Dimens.DynamicGridGutter),
                 ) {
-                    stations.chunked(V710Dimens.GridCColumns).forEach { rowItems ->
+                    stations.chunked(episodeCols).forEachIndexed { rowIdx, rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(V710Dimens.DynamicGridGutter),
                         ) {
-                            rowItems.forEach { st ->
-                                Box(
+                            rowItems.forEachIndexed { colIdx, st ->
+                                val epTrack = state.recommendedTracks.getOrNull((rowIdx * episodeCols + colIdx + 2) % state.recommendedTracks.size.coerceAtLeast(1))
+                                Column(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(1f)
-                                        .clip(RoundedCornerShape(V710Dimens.RadiusXl))
-                                        .background(Brush.linearGradient(listOf(st.startColor, st.endColor)))
-                                        .border(
-                                            V710Dimens.MaterialStroke,
-                                            Color.White.copy(alpha = 0.16f),
-                                            RoundedCornerShape(V710Dimens.RadiusXl),
-                                        )
                                         .clickable {
                                             V710Haptics.confirm(view)
                                             actions.onStartMoodStation(st.query)
-                                        }
-                                        .padding(10.dp),
+                                        },
                                 ) {
-                                    Text(
-                                        text = st.wordmark,
-                                        fontFamily = V710Fonts.InterDisplayBold,
-                                        fontWeight = FontWeight.Bold,
-                                        fontStyle = if (st.italic) FontStyle.Italic else FontStyle.Normal,
-                                        fontSize = if (st.wordmark.length <= 2) 32.sp else 17.sp,
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        modifier = Modifier.align(Alignment.Center),
-                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                            .background(Brush.linearGradient(listOf(st.startColor, st.endColor)))
+                                            .border(
+                                                V710Dimens.MaterialStroke,
+                                                Color.White.copy(alpha = 0.14f),
+                                                RoundedCornerShape(V710Dimens.RadiusL),
+                                            ),
+                                    ) {
+                                        if (epTrack?.artUrl != null || epTrack?.artRes != null) {
+                                            V710Artwork(
+                                                artUrl = epTrack.artUrl,
+                                                artRes = epTrack.artRes,
+                                                contentDescription = st.fullName,
+                                                cornerRadius = V710Dimens.RadiusL,
+                                                strokeColor = null,
+                                                decodeSizePx = 384,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .background(
+                                                    Brush.verticalGradient(
+                                                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.52f)),
+                                                    ),
+                                                ),
+                                        )
+                                        Text(
+                                            text = st.wordmark,
+                                            fontFamily = V710Fonts.InterDisplayBold,
+                                            fontWeight = FontWeight.Bold,
+                                            fontStyle = if (st.italic) FontStyle.Italic else FontStyle.Normal,
+                                            fontSize = 14.sp,
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            maxLines = 1,
+                                            modifier = Modifier
+                                                .align(Alignment.BottomStart)
+                                                .padding(8.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
                                     Text(
                                         text = st.schedule.removePrefix("Live • "),
-                                        style = V710Typography.NavLabel,
-                                        color = Color.White.copy(alpha = 0.84f),
+                                        style = V710Typography.CardTitle,
+                                        color = colors.labelPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.align(Alignment.BottomStart),
+                                    )
+                                    Text(
+                                        text = st.fullName,
+                                        style = V710Typography.CardSubtitle,
+                                        color = colors.labelSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 }
                             }
+                            repeat(episodeCols - rowItems.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }
@@ -1143,30 +1249,45 @@ fun V710LibraryScreen(
                                     }
                                     .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
-                        } else if (state.libraryTracks.isNotEmpty()) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-                                    .background(colors.tertiaryBackground)
-                                    .clickable {
-                                        V710Haptics.confirm(view)
-                                        actions.onShuffleAllLibrary()
+                        } else {
+                            var showLibMenu by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(
+                                    onClick = {
+                                        V710Haptics.scrubTick(view)
+                                        showLibMenu = true
+                                    },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = AppleVectorIcons.MoreVert,
+                                        contentDescription = "Library Options",
+                                        tint = colors.accentRed,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = showLibMenu,
+                                    onDismissRequest = { showLibMenu = false },
+                                ) {
+                                    if (state.libraryTracks.isNotEmpty()) {
+                                        DropdownMenuItem(
+                                            text = { Text("Shuffle All Library") },
+                                            onClick = {
+                                                showLibMenu = false
+                                                V710Haptics.confirm(view)
+                                                actions.onShuffleAllLibrary()
+                                            },
+                                        )
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Shuffle,
-                                    contentDescription = "Shuffle All",
-                                    tint = colors.accentRed,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Text(
-                                    text = "Shuffle",
-                                    style = V710Typography.CardTitle,
-                                    color = colors.accentRed,
-                                )
+                                    DropdownMenuItem(
+                                        text = { Text("Settings") },
+                                        onClick = {
+                                            showLibMenu = false
+                                            onOpenSettings()
+                                        },
+                                    )
+                                }
                             }
                         }
                     },
@@ -1180,35 +1301,35 @@ fun V710LibraryScreen(
                         V710LibraryCategoryRow(
                             icon = AppleVectorIcons.LibPlaylists,
                             label = "Playlists",
-                            count = state.libraryPlaylists.size,
+                            count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.PLAYLISTS },
                         )
                         V710LibraryCategoryRow(
                             icon = AppleVectorIcons.LibArtists,
                             label = "Artists",
-                            count = derivedArtists.size,
+                            count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.ARTISTS },
                         )
                         V710LibraryCategoryRow(
                             icon = Icons.Rounded.Album,
                             label = "Albums",
-                            count = state.libraryAlbums.size,
+                            count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.ALBUMS },
                         )
                         V710LibraryCategoryRow(
                             icon = AppleVectorIcons.LibSongs,
                             label = "Songs",
-                            count = state.libraryTracks.size,
+                            count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.SONGS },
                         )
                         V710LibraryCategoryRow(
                             icon = Icons.Rounded.Download,
                             label = "Downloaded",
-                            count = state.libraryTracks.count { it.backendTrackId != null },
+                            count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.DOWNLOADED },
                             showDivider = false,
@@ -1342,7 +1463,7 @@ fun V710LibraryScreen(
 private fun V710LibraryCategoryRow(
     icon: ImageVector,
     label: String,
-    count: Int,
+    count: Int? = null,
     colors: V710ColorScheme,
     onClick: () -> Unit,
     showDivider: Boolean = true,
@@ -1352,7 +1473,7 @@ private fun V710LibraryCategoryRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
+                .heightIn(min = V710Dimens.DefaultRowHeight)
                 .clickable {
                     V710Haptics.scrubTick(view)
                     onClick()
@@ -1373,7 +1494,7 @@ private fun V710LibraryCategoryRow(
                 color = colors.labelPrimary,
                 modifier = Modifier.weight(1f),
             )
-            if (count > 0) {
+            if (count != null && count > 0) {
                 Text(
                     text = count.toString(),
                     style = V710Typography.RowSubtitle,
@@ -1476,6 +1597,8 @@ fun V710SearchScreen(
     val focusManager = LocalFocusManager.current
     var searchScopeLibrary by remember { mutableStateOf(false) }
     var isSearchFocused by remember { mutableStateOf(false) }
+    var isSearchSessionActive by remember { mutableStateOf(false) }
+    val showActiveSearch = isSearchSessionActive || isSearchFocused || state.searchQuery.isNotEmpty()
 
     val browseCategories = remember {
         listOf(
@@ -1567,7 +1690,10 @@ fun V710SearchScreen(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onFocusChanged { isSearchFocused = it.isFocused },
+                                    .onFocusChanged {
+                                        isSearchFocused = it.isFocused
+                                        if (it.isFocused) isSearchSessionActive = true
+                                    },
                             )
                         }
                         if (state.searchQuery.isNotEmpty()) {
@@ -1586,27 +1712,34 @@ fun V710SearchScreen(
                     }
 
                     AnimatedVisibility(
-                        visible = isSearchFocused || state.searchQuery.isNotEmpty(),
-                        enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)),
-                        exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)),
+                        visible = showActiveSearch,
+                        enter = fadeIn(tween(V710Motion.NavAnimMs, easing = V710Motion.LinearOutSlowInEasing)),
+                        exit = fadeOut(tween(V710Motion.NavAnimMs)),
                     ) {
-                        Text(
-                            text = "Cancel",
-                            style = V710Typography.BodyLarge,
-                            color = colors.accentRed,
+                        Box(
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
                                 .clickable {
                                     V710Haptics.scrubTick(view)
+                                    isSearchSessionActive = false
                                     actions.onSearchQueryChange("")
                                     focusManager.clearFocus()
                                 }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
-                        )
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                style = V710Typography.BodyLarge,
+                                color = colors.accentRed,
+                            )
+                        }
                     }
                 }
             }
 
-            // Segmented Apple Music | Library Scope Bar
+            // Segmented Apple Music | Library Scope Bar — hidden on idle landing
+            if (showActiveSearch) {
             item(key = "search_scope") {
                 Row(
                     modifier = Modifier
@@ -1646,9 +1779,11 @@ fun V710SearchScreen(
                 }
             }
 
+            }
+
             if (state.searchQuery.isBlank()) {
-                // Recent Searches
-                if (state.recentSearches.isNotEmpty()) {
+                // Recent Searches — revealed only when Search is active
+                if (showActiveSearch && state.recentSearches.isNotEmpty()) {
                     item(key = "search_recent_hdr") {
                         Row(
                             modifier = Modifier
@@ -1957,7 +2092,7 @@ fun V710CollectionDetailScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(110.dp)
+                                .height(V710Dimens.ArtistGradientHeight)
                                 .align(Alignment.TopCenter)
                                 .background(
                                     Brush.verticalGradient(
@@ -1965,6 +2100,34 @@ fun V710CollectionDetailScreen(
                                     ),
                                 ),
                         )
+                        if (detail.tracks.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = V710Dimens.DefaultPadding - 6.dp, bottom = 78.dp)
+                                    .size(48.dp)
+                                    .clickable {
+                                        V710Haptics.confirm(view)
+                                        actions.onPlayCollectionTracks(detail.tracks, detail.tracks.first(), shuffle = false)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(V710Dimens.HeaderPlayButtonSize)
+                                        .clip(CircleShape)
+                                        .background(colors.accentRed),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = AppleVectorIcons.Play,
+                                        contentDescription = "Play Artist",
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -161,7 +161,7 @@ fun V710SpecPureRoot(
                     } else {
                         Crossfade(
                             targetState = activeTab,
-                            animationSpec = tween(V710Motion.CardNavDurationMs, easing = V710Motion.CardNavEasing),
+                            animationSpec = tween(V710Motion.NavAnimMs, easing = V710Motion.CardNavEasing),
                             label = "v710_tab_crossfade",
                         ) { tab ->
                             tabStateHolder.SaveableStateProvider(key = tab.name) {
@@ -296,11 +296,11 @@ fun V710SpecPureRoot(
             visible = showAudioOutput,
             enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) + slideInVertically(
                 initialOffsetY = { it / 2 },
-                animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
+                animationSpec = tween(V710Motion.SlideDurationMs, easing = V710Motion.FastOutSlowInEasing),
             ),
             exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)) + slideOutVertically(
                 targetOffsetY = { it / 2 },
-                animationSpec = tween(V710Motion.ActivityFadeOutMs, easing = V710Motion.FastOutSlowInEasing),
+                animationSpec = tween(V710Motion.SheetSlideMs, easing = V710Motion.FastOutSlowInEasing),
             ),
         ) {
             V710AudioOutputSheet(
@@ -353,11 +353,11 @@ fun V710SpecPureRoot(
             visible = showSettings,
             enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) + slideInVertically(
                 initialOffsetY = { it / 3 },
-                animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
+                animationSpec = tween(V710Motion.SlideDurationMs, easing = V710Motion.FastOutSlowInEasing),
             ),
             exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)) + slideOutVertically(
                 targetOffsetY = { it / 3 },
-                animationSpec = tween(V710Motion.ActivityFadeOutMs, easing = V710Motion.FastOutSlowInEasing),
+                animationSpec = tween(V710Motion.SheetSlideMs, easing = V710Motion.FastOutSlowInEasing),
             ),
         ) {
             V710SettingsSheet(

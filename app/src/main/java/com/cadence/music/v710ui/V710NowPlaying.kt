@@ -87,6 +87,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -395,11 +396,10 @@ private fun V710ArtworkModeBody(
             .padding(top = V710Dimens.NowPlayingTopMargin / 4f),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.weight(0.45f))
-
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f - V710Dimens.PlayerControlsHeightPercent)
                 .padding(horizontal = artMargin),
             contentAlignment = Alignment.Center,
         ) {
@@ -502,33 +502,40 @@ private fun V710ArtworkModeBody(
             durationMsProvider = state.durationMsProvider,
             onSeekFraction = actions::onSeekFraction,
             modifier = Modifier.padding(horizontal = V710Dimens.SeekbarPaddingHorizontal),
-            centerBadge = if (state.audioBadge.isNotBlank()) {
-                {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(V710Dimens.RadiusS))
-                            .background(Color.White.copy(alpha = 0.14f))
-                            .clickable(onClick = onOpenAudioOutput)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = AppleVectorIcons.LosslessWave,
-                            contentDescription = null,
-                            tint = Color.White.copy(alpha = 0.88f),
-                            modifier = Modifier.size(12.dp),
-                        )
-                        Text(
-                            text = state.audioBadge,
-                            style = V710Typography.NavLabel,
-                            color = Color.White.copy(alpha = 0.88f),
-                            maxLines = 1,
-                        )
-                    }
+            centerBadge = run {
+                val cleanBadge = when {
+                    state.audioBadge.trim().equals("YT Music", ignoreCase = true) ||
+                        state.audioBadge.trim().equals("YouTube Music", ignoreCase = true) -> "AAC"
+                    else -> state.audioBadge.trim()
                 }
-            } else {
-                null
+                if (cleanBadge.isNotBlank()) {
+                    {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(V710Dimens.RadiusS))
+                                .background(Color.White.copy(alpha = 0.14f))
+                                .clickable(onClick = onOpenAudioOutput)
+                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = AppleVectorIcons.LosslessWave,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.88f),
+                                modifier = Modifier.size(12.dp),
+                            )
+                            Text(
+                                text = cleanBadge,
+                                style = V710Typography.NavLabel,
+                                color = Color.White.copy(alpha = 0.88f),
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                } else {
+                    null
+                }
             },
         )
 
@@ -618,14 +625,7 @@ private fun V710ArtworkModeBody(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
-
-        // Tactile Volume Bar
-        V710VolumeBar(
-            modifier = Modifier.padding(horizontal = V710Dimens.SeekbarPaddingHorizontal),
-        )
-
-        Spacer(Modifier.weight(0.35f))
+        Spacer(Modifier.weight(V710Dimens.PlayerControlsHeightPercent * 0.42f))
     }
 }
 
@@ -874,7 +874,7 @@ private fun V710LyricsModeBody(
                         topFeather = V710Dimens.LyricsFeatherHeight,
                         bottomFeather = V710Dimens.LyricsFeatherHeight,
                     ),
-                contentPadding = PaddingValues(horizontal = V710Dimens.LyricsLineMarginHoriz, vertical = 48.dp),
+                contentPadding = PaddingValues(horizontal = V710Dimens.LyricsLinePaddingHoriz, vertical = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 itemsIndexed(lines, key = { index, line -> "${index}_${line.startMs}" }) { index, line ->
@@ -894,13 +894,23 @@ private fun V710LyricsModeBody(
                             index < activeIdx -> 0.28f
                             else -> 0.44f
                         },
-                        animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
+                        animationSpec = tween(V710Motion.SlideNavMs + V710Motion.ShareLyricsFadeInMs, easing = V710Motion.FastOutSlowInEasing),
                         label = "lyric_alpha_$index",
+                    )
+                    val lineScale by animateFloatAsState(
+                        targetValue = if (isActive) 1.0f else V710Dimens.LyricsLineScaleNormal,
+                        animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
+                        label = "lyric_scale_$index",
                     )
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer {
+                                scaleX = lineScale
+                                scaleY = lineScale
+                                transformOrigin = TransformOrigin(0f, 0.5f)
+                            }
                             .clip(RoundedCornerShape(V710Dimens.LyricsRippleCornerRadius))
                             .clickable {
                                 val dur = state.durationMsProvider().coerceAtLeast(1L)
@@ -1093,8 +1103,8 @@ private fun V710QueueModeBody(
                 .padding(
                     start = V710Dimens.QueueLinePaddingHoriz,
                     end = V710Dimens.QueueHeaderUpNextRightMargin,
-                    top = 4.dp,
-                    bottom = 10.dp,
+                    top = V710Dimens.QueueHeaderUpNextVerticalMargin / 2f,
+                    bottom = V710Dimens.QueueHeaderUpNextVerticalMargin,
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1133,6 +1143,17 @@ private fun V710QueueModeBody(
                 )
             }
         }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(V710Dimens.UpNextShadowHeight)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color.Black.copy(alpha = 0.08f), Color.Transparent),
+                    ),
+                ),
+        )
 
         if (showHistory) {
             LazyColumn(

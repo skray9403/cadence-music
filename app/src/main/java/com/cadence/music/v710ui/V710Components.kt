@@ -60,6 +60,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
@@ -673,16 +676,22 @@ fun V710CollectionCard(
                 .aspectRatio(1f),
         )
         Spacer(Modifier.height(6.dp))
+        val cleanTitle = remember(collection.title) {
+            v710SanitizeProviderLabel(collection.title, fallback = "Album")
+        }
+        val cleanSubtitle = remember(collection.subtitle) {
+            v710SanitizeProviderLabel(collection.subtitle, fallback = "")
+        }
         Text(
-            text = collection.title,
+            text = cleanTitle,
             style = V710Typography.CardTitle,
             color = colors.labelPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (collection.subtitle.isNotBlank()) {
+        if (cleanSubtitle.isNotBlank()) {
             Text(
-                text = collection.subtitle,
+                text = cleanSubtitle,
                 style = V710Typography.CardSubtitle,
                 color = colors.labelSecondary,
                 maxLines = 1,
@@ -999,59 +1008,127 @@ fun V710AmbientMeshBackdrop(
         }
     }
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(if (isLyricsMode) V710Colors.Dark.lyricsBgDefault else V710Colors.Dark.playerBackdropBase)
-        val w = size.width
-        val h = size.height
-        val twoPi = (2.0 * PI).toFloat()
-        val p = phaseSec.floatValue
-        val prim = animPrimary.value
-        val sec = animSecondary.value
+    val boostedPrimary = remember(animPrimary.value) { v710BoostBackdropColor(animPrimary.value) }
+    val boostedSecondary = remember(animSecondary.value) { v710BoostBackdropColor(animSecondary.value) }
 
-        val a1 = (p / V710Motion.MeshCyclePrimarySec) * twoPi
-        val a2 = (p / V710Motion.MeshCycleSecondarySec) * twoPi
-        val a3 = (p / V710Motion.MeshCycleTertiarySec) * twoPi
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .drawWithCache {
+                val w = size.width.coerceAtLeast(1f)
+                val h = size.height.coerceAtLeast(1f)
+                val baseColor = if (isLyricsMode) V710Colors.Dark.lyricsBgDefault else V710Colors.Dark.playerBackdropBase
+                val baseWash = Brush.verticalGradient(
+                    colors = listOf(
+                        boostedPrimary.copy(alpha = 0.58f),
+                        boostedSecondary.copy(alpha = 0.46f),
+                        baseColor,
+                    ),
+                )
+                val r1 = w * 1.12f
+                val r2 = w * 1.02f
+                val r3 = w * 0.92f
+                val b1 = Brush.radialGradient(
+                    colors = listOf(boostedPrimary.copy(alpha = 0.92f), boostedPrimary.copy(alpha = 0.34f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r1,
+                )
+                val b2 = Brush.radialGradient(
+                    colors = listOf(boostedSecondary.copy(alpha = 0.84f), boostedSecondary.copy(alpha = 0.28f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r2,
+                )
+                val b3 = Brush.radialGradient(
+                    colors = listOf(boostedPrimary.copy(alpha = 0.62f), Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r3,
+                )
+                // Adaptive contrast ceiling: keep white foreground >= 4.5:1 on bright/pastel covers
+                val peakLum = maxOf(boostedPrimary.luminance(), boostedSecondary.luminance())
+                val scrimAlpha = when {
+                    peakLum > 0.52f -> if (isLyricsMode) 0.48f else 0.44f
+                    peakLum > 0.36f -> if (isLyricsMode) 0.38f else 0.34f
+                    else -> if (isLyricsMode) 0.32f else 0.26f
+                }
+                val legibilityScrim = Brush.verticalGradient(
+                    colors = listOf(
+                        V710Colors.Dark.lyricsWhiteScrim.copy(alpha = 0.10f),
+                        Color.Transparent,
+                        V710Colors.Dark.lyricsBlackScrim.copy(alpha = scrimAlpha),
+                    ),
+                )
+                onDrawBehind {
+                    drawRect(baseColor)
+                    drawRect(baseWash)
+                    val twoPi = (2.0 * PI).toFloat()
+                    val p = phaseSec.floatValue
+                    val a1 = (p / V710Motion.MeshCyclePrimarySec) * twoPi
+                    val a2 = (p / V710Motion.MeshCycleSecondarySec) * twoPi
+                    val a3 = (p / V710Motion.MeshCycleTertiarySec) * twoPi
 
-        val c1 = Offset(w * (0.28f + 0.24f * cos(a1)), h * (0.24f + 0.18f * sin(a1)))
-        val c2 = Offset(w * (0.74f + 0.22f * cos(a2 + 1.8f)), h * (0.60f + 0.20f * sin(a2 + 1.8f)))
-        val c3 = Offset(w * (0.46f + 0.26f * cos(a3 + 3.6f)), h * (0.84f + 0.14f * sin(a3 + 3.6f)))
+                    translate(left = w * (0.28f + 0.24f * cos(a1)), top = h * (0.24f + 0.18f * sin(a1))) {
+                        drawCircle(brush = b1, radius = r1, center = Offset.Zero)
+                    }
+                    translate(left = w * (0.74f + 0.22f * cos(a2 + 1.8f)), top = h * (0.60f + 0.20f * sin(a2 + 1.8f))) {
+                        drawCircle(brush = b2, radius = r2, center = Offset.Zero)
+                    }
+                    translate(left = w * (0.46f + 0.26f * cos(a3 + 3.6f)), top = h * (0.84f + 0.14f * sin(a3 + 3.6f))) {
+                        drawCircle(brush = b3, radius = r3, center = Offset.Zero)
+                    }
+                    drawRect(legibilityScrim)
+                }
+            },
+    )
+}
 
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(prim.copy(alpha = 0.86f), prim.copy(alpha = 0.24f), Color.Transparent),
-                center = c1,
-                radius = w * 1.05f,
-            ),
-            radius = w * 1.05f,
-            center = c1,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(sec.copy(alpha = 0.72f), sec.copy(alpha = 0.18f), Color.Transparent),
-                center = c2,
-                radius = w * 0.96f,
-            ),
-            radius = w * 0.96f,
-            center = c2,
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(prim.copy(alpha = 0.48f), Color.Transparent),
-                center = c3,
-                radius = w * 0.86f,
-            ),
-            radius = w * 0.86f,
-            center = c3,
-        )
-        // Subtle top luminous highlight + bottom dark legibility scrim using extracted tokens
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    V710Colors.Dark.lyricsWhiteScrim,
-                    Color.Transparent,
-                    V710Colors.Dark.lyricsBlackScrim.copy(alpha = if (isLyricsMode) 0.46f else 0.54f),
-                ),
-            ),
-        )
+internal fun v710SanitizeProviderLabel(raw: String, fallback: String): String {
+    val trimmed = raw.trim()
+    if (trimmed.equals("YouTube Music", ignoreCase = true) || trimmed.equals("YT Music", ignoreCase = true)) {
+        return fallback
     }
+    val cleaned = trimmed
+        .removeSuffix(" - YouTube Music")
+        .removeSuffix(" • YouTube Music")
+        .removeSuffix(" - YT Music")
+        .removeSuffix(" • YT Music")
+        .trim()
+    return cleaned.ifBlank { fallback }
+}
+
+private fun v710BoostBackdropColor(color: Color): Color {
+    // Pure Kotlin HSL 2.5x saturation boost (matching Apple Music LyricsBackgroundLayerView) + luminance floor/ceiling
+    val r = color.red
+    val g = color.green
+    val b = color.blue
+    val max = maxOf(r, g, b)
+    val min = minOf(r, g, b)
+    val delta = max - min
+    var l = (max + min) / 2f
+    var s = if (delta == 0f) 0f else delta / (1f - kotlin.math.abs(2f * l - 1f))
+    val h = when {
+        delta == 0f -> 0f
+        max == r -> ((g - b) / delta) % 6f
+        max == g -> ((b - r) / delta) + 2f
+        else -> ((r - g) / delta) + 4f
+    } * 60f
+    val hue = if (h < 0f) h + 360f else h
+    s = (s * 2.5f).coerceIn(0.28f, 0.92f)
+    l = l.coerceIn(0.26f, 0.56f)
+    val c = (1f - kotlin.math.abs(2f * l - 1f)) * s
+    val x = c * (1f - kotlin.math.abs((hue / 60f) % 2f - 1f))
+    val m = l - c / 2f
+    val (r1, g1, b1) = when {
+        hue < 60f -> Triple(c, x, 0f)
+        hue < 120f -> Triple(x, c, 0f)
+        hue < 180f -> Triple(0f, c, x)
+        hue < 240f -> Triple(0f, x, c)
+        hue < 300f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    return Color(
+        red = (r1 + m).coerceIn(0f, 1f),
+        green = (g1 + m).coerceIn(0f, 1f),
+        blue = (b1 + m).coerceIn(0f, 1f),
+        alpha = 1f,
+    )
 }

@@ -81,17 +81,17 @@ fun V710BottomChrome(
         if (colors.isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xF0323236),
-                    colors.materialBg,
-                    Color(0xF21E1E22),
+                    Color(0xD8323236),
+                    colors.materialBg.copy(alpha = 0.84f),
+                    Color(0xDC1C1C20),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xF7FFFFFF),
-                    colors.materialBg,
-                    Color(0xF2ECECF0),
+                    Color(0xE8FFFFFF),
+                    colors.materialBg.copy(alpha = 0.86f),
+                    Color(0xE4ECECF0),
                 ),
             )
         }
@@ -122,8 +122,8 @@ fun V710BottomChrome(
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        colors.background.copy(alpha = 0.78f),
-                        colors.background.copy(alpha = 0.96f),
+                        colors.background.copy(alpha = 0.22f),
+                        colors.background.copy(alpha = 0.45f),
                     ),
                 ),
             )
