@@ -20,6 +20,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -256,8 +258,8 @@ fun V710NowPlayingSheet(
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
-                    fadeIn(tween(V710Motion.SlideDurationMs)) togetherWith
-                        fadeOut(tween(V710Motion.SheetSlideMs))
+                    fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) togetherWith
+                        fadeOut(tween(V710Motion.ActivityFadeOutMs))
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -434,13 +436,23 @@ private fun V710ArtworkModeBody(
                     style = V710Typography.PlayerTitle,
                     color = Color.White,
                 )
-                Spacer(Modifier.height(2.dp))
-                V710FadingMarqueeText(
-                    text = track.artist,
-                    style = V710Typography.PlayerSubtitle,
-                    color = Color.White.copy(alpha = 0.72f),
-                    modifier = Modifier.clickable(onClick = onOpenArtist),
-                )
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onOpenArtist,
+                        ),
+                    contentAlignment = Alignment.TopStart,
+                ) {
+                    V710FadingMarqueeText(
+                        text = track.artist,
+                        style = V710Typography.PlayerSubtitle,
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                }
             }
             Spacer(Modifier.width(10.dp))
             Box(
@@ -482,7 +494,7 @@ private fun V710ArtworkModeBody(
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(4.dp))
 
         // Minimal Scrubber with LosslessWave badge centered BETWEEN elapsed & remaining timestamps
         V710MinimalScrubberDeferred(
@@ -882,7 +894,7 @@ private fun V710LyricsModeBody(
                             index < activeIdx -> 0.28f
                             else -> 0.44f
                         },
-                        animationSpec = tween(V710Motion.SlideDurationMs),
+                        animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
                         label = "lyric_alpha_$index",
                     )
 

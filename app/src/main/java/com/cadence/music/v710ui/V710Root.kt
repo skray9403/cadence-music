@@ -80,7 +80,7 @@ fun V710SpecPureRoot(
         } else {
             sheetProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(V710Motion.SlideDurationMs),
+                animationSpec = tween(V710Motion.ActivitySlideDownMs, easing = V710Motion.FastOutSlowInEasing),
             )
         }
     }
@@ -294,13 +294,13 @@ fun V710SpecPureRoot(
         // Audio Output (Cast / AirPlay / USB Direct) Sheet
         AnimatedVisibility(
             visible = showAudioOutput,
-            enter = fadeIn(tween(V710Motion.SheetSlideMs)) + slideInVertically(
+            enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) + slideInVertically(
                 initialOffsetY = { it / 2 },
-                animationSpec = tween(V710Motion.SlideDurationMs),
+                animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
             ),
-            exit = fadeOut(tween(V710Motion.SheetSlideMs)) + slideOutVertically(
+            exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)) + slideOutVertically(
                 targetOffsetY = { it / 2 },
-                animationSpec = tween(V710Motion.SheetSlideMs),
+                animationSpec = tween(V710Motion.ActivityFadeOutMs, easing = V710Motion.FastOutSlowInEasing),
             ),
         ) {
             V710AudioOutputSheet(
@@ -316,13 +316,13 @@ fun V710SpecPureRoot(
         val pendingTrack = actionSheetTrack
         AnimatedVisibility(
             visible = pendingTrack != null,
-            enter = fadeIn(tween(V710Motion.SheetSlideMs)) + slideInVertically(
+            enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) + slideInVertically(
                 initialOffsetY = { it / 2 },
-                animationSpec = tween(V710Motion.SlideDurationMs),
+                animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
             ),
-            exit = fadeOut(tween(V710Motion.SheetSlideMs)) + slideOutVertically(
+            exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)) + slideOutVertically(
                 targetOffsetY = { it / 2 },
-                animationSpec = tween(V710Motion.SheetSlideMs),
+                animationSpec = tween(V710Motion.ActivityFadeOutMs, easing = V710Motion.FastOutSlowInEasing),
             ),
         ) {
             if (pendingTrack != null) {
@@ -351,13 +351,13 @@ fun V710SpecPureRoot(
         // Full-Screen iOS Grouped Inset Settings Screen
         AnimatedVisibility(
             visible = showSettings,
-            enter = fadeIn(tween(V710Motion.SheetSlideMs)) + slideInVertically(
+            enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) + slideInVertically(
                 initialOffsetY = { it / 3 },
-                animationSpec = tween(V710Motion.SlideDurationMs),
+                animationSpec = tween(V710Motion.SlideNavMs, easing = V710Motion.FastOutSlowInEasing),
             ),
-            exit = fadeOut(tween(V710Motion.SheetSlideMs)) + slideOutVertically(
+            exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)) + slideOutVertically(
                 targetOffsetY = { it / 3 },
-                animationSpec = tween(V710Motion.SheetSlideMs),
+                animationSpec = tween(V710Motion.ActivityFadeOutMs, easing = V710Motion.FastOutSlowInEasing),
             ),
         ) {
             V710SettingsSheet(

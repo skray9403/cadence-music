@@ -152,7 +152,7 @@ object V710Dimens {
 
     // Mini-Player (resolved from mini_player dimens)
     val MiniPlayerHeight = 48.dp
-    val MiniPlayerThumbSize = 30.dp
+    val MiniPlayerThumbSize = 40.dp
     val MiniPlayerButtonSize = 32.dp
     val MiniPlayerInsetButtonPadding = 1.dp
     val MiniPlayerGapToNav = 8.dp
@@ -163,7 +163,9 @@ object V710Dimens {
     val NavIconSize = 30.dp
     val NavItemPaddingTop = 9.dp
     val NavItemPaddingBottom = 13.dp
-    val NavPaddingHorizontal = 12.dp
+    val NavPaddingHorizontal = 20.dp
+    val NavPillHeight = 62.dp
+    val NavPillExtraHorizontalInset = 12.dp
     val DrawerItemPaddingHorizontal = 34.dp
     val DrawerItemPaddingVertical = 17.dp
     val DrawerAvatarMarginEnd = 15.dp
@@ -207,7 +209,7 @@ object V710Dimens {
     val SearchHeaderMarginHoriz = 16.dp
 
     // Library, Artist & Track Rows (resolved from library, artist, track_row_divider)
-    val DefaultPadding = 16.dp
+    val DefaultPadding = 20.dp
     val ButtonAHeight = 50.dp
     val DefaultRowHeight = 48.dp
     val TrackRowHeight = 55.dp
@@ -433,6 +435,15 @@ object V710Motion {
     const val NavAnimMs = 150
     const val SlideDurationMs = 250
     const val TabIndicatorMs = 300
+
+    // Apple Music 7.1.0 (1635) extracted static animation & interpolator specs
+    const val ActivityFadeInMs = 200
+    const val ActivityFadeOutMs = 150
+    const val ActivitySlideDownMs = 300
+    const val SlideNavMs = 200
+    const val ShareLyricsFadeInMs = 50
+    val FastOutSlowInEasing = CubicBezierEasing(0.40f, 0.00f, 0.20f, 1.00f)
+    val LinearOutSlowInEasing = CubicBezierEasing(0.00f, 0.00f, 0.20f, 1.00f)
 }
 
 object V710Haptics {

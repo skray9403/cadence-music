@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -166,90 +165,38 @@ fun V710BottomChrome(
                 Spacer(Modifier.height(V710Dimens.MiniPlayerGapToNav))
             }
 
+            // Unified 5-Tab Floating Pill matching Apple Music 7.1.0 ([85,2174][995,2337] = 32dp side margins, 62dp height)
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = V710Dimens.NavPillExtraHorizontalInset)
+                    .height(V710Dimens.NavPillHeight)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = pillShape,
+                        ambientColor = Color.Black.copy(alpha = 0.34f),
+                        spotColor = Color.Black.copy(alpha = 0.42f),
+                    )
+                    .clip(pillShape)
+                    .background(glassSurfaceBrush)
+                    .border(
+                        width = V710Dimens.MaterialStroke,
+                        brush = glassBorderBrush,
+                        shape = pillShape,
+                    )
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 4-Tab Floating Pill — height-matched to 58dp Search FAB
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(58.dp)
-                        .shadow(
-                            elevation = 10.dp,
-                            shape = pillShape,
-                            ambientColor = Color.Black.copy(alpha = 0.34f),
-                            spotColor = Color.Black.copy(alpha = 0.42f),
-                        )
-                        .clip(pillShape)
-                        .background(glassSurfaceBrush)
-                        .border(
-                            width = V710Dimens.MaterialStroke,
-                            brush = glassBorderBrush,
-                            shape = pillShape,
-                        )
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val primaryTabs = listOf(V710Tab.HOME, V710Tab.NEW, V710Tab.RADIO, V710Tab.LIBRARY)
-                    primaryTabs.forEach { tab ->
-                        V710PillNavItem(
-                            tab = tab,
-                            selected = activeTab == tab,
-                            colors = colors,
-                            onClick = {
-                                V710Haptics.scrubTick(view)
-                                onSelectTab(tab)
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                }
-
-                // Height-matched 58dp Circular Search FAB
-                val searchSelected = activeTab == V710Tab.SEARCH
-                val searchBg by animateColorAsState(
-                    targetValue = if (searchSelected) colors.accentRed else colors.materialBg,
-                    animationSpec = tween(V710Motion.TabIndicatorMs),
-                    label = "search_fab_bg",
-                )
-                val searchTint by animateColorAsState(
-                    targetValue = if (searchSelected) Color.White else colors.labelPrimary,
-                    animationSpec = tween(V710Motion.TabIndicatorMs),
-                    label = "search_fab_tint",
-                )
-                Box(
-                    modifier = Modifier
-                        .size(58.dp)
-                        .shadow(
-                            elevation = 10.dp,
-                            shape = CircleShape,
-                            ambientColor = Color.Black.copy(alpha = 0.34f),
-                            spotColor = Color.Black.copy(alpha = 0.42f),
-                        )
-                        .clip(CircleShape)
-                        .background(searchBg)
-                        .border(
-                            width = V710Dimens.MaterialStroke,
-                            brush = if (searchSelected) {
-                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent))
-                            } else {
-                                glassBorderBrush
-                            },
-                            shape = CircleShape,
-                        )
-                        .clickable {
+                V710Tab.entries.forEach { tab ->
+                    V710PillNavItem(
+                        tab = tab,
+                        selected = activeTab == tab,
+                        colors = colors,
+                        onClick = {
                             V710Haptics.scrubTick(view)
-                            onSelectTab(V710Tab.SEARCH)
+                            onSelectTab(tab)
                         },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = AppleVectorIcons.SearchTab,
-                        contentDescription = "Search",
-                        tint = searchTint,
-                        modifier = Modifier.size(23.dp),
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -267,12 +214,12 @@ private fun V710PillNavItem(
 ) {
     val tint by animateColorAsState(
         targetValue = if (selected) colors.accentRed else colors.labelSecondary,
-        animationSpec = tween(V710Motion.TabIndicatorMs),
+        animationSpec = tween(V710Motion.TabIndicatorMs, easing = V710Motion.FastOutSlowInEasing),
         label = "nav_tint_${tab.name}",
     )
     val indicatorColor by animateColorAsState(
         targetValue = if (selected) colors.navActiveIndicator else Color.Transparent,
-        animationSpec = tween(V710Motion.TabIndicatorMs),
+        animationSpec = tween(V710Motion.TabIndicatorMs, easing = V710Motion.FastOutSlowInEasing),
         label = "nav_bg_${tab.name}",
     )
 
@@ -439,7 +386,7 @@ fun V710MiniPlayerPill(
                 )
             }
             .clickable(onClick = onClick)
-            .padding(start = 10.dp, end = 8.dp),
+            .padding(start = 6.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         V710Artwork(
@@ -448,7 +395,7 @@ fun V710MiniPlayerPill(
             contentDescription = track.title,
             cornerRadius = V710Dimens.RadiusM,
             placeholderBg = colors.tertiaryBackground,
-            decodeSizePx = 128,
+            decodeSizePx = 160,
             modifier = Modifier.size(V710Dimens.MiniPlayerThumbSize),
         )
         Spacer(Modifier.width(10.dp))
@@ -482,9 +429,10 @@ fun V710MiniPlayerPill(
                 imageVector = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = colors.labelPrimary,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
+        Spacer(Modifier.width(8.dp))
         IconButton(
             onClick = {
                 nextPressed = true
@@ -506,7 +454,7 @@ fun V710MiniPlayerPill(
                 imageVector = AppleVectorIcons.Forward,
                 contentDescription = "Next",
                 tint = colors.labelPrimary,
-                modifier = Modifier.size(19.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
     }

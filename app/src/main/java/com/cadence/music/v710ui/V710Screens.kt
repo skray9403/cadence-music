@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -102,7 +103,7 @@ private fun V710CollapsingScreenContainer(
     }
     val compactAlpha by animateFloatAsState(
         targetValue = if (showCompactBar) 1f else 0f,
-        animationSpec = tween(V710Motion.NavAnimMs),
+        animationSpec = tween(V710Motion.ActivityFadeInMs, easing = V710Motion.FastOutSlowInEasing),
         label = "compact_bar_alpha",
     )
 
@@ -154,22 +155,29 @@ private fun V710AccountAvatarPill(
     val view = LocalView.current
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(36.dp)
             .clip(CircleShape)
-            .background(colors.tertiaryBackground)
-            .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
             .clickable {
                 V710Haptics.scrubTick(view)
                 onClick()
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Person,
-            contentDescription = "Account & Settings",
-            tint = colors.accentRed,
-            modifier = Modifier.size(19.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(colors.tertiaryBackground)
+                .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = "Account & Settings",
+                tint = colors.accentRed,
+                modifier = Modifier.size(17.dp),
+            )
+        }
     }
 }
 
@@ -326,7 +334,7 @@ fun V710HomeScreen(
                     val rowState = rememberLazyListState()
                     LazyRow(
                         state = rowState,
-                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -368,7 +376,7 @@ fun V710HomeScreen(
                     val rowState = rememberLazyListState()
                     LazyRow(
                         state = rowState,
-                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -424,7 +432,7 @@ fun V710HomeScreen(
                         val rowState = rememberLazyListState()
                         LazyRow(
                             state = rowState,
-                            flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                            flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
                             contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -636,7 +644,7 @@ fun V710NewScreen(
                     val rowState = rememberLazyListState()
                     LazyRow(
                         state = rowState,
-                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -724,7 +732,7 @@ fun V710NewScreen(
                     val rowState = rememberLazyListState()
                     LazyRow(
                         state = rowState,
-                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
@@ -1578,8 +1586,8 @@ fun V710SearchScreen(
 
                     AnimatedVisibility(
                         visible = isSearchFocused || state.searchQuery.isNotEmpty(),
-                        enter = fadeIn(tween(V710Motion.NavAnimMs)),
-                        exit = fadeOut(tween(V710Motion.NavAnimMs)),
+                        enter = fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)),
+                        exit = fadeOut(tween(V710Motion.ActivityFadeOutMs)),
                     ) {
                         Text(
                             text = "Cancel",
@@ -1904,7 +1912,7 @@ fun V710CollectionDetailScreen(
     }
     val stickyAlpha by animateFloatAsState(
         targetValue = if (showStickyTitle) 1f else 0f,
-        animationSpec = tween(V710Motion.NavAnimMs),
+        animationSpec = tween(V710Motion.ActivityFadeInMs, easing = V710Motion.FastOutSlowInEasing),
         label = "detail_sticky_alpha",
     )
 

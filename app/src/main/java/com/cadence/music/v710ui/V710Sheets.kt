@@ -71,12 +71,12 @@ fun V710CupertinoSwitch(
     val view = LocalView.current
     val trackColor by animateColorAsState(
         targetValue = if (checked) colors.accentRed else colors.separator.copy(alpha = 0.7f),
-        animationSpec = tween(V710Motion.NavAnimMs),
+        animationSpec = tween(V710Motion.ActivityFadeInMs, easing = V710Motion.FastOutSlowInEasing),
         label = "cupertino_switch_track",
     )
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 20.dp else 2.dp,
-        animationSpec = tween(V710Motion.NavAnimMs),
+        animationSpec = tween(V710Motion.ActivityFadeInMs, easing = V710Motion.FastOutSlowInEasing),
         label = "cupertino_switch_thumb",
     )
 
