@@ -1137,9 +1137,15 @@ fun AppleQueueBody(
                 fontSize = 17.sp,
                 fontWeight = FontWeight.SemiBold,
             )
-            if (currentTrack.primaryArtist.isNotBlank()) {
+            val queueSubtitle = when {
+                autoplayEnabled && upcoming.isEmpty() -> "Autoplaying similar music"
+                currentTrack.primaryArtist.isNotBlank() -> "From ${currentTrack.primaryArtist}"
+                autoplayEnabled -> "Similar music will keep playing"
+                else -> ""
+            }
+            if (queueSubtitle.isNotBlank()) {
                 Text(
-                    text = "From ${currentTrack.primaryArtist}",
+                    text = queueSubtitle,
                     color = ApplePalette.VibrancySecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Normal,
@@ -1406,7 +1412,7 @@ private fun AppleLyricsIntroDots(
     val transition = rememberInfiniteTransition(label = "apple_lyrics_intro_dots")
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(AppleRuler.LyricInstrumentalDotGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         for (i in 0 until 3) {
@@ -1421,7 +1427,7 @@ private fun AppleLyricsIntroDots(
             )
             Box(
                 modifier = Modifier
-                    .size(11.dp)
+                    .size(AppleRuler.LyricInstrumentalDotSize)
                     .graphicsLayer { alpha = if (reduceMotion) 0.65f else dotAlpha }
                     .clip(CircleShape)
                     .background(ApplePalette.VibrancyPrimary)

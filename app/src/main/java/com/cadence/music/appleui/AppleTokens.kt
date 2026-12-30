@@ -2,6 +2,7 @@ package com.cadence.music.appleui
 
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,6 +66,12 @@ object AppleRuler {
     // Lyrics & Up Next
     val LyricFontSize = 34.sp
     val LyricLineHeight = 40.sp
+    val LyricSecondaryFontSize = 22.sp
+    val LyricSyncedLineGap = 32.dp
+    val LyricStaticLineGap = 40.dp
+    val LyricInstrumentalDotSize = 10.dp
+    val LyricInstrumentalDotGap = 6.dp
+    val LyricKaraokeFeatherWidth = 30.dp
     val SingPillWidth = 42.dp
     val UpNextPillHeight = 38.dp
     val UpNextPillGap = 12.dp
@@ -479,4 +486,37 @@ fun formatTimeSeconds(seconds: Int): String {
     val mins = clamped / 60
     val secs = clamped % 60
     return "$mins:${secs.toString().padStart(2, '0')}"
+}
+
+/**
+ * Clean-room Apple Music Android v7.1.0 motion curves (live MP4 curve fits + static durations)
+ * and 120 Hz ambient lyrics backdrop math (non-harmonic 120s/90s/70s loops, 2.1x paused slowdown).
+ */
+object AppleAuditCurves {
+    const val CardNavigateDurationMs = 130
+    val CardNavigateEasing = CubicBezierEasing(0.30f, 0.00f, 0.40f, 1.05f)
+
+    const val MiniPlayerExpandDurationMs = 428
+    val MiniPlayerExpandEasing = CubicBezierEasing(0.10f, 0.10f, 0.25f, 1.05f)
+
+    const val PlayPauseToggleDurationMs = 168
+    val PlayPauseToggleEasing = CubicBezierEasing(0.55f, 0.00f, 0.35f, 1.05f)
+
+    const val NextTrackPressDurationMs = 150
+    val NextTrackPressEasing = CubicBezierEasing(0.55f, 0.45f, 0.25f, 0.85f)
+
+    const val BottomSheetSlideDurationMs = 150
+    const val PageSlideDurationMs = 250
+    const val PageSlideDownDurationMs = 300
+    const val ShareLyricsFadeInMs = 50
+
+    // Ambient Lyrics & Now Playing Backdrop math
+    const val BackdropCrossfadeDurationMs = 1000
+    val BackdropCrossfadeEasing = CubicBezierEasing(0.0f, 0.0f, 0.3f, 1.0f)
+    const val BackdropPausedSlowMultiplier = 2.1f
+    const val BackdropLoop1Ratio = 1.0f          // 120s period
+    const val BackdropLoop2Ratio = 120f / 90f    // 90s period
+    const val BackdropLoop3Ratio = 120f / 70f    // 70s period
+    const val BackdropLightScrimAlphaWcag = 0.54f
+    const val BackdropDarkScrimAlpha = 0.50f
 }

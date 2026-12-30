@@ -183,7 +183,7 @@ internal fun rememberAppleChromaBackdropPalette(
         target = extracted
     }
 
-    val spec = tween<Color>(durationMillis = 520)
+    val spec = tween<Color>(durationMillis = AppleAuditCurves.BackdropCrossfadeDurationMs, easing = AppleAuditCurves.BackdropCrossfadeEasing)
     val top by animateColorAsState(Color(target.topArgb), spec, label = "appleBackdropTop")
     val mid by animateColorAsState(Color(target.midArgb), spec, label = "appleBackdropMid")
     val bottom by animateColorAsState(Color(target.bottomArgb), spec, label = "appleBackdropBottom")
@@ -239,7 +239,8 @@ fun PreBlurredTrackBackdrop(
     // Pure-Kotlin pause-safe phase accumulator (100% Jetpack Compose Canvas)
     var meshPhase by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(backgroundMotionEnabled, isPlaying) {
-        if (!backgroundMotionEnabled || !isPlaying) return@LaunchedEffect
+        if (!backgroundMotionEnabled) return@LaunchedEffect
+        val effectiveSpeed = if (isPlaying) 0.20f else (0.20f / AppleAuditCurves.BackdropPausedSlowMultiplier)
         var lastNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
@@ -248,7 +249,7 @@ fun PreBlurredTrackBackdrop(
                 meshPhase = ArtworkMeshSampler.advancePhase(
                     currentPhaseRad = meshPhase,
                     deltaNanos = dt,
-                    speedRadPerSec = 0.20f,
+                    speedRadPerSec = effectiveSpeed,
                     isActive = true,
                 )
             }
@@ -289,9 +290,12 @@ fun PreBlurredTrackBackdrop(
             val p = meshPhase
             val meshAlpha = if (backgroundMotionEnabled) 0.48f else 0.34f
 
+            val p1 = p * AppleAuditCurves.BackdropLoop1Ratio
+            val p2 = p * AppleAuditCurves.BackdropLoop2Ratio
+            val p3 = p * AppleAuditCurves.BackdropLoop3Ratio
             val c1 = Offset(
-                x = w * (0.28f + 0.16f * cos(p)),
-                y = h * (0.22f + 0.10f * sin(p * 0.85f)),
+                x = w * (0.28f + 0.16f * cos(p1)),
+                y = h * (0.22f + 0.10f * sin(p1 * 0.85f)),
             )
             val a1 = meshAlpha
             drawRect(
@@ -307,8 +311,8 @@ fun PreBlurredTrackBackdrop(
             )
 
             val c2 = Offset(
-                x = w * (0.76f + 0.14f * sin(p * 0.75f + 1.4f)),
-                y = h * (0.52f + 0.12f * cos(p * 0.65f + 0.8f)),
+                x = w * (0.76f + 0.14f * sin(p2 * 0.75f + 1.4f)),
+                y = h * (0.52f + 0.12f * cos(p2 * 0.65f + 0.8f)),
             )
             val a2 = meshAlpha * 0.82f
             drawRect(
@@ -324,8 +328,8 @@ fun PreBlurredTrackBackdrop(
             )
 
             val c3 = Offset(
-                x = w * (0.42f + 0.15f * cos(p * 0.6f + 2.8f)),
-                y = h * (0.84f + 0.08f * sin(p * 0.9f + 2.1f)),
+                x = w * (0.42f + 0.15f * cos(p3 * 0.6f + 2.8f)),
+                y = h * (0.84f + 0.08f * sin(p3 * 0.9f + 2.1f)),
             )
             val a3 = meshAlpha * 0.85f
             drawRect(

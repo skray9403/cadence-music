@@ -112,6 +112,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.Role
@@ -1843,6 +1844,7 @@ private fun TransportGlyphButton(
     onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
@@ -1875,7 +1877,10 @@ private fun TransportGlyphButton(
                     Modifier.combinedClickable(
                         interactionSource = interaction,
                         indication = null,
-                        onClick = onClick,
+                        onClick = {
+                            AppleHaptics.transportClick(view)
+                            onClick()
+                        },
                         onLongClick = onLongClick?.let { handler ->
                             {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1910,6 +1915,7 @@ private fun TransportPainterButton(
     onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
+    val view = LocalView.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scaleState = animateFloatAsState(
@@ -1942,7 +1948,10 @@ private fun TransportPainterButton(
                     Modifier.combinedClickable(
                         interactionSource = interaction,
                         indication = null,
-                        onClick = onClick,
+                        onClick = {
+                            AppleHaptics.transportClick(view)
+                            onClick()
+                        },
                         onLongClick = onLongClick?.let { handler ->
                             {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

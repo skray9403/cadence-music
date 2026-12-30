@@ -1,5 +1,8 @@
 package com.cadence.music.appleui
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import android.view.View
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -175,5 +178,41 @@ private fun DrawScope.drawEqualizerBars(
             size = Size(barWidthPx, barHeight),
             cornerRadius = radius,
         )
+    }
+}
+
+/**
+ * Zero-permission iOS-style tactile haptics via Android View.performHapticFeedback.
+ * Upgrades Cadence beyond Apple Music Android v7.1.0 (which ships zero custom haptics).
+ */
+internal object AppleHaptics {
+    fun confirm(view: View) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        view.performHapticFeedback(code)
+    }
+
+    fun transportClick(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+    }
+
+    fun detent(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+    }
+
+    fun dragPickup(view: View) {
+        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+
+    fun dragSettle(view: View) {
+        val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.GESTURE_END
+        } else {
+            HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(code)
     }
 }

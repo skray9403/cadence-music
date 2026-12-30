@@ -229,25 +229,34 @@ jobs:
           sleep 2
           assert_foreground "after_search_close"
 
-          # Motion Capture A: Artwork Mode Tap-to-Open -> Half-Drag -> Fling-to-Close
-          adb shell screenrecord --size 540x1200 --bit-rate 2000000 --time-limit 12 /sdcard/artwork_open_close.mp4 &
-          REC_A_PID=$!
-          sleep 0.5
+          # Motion Capture A (SwiftShader-safe keyframe burst -> tiled filmstrip; avoids QEMU MediaCodec H.264 crash)
+          mkdir -p "$OUT/frames_artwork" "$OUT/frames_lyrics"
+          adb exec-out screencap -p > "$OUT/frames_artwork/f01_closed.png"
           tap_node_or_pct "mini_player_open" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
-          sleep 1.5
+          sleep 0.18
+          adb exec-out screencap -p > "$OUT/frames_artwork/f02_opening.png"
+          sleep 1.3
+          capture_screen "03_now_playing_artwork.png"
+          cp "$OUT/03_now_playing_artwork.png" "$OUT/frames_artwork/f03_open.png"
           # Interactive drag halfway down then release back up
-          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.18)" "$(pct_x 0.50)" "$(pct_y 0.55)" 650
-          sleep 1.0
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.18)" "$(pct_x 0.50)" "$(pct_y 0.55)" 650 &
+          SWIPE_PID=$!
+          sleep 0.35
+          adb exec-out screencap -p > "$OUT/frames_artwork/f04_half_drag.png"
+          wait "$SWIPE_PID" || true
+          sleep 0.8
           # Fling down to close
-          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.22)" "$(pct_x 0.50)" "$(pct_y 0.85)" 180
-          sleep 1.2
-          stop_recording_and_pull "/sdcard/artwork_open_close.mp4" "$OUT/player_artwork_open_close.mp4" "$REC_A_PID"
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.22)" "$(pct_x 0.50)" "$(pct_y 0.85)" 180 &
+          FLING_PID=$!
+          sleep 0.22
+          adb exec-out screencap -p > "$OUT/frames_artwork/f05_closing.png"
+          wait "$FLING_PID" || true
+          sleep 1.0
+          adb exec-out screencap -p > "$OUT/frames_artwork/f06_closed.png"
 
-          # Re-open Now Playing for Artwork screenshot, Lyrics & Queue captures (avoid screencap during screenrecord)
+          # Re-open Now Playing for Lyrics & Queue captures
           tap_node_or_pct "mini_player_reopen" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
           sleep 1.5
-          capture_screen "03_now_playing_artwork.png"
-
           adb shell dumpsys gfxinfo "$PKG" reset >/dev/null 2>&1 || true
 
           dump_ui
@@ -263,20 +272,29 @@ jobs:
           sleep 0.6
           capture_screen "04_now_playing_lyrics_dock_visible.png"
 
-          # Motion Capture B: Lyrics Mode Fling-to-Close -> Tap-to-Open -> Half-Drag
-          adb shell screenrecord --size 540x1200 --bit-rate 2000000 --time-limit 14 /sdcard/lyrics_open_close.mp4 &
-          REC_B_PID=$!
-          sleep 0.4
+          # Motion Capture B (SwiftShader-safe keyframe burst -> tiled filmstrip)
+          cp "$OUT/04_now_playing_lyrics_dock_visible.png" "$OUT/frames_lyrics/f01_open.png"
           # Fling Lyrics sheet down to Mini-Player
-          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.16)" "$(pct_x 0.50)" "$(pct_y 0.85)" 180
-          sleep 1.2
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.16)" "$(pct_x 0.50)" "$(pct_y 0.85)" 180 &
+          FLING_B=$!
+          sleep 0.22
+          adb exec-out screencap -p > "$OUT/frames_lyrics/f02_closing.png"
+          wait "$FLING_B" || true
+          sleep 1.0
+          adb exec-out screencap -p > "$OUT/frames_lyrics/f03_closed.png"
           # Tap Mini-Player to open directly back into Lyrics mode
           tap_node_or_pct "mini_player_lyrics_reopen" "desc" "Open Now Playing" 0.40 0.83 "$(pct_y 0.72)" "$H"
-          sleep 1.2
-          # Interactive drag halfway down in Lyrics mode
-          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.16)" "$(pct_x 0.50)" "$(pct_y 0.58)" 700
+          sleep 0.18
+          adb exec-out screencap -p > "$OUT/frames_lyrics/f04_reopening.png"
           sleep 1.0
-          stop_recording_and_pull "/sdcard/lyrics_open_close.mp4" "$OUT/player_lyrics_open_close.mp4" "$REC_B_PID"
+          # Interactive drag halfway down in Lyrics mode
+          adb shell input swipe "$(pct_x 0.50)" "$(pct_y 0.16)" "$(pct_x 0.50)" "$(pct_y 0.58)" 700 &
+          DRAG_B=$!
+          sleep 0.35
+          adb exec-out screencap -p > "$OUT/frames_lyrics/f05_half_drag.png"
+          wait "$DRAG_B" || true
+          sleep 0.8
+          adb exec-out screencap -p > "$OUT/frames_lyrics/f06_settled.png"
 
           # 05 Now Playing (Lyrics mode — Dock Auto-Hidden after 4s)
           sleep 4
@@ -318,11 +336,12 @@ jobs:
         if: always()
         run: |
           OUT="emulator_captures"
-          for name in player_artwork_open_close player_lyrics_open_close; do
-            if [ -f "$OUT/${name}.mp4" ]; then
-              ffmpeg -y -i "$OUT/${name}.mp4" -vf "fps=4,scale=270:-1,tile=6x4" -frames:v 1 "$OUT/filmstrip_${name}.jpg" || true
-            fi
-          done
+          if ls "$OUT/frames_artwork/"f*.png >/dev/null 2>&1; then
+            ffmpeg -y -pattern_type glob -i "$OUT/frames_artwork/f*.png" -vf "scale=270:-1,tile=6x1" -frames:v 1 "$OUT/filmstrip_player_artwork_open_close.jpg" || true
+          fi
+          if ls "$OUT/frames_lyrics/"f*.png >/dev/null 2>&1; then
+            ffmpeg -y -pattern_type glob -i "$OUT/frames_lyrics/f*.png" -vf "scale=270:-1,tile=6x1" -frames:v 1 "$OUT/filmstrip_player_lyrics_open_close.jpg" || true
+          fi
           ls -lh "$OUT/" || true
       - name: Upload Emulator Real Screenshots, Videos, Filmstrips & gfxinfo
         uses: actions/upload-artifact@v4
