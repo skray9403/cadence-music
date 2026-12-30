@@ -1,8 +1,14 @@
 package com.cadence.music.v710ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,60 +20,158 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
 import com.cadence.music.applebridge.AppleCollectionDetailState
 import com.cadence.music.applebridge.AppleCollectionSummary
 import com.cadence.music.appleui.AppleTrack
+import com.cadence.music.appleui.AppleVectorIcons
+
+// ---------------------------------------------------------------------------
+// Shared Collapsing Large Header & Sticky Compact Top Bar
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun V710CollapsingScreenContainer(
+    title: String,
+    listState: LazyListState,
+    colors: V710ColorScheme,
+    onOpenSettings: () -> Unit,
+    content: @Composable (LazyListState) -> Unit,
+) {
+    val showCompactBar by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 96
+        }
+    }
+    val compactAlpha by animateFloatAsState(
+        targetValue = if (showCompactBar) 1f else 0f,
+        animationSpec = tween(V710Motion.NavAnimMs),
+        label = "compact_bar_alpha",
+    )
+
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        content(listState)
+
+        // Sticky Collapsing Compact Top Bar (pure Compose layered translucency)
+        if (compactAlpha > 0.01f) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer { alpha = compactAlpha }
+                    .background(colors.materialBg)
+                    .windowInsetsPadding(WindowInsets.statusBars),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .padding(horizontal = V710Dimens.DefaultPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Spacer(Modifier.width(34.dp))
+                    Text(
+                        text = title,
+                        style = V710Typography.BodyLarge,
+                        color = colors.labelPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    V710AccountAvatarPill(colors = colors, onClick = onOpenSettings)
+                }
+                HorizontalDivider(
+                    thickness = V710Dimens.HairlineDivider,
+                    color = colors.separator.copy(alpha = 0.5f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun V710AccountAvatarPill(
+    colors: V710ColorScheme,
+    onClick: () -> Unit,
+) {
+    val view = LocalView.current
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(colors.tertiaryBackground)
+            .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
+            .clickable {
+                V710Haptics.scrubTick(view)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Person,
+            contentDescription = "Account & Settings",
+            tint = colors.accentRed,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
 
 @Composable
 private fun V710LargeHeader(
@@ -80,7 +184,12 @@ private fun V710LargeHeader(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = V710Dimens.DefaultPadding, vertical = 12.dp),
+            .padding(
+                start = V710Dimens.DefaultPadding,
+                end = V710Dimens.DefaultPadding,
+                top = 18.dp,
+                bottom = 12.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -93,21 +202,7 @@ private fun V710LargeHeader(
             trailingAction()
             Spacer(Modifier.width(8.dp))
         }
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(colors.secondaryBackground)
-                .clickable(onClick = onOpenSettings),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Tune,
-                contentDescription = "Settings",
-                tint = colors.accentRed,
-                modifier = Modifier.size(19.dp),
-            )
-        }
+        V710AccountAvatarPill(colors = colors, onClick = onOpenSettings)
     }
 }
 
@@ -115,32 +210,42 @@ private fun V710LargeHeader(
 private fun V710SectionHeader(
     title: String,
     colors: V710ColorScheme,
-    actionLabel: String? = null,
-    onAction: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = V710Dimens.DefaultPadding)
-            .padding(top = 18.dp, bottom = 10.dp),
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(
+                start = V710Dimens.DefaultPadding,
+                end = V710Dimens.DefaultPadding,
+                top = 22.dp,
+                bottom = 10.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
             style = V710Typography.SectionTitle,
             color = colors.labelPrimary,
-            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
-        if (actionLabel != null && onAction != null) {
-            Text(
-                text = actionLabel,
-                style = V710Typography.BodyMedium,
-                color = colors.accentRed,
-                modifier = Modifier.clickable(onClick = onAction),
+        if (onClick != null) {
+            Spacer(Modifier.width(2.dp))
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.labelTertiary,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// 1. HOME SCREEN — Editorial Super-Hero Top Picks + Snapping Carousels
+// ---------------------------------------------------------------------------
 
 @Composable
 fun V710HomeScreen(
@@ -149,165 +254,333 @@ fun V710HomeScreen(
     colors: V710ColorScheme,
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     val view = LocalView.current
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomPadding),
-    ) {
-        item(key = "home_header") {
-            V710LargeHeader(
-                title = "Home",
-                colors = colors,
-                onOpenSettings = onOpenSettings,
-                trailingAction = {
-                    IconButton(
-                        onClick = {
-                            V710Haptics.scrubTick(view)
-                            actions.onRefreshHome()
-                        },
-                        modifier = Modifier.size(36.dp),
+
+    V710CollapsingScreenContainer(
+        title = "Home",
+        listState = listState,
+        colors = colors,
+        onOpenSettings = onOpenSettings,
+    ) { stateList ->
+        LazyColumn(
+            state = stateList,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
+            item(key = "home_header") {
+                V710LargeHeader(
+                    title = "Home",
+                    colors = colors,
+                    onOpenSettings = onOpenSettings,
+                    trailingAction = if (state.homeShelves.isEmpty() && !state.isLoadingHome) {
+                        {
+                            Text(
+                                text = "Refresh",
+                                style = V710Typography.CardTitle,
+                                color = colors.accentRed,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(V710Dimens.RadiusPill))
+                                    .background(colors.tertiaryBackground)
+                                    .clickable {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onRefreshHome()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                )
+            }
+
+            if (state.isLoadingHome && state.homeShelves.isEmpty() && state.recommendedTracks.isEmpty()) {
+                item(key = "home_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 72.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = "Refresh",
-                            tint = colors.labelSecondary,
-                            modifier = Modifier.size(20.dp),
+                        CircularProgressIndicator(
+                            color = colors.accentRed,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
-                },
-            )
-        }
-
-        if (state.isLoadingHome && state.homeShelves.isEmpty() && state.recentlyPlayedTracks.isEmpty()) {
-            item(key = "home_loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 64.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = colors.accentRed, strokeWidth = 2.5.dp)
                 }
             }
-        }
 
-        if (state.recentlyPlayedTracks.isNotEmpty()) {
-            item(key = "recently_played_header") {
-                V710SectionHeader(title = "Recently Played", colors = colors)
+            // Editorial Super-Hero "Top Picks for You" Cards
+            val heroTracks = remember(state.recommendedTracks, state.tracks) {
+                (state.recommendedTracks.ifEmpty { state.tracks }).take(8)
             }
-            item(key = "recently_played_row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(state.recentlyPlayedTracks.take(12), key = { it.id }) { track ->
-                        Column(
-                            modifier = Modifier
-                                .width(148.dp)
-                                .clickable {
+            if (heroTracks.isNotEmpty()) {
+                item(key = "home_top_picks_hdr") {
+                    V710SectionHeader(title = "Top Picks for You", colors = colors)
+                }
+                item(key = "home_top_picks_hero_row") {
+                    val rowState = rememberLazyListState()
+                    LazyRow(
+                        state = rowState,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        val keyedHero = run {
+                            val seen = HashMap<String, Int>()
+                            heroTracks.map { t ->
+                                val c = (seen[t.id] ?: 0) + 1
+                                seen[t.id] = c
+                                (if (c == 1) "hero_${t.id}" else "hero_${t.id}_$c") to t
+                            }
+                        }
+                        itemsIndexed(keyedHero, key = { _, pair -> pair.first }) { idx, (_, track) ->
+                            val eyebrow = when (idx % 3) {
+                                0 -> "MADE FOR YOU"
+                                1 -> "NEW RELEASE"
+                                else -> "HEAVY ROTATION"
+                            }
+                            V710HomeEditorialHeroCard(
+                                eyebrow = eyebrow,
+                                track = track,
+                                colors = colors,
+                                onClick = {
                                     V710Haptics.confirm(view)
                                     actions.onSelectTrack(track)
                                 },
-                        ) {
-                            V710Artwork(
-                                artUrl = track.artUrl,
-                                artRes = track.artRes,
-                                contentDescription = track.title,
-                                cornerRadius = V710Dimens.RadiusL,
-                                placeholderBg = colors.tertiaryBackground,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f),
-                            )
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = track.title,
-                                style = V710Typography.CardTitle,
-                                color = colors.labelPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = track.artist,
-                                style = V710Typography.CardSubtitle,
-                                color = colors.labelSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                                onMoreClick = { onOpenTrackActions(track) },
                             )
                         }
                     }
                 }
             }
-        }
 
-        state.homeShelves.forEachIndexed { shelfIdx, shelf ->
-            if (shelf.collections.isNotEmpty()) {
-                item(key = "shelf_h_$shelfIdx") {
-                    V710SectionHeader(title = shelf.title, colors = colors)
+            // Recently Played Horizontal Snapping Carousel
+            if (state.recentlyPlayedTracks.isNotEmpty()) {
+                item(key = "home_recent_hdr") {
+                    V710SectionHeader(title = "Recently Played", colors = colors)
                 }
-                item(key = "shelf_c_$shelfIdx") {
+                item(key = "home_recent_row") {
+                    val rowState = rememberLazyListState()
                     LazyRow(
+                        state = rowState,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
                         contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(shelf.collections, key = { "${shelfIdx}_${it.id}" }) { col ->
-                            V710CollectionCard(
-                                collection = col,
-                                colors = colors,
-                                onClick = {
-                                    V710Haptics.scrubTick(view)
-                                    actions.onOpenCollection(col.browseId, col.isApplePlaylist)
-                                },
-                            )
+                        items(state.recentlyPlayedTracks.take(14), key = { "rec_${it.id}" }) { track ->
+                            Column(
+                                modifier = Modifier
+                                    .width(148.dp)
+                                    .clickable {
+                                        V710Haptics.confirm(view)
+                                        actions.onSelectTrack(track)
+                                    },
+                            ) {
+                                V710Artwork(
+                                    artUrl = track.artUrl,
+                                    artRes = track.artRes,
+                                    contentDescription = track.title,
+                                    cornerRadius = V710Dimens.RadiusL,
+                                    placeholderBg = colors.tertiaryBackground,
+                                    strokeColor = colors.materialStroke.copy(alpha = 0.45f),
+                                    decodeSizePx = 384,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f),
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = track.title,
+                                    style = V710Typography.CardTitle,
+                                    color = colors.labelPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = track.artist,
+                                    style = V710Typography.CardSubtitle,
+                                    color = colors.labelSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }
-            } else if (shelf.tracks.isNotEmpty()) {
-                item(key = "shelf_th_$shelfIdx") {
-                    V710SectionHeader(title = shelf.title, colors = colors)
-                }
-                items(shelf.tracks.take(6), key = { "shelf_t_${shelfIdx}_${it.id}" }) { track ->
-                    V710TrackRow(
-                        track = track,
-                        colors = colors,
-                        isCurrent = state.currentTrack?.id == track.id,
-                        isPlaying = state.isPlaying,
-                        isFavorite = track.id in state.favoriteTrackIds,
-                        onClick = {
-                            V710Haptics.confirm(view)
-                            actions.onSelectTrack(track)
-                        },
-                        onMoreClick = { actions.onPlayNextInQueue(track) },
-                    )
-                }
             }
-        }
 
-        val fallbackTracks = if (state.recommendedTracks.isNotEmpty()) state.recommendedTracks else state.tracks
-        if (fallbackTracks.isNotEmpty()) {
-            item(key = "top_picks_header") {
-                V710SectionHeader(title = "Top Picks for You", colors = colors)
-            }
-            items(fallbackTracks.take(10), key = { "rec_${it.id}" }) { track ->
-                V710TrackRow(
-                    track = track,
-                    colors = colors,
-                    isCurrent = state.currentTrack?.id == track.id,
-                    isPlaying = state.isPlaying,
-                    isFavorite = track.id in state.favoriteTrackIds,
-                    onClick = {
-                        V710Haptics.confirm(view)
-                        actions.onSelectTrack(track)
-                    },
-                    onMoreClick = { actions.onPlayNextInQueue(track) },
-                )
+            // Live Home Shelves
+            state.homeShelves.forEachIndexed { shelfIdx, shelf ->
+                if (shelf.collections.isNotEmpty()) {
+                    item(key = "shelf_col_hdr_$shelfIdx") {
+                        V710SectionHeader(title = shelf.title, colors = colors)
+                    }
+                    item(key = "shelf_col_row_$shelfIdx") {
+                        val rowState = rememberLazyListState()
+                        LazyRow(
+                            state = rowState,
+                            flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                            contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(shelf.collections, key = { "sc_${shelfIdx}_${it.id}" }) { col ->
+                                V710CollectionCard(
+                                    collection = col,
+                                    colors = colors,
+                                    onClick = {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onOpenCollection(col.browseId, col.isApplePlaylist)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                if (shelf.tracks.isNotEmpty()) {
+                    item(key = "shelf_trk_hdr_$shelfIdx") {
+                        V710SectionHeader(title = shelf.title, colors = colors)
+                    }
+                    items(shelf.tracks.take(6), key = { "st_${shelfIdx}_${it.id}" }) { track ->
+                        V710TrackRow(
+                            track = track,
+                            colors = colors,
+                            isCurrent = state.currentTrack?.id == track.id,
+                            isPlaying = state.isPlaying,
+                            isFavorite = track.id in state.favoriteTrackIds,
+                            onClick = {
+                                V710Haptics.confirm(view)
+                                actions.onSelectTrack(track)
+                            },
+                            onMoreClick = { onOpenTrackActions(track) },
+                            onSwipePlayNext = { actions.onPlayNextInQueue(track) },
+                            onSwipeDownload = { actions.onDownloadTrack(track) },
+                        )
+                    }
+                }
             }
         }
     }
 }
+
+@Composable
+private fun V710HomeEditorialHeroCard(
+    eyebrow: String,
+    track: AppleTrack,
+    colors: V710ColorScheme,
+    onClick: () -> Unit,
+    onMoreClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .width(256.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = eyebrow,
+            fontFamily = V710Fonts.InterSemiBold,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 11.sp,
+            letterSpacing = 0.5.sp,
+            color = colors.labelSecondary,
+            maxLines = 1,
+        )
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(310.dp)
+                .clip(RoundedCornerShape(V710Dimens.RadiusXl))
+                .border(
+                    V710Dimens.MaterialStroke,
+                    colors.materialStroke.copy(alpha = 0.45f),
+                    RoundedCornerShape(V710Dimens.RadiusXl),
+                ),
+        ) {
+            V710Artwork(
+                artUrl = track.artUrl,
+                artRes = track.artRes,
+                contentDescription = track.title,
+                cornerRadius = V710Dimens.RadiusXl,
+                strokeColor = null,
+                decodeSizePx = 512,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // Bottom editorial legibility scrim using SuperHeroGradientHeight (175dp) & motionLegibilityBase
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(V710Dimens.SuperHeroGradientHeight)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                colors.motionBlackScrim,
+                                colors.motionLegibilityBase,
+                            ),
+                        ),
+                    ),
+            )
+            // Subtle top specular highlight using motionWhiteScrim
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .align(Alignment.TopCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(colors.motionWhiteScrim, Color.Transparent),
+                        ),
+                    ),
+            )
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = track.title,
+                        style = V710Typography.PlayerTitle,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = track.artist,
+                        style = V710Typography.RowSubtitle,
+                        color = Color.White.copy(alpha = 0.80f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                IconButton(
+                    onClick = onMoreClick,
+                    modifier = Modifier.size(30.dp),
+                ) {
+                    Icon(
+                        imageVector = AppleVectorIcons.MoreVert,
+                        contentDescription = "More",
+                        tint = Color.White.copy(alpha = 0.88f),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2. NEW SCREEN — Above-Card Editorial Stack + 3-Row Numbered Top Charts
+// ---------------------------------------------------------------------------
 
 @Composable
 fun V710NewScreen(
@@ -316,90 +589,124 @@ fun V710NewScreen(
     colors: V710ColorScheme,
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     val view = LocalView.current
     val featuredCollections = remember(state.homeShelves, state.libraryAlbums) {
-        val fromShelves = state.homeShelves.flatMap { it.collections }
-        if (fromShelves.isNotEmpty()) fromShelves else state.libraryAlbums
+        state.homeShelves.flatMap { it.collections }.ifEmpty { state.libraryAlbums }.take(10)
     }
-    val moodStations = remember {
+    val chartTracks = remember(state.recommendedTracks, state.tracks) {
+        (state.recommendedTracks.ifEmpty { state.tracks }).take(12)
+    }
+    val chartColumns = remember(chartTracks) { chartTracks.chunked(3) }
+    val moods = remember {
         listOf(
-            "Chill" to listOf(Color(0xFF2563EB), Color(0xFF1E3A8A)),
-            "Focus" to listOf(Color(0xFF0D9488), Color(0xFF115E59)),
-            "Workout" to listOf(Color(0xFFFA233B), Color(0xFF9F1239)),
-            "Late Night" to listOf(Color(0xFF6D28D9), Color(0xFF312E81)),
+            Triple("Spatial Audio", Color(0xFF3E2BCE), Color(0xFF14114E)),
+            Triple("New Releases", Color(0xFFFA233B), Color(0xFF7B0C1E)),
+            Triple("Charts", Color(0xFF0A84FF), Color(0xFF062C63)),
+            Triple("Chill & Focus", Color(0xFF1D976C), Color(0xFF0C3B2E)),
+            Triple("Workout", Color(0xFFFF6B35), Color(0xFF6B220A)),
+            Triple("Late Night", Color(0xFF6C3CE9), Color(0xFF231156)),
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomPadding),
-    ) {
-        item(key = "new_header") {
-            V710LargeHeader(title = "New", colors = colors, onOpenSettings = onOpenSettings)
-        }
+    V710CollapsingScreenContainer(
+        title = "New",
+        listState = listState,
+        colors = colors,
+        onOpenSettings = onOpenSettings,
+    ) { stateList ->
+        LazyColumn(
+            state = stateList,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
+            item(key = "new_header") {
+                V710LargeHeader(
+                    title = "New",
+                    colors = colors,
+                    onOpenSettings = onOpenSettings,
+                )
+            }
 
-        if (featuredCollections.isNotEmpty()) {
-            item(key = "new_hero_row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    items(featuredCollections.take(8), key = { "hero_${it.id}" }) { col ->
-                        Box(
-                            modifier = Modifier
-                                .width(292.dp)
-                                .height(210.dp)
-                                .clip(RoundedCornerShape(V710Dimens.RadiusXl))
-                                .clickable {
-                                    V710Haptics.confirm(view)
-                                    actions.onOpenCollection(col.browseId, col.isApplePlaylist)
-                                },
-                        ) {
-                            V710Artwork(
-                                artUrl = col.artUrl,
-                                contentDescription = col.title,
-                                cornerRadius = V710Dimens.RadiusXl,
-                                placeholderBg = colors.tertiaryBackground,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(V710Dimens.SuperHeroGradientHeight)
-                                    .align(Alignment.BottomCenter)
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f)),
-                                        ),
-                                    ),
-                            )
+            // Above-Card Editorial Feature Stack (matching real Apple Music New tab)
+            if (featuredCollections.isNotEmpty()) {
+                item(key = "new_editorial_row") {
+                    val rowState = rememberLazyListState()
+                    LazyRow(
+                        state = rowState,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        val keyedFeatured = run {
+                            val seen = HashMap<String, Int>()
+                            featuredCollections.map { c ->
+                                val n = (seen[c.id] ?: 0) + 1
+                                seen[c.id] = n
+                                (if (n == 1) "nf_${c.id}" else "nf_${c.id}_$n") to c
+                            }
+                        }
+                        itemsIndexed(keyedFeatured, key = { _, pair -> pair.first }) { idx, (_, col) ->
+                            val eyebrow = when (idx % 3) {
+                                0 -> "UPDATED PLAYLIST"
+                                1 -> "NEW ALBUM"
+                                else -> "ESSENTIAL"
+                            }
                             Column(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(14.dp),
+                                    .width(304.dp)
+                                    .clickable {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onOpenCollection(col.browseId, col.isApplePlaylist)
+                                    },
                             ) {
                                 Text(
-                                    text = col.type.uppercase(),
-                                    style = V710Typography.NavLabel,
-                                    color = Color.White.copy(alpha = 0.76f),
+                                    text = eyebrow,
+                                    fontFamily = V710Fonts.InterSemiBold,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp,
+                                    letterSpacing = 0.5.sp,
+                                    color = colors.labelSecondary,
+                                    maxLines = 1,
                                 )
+                                Spacer(Modifier.height(2.dp))
                                 Text(
                                     text = col.title,
                                     style = V710Typography.PlayerTitle,
-                                    color = Color.White,
+                                    color = colors.labelPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (col.subtitle.isNotBlank()) {
                                     Text(
                                         text = col.subtitle,
-                                        style = V710Typography.RowSubtitle,
-                                        color = Color.White.copy(alpha = 0.80f),
+                                        style = V710Typography.PlayerSubtitle,
+                                        color = colors.labelSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(204.dp)
+                                        .clip(RoundedCornerShape(V710Dimens.RadiusXl))
+                                        .border(
+                                            V710Dimens.MaterialStroke,
+                                            colors.materialStroke.copy(alpha = 0.45f),
+                                            RoundedCornerShape(V710Dimens.RadiusXl),
+                                        ),
+                                ) {
+                                    V710Artwork(
+                                        artUrl = col.artUrl,
+                                        contentDescription = col.title,
+                                        cornerRadius = V710Dimens.RadiusXl,
+                                        strokeColor = null,
+                                        decodeSizePx = 512,
+                                        modifier = Modifier.fillMaxSize(),
                                     )
                                 }
                             }
@@ -407,66 +714,168 @@ fun V710NewScreen(
                     }
                 }
             }
-        }
 
-        item(key = "new_moods_h") {
-            V710SectionHeader(title = "Moods & Stations", colors = colors)
-        }
-
-        item(key = "new_moods_grid") {
-            Column(
-                modifier = Modifier.padding(horizontal = V710Dimens.DefaultPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                moodStations.chunked(V710Dimens.GridBColumns).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Numbered 3-Row Horizontal Snapping Top Charts Pages
+            if (chartColumns.isNotEmpty()) {
+                item(key = "new_charts_hdr") {
+                    V710SectionHeader(title = "Top Charts", colors = colors)
+                }
+                item(key = "new_charts_pager") {
+                    val rowState = rememberLazyListState()
+                    LazyRow(
+                        state = rowState,
+                        flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
+                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        rowItems.forEach { (mood, gradientColors) ->
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(84.dp)
-                                    .clip(RoundedCornerShape(V710Dimens.RadiusL))
-                                    .background(Brush.linearGradient(gradientColors))
-                                    .clickable {
-                                        V710Haptics.confirm(view)
-                                        actions.onStartMoodStation(mood)
+                        itemsIndexed(chartColumns, key = { colIdx, _ -> "chart_col_$colIdx" }) { colIdx, colTracks ->
+                            Column(modifier = Modifier.width(308.dp)) {
+                                colTracks.forEachIndexed { rowIdx, track ->
+                                    val rank = colIdx * 3 + rowIdx + 1
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(58.dp)
+                                            .clickable {
+                                                V710Haptics.confirm(view)
+                                                actions.onSelectTrack(track)
+                                            },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        V710Artwork(
+                                            artUrl = track.artUrl,
+                                            artRes = track.artRes,
+                                            contentDescription = track.title,
+                                            cornerRadius = V710Dimens.RadiusS,
+                                            decodeSizePx = 160,
+                                            modifier = Modifier.size(48.dp),
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = rank.toString(),
+                                            style = V710Typography.BodyLarge.copy(fontFeatureSettings = "tnum"),
+                                            color = colors.labelPrimary,
+                                            modifier = Modifier.width(24.dp),
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = track.title,
+                                                style = V710Typography.RowTitle,
+                                                color = if (state.currentTrack?.id == track.id) colors.accentRed else colors.labelPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = track.artist,
+                                                style = V710Typography.RowSubtitle,
+                                                color = colors.labelSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onOpenTrackActions(track) },
+                                            modifier = Modifier.size(32.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = AppleVectorIcons.MoreVert,
+                                                contentDescription = "More",
+                                                tint = colors.labelSecondary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
-                                    .padding(12.dp),
-                                contentAlignment = Alignment.BottomStart,
-                            ) {
-                                Text(
-                                    text = mood,
-                                    style = V710Typography.BodyLarge,
-                                    color = Color.White,
-                                )
+                                    if (rowIdx < colTracks.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 58.dp),
+                                            thickness = V710Dimens.HairlineDivider,
+                                            color = colors.separator.copy(alpha = 0.5f),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        if (state.recommendedTracks.isNotEmpty()) {
-            item(key = "new_tracks_h") {
-                V710SectionHeader(title = "Latest Songs", colors = colors)
+            // Explore by Mood & Genre
+            item(key = "new_moods_hdr") {
+                V710SectionHeader(title = "Browse by Mood", colors = colors)
             }
-            items(state.recommendedTracks.take(12), key = { "new_t_${it.id}" }) { track ->
-                V710TrackRow(
-                    track = track,
-                    colors = colors,
-                    isCurrent = state.currentTrack?.id == track.id,
-                    isPlaying = state.isPlaying,
-                    isFavorite = track.id in state.favoriteTrackIds,
-                    onClick = { actions.onSelectTrack(track) },
-                    onMoreClick = { actions.onPlayNextInQueue(track) },
-                )
+            item(key = "new_moods_row") {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(moods, key = { it.first }) { (label, c1, c2) ->
+                        Box(
+                            modifier = Modifier
+                                .width(156.dp)
+                                .height(82.dp)
+                                .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                .background(Brush.linearGradient(listOf(c1, c2)))
+                                .border(
+                                    V710Dimens.MaterialStroke,
+                                    Color.White.copy(alpha = 0.14f),
+                                    RoundedCornerShape(V710Dimens.RadiusL),
+                                )
+                                .clickable {
+                                    V710Haptics.confirm(view)
+                                    actions.onStartMoodStation(label)
+                                }
+                                .padding(12.dp),
+                            contentAlignment = Alignment.BottomStart,
+                        ) {
+                            Text(
+                                text = label,
+                                style = V710Typography.BodyLarge,
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Latest Songs
+            if (chartTracks.isNotEmpty()) {
+                item(key = "new_latest_hdr") {
+                    V710SectionHeader(title = "Latest Songs", colors = colors)
+                }
+                items(chartTracks.take(8), key = { "new_trk_${it.id}" }) { track ->
+                    V710TrackRow(
+                        track = track,
+                        colors = colors,
+                        isCurrent = state.currentTrack?.id == track.id,
+                        isPlaying = state.isPlaying,
+                        isFavorite = track.id in state.favoriteTrackIds,
+                        onClick = {
+                            V710Haptics.confirm(view)
+                            actions.onSelectTrack(track)
+                        },
+                        onMoreClick = { onOpenTrackActions(track) },
+                        onSwipePlayNext = { actions.onPlayNextInQueue(track) },
+                        onSwipeDownload = { actions.onDownloadTrack(track) },
+                    )
+                }
             }
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// 3. RADIO SCREEN — Branded Apple Music Broadcast Wordmarks + On Air Now Hero
+// ---------------------------------------------------------------------------
+
+private data class V710RadioBrand(
+    val wordmark: String,
+    val fullName: String,
+    val schedule: String,
+    val query: String,
+    val startColor: Color,
+    val endColor: Color,
+    val italic: Boolean = false,
+)
 
 @Composable
 fun V710RadioScreen(
@@ -475,95 +884,193 @@ fun V710RadioScreen(
     colors: V710ColorScheme,
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     val view = LocalView.current
     val stations = remember {
         listOf(
-            "Apple Music 1" to Color(0xFFFA233B),
-            "Hits Radio" to Color(0xFFFF6B35),
-            "Chill Mix" to Color(0xFF0A84FF),
-            "Hip-Hop" to Color(0xFFAF52DE),
-            "Indie Pulse" to Color(0xFF30B0C7),
-            "Acoustic" to Color(0xFF34C759),
+            V710RadioBrand("1", "Apple Music 1", "Live • Zane Lowe", "Pop Hits", Color(0xFFFA233B), Color(0xFF8A0E22)),
+            V710RadioBrand("HITS", "Apple Music Hits", "Live • Classic Favorites", "80s 90s Hits", Color(0xFF0A84FF), Color(0xFF082E6E)),
+            V710RadioBrand("COUNTRY", "Apple Music Country", "Live • Nashville Today", "Country", Color(0xFFFF8A00), Color(0xFF7D3400)),
+            V710RadioBrand("MÚSICA", "Música Uno", "Live • Latin Global", "Latin", Color(0xFFAF52DE), Color(0xFF441366), italic = true),
+            V710RadioBrand("club", "Apple Music Club", "Live • Continuous Mix", "Electronic Dance", Color(0xFF32D74B), Color(0xFF0D4E20), italic = true),
+            V710RadioBrand("Chill", "Apple Music Chill", "Live • Calm & Ambient", "Ambient Chill", Color(0xFF5AC8FA), Color(0xFF124669)),
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomPadding),
-    ) {
-        item(key = "radio_header") {
-            V710LargeHeader(title = "Radio", colors = colors, onOpenSettings = onOpenSettings)
-        }
-        item(key = "radio_showcase_h") {
-            V710SectionHeader(title = "Live & Mood Stations", colors = colors)
-        }
-        item(key = "radio_grid") {
-            Column(
-                modifier = Modifier.padding(horizontal = V710Dimens.DefaultPadding),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                stations.chunked(V710Dimens.RadioShowcaseColumns).forEach { row ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        row.forEach { (name, bg) ->
-                            Column(
+    V710CollapsingScreenContainer(
+        title = "Radio",
+        listState = listState,
+        colors = colors,
+        onOpenSettings = onOpenSettings,
+    ) { stateList ->
+        LazyColumn(
+            state = stateList,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
+            item(key = "radio_header") {
+                V710LargeHeader(
+                    title = "Radio",
+                    colors = colors,
+                    onOpenSettings = onOpenSettings,
+                )
+            }
+
+            // Live On Air Now Hero Card
+            item(key = "radio_on_air_hero") {
+                val live = stations.first()
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = V710Dimens.DefaultPadding)
+                        .height(148.dp)
+                        .clip(RoundedCornerShape(V710Dimens.RadiusXl))
+                        .background(Brush.linearGradient(listOf(live.startColor, live.endColor)))
+                        .border(
+                            V710Dimens.MaterialStroke,
+                            Color.White.copy(alpha = 0.18f),
+                            RoundedCornerShape(V710Dimens.RadiusXl),
+                        )
+                        .clickable {
+                            V710Haptics.confirm(view)
+                            actions.onStartMoodStation(live.query)
+                        }
+                        .padding(16.dp),
+                ) {
+                    Column(modifier = Modifier.align(Alignment.TopStart)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Box(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(V710Dimens.RadiusL))
-                                    .background(bg.copy(alpha = 0.88f))
-                                    .clickable {
-                                        V710Haptics.confirm(view)
-                                        actions.onStartMoodStation(name)
-                                    }
-                                    .padding(12.dp),
-                                horizontalAlignment = Alignment.Start,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Radio,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp),
-                                )
-                                Spacer(Modifier.height(18.dp))
-                                Text(
-                                    text = name,
-                                    style = V710Typography.CardTitle,
-                                    color = Color.White,
-                                    maxLines = 2,
-                                )
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White),
+                            )
+                            Text(
+                                text = "ON AIR NOW",
+                                fontFamily = V710Fonts.InterBold,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.8.sp,
+                                color = Color.White.copy(alpha = 0.92f),
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = live.fullName,
+                            style = V710Typography.SectionTitle,
+                            color = Color.White,
+                        )
+                        Text(
+                            text = live.schedule,
+                            style = V710Typography.RowSubtitle,
+                            color = Color.White.copy(alpha = 0.82f),
+                        )
+                    }
+                    Text(
+                        text = "Music 1",
+                        fontFamily = V710Fonts.InterDisplayBold,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 26.sp,
+                        color = Color.White.copy(alpha = 0.24f),
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+
+            item(key = "radio_stations_hdr") {
+                V710SectionHeader(title = "Live Broadcasts", colors = colors)
+            }
+
+            // 3-Column Branded Station Showcase (uses GridCColumns / RadioShowcaseColumns = 3)
+            item(key = "radio_grid") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = V710Dimens.DefaultPadding),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    stations.chunked(V710Dimens.GridCColumns).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            rowItems.forEach { st ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .aspectRatio(0.95f)
+                                        .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                        .background(Brush.linearGradient(listOf(st.startColor, st.endColor)))
+                                        .border(
+                                            V710Dimens.MaterialStroke,
+                                            Color.White.copy(alpha = 0.16f),
+                                            RoundedCornerShape(V710Dimens.RadiusL),
+                                        )
+                                        .clickable {
+                                            V710Haptics.confirm(view)
+                                            actions.onStartMoodStation(st.query)
+                                        }
+                                        .padding(10.dp),
+                                ) {
+                                    Text(
+                                        text = st.wordmark,
+                                        fontFamily = V710Fonts.InterDisplayBold,
+                                        fontWeight = FontWeight.Bold,
+                                        fontStyle = if (st.italic) FontStyle.Italic else FontStyle.Normal,
+                                        fontSize = if (st.wordmark.length <= 2) 32.sp else 17.sp,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        modifier = Modifier.align(Alignment.Center),
+                                    )
+                                    Text(
+                                        text = st.schedule.removePrefix("Live • "),
+                                        style = V710Typography.NavLabel,
+                                        color = Color.White.copy(alpha = 0.84f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.align(Alignment.BottomStart),
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
-        }
 
-        val radioSeedTracks = (state.recentlyPlayedTracks + state.tracks).distinctBy { it.id }.take(8)
-        if (radioSeedTracks.isNotEmpty()) {
-            item(key = "radio_song_stations_h") {
-                V710SectionHeader(title = "Create Station From Song", colors = colors)
-            }
-            items(radioSeedTracks, key = { "rad_s_${it.id}" }) { track ->
-                V710TrackRow(
-                    track = track,
-                    colors = colors,
-                    isCurrent = state.currentTrack?.id == track.id,
-                    isPlaying = state.isPlaying,
-                    isFavorite = track.id in state.favoriteTrackIds,
-                    onClick = {
-                        V710Haptics.confirm(view)
-                        actions.onStartSongRadio(track)
-                    },
-                )
+            if (state.recommendedTracks.isNotEmpty()) {
+                item(key = "radio_song_stations_hdr") {
+                    V710SectionHeader(title = "Create a Station", colors = colors)
+                }
+                items(state.recommendedTracks.take(8), key = { "rad_trk_${it.id}" }) { track ->
+                    V710TrackRow(
+                        track = track,
+                        colors = colors,
+                        isCurrent = state.currentTrack?.id == track.id,
+                        isPlaying = state.isPlaying,
+                        isFavorite = track.id in state.favoriteTrackIds,
+                        onClick = {
+                            V710Haptics.confirm(view)
+                            actions.onStartSongRadio(track)
+                        },
+                        onMoreClick = { onOpenTrackActions(track) },
+                        onSwipePlayNext = { actions.onPlayNextInQueue(track) },
+                    )
+                }
             }
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// 4. LIBRARY SCREEN — 5 Apple Categories + Pinned + Recently Added Grid
+// ---------------------------------------------------------------------------
+
+private enum class V710LibrarySubView { ROOT, PLAYLISTS, ARTISTS, ALBUMS, SONGS, DOWNLOADED }
 
 @Composable
 fun V710LibraryScreen(
@@ -572,170 +1079,249 @@ fun V710LibraryScreen(
     colors: V710ColorScheme,
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     val view = LocalView.current
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0=All, 1=Songs, 2=Playlists, 3=Albums
+    var subView by remember { mutableStateOf(V710LibrarySubView.ROOT) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomPadding),
-    ) {
-        item(key = "lib_header") {
-            V710LargeHeader(
-                title = "Library",
-                colors = colors,
-                onOpenSettings = onOpenSettings,
-                trailingAction = {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-                            .background(colors.secondaryBackground)
-                            .clickable {
-                                V710Haptics.confirm(view)
-                                actions.onShuffleAllLibrary()
-                            }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shuffle,
-                                contentDescription = "Shuffle",
-                                tint = colors.accentRed,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(Modifier.width(4.dp))
+    val pinnedCollections = remember(state.pinnedBrowseIds, state.libraryPlaylists, state.libraryAlbums) {
+        (state.libraryPlaylists + state.libraryAlbums).filter { it.browseId in state.pinnedBrowseIds }
+    }
+    val derivedArtists = remember(state.libraryTracks) {
+        state.libraryTracks
+            .groupBy { it.primaryArtist.ifBlank { it.artist } }
+            .filterKeys { it.isNotBlank() }
+            .map { (name, tracks) ->
+                AppleCollectionSummary(
+                    id = "artist_$name",
+                    browseId = tracks.first().id,
+                    title = name,
+                    subtitle = "${tracks.size} songs",
+                    artUrl = tracks.first().artUrl,
+                    type = "ARTIST",
+                )
+            }
+    }
+
+    V710CollapsingScreenContainer(
+        title = if (subView == V710LibrarySubView.ROOT) "Library" else subView.name.lowercase().replaceFirstChar { it.uppercase() },
+        listState = listState,
+        colors = colors,
+        onOpenSettings = onOpenSettings,
+    ) { stateList ->
+        LazyColumn(
+            state = stateList,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
+            item(key = "lib_header") {
+                V710LargeHeader(
+                    title = if (subView == V710LibrarySubView.ROOT) "Library" else subView.name.lowercase().replaceFirstChar { it.uppercase() },
+                    colors = colors,
+                    onOpenSettings = onOpenSettings,
+                    trailingAction = {
+                        if (subView != V710LibrarySubView.ROOT) {
                             Text(
-                                text = "Shuffle",
-                                style = V710Typography.CardTitle,
+                                text = "Back",
+                                style = V710Typography.BodyLarge,
                                 color = colors.accentRed,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(V710Dimens.RadiusM))
+                                    .clickable {
+                                        V710Haptics.scrubTick(view)
+                                        subView = V710LibrarySubView.ROOT
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                             )
+                        } else if (state.libraryTracks.isNotEmpty()) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(V710Dimens.RadiusPill))
+                                    .background(colors.tertiaryBackground)
+                                    .clickable {
+                                        V710Haptics.confirm(view)
+                                        actions.onShuffleAllLibrary()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Shuffle,
+                                    contentDescription = "Shuffle All",
+                                    tint = colors.accentRed,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Text(
+                                    text = "Shuffle",
+                                    style = V710Typography.CardTitle,
+                                    color = colors.accentRed,
+                                )
+                            }
+                        }
+                    },
+                )
+            }
+
+            if (subView == V710LibrarySubView.ROOT) {
+                // 5 Apple Music Category Rows with SF-style AppleVectorIcons
+                item(key = "lib_categories") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        V710LibraryCategoryRow(
+                            icon = AppleVectorIcons.LibPlaylists,
+                            label = "Playlists",
+                            count = state.libraryPlaylists.size,
+                            colors = colors,
+                            onClick = { subView = V710LibrarySubView.PLAYLISTS },
+                        )
+                        V710LibraryCategoryRow(
+                            icon = AppleVectorIcons.LibArtists,
+                            label = "Artists",
+                            count = derivedArtists.size,
+                            colors = colors,
+                            onClick = { subView = V710LibrarySubView.ARTISTS },
+                        )
+                        V710LibraryCategoryRow(
+                            icon = Icons.Rounded.Album,
+                            label = "Albums",
+                            count = state.libraryAlbums.size,
+                            colors = colors,
+                            onClick = { subView = V710LibrarySubView.ALBUMS },
+                        )
+                        V710LibraryCategoryRow(
+                            icon = AppleVectorIcons.LibSongs,
+                            label = "Songs",
+                            count = state.libraryTracks.size,
+                            colors = colors,
+                            onClick = { subView = V710LibrarySubView.SONGS },
+                        )
+                        V710LibraryCategoryRow(
+                            icon = Icons.Rounded.Download,
+                            label = "Downloaded",
+                            count = state.libraryTracks.count { it.backendTrackId != null },
+                            colors = colors,
+                            onClick = { subView = V710LibrarySubView.DOWNLOADED },
+                            showDivider = false,
+                        )
+                    }
+                }
+
+                // Pinned Section (uses pinnedBrowseIds + PinCornerRadius)
+                if (pinnedCollections.isNotEmpty()) {
+                    item(key = "lib_pinned_hdr") {
+                        V710SectionHeader(title = "Pinned", colors = colors)
+                    }
+                    item(key = "lib_pinned_row") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(pinnedCollections, key = { "pin_${it.browseId}" }) { col ->
+                                V710CollectionCard(
+                                    collection = col,
+                                    colors = colors,
+                                    cardWidth = 132.dp,
+                                    cornerRadius = V710Dimens.PinCornerRadius,
+                                    onClick = {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onOpenCollection(col.browseId, col.isApplePlaylist)
+                                    },
+                                )
+                            }
                         }
                     }
-                },
-            )
-        }
+                }
 
-        // Spec-pure 48dp Library Category Rows
-        item(key = "lib_categories") {
-            val categories = listOf(
-                Triple("Playlists", Icons.Rounded.QueueMusic, 2),
-                Triple("Albums", Icons.Rounded.Album, 3),
-                Triple("Songs", Icons.Rounded.MusicNote, 1),
-            )
-            Column(modifier = Modifier.fillMaxWidth()) {
-                categories.forEach { (title, icon, filterIdx) ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(V710Dimens.DefaultRowHeight)
-                            .clickable {
-                                V710Haptics.scrubTick(view)
-                                selectedFilter = if (selectedFilter == filterIdx) 0 else filterIdx
-                            }
-                            .padding(horizontal = V710Dimens.DefaultPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = colors.accentRed,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            text = title,
-                            style = V710Typography.BodyLarge,
-                            color = if (selectedFilter == filterIdx) colors.accentRed else colors.labelPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = colors.labelTertiary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                // Recently Added 2-Col Grid (`GridBColumns = 2`)
+                val recentGrid = state.libraryAlbums.ifEmpty { state.libraryPlaylists }
+                if (recentGrid.isNotEmpty()) {
+                    item(key = "lib_recent_hdr") {
+                        V710SectionHeader(title = "Recently Added", colors = colors)
                     }
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = V710Dimens.DefaultPadding + 36.dp),
-                        thickness = V710Dimens.HairlineDivider,
-                        color = colors.separator.copy(alpha = 0.65f),
+                    items(recentGrid.chunked(V710Dimens.GridBColumns), key = { row -> "rg_${row.first().id}" }) { pair ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = V710Dimens.DefaultPadding, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        ) {
+                            pair.forEach { col ->
+                                V710CollectionCard(
+                                    collection = col,
+                                    colors = colors,
+                                    onClick = {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onOpenCollection(col.browseId, col.isApplePlaylist)
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            } else if (subView == V710LibrarySubView.PLAYLISTS) {
+                items(state.libraryPlaylists, key = { "pl_${it.id}" }) { pl ->
+                    V710MediaListRow(
+                        title = pl.title,
+                        subtitle = pl.subtitle.ifBlank { "Playlist" },
+                        artUrl = pl.artUrl,
+                        artSize = V710Dimens.PlaylistListArtSize,
+                        circle = false,
+                        colors = colors,
+                        onClick = { actions.onOpenCollection(pl.browseId, pl.isApplePlaylist) },
                     )
                 }
-            }
-        }
-
-        if (selectedFilter == 0 || selectedFilter == 2) {
-            if (state.libraryPlaylists.isNotEmpty()) {
-                item(key = "lib_pl_h") {
-                    V710SectionHeader(title = "Playlists", colors = colors)
-                }
-                item(key = "lib_pl_row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.libraryPlaylists, key = { "lpl_${it.id}" }) { pl ->
-                            V710CollectionCard(
-                                collection = pl,
-                                colors = colors,
-                                cornerRadius = V710Dimens.PinCornerRadius,
-                                onClick = { actions.onOpenCollection(pl.browseId, pl.isApplePlaylist) },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        if (selectedFilter == 0 || selectedFilter == 3) {
-            if (state.libraryAlbums.isNotEmpty()) {
-                item(key = "lib_alb_h") {
-                    V710SectionHeader(title = "Recently Added", colors = colors)
-                }
-                item(key = "lib_alb_grid") {
-                    Column(
-                        modifier = Modifier.padding(horizontal = V710Dimens.DefaultPadding),
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        state.libraryAlbums.chunked(V710Dimens.GridBColumns).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                pair.forEach { alb ->
-                                    V710CollectionCard(
-                                        collection = alb,
-                                        colors = colors,
-                                        cornerRadius = V710Dimens.PinCornerRadius,
-                                        onClick = { actions.onOpenCollection(alb.browseId, alb.isApplePlaylist) },
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
-                                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            } else if (subView == V710LibrarySubView.ARTISTS) {
+                items(derivedArtists, key = { it.id }) { artist ->
+                    V710MediaListRow(
+                        title = artist.title,
+                        subtitle = artist.subtitle,
+                        artUrl = artist.artUrl,
+                        artSize = V710Dimens.ArtistListArtSize,
+                        circle = true,
+                        colors = colors,
+                        onClick = {
+                            val match = state.libraryTracks.firstOrNull {
+                                (it.primaryArtist.ifBlank { it.artist }) == artist.title
                             }
-                        }
-                    }
+                            if (match != null) actions.onOpenArtistByTrack(match)
+                        },
+                    )
                 }
-            }
-        }
-
-        if (selectedFilter == 0 || selectedFilter == 1) {
-            val songs = if (state.libraryTracks.isNotEmpty()) state.libraryTracks else state.tracks
-            if (songs.isNotEmpty()) {
-                item(key = "lib_songs_h") {
-                    V710SectionHeader(title = "Songs (${songs.size})", colors = colors)
+            } else if (subView == V710LibrarySubView.ALBUMS) {
+                items(state.libraryAlbums, key = { "alb_${it.id}" }) { alb ->
+                    V710MediaListRow(
+                        title = alb.title,
+                        subtitle = alb.subtitle,
+                        artUrl = alb.artUrl,
+                        artSize = V710Dimens.LargeListArtSize,
+                        circle = false,
+                        colors = colors,
+                        onClick = { actions.onOpenCollection(alb.browseId, alb.isApplePlaylist) },
+                    )
                 }
-                items(songs, key = { "ls_${it.id}" }) { track ->
+            } else {
+                val tracksToShow = if (subView == V710LibrarySubView.DOWNLOADED) {
+                    state.libraryTracks.filter { it.backendTrackId != null }
+                } else {
+                    state.libraryTracks
+                }
+                items(tracksToShow, key = { "lib_trk_${it.id}" }) { track ->
                     V710TrackRow(
                         track = track,
                         colors = colors,
                         isCurrent = state.currentTrack?.id == track.id,
                         isPlaying = state.isPlaying,
                         isFavorite = track.id in state.favoriteTrackIds,
-                        onClick = { actions.onSelectTrack(track) },
-                        onMoreClick = { actions.onPlayNextInQueue(track) },
+                        onClick = {
+                            V710Haptics.confirm(view)
+                            actions.onSelectTrack(track)
+                        },
+                        onMoreClick = { onOpenTrackActions(track) },
+                        onSwipePlayNext = { actions.onPlayNextInQueue(track) },
+                        onSwipeDownload = { actions.onDownloadTrack(track) },
                     )
                 }
             }
@@ -743,14 +1329,130 @@ fun V710LibraryScreen(
     }
 }
 
-/**
- * Spec-pure v7.1.0 Search Screen:
- * - 48dp floating search bar (search_view_background_height)
- * - 42dp scope filter bar (search_filter_height)
- * - 16dp Recently Searched header margins (header_section_a_recently_searched.xml)
- * - 2-column landing browse tiles (landing_search_column_count = 2)
- * - 56dp search result artwork (search_list_image_height)
- */
+@Composable
+private fun V710LibraryCategoryRow(
+    icon: ImageVector,
+    label: String,
+    count: Int,
+    colors: V710ColorScheme,
+    onClick: () -> Unit,
+    showDivider: Boolean = true,
+) {
+    val view = LocalView.current
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(V710Dimens.DefaultRowHeight)
+                .clickable {
+                    V710Haptics.scrubTick(view)
+                    onClick()
+                }
+                .padding(horizontal = V710Dimens.DefaultPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.accentRed,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = label,
+                style = V710Typography.BodyLarge,
+                color = colors.labelPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            if (count > 0) {
+                Text(
+                    text = count.toString(),
+                    style = V710Typography.RowSubtitle,
+                    color = colors.labelTertiary,
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.labelTertiary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        if (showDivider) {
+            HorizontalDivider(
+                modifier = Modifier.padding(start = 52.dp),
+                thickness = V710Dimens.HairlineDivider,
+                color = colors.separator.copy(alpha = 0.55f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun V710MediaListRow(
+    title: String,
+    subtitle: String,
+    artUrl: String?,
+    artSize: Dp,
+    circle: Boolean,
+    colors: V710ColorScheme,
+    onClick: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = V710Dimens.DefaultPadding, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            V710Artwork(
+                artUrl = artUrl,
+                contentDescription = title,
+                cornerRadius = V710Dimens.RadiusM,
+                circle = circle,
+                decodeSizePx = 256,
+                modifier = Modifier.size(artSize),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = V710Typography.RowTitle,
+                    color = colors.labelPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (subtitle.isNotBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = V710Typography.RowSubtitle,
+                        color = colors.labelSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.labelTertiary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        HorizontalDivider(
+            modifier = Modifier.padding(start = V710Dimens.DefaultPadding + artSize + 14.dp),
+            thickness = V710Dimens.HairlineDivider,
+            color = colors.separator.copy(alpha = 0.55f),
+        )
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. SEARCH SCREEN — Focus/Cancel Morph, IME Submit, Playlists & Rich Categories
+// ---------------------------------------------------------------------------
+
 @Composable
 fun V710SearchScreen(
     state: AppleBridgeUiState,
@@ -758,305 +1460,414 @@ fun V710SearchScreen(
     colors: V710ColorScheme,
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit,
 ) {
+    val listState = rememberLazyListState()
     val view = LocalView.current
-    var searchScope by remember { mutableIntStateOf(0) } // 0=Apple Music, 1=Library
+    val focusManager = LocalFocusManager.current
+    var searchScopeLibrary by remember { mutableStateOf(false) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+
     val browseCategories = remember {
         listOf(
-            "Pop" to Color(0xFFFA233B),
-            "Hip-Hop" to Color(0xFF5856D6),
-            "Spatial Audio" to Color(0xFF0A84FF),
-            "Charts" to Color(0xFFFF9500),
-            "Bollywood" to Color(0xFFAF52DE),
-            "Chill" to Color(0xFF30B0C7),
-            "Electronic" to Color(0xFF34C759),
-            "R&B" to Color(0xFFFF2D55),
+            Triple("Spatial Audio", Color(0xFF473BF0), Color(0xFF1A1464)),
+            Triple("Pop", Color(0xFFFF2D55), Color(0xFF8C0B2B)),
+            Triple("Hip-Hop", Color(0xFFFF9500), Color(0xFF7D3B00)),
+            Triple("Chill", Color(0xFF34C759), Color(0xFF0E5324)),
+            Triple("Electronic", Color(0xFF00C7BE), Color(0xFF084B52)),
+            Triple("Rock", Color(0xFFFF3B30), Color(0xFF6B0D0B)),
+            Triple("R&B", Color(0xFFAF52DE), Color(0xFF4B1572)),
+            Triple("Indie", Color(0xFF5856D6), Color(0xFF211C6A)),
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomPadding),
-    ) {
-        item(key = "search_header") {
-            V710LargeHeader(title = "Search", colors = colors, onOpenSettings = onOpenSettings)
-        }
-
-        // 48dp Floating Search Bar
-        item(key = "search_bar") {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = V710Dimens.DefaultPadding)
-                    .height(V710Dimens.SearchBarHeight)
-                    .clip(RoundedCornerShape(V710Dimens.RadiusL))
-                    .background(colors.secondaryBackground)
-                    .border(
-                        width = V710Dimens.MaterialStroke,
-                        color = colors.materialStroke,
-                        shape = RoundedCornerShape(V710Dimens.RadiusL),
-                    )
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Search,
-                    contentDescription = "Search",
-                    tint = colors.labelSecondary,
-                    modifier = Modifier.size(20.dp),
+    V710CollapsingScreenContainer(
+        title = "Search",
+        listState = listState,
+        colors = colors,
+        onOpenSettings = onOpenSettings,
+    ) { stateList ->
+        LazyColumn(
+            state = stateList,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
+            item(key = "search_header") {
+                V710LargeHeader(
+                    title = "Search",
+                    colors = colors,
+                    onOpenSettings = onOpenSettings,
                 )
-                Spacer(Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (state.searchQuery.isEmpty()) {
-                        Text(
-                            text = "Artists, Songs, Lyrics, and More",
-                            style = V710Typography.BodyMedium,
-                            color = colors.labelTertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    BasicTextField(
-                        value = state.searchQuery,
-                        onValueChange = actions::onSearchQueryChange,
-                        singleLine = true,
-                        textStyle = V710Typography.BodyMedium.copy(color = colors.labelPrimary),
-                        cursorBrush = SolidColor(colors.accentRed),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (state.searchQuery.isNotEmpty()) {
-                    IconButton(
-                        onClick = { actions.onSearchQueryChange("") },
-                        modifier = Modifier.size(28.dp),
+            }
+
+            // Focus/Cancel Morph Search Pill with IME Submit & Clear
+            item(key = "search_bar") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = V710Dimens.SearchHeaderMarginHoriz)
+                        .height(V710Dimens.SearchBarHeight),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(V710Dimens.SearchBarHeight)
+                            .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                            .background(colors.secondaryBackground)
+                            .border(
+                                V710Dimens.MaterialStroke,
+                                colors.materialStroke.copy(alpha = 0.5f),
+                                RoundedCornerShape(V710Dimens.RadiusL),
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Clear",
+                            imageVector = AppleVectorIcons.SearchTab,
+                            contentDescription = null,
                             tint = colors.labelSecondary,
                             modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (state.searchQuery.isEmpty()) {
+                                Text(
+                                    text = "Artists, Songs, Lyrics, and More",
+                                    style = V710Typography.BodyMedium,
+                                    color = colors.labelTertiary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = state.searchQuery,
+                                onValueChange = actions::onSearchQueryChange,
+                                singleLine = true,
+                                textStyle = V710Typography.BodyMedium.copy(color = colors.labelPrimary),
+                                cursorBrush = SolidColor(colors.accentRed),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(
+                                    onSearch = {
+                                        if (state.searchQuery.isNotBlank()) {
+                                            actions.onAddRecentSearch(state.searchQuery.trim())
+                                        }
+                                        focusManager.clearFocus()
+                                    },
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { isSearchFocused = it.isFocused },
+                            )
+                        }
+                        if (state.searchQuery.isNotEmpty()) {
+                            IconButton(
+                                onClick = { actions.onSearchQueryChange("") },
+                                modifier = Modifier.size(28.dp),
+                            ) {
+                                Icon(
+                                    imageVector = AppleVectorIcons.CloseX,
+                                    contentDescription = "Clear",
+                                    tint = colors.labelSecondary,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = isSearchFocused || state.searchQuery.isNotEmpty(),
+                        enter = fadeIn(tween(V710Motion.NavAnimMs)),
+                        exit = fadeOut(tween(V710Motion.NavAnimMs)),
+                    ) {
+                        Text(
+                            text = "Cancel",
+                            style = V710Typography.BodyLarge,
+                            color = colors.accentRed,
+                            modifier = Modifier
+                                .clickable {
+                                    V710Haptics.scrubTick(view)
+                                    actions.onSearchQueryChange("")
+                                    focusManager.clearFocus()
+                                }
+                                .padding(horizontal = 4.dp, vertical = 6.dp),
                         )
                     }
                 }
             }
-        }
 
-        // 42dp Scope Filter Bar
-        if (state.searchQuery.isNotBlank()) {
+            // Segmented Apple Music | Library Scope Bar
             item(key = "search_scope") {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = V710Dimens.DefaultPadding)
-                        .padding(top = 10.dp, bottom = V710Dimens.SearchFilterMarginBottom)
+                        .padding(
+                            start = V710Dimens.SearchHeaderMarginHoriz,
+                            end = V710Dimens.SearchHeaderMarginHoriz,
+                            top = 10.dp,
+                            bottom = V710Dimens.SearchFilterMarginBottom,
+                        )
                         .height(V710Dimens.SearchFilterHeight)
                         .clip(RoundedCornerShape(V710Dimens.RadiusL))
                         .background(colors.secondaryBackground)
                         .padding(3.dp),
                 ) {
-                    listOf("Apple Music", "Library").forEachIndexed { idx, label ->
-                        val active = searchScope == idx
+                    listOf("Apple Music" to false, "Library" to true).forEach { (label, isLib) ->
+                        val selected = searchScopeLibrary == isLib
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxSize()
                                 .clip(RoundedCornerShape(V710Dimens.RadiusM))
-                                .background(if (active) colors.tertiaryBackground else Color.Transparent)
+                                .background(if (selected) colors.tertiaryBackground else Color.Transparent)
                                 .clickable {
                                     V710Haptics.scrubTick(view)
-                                    searchScope = idx
+                                    searchScopeLibrary = isLib
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = label,
                                 style = V710Typography.CardTitle,
-                                color = if (active) colors.labelPrimary else colors.labelSecondary,
+                                color = if (selected) colors.labelPrimary else colors.labelSecondary,
                             )
                         }
                     }
                 }
             }
-        }
 
-        if (state.searchQuery.isBlank()) {
-            // Recently Searched
-            if (state.recentSearches.isNotEmpty()) {
-                item(key = "recent_search_h") {
-                    V710SectionHeader(
-                        title = "Recently Searched",
-                        colors = colors,
-                        actionLabel = "Clear",
-                        onAction = actions::onClearRecentSearches,
-                    )
+            if (state.searchQuery.isBlank()) {
+                // Recent Searches
+                if (state.recentSearches.isNotEmpty()) {
+                    item(key = "search_recent_hdr") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    start = V710Dimens.DefaultPadding,
+                                    end = V710Dimens.DefaultPadding,
+                                    top = 16.dp,
+                                    bottom = 6.dp,
+                                ),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "Recently Searched",
+                                style = V710Typography.SectionTitle,
+                                color = colors.labelPrimary,
+                            )
+                            Text(
+                                text = "Clear",
+                                style = V710Typography.BodyMedium,
+                                color = colors.accentRed,
+                                modifier = Modifier.clickable {
+                                    V710Haptics.scrubTick(view)
+                                    actions.onClearRecentSearches()
+                                },
+                            )
+                        }
+                    }
+                    items(state.recentSearches.take(6), key = { "rec_q_$it" }) { recent ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clickable {
+                                    V710Haptics.scrubTick(view)
+                                    actions.onSearchQueryChange(recent)
+                                }
+                                .padding(horizontal = V710Dimens.DefaultPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = AppleVectorIcons.SearchTab,
+                                contentDescription = null,
+                                tint = colors.labelTertiary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = recent,
+                                style = V710Typography.BodyMedium,
+                                color = colors.labelPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
-                items(state.recentSearches.take(6), key = { "rs_$it" }) { query ->
+
+                // 2-Column Rich Browse Categories
+                item(key = "search_cats_hdr") {
+                    V710SectionHeader(title = "Browse Categories", colors = colors)
+                }
+                items(browseCategories.chunked(V710Dimens.LandingSearchColumns), key = { it.first().first }) { pair ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(V710Dimens.DefaultRowHeight)
-                            .clickable { actions.onSearchQueryChange(query) }
-                            .padding(horizontal = V710Dimens.SearchHeaderMarginHoriz),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .padding(horizontal = V710Dimens.DefaultPadding, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = colors.labelTertiary,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = query,
-                            style = V710Typography.BodyLarge,
-                            color = colors.labelPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        pair.forEach { (label, c1, c2) ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(98.dp)
+                                    .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                    .background(Brush.linearGradient(listOf(c1, c2)))
+                                    .border(
+                                        V710Dimens.MaterialStroke,
+                                        Color.White.copy(alpha = 0.14f),
+                                        RoundedCornerShape(V710Dimens.RadiusL),
+                                    )
+                                    .clickable {
+                                        V710Haptics.scrubTick(view)
+                                        actions.onAddRecentSearch(label)
+                                        actions.onSearchQueryChange(label)
+                                    }
+                                    .padding(12.dp),
+                            ) {
+                                // Subtle angled emblem card accent in top-right (Apple Music category grammar)
+                                Box(
+                                    modifier = Modifier
+                                        .size(54.dp)
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 12.dp, y = (-8).dp)
+                                        .rotate(16f)
+                                        .clip(RoundedCornerShape(V710Dimens.RadiusM))
+                                        .background(Color.White.copy(alpha = 0.16f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Radio,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.42f),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                }
+                                Text(
+                                    text = label,
+                                    style = V710Typography.BodyLarge,
+                                    color = Color.White,
+                                    modifier = Modifier.align(Alignment.BottomStart),
+                                )
+                            }
+                        }
+                    }
+                }
+            } else if (state.isSearching) {
+                item(key = "search_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = colors.accentRed,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
-            }
+            } else {
+                val tracks = if (searchScopeLibrary) state.librarySearchResults else state.searchResults
+                val hasAny = tracks.isNotEmpty() ||
+                    (!searchScopeLibrary && (state.searchArtists.isNotEmpty() || state.searchAlbums.isNotEmpty() || state.searchPlaylists.isNotEmpty()))
 
-            // 2-Column Landing Categories
-            item(key = "browse_cat_h") {
-                V710SectionHeader(title = "Browse Categories", colors = colors)
-            }
-            item(key = "browse_cat_grid") {
-                Column(
-                    modifier = Modifier.padding(horizontal = V710Dimens.DefaultPadding),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    browseCategories.chunked(V710Dimens.LandingSearchColumns).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            pair.forEach { (title, color) ->
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(92.dp)
-                                        .clip(RoundedCornerShape(V710Dimens.RadiusL))
-                                        .background(
-                                            Brush.linearGradient(
-                                                listOf(color, color.copy(alpha = 0.72f)),
-                                            ),
-                                        )
-                                        .clickable {
-                                            V710Haptics.scrubTick(view)
-                                            actions.onSearchQueryChange(title)
-                                        }
-                                        .padding(12.dp),
-                                    contentAlignment = Alignment.BottomStart,
-                                ) {
-                                    Text(
-                                        text = title,
-                                        style = V710Typography.BodyLarge,
-                                        color = Color.White,
+                if (!hasAny) {
+                    item(key = "search_empty") {
+                        Text(
+                            text = "No results for \"${state.searchQuery}\"",
+                            style = V710Typography.BodyLarge,
+                            color = colors.labelSecondary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = V710Dimens.SearchNoResultsPadding * 2),
+                        )
+                    }
+                } else {
+                    if (!searchScopeLibrary && state.searchArtists.isNotEmpty()) {
+                        item(key = "sr_artists_hdr") { V710SectionHeader(title = "Artists", colors = colors) }
+                        item(key = "sr_artists_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(state.searchArtists.take(10), key = { "sa_${it.id}" }) { artist ->
+                                    V710CollectionCard(
+                                        collection = artist,
+                                        colors = colors,
+                                        cardWidth = 108.dp,
+                                        onClick = { actions.onOpenCollection(artist.browseId, false) },
                                     )
                                 }
                             }
                         }
                     }
-                }
-            }
-        } else {
-            if (state.isSearching) {
-                item(key = "search_loading") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(color = colors.accentRed, strokeWidth = 2.5.dp)
-                    }
-                }
-            }
 
-            val tracksToShow = if (searchScope == 1) state.librarySearchResults else state.searchResults
-
-            if (searchScope == 0 && state.searchArtists.isNotEmpty()) {
-                item(key = "search_artists_h") {
-                    V710SectionHeader(title = "Artists", colors = colors)
-                }
-                item(key = "search_artists_row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.searchArtists.take(8), key = { "sa_${it.id}" }) { artist ->
-                            V710CollectionCard(
-                                collection = artist,
-                                colors = colors,
-                                cardWidth = 108.dp,
-                                onClick = {
-                                    actions.onAddRecentSearch(state.searchQuery)
-                                    actions.onOpenCollection(artist.browseId, artist.isApplePlaylist)
-                                },
-                            )
+                    if (!searchScopeLibrary && state.searchAlbums.isNotEmpty()) {
+                        item(key = "sr_albums_hdr") { V710SectionHeader(title = "Albums", colors = colors) }
+                        item(key = "sr_albums_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(state.searchAlbums.take(10), key = { "salb_${it.id}" }) { album ->
+                                    V710CollectionCard(
+                                        collection = album,
+                                        colors = colors,
+                                        cardWidth = 148.dp,
+                                        onClick = { actions.onOpenCollection(album.browseId, false) },
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            if (searchScope == 0 && state.searchAlbums.isNotEmpty()) {
-                item(key = "search_albums_h") {
-                    V710SectionHeader(title = "Albums", colors = colors)
-                }
-                item(key = "search_albums_row") {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(state.searchAlbums.take(8), key = { "sal_${it.id}" }) { album ->
-                            V710CollectionCard(
-                                collection = album,
-                                colors = colors,
-                                onClick = {
-                                    actions.onAddRecentSearch(state.searchQuery)
-                                    actions.onOpenCollection(album.browseId, album.isApplePlaylist)
-                                },
-                            )
+                    // Previously ignored searchPlaylists now wired!
+                    if (!searchScopeLibrary && state.searchPlaylists.isNotEmpty()) {
+                        item(key = "sr_playlists_hdr") { V710SectionHeader(title = "Playlists", colors = colors) }
+                        item(key = "sr_playlists_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(state.searchPlaylists.take(10), key = { "spl_${it.id}" }) { pl ->
+                                    V710CollectionCard(
+                                        collection = pl,
+                                        colors = colors,
+                                        cardWidth = 148.dp,
+                                        onClick = { actions.onOpenCollection(pl.browseId, pl.isApplePlaylist) },
+                                    )
+                                }
+                            }
                         }
                     }
-                }
-            }
 
-            if (tracksToShow.isNotEmpty()) {
-                item(key = "search_songs_h") {
-                    V710SectionHeader(title = "Songs", colors = colors)
-                }
-                items(tracksToShow, key = { "sr_${it.id}" }) { track ->
-                    V710TrackRow(
-                        track = track,
-                        colors = colors,
-                        isCurrent = state.currentTrack?.id == track.id,
-                        isPlaying = state.isPlaying,
-                        isFavorite = track.id in state.favoriteTrackIds,
-                        artworkSize = V710Dimens.SearchListImageSize,
-                        onClick = {
-                            actions.onAddRecentSearch(state.searchQuery)
-                            actions.onSelectTrack(track)
-                        },
-                        onMoreClick = { actions.onPlayNextInQueue(track) },
-                    )
-                }
-            } else if (!state.isSearching) {
-                item(key = "search_empty") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = V710Dimens.DefaultPadding, vertical = 48.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = "No results for \"${state.searchQuery}\"",
-                            style = V710Typography.BodyLarge,
-                            color = colors.labelSecondary,
-                        )
+                    if (tracks.isNotEmpty()) {
+                        item(key = "sr_songs_hdr") { V710SectionHeader(title = "Songs", colors = colors) }
+                        items(tracks, key = { "sr_trk_${it.id}" }) { track ->
+                            V710TrackRow(
+                                track = track,
+                                colors = colors,
+                                isCurrent = state.currentTrack?.id == track.id,
+                                isPlaying = state.isPlaying,
+                                isFavorite = track.id in state.favoriteTrackIds,
+                                artworkSize = V710Dimens.SearchListImageSize,
+                                onClick = {
+                                    V710Haptics.confirm(view)
+                                    actions.onAddRecentSearch(state.searchQuery.trim())
+                                    actions.onSelectTrack(track)
+                                },
+                                onMoreClick = { onOpenTrackActions(track) },
+                                onSwipePlayNext = { actions.onPlayNextInQueue(track) },
+                                onSwipeDownload = { actions.onDownloadTrack(track) },
+                            )
+                        }
                     }
                 }
             }
@@ -1064,12 +1875,10 @@ fun V710SearchScreen(
     }
 }
 
-/**
- * Spec-pure Collection / Album / Artist / Playlist Detail Screen:
- * - 150dp artist gradient (artist_image_gradient_height) with black_alpha_25 top & black_alpha_32 bottom
- * - 50dp Play & Shuffle buttons (button_a_height)
- * - 55dp Track Rows (listview_item_track_height)
- */
+// ---------------------------------------------------------------------------
+// 6. COLLECTION DETAIL — Full-Bleed Parallax Hero, Sticky Top Bar, Track Numbers & Footer
+// ---------------------------------------------------------------------------
+
 @Composable
 fun V710CollectionDetailScreen(
     detail: AppleCollectionDetailState,
@@ -1078,426 +1887,393 @@ fun V710CollectionDetailScreen(
     colors: V710ColorScheme,
     bottomPadding: Dp,
     onBack: () -> Unit,
+    onOpenTrackActions: (AppleTrack) -> Unit,
 ) {
     val view = LocalView.current
-    LazyColumn(
+    val listState = rememberLazyListState()
+    val isArtist = detail.type.equals("ARTIST", ignoreCase = true)
+    val isAlbum = detail.type.equals("ALBUM", ignoreCase = true)
+    val isPinned = detail.browseId in state.pinnedBrowseIds
+    val firstTrack = detail.tracks.firstOrNull()
+    var noteExpanded by remember { mutableStateOf(false) }
+
+    val showStickyTitle by remember(listState) {
+        derivedStateOf {
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 380
+        }
+    }
+    val stickyAlpha by animateFloatAsState(
+        targetValue = if (showStickyTitle) 1f else 0f,
+        animationSpec = tween(V710Motion.NavAnimMs),
+        label = "detail_sticky_alpha",
+    )
+
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background),
-        contentPadding = PaddingValues(bottom = bottomPadding),
     ) {
-        item(key = "detail_hero") {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = bottomPadding),
+        ) {
+            // Full-Bleed Parallax Hero Header using MotionBarrierMargin (-150dp), artistGradientTop/Bottom & motionLegibilityBase
+            item(key = "detail_hero") {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(380.dp),
+                ) {
+                    V710Artwork(
+                        artUrl = detail.artUrl ?: firstTrack?.artUrl,
+                        artRes = firstTrack?.artRes,
+                        contentDescription = detail.title,
+                        cornerRadius = 0.dp,
+                        strokeColor = null,
+                        decodeSizePx = 768,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val scroll = if (listState.firstVisibleItemIndex == 0) {
+                                    listState.firstVisibleItemScrollOffset.toFloat()
+                                } else {
+                                    0f
+                                }
+                                translationY = scroll * 0.35f
+                            },
+                    )
+                    // Top status-bar protection gradient (`artistGradientTop`)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(110.dp)
+                            .align(Alignment.TopCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(colors.artistGradientTop, Color.Transparent),
+                                ),
+                            ),
+                    )
+                    // Bottom full-bleed transition scrim (`ArtistGradientHeight` 150dp + `artistGradientBottom` + `motionLegibilityBase`)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(V710Dimens.ArtistGradientHeight + 70.dp)
+                            .align(Alignment.BottomCenter)
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        colors.artistGradientBottom,
+                                        colors.motionLegibilityBase,
+                                        colors.background,
+                                    ),
+                                ),
+                            ),
+                    )
+                }
+
+                // Title & Controls overlapped into hero via MotionBarrierMargin (-150dp -> scaled cleanly)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 380.dp + (V710Dimens.MotionBarrierMargin / 2.2f))
+                        .padding(horizontal = V710Dimens.DefaultPadding),
+                    horizontalAlignment = if (isArtist) Alignment.Start else Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = detail.title,
+                        style = V710Typography.LargeTitle,
+                        color = colors.labelPrimary,
+                        textAlign = if (isArtist) TextAlign.Start else TextAlign.Center,
+                    )
+                    if (detail.subtitle.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = detail.subtitle,
+                            style = V710Typography.PlayerSubtitle,
+                            color = colors.accentRed,
+                            textAlign = if (isArtist) TextAlign.Start else TextAlign.Center,
+                        )
+                    }
+                    if (!detail.meta.isNullOrBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = detail.meta,
+                            style = V710Typography.Timestamp,
+                            color = colors.labelSecondary,
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+
+                    // Play & Shuffle Primary Buttons (`ButtonAHeight = 50dp`)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(V710Dimens.ButtonAHeight)
+                                .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                .background(colors.accentRed)
+                                .clickable {
+                                    detail.tracks.firstOrNull()?.let { first ->
+                                        V710Haptics.confirm(view)
+                                        actions.onPlayCollectionTracks(detail.tracks, first, shuffle = false)
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = AppleVectorIcons.Play,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Play",
+                                style = V710Typography.BodyLarge,
+                                color = Color.White,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(V710Dimens.ButtonAHeight)
+                                .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                .background(colors.tertiaryBackground)
+                                .clickable {
+                                    detail.tracks.firstOrNull()?.let { first ->
+                                        V710Haptics.confirm(view)
+                                        actions.onPlayCollectionTracks(detail.tracks, first, shuffle = true)
+                                    }
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shuffle,
+                                contentDescription = null,
+                                tint = colors.accentRed,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Shuffle",
+                                style = V710Typography.BodyLarge,
+                                color = colors.accentRed,
+                            )
+                        }
+                    }
+
+                    // Expandable Editorial Note
+                    val note = firstTrack?.editorialNote?.takeIf { it.isNotBlank() }
+                    if (note != null) {
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = note,
+                            style = V710Typography.RowSubtitle,
+                            color = colors.labelSecondary,
+                            maxLines = if (noteExpanded) 12 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { noteExpanded = !noteExpanded },
+                        )
+                    }
+                }
+                }
+            }
+
+            if (detail.isLoading || state.isLoadingCollection) {
+                item(key = "detail_loading") {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 40.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        CircularProgressIndicator(
+                            color = colors.accentRed,
+                            strokeWidth = 2.5.dp,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                }
+            } else {
+                if (isArtist && detail.tracks.isNotEmpty()) {
+                    item(key = "detail_top_songs_hdr") {
+                        V710SectionHeader(title = "Top Songs", colors = colors)
+                    }
+                }
+
+                val keyedDetailTracks = run {
+                    val seen = HashMap<String, Int>()
+                    detail.tracks.map { t ->
+                        val n = (seen[t.id] ?: 0) + 1
+                        seen[t.id] = n
+                        (if (n == 1) "dt_${t.id}" else "dt_${t.id}_$n") to t
+                    }
+                }
+                itemsIndexed(keyedDetailTracks, key = { _, pair -> pair.first }) { idx, (_, track) ->
+                    V710TrackRow(
+                        track = track,
+                        colors = colors,
+                        isCurrent = state.currentTrack?.id == track.id,
+                        isPlaying = state.isPlaying,
+                        isFavorite = track.id in state.favoriteTrackIds,
+                        trackNumber = if (isAlbum) idx + 1 else null,
+                        isPopular = isAlbum && idx < 3,
+                        showDuration = true,
+                        onClick = {
+                            V710Haptics.confirm(view)
+                            actions.onPlayCollectionTracks(detail.tracks, track, shuffle = false)
+                        },
+                        onMoreClick = { onOpenTrackActions(track) },
+                        onSwipePlayNext = { actions.onPlayNextInQueue(track) },
+                        onSwipeDownload = { actions.onDownloadTrack(track) },
+                    )
+                }
+
+                if (detail.albums.isNotEmpty()) {
+                    item(key = "detail_albums_hdr") {
+                        V710SectionHeader(title = if (isArtist) "Albums" else "More Like This", colors = colors)
+                    }
+                    item(key = "detail_albums_row") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(detail.albums, key = { "dalb_${it.id}" }) { alb ->
+                                V710CollectionCard(
+                                    collection = alb,
+                                    colors = colors,
+                                    onClick = { actions.onOpenCollection(alb.browseId, alb.isApplePlaylist) },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Artist About Bio or Album Release Date & Copyright Footer
+                item(key = "detail_footer") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = V710Dimens.DefaultPadding, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (isArtist && !firstTrack?.artistBio.isNullOrBlank()) {
+                            Text(
+                                text = "About ${detail.title}",
+                                style = V710Typography.SectionTitle,
+                                color = colors.labelPrimary,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = firstTrack?.artistBio.orEmpty(),
+                                style = V710Typography.BodyMedium,
+                                color = colors.labelSecondary,
+                            )
+                        } else {
+                            val totalMin = (detail.tracks.sumOf { it.durationSec } / 60).coerceAtLeast(1)
+                            if (!firstTrack?.releaseDate.isNullOrBlank()) {
+                                Text(
+                                    text = firstTrack?.releaseDate.orEmpty(),
+                                    style = V710Typography.CardSubtitle,
+                                    color = colors.labelSecondary,
+                                )
+                            }
+                            if (detail.tracks.isNotEmpty()) {
+                                Text(
+                                    text = "${detail.tracks.size} songs, $totalMin minutes",
+                                    style = V710Typography.CardSubtitle,
+                                    color = colors.labelSecondary,
+                                )
+                            }
+                            if (!firstTrack?.copyright.isNullOrBlank()) {
+                                Text(
+                                    text = firstTrack?.copyright.orEmpty(),
+                                    style = V710Typography.Timestamp,
+                                    color = colors.labelTertiary,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Persistent Collapsing Sticky Top Bar (Back button NEVER scrolls away!)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .background(colors.materialBg.copy(alpha = stickyAlpha))
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(),
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.36f * (1f - stickyAlpha)))
+                    .clickable {
+                        V710Haptics.scrubTick(view)
+                        onBack()
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(V710Dimens.ArtistGradientHeight)
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(colors.motionBlackScrim, Color.Transparent),
-                            ),
-                        ),
+                Icon(
+                    imageVector = AppleVectorIcons.ArrowBack,
+                    contentDescription = "Back",
+                    tint = if (stickyAlpha > 0.5f) colors.accentRed else Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "Back",
-                            tint = colors.accentRed,
-                        )
-                    }
-                }
-
-                V710Artwork(
-                    artUrl = detail.artUrl,
-                    contentDescription = detail.title,
-                    cornerRadius = V710Dimens.RadiusL,
-                    circle = detail.type.equals("ARTIST", ignoreCase = true),
-                    shadowElevation = 12.dp,
-                    modifier = Modifier.size(220.dp),
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = detail.title,
-                    style = V710Typography.SectionTitle,
-                    color = colors.labelPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
-                if (detail.subtitle.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = detail.subtitle,
-                        style = V710Typography.PlayerSubtitle,
-                        color = colors.accentRed,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (!detail.meta.isNullOrBlank()) {
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        text = detail.meta,
-                        style = V710Typography.CardSubtitle,
-                        color = colors.labelSecondary,
-                    )
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                // 50dp Play & Shuffle buttons (button_a_height)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = V710Dimens.DefaultPadding),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    V710ActionButton(
-                        label = "Play",
-                        icon = Icons.Rounded.PlayArrow,
-                        colors = colors,
-                        onClick = {
-                            val first = detail.tracks.firstOrNull() ?: return@V710ActionButton
-                            V710Haptics.confirm(view)
-                            actions.onPlayCollectionTracks(detail.tracks, first, shuffle = false)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    V710ActionButton(
-                        label = "Shuffle",
-                        icon = Icons.Rounded.Shuffle,
-                        colors = colors,
-                        onClick = {
-                            val first = detail.tracks.firstOrNull() ?: return@V710ActionButton
-                            V710Haptics.confirm(view)
-                            actions.onPlayCollectionTracks(detail.tracks, first, shuffle = true)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-                Spacer(Modifier.height(16.dp))
             }
-            }
-        }
-
-        if (detail.isLoading && detail.tracks.isEmpty()) {
-            item(key = "detail_loading") {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 48.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(color = colors.accentRed, strokeWidth = 2.5.dp)
-                }
-            }
-        }
-
-        items(detail.tracks, key = { "dt_${it.id}" }) { track ->
-            V710TrackRow(
-                track = track,
-                colors = colors,
-                isCurrent = state.currentTrack?.id == track.id,
-                isPlaying = state.isPlaying,
-                isFavorite = track.id in state.favoriteTrackIds,
-                onClick = {
-                    V710Haptics.confirm(view)
-                    actions.onPlayCollectionTracks(detail.tracks, track, shuffle = false)
-                },
-                onMoreClick = { actions.onPlayNextInQueue(track) },
-            )
-        }
-
-        if (detail.albums.isNotEmpty()) {
-            item(key = "detail_albums_h") {
-                V710SectionHeader(title = "Albums", colors = colors)
-            }
-            item(key = "detail_albums_row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    items(detail.albums, key = { "da_${it.id}" }) { alb ->
-                        V710CollectionCard(
-                            collection = alb,
-                            colors = colors,
-                            onClick = { actions.onOpenCollection(alb.browseId, alb.isApplePlaylist) },
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun V710ActionButton(
-    label: String,
-    icon: ImageVector,
-    colors: V710ColorScheme,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .height(V710Dimens.ButtonAHeight)
-            .clip(RoundedCornerShape(V710Dimens.RadiusL))
-            .background(colors.secondaryBackground)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.accentRed,
-            modifier = Modifier.size(20.dp),
-        )
-        Spacer(Modifier.width(6.dp))
-        Text(
-            text = label,
-            style = V710Typography.BodyLarge,
-            color = colors.accentRed,
-        )
-    }
-}
-
-@Composable
-fun V710SettingsSheet(
-    state: AppleBridgeUiState,
-    actions: AppleBridgeActions,
-    colors: V710ColorScheme,
-    onDismiss: () -> Unit,
-) {
-    val s = state.settings
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.52f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = V710Dimens.ActionSheetRadius, topEnd = V710Dimens.ActionSheetRadius))
-                .background(colors.backgroundLayer1)
-                .clickable(enabled = false, onClick = {})
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "Audio & Playback",
-                    style = V710Typography.SectionTitle,
-                    color = colors.labelPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = colors.labelSecondary,
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            V710SettingToggleRow(
-                title = "USB Direct Audio",
-                subtitle = s.bitPerfectStatusLabel,
-                checked = s.usbDirectAudio,
-                colors = colors,
-                onCheckedChange = actions::onToggleUsbDirectAudio,
-            )
-            V710SettingToggleRow(
-                title = "Seamless Quality Upgrade",
-                subtitle = "Wi-Fi: ${s.wifiAudioQuality} • Cellular: ${s.cellularAudioQuality}",
-                checked = s.seamlessQualityUpgrade,
-                colors = colors,
-                onCheckedChange = actions::onToggleSeamlessQualityUpgrade,
-            )
-            V710SettingToggleRow(
-                title = "Apple Music Cross-Match",
-                subtitle = "Match metadata & synced lyrics",
-                checked = s.appleMusicCrossMatch,
-                colors = colors,
-                onCheckedChange = actions::onToggleAppleMusicCrossMatch,
-            )
-            V710SettingToggleRow(
-                title = "Skip Silence",
-                subtitle = "Trim silent gaps between tracks",
-                checked = s.skipSilence,
-                colors = colors,
-                onCheckedChange = actions::onToggleSkipSilence,
-            )
-            Spacer(Modifier.height(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun V710SettingToggleRow(
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    colors: V710ColorScheme,
-    onCheckedChange: (Boolean) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = title,
+                text = detail.title,
                 style = V710Typography.BodyLarge,
-                color = colors.labelPrimary,
+                color = colors.labelPrimary.copy(alpha = stickyAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            Text(
-                text = subtitle,
-                style = V710Typography.CardSubtitle,
-                color = colors.labelSecondary,
-            )
-        }
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = colors.accentRed,
-            ),
-        )
-    }
-}
-
-
-@Composable
-fun V710TrackActionSheet(
-    track: AppleTrack,
-    isFavorite: Boolean,
-    colors: V710ColorScheme,
-    onDismiss: () -> Unit,
-    onPlayNext: () -> Unit,
-    onToggleFavorite: () -> Unit,
-    onOpenAlbum: () -> Unit,
-    onOpenArtist: () -> Unit,
-    onStartRadio: () -> Unit,
-    onDownload: () -> Unit,
-    onOpenSettings: () -> Unit,
-) {
-    val view = LocalView.current
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
-            .clickable(onClick = onDismiss),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(
-                    RoundedCornerShape(
-                        topStart = V710Dimens.ActionSheetRadius,
-                        topEnd = V710Dimens.ActionSheetRadius,
-                    ),
-                )
-                .background(colors.backgroundLayer1)
-                .clickable(enabled = false, onClick = {})
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-        ) {
-            Row(
+            // Pin / Unpin Collection (`onTogglePinCollection`)
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(Color.Black.copy(alpha = 0.36f * (1f - stickyAlpha)))
+                    .clickable {
+                        V710Haptics.confirm(view)
+                        actions.onTogglePinCollection(
+                            AppleCollectionSummary(
+                                id = detail.browseId,
+                                browseId = detail.browseId,
+                                title = detail.title,
+                                subtitle = detail.subtitle,
+                                artUrl = detail.artUrl,
+                                type = detail.type,
+                            ),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                V710Artwork(
-                    artUrl = track.artUrl,
-                    artRes = track.artRes,
-                    contentDescription = track.title,
-                    cornerRadius = V710Dimens.RadiusS,
-                    modifier = Modifier.size(V710Dimens.SmallListArtSize),
+                Icon(
+                    imageVector = Icons.Rounded.PushPin,
+                    contentDescription = if (isPinned) "Unpin" else "Pin",
+                    tint = if (isPinned) colors.accentRed else if (stickyAlpha > 0.5f) colors.labelPrimary else Color.White,
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = track.title,
-                        style = V710Typography.BodyLarge,
-                        color = colors.labelPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = track.artist,
-                        style = V710Typography.CardSubtitle,
-                        color = colors.labelSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = colors.labelSecondary,
-                    )
-                }
-            }
-            val items = listOf(
-                Triple("Play Next", colors.swipePlayNext) { onPlayNext() },
-                Triple(if (isFavorite) "Remove Favorite" else "Favorite", colors.accentRed) { onToggleFavorite() },
-                Triple("Go to Album", colors.labelPrimary) { onOpenAlbum() },
-                Triple("Go to Artist", colors.labelPrimary) { onOpenArtist() },
-                Triple("Create Station", colors.labelPrimary) { onStartRadio() },
-                Triple("Download", colors.swipeDownload) { onDownload() },
-                Triple("Audio & Playback Settings", colors.labelSecondary) { onOpenSettings() },
-            )
-            items.forEachIndexed { idx, (label, tint, action) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(V710Dimens.DefaultRowHeight)
-                        .clickable {
-                            V710Haptics.confirm(view)
-                            action()
-                            onDismiss()
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = label,
-                        style = V710Typography.BodyLarge,
-                        color = tint,
-                    )
-                }
-                if (idx < items.lastIndex) {
-                    HorizontalDivider(
-                        thickness = V710Dimens.HairlineDivider,
-                        color = colors.separator.copy(alpha = 0.55f),
-                    )
-                }
             }
         }
     }

@@ -1,15 +1,14 @@
 package com.cadence.music.v710ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -21,9 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,11 +38,11 @@ import com.cadence.music.applebridge.AppleBridgeUiState
 import com.cadence.music.appleui.AppleTrack
 
 /**
- * Ground-up Apple Music Android v7.1.0 Spec-Pure UI Root (`exp/v710-spec-pure`, Hybrid Upgrade):
- * - Preserves v710ui shell, Inter OFL typography, Light+Dark schemes, and exact MP4 curves
- * - Adds GPU-deferred progress-driven sheet morph (background scale 0.93f + dim scrim)
- * - Passes live artwork palette + adaptive width/tabletop state into Now Playing & chrome
- * - Adds Track Action Sheet + slide-in Settings sheet
+ * Ground-up Apple Music Android v7.1.0 Spec-Pure UI Root (10/10 Overhaul):
+ * - Preserves tab scroll state via `SaveableStateHolder` (eliminates `AnimatedContent` 250ms teardown spikes)
+ * - Uses `derivedStateOf` for Now Playing mount gate so `sheetProgress` never recomposes root
+ * - Passes `sheetProgress` into `V710NowPlayingSheet` so full-surface drag smoothly scales background 0.93 -> 1.0
+ * - Wires `onOpenTrackActions` to EVERY tab & detail screen + `V710AudioOutputSheet` for Cast/AirPlay
  */
 @Composable
 fun V710SpecPureRoot(
@@ -54,14 +56,21 @@ fun V710SpecPureRoot(
 ) {
     val isDark = isSystemInDarkTheme()
     val colors = if (isDark) V710Colors.Dark else V710Colors.Light
+    val tabStateHolder = rememberSaveableStateHolder()
 
     var activeTab by remember { mutableStateOf(V710Tab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showAudioOutput by remember { mutableStateOf(false) }
     var actionSheetTrack by remember { mutableStateOf<AppleTrack?>(null) }
 
     val sheetTarget = if (isPlayerExpanded && bridgeState.currentTrack != null) 1f else 0f
     val sheetProgress = remember { Animatable(0f) }
+    val isSheetDragging = remember { mutableStateOf(false) }
+    val liveSheetDragProgress = remember { mutableFloatStateOf(1f) }
+    val readSheetProgress: () -> Float = {
+        if (isSheetDragging.value) liveSheetDragProgress.floatValue else sheetProgress.value
+    }
     LaunchedEffect(sheetTarget) {
         if (sheetTarget > 0.5f) {
             sheetProgress.animateTo(
@@ -76,8 +85,14 @@ fun V710SpecPureRoot(
         }
     }
 
+    // Derived mount flag avoids root composition read of sheetProgress.value on every animation frame
+    val mountPlayerSheet by remember {
+        derivedStateOf { readSheetProgress() > 0.001f || isPlayerExpanded }
+    }
+
     BackHandler(
         enabled = actionSheetTrack != null ||
+            showAudioOutput ||
             showSettings ||
             isPlayerExpanded ||
             bridgeState.activeCollection != null ||
@@ -85,6 +100,7 @@ fun V710SpecPureRoot(
     ) {
         when {
             actionSheetTrack != null -> actionSheetTrack = null
+            showAudioOutput -> showAudioOutput = false
             showSettings -> showSettings = false
             isPlayerExpanded -> isPlayerExpanded = false
             bridgeState.activeCollection != null -> bridgeActions.onCloseCollection()
@@ -98,14 +114,14 @@ fun V710SpecPureRoot(
             .background(Color.Black),
     ) {
         val isTablet = isExpandedWidth || maxWidth >= 600.dp
-        val bottomChromeClearance = if (bridgeState.currentTrack != null) 148.dp else 92.dp
+        val bottomChromeClearance = if (bridgeState.currentTrack != null) 140.dp else 88.dp
 
-        // Background App Shell with GPU-only scale/dim morph behind Now Playing
+        // Background App Shell with GPU-only scale/dim morph coupled to live sheetProgress
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = sheetProgress.value.coerceIn(0f, 1f)
+                    val p = readSheetProgress().coerceIn(0f, 1f)
                     val s = 1f - (0.07f * p)
                     scaleX = s
                     scaleY = s
@@ -140,61 +156,66 @@ fun V710SpecPureRoot(
                             colors = colors,
                             bottomPadding = bottomChromeClearance,
                             onBack = bridgeActions::onCloseCollection,
+                            onOpenTrackActions = { track -> actionSheetTrack = track },
                         )
                     } else {
-                        AnimatedContent(
+                        Crossfade(
                             targetState = activeTab,
-                            transitionSpec = {
-                                fadeIn(tween(V710Motion.CardNavDurationMs, easing = V710Motion.CardNavEasing)) togetherWith
-                                    fadeOut(tween(V710Motion.NavAnimMs))
-                            },
-                            label = "v710_tab_content",
+                            animationSpec = tween(V710Motion.CardNavDurationMs, easing = V710Motion.CardNavEasing),
+                            label = "v710_tab_crossfade",
                         ) { tab ->
-                            when (tab) {
-                                V710Tab.HOME -> V710HomeScreen(
-                                    state = bridgeState,
-                                    actions = bridgeActions,
-                                    colors = colors,
-                                    bottomPadding = bottomChromeClearance,
-                                    onOpenSettings = { showSettings = true },
-                                )
+                            tabStateHolder.SaveableStateProvider(key = tab.name) {
+                                when (tab) {
+                                    V710Tab.HOME -> V710HomeScreen(
+                                        state = bridgeState,
+                                        actions = bridgeActions,
+                                        colors = colors,
+                                        bottomPadding = bottomChromeClearance,
+                                        onOpenSettings = { showSettings = true },
+                                        onOpenTrackActions = { track -> actionSheetTrack = track },
+                                    )
 
-                                V710Tab.NEW -> V710NewScreen(
-                                    state = bridgeState,
-                                    actions = bridgeActions,
-                                    colors = colors,
-                                    bottomPadding = bottomChromeClearance,
-                                    onOpenSettings = { showSettings = true },
-                                )
+                                    V710Tab.NEW -> V710NewScreen(
+                                        state = bridgeState,
+                                        actions = bridgeActions,
+                                        colors = colors,
+                                        bottomPadding = bottomChromeClearance,
+                                        onOpenSettings = { showSettings = true },
+                                        onOpenTrackActions = { track -> actionSheetTrack = track },
+                                    )
 
-                                V710Tab.RADIO -> V710RadioScreen(
-                                    state = bridgeState,
-                                    actions = bridgeActions,
-                                    colors = colors,
-                                    bottomPadding = bottomChromeClearance,
-                                    onOpenSettings = { showSettings = true },
-                                )
+                                    V710Tab.RADIO -> V710RadioScreen(
+                                        state = bridgeState,
+                                        actions = bridgeActions,
+                                        colors = colors,
+                                        bottomPadding = bottomChromeClearance,
+                                        onOpenSettings = { showSettings = true },
+                                        onOpenTrackActions = { track -> actionSheetTrack = track },
+                                    )
 
-                                V710Tab.LIBRARY -> V710LibraryScreen(
-                                    state = bridgeState,
-                                    actions = bridgeActions,
-                                    colors = colors,
-                                    bottomPadding = bottomChromeClearance,
-                                    onOpenSettings = { showSettings = true },
-                                )
+                                    V710Tab.LIBRARY -> V710LibraryScreen(
+                                        state = bridgeState,
+                                        actions = bridgeActions,
+                                        colors = colors,
+                                        bottomPadding = bottomChromeClearance,
+                                        onOpenSettings = { showSettings = true },
+                                        onOpenTrackActions = { track -> actionSheetTrack = track },
+                                    )
 
-                                V710Tab.SEARCH -> V710SearchScreen(
-                                    state = bridgeState,
-                                    actions = bridgeActions,
-                                    colors = colors,
-                                    bottomPadding = bottomChromeClearance,
-                                    onOpenSettings = { showSettings = true },
-                                )
+                                    V710Tab.SEARCH -> V710SearchScreen(
+                                        state = bridgeState,
+                                        actions = bridgeActions,
+                                        colors = colors,
+                                        bottomPadding = bottomChromeClearance,
+                                        onOpenSettings = { showSettings = true },
+                                        onOpenTrackActions = { track -> actionSheetTrack = track },
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Floating Mini-Player + 4-Tab Nav Pill + Search FAB
+                    // Floating Mini-Player + 58dp 4-Tab Nav Pill + 58dp Search FAB
                     if (!isTablet) {
                         V710BottomChrome(
                             currentTrack = bridgeState.currentTrack,
@@ -232,22 +253,22 @@ fun V710SpecPureRoot(
                 }
             }
 
-            // Dim overlay tied to sheetProgress without recomposing children
+            // Dim overlay tied to sheetProgress in GPU draw phase
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = sheetProgress.value.coerceIn(0f, 1f) * 0.42f }
+                    .graphicsLayer { alpha = readSheetProgress().coerceIn(0f, 1f) * 0.44f }
                     .background(Color.Black),
             )
         }
 
-        // Full-Screen Now Playing Sheet (GPU-only translationY morph driven by 428ms live MP4 curve)
-        if ((sheetProgress.value > 0.001f || isPlayerExpanded) && bridgeState.currentTrack != null) {
+        // Full-Screen Now Playing Sheet (GPU-only translationY morph driven by sheetProgress)
+        if (mountPlayerSheet && bridgeState.currentTrack != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val p = sheetProgress.value.coerceIn(0f, 1f)
+                        val p = readSheetProgress().coerceIn(0f, 1f)
                         translationY = (1f - p) * size.height
                     },
             ) {
@@ -255,18 +276,43 @@ fun V710SpecPureRoot(
                     state = bridgeState,
                     actions = bridgeActions,
                     colors = colors,
+                    sheetProgress = sheetProgress,
+                    isSheetDragging = isSheetDragging,
+                    liveSheetDragProgress = liveSheetDragProgress,
                     dynamicPrimary = dynamicPrimary,
                     dynamicSecondary = dynamicSecondary,
                     isExpandedWidth = isTablet,
                     isTabletop = isTabletop,
                     onDismiss = { isPlayerExpanded = false },
+                    onOpenAudioOutput = { showAudioOutput = true },
                     onOpenSettings = { showSettings = true },
                     onOpenTrackActions = { track -> actionSheetTrack = track },
                 )
             }
         }
 
-        // Track Action Sheet
+        // Audio Output (Cast / AirPlay / USB Direct) Sheet
+        AnimatedVisibility(
+            visible = showAudioOutput,
+            enter = fadeIn(tween(V710Motion.SheetSlideMs)) + slideInVertically(
+                initialOffsetY = { it / 2 },
+                animationSpec = tween(V710Motion.SlideDurationMs),
+            ),
+            exit = fadeOut(tween(V710Motion.SheetSlideMs)) + slideOutVertically(
+                targetOffsetY = { it / 2 },
+                animationSpec = tween(V710Motion.SheetSlideMs),
+            ),
+        ) {
+            V710AudioOutputSheet(
+                state = bridgeState,
+                actions = bridgeActions,
+                colors = colors,
+                onOpenSettings = { showSettings = true },
+                onDismiss = { showAudioOutput = false },
+            )
+        }
+
+        // Icon-Rich Track Action Sheet (reachable from every `...` button app-wide)
         val pendingTrack = actionSheetTrack
         AnimatedVisibility(
             visible = pendingTrack != null,
@@ -302,15 +348,15 @@ fun V710SpecPureRoot(
             }
         }
 
-        // Audio & Playback Settings Bottom Sheet (slide + fade)
+        // Full-Screen iOS Grouped Inset Settings Screen
         AnimatedVisibility(
             visible = showSettings,
             enter = fadeIn(tween(V710Motion.SheetSlideMs)) + slideInVertically(
-                initialOffsetY = { it / 2 },
+                initialOffsetY = { it / 3 },
                 animationSpec = tween(V710Motion.SlideDurationMs),
             ),
             exit = fadeOut(tween(V710Motion.SheetSlideMs)) + slideOutVertically(
-                targetOffsetY = { it / 2 },
+                targetOffsetY = { it / 3 },
                 animationSpec = tween(V710Motion.SheetSlideMs),
             ),
         ) {

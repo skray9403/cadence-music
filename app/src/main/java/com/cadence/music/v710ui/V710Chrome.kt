@@ -28,20 +28,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.GridView
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -58,16 +51,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cadence.music.appleui.AppleTrack
+import com.cadence.music.appleui.AppleVectorIcons
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /**
- * Floating v7.1.0 Bottom Chrome (exact resolved dimens, zero call-site arithmetic drift):
- * - 48dp Mini-Player pill (80dp corner radius, 0.5dp material stroke, 30dp artwork, 32dp buttons)
- * - 8dp spacing (miniplayer_to_navtabs_spacing)
- * - 4-tab floating pill (30dp icons, 11sp labels, 9dp top / 13dp bottom / 12dp horizontal padding)
- *   + companion circular Search FAB
+ * Floating v7.1.0 Bottom Chrome (Apple Music 7.1.0 matched proportions, pure Compose layered glass):
+ * - 48dp Mini-Player pill (80dp radius, 0.5dp specular hairline stroke, 30dp artwork, SF-style buttons)
+ * - 8dp spacing (`MiniPlayerGapToNav`)
+ * - 58dp 4-tab floating pill (`Home`, `New`, `Radio`, `Library`) + height-matched 58dp circular Search FAB
+ * - Zero AGSL / zero shaders / zero per-frame coroutine launches during drag
  */
 @Composable
 fun V710BottomChrome(
@@ -83,6 +77,44 @@ fun V710BottomChrome(
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
+    val pillShape = RoundedCornerShape(V710Dimens.RadiusPill)
+    val glassSurfaceBrush = remember(colors.isDark, colors.materialBg) {
+        if (colors.isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xF0323236),
+                    colors.materialBg,
+                    Color(0xF21E1E22),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color(0xF7FFFFFF),
+                    colors.materialBg,
+                    Color(0xF2ECECF0),
+                ),
+            )
+        }
+    }
+    val glassBorderBrush = remember(colors.isDark, colors.materialStroke) {
+        if (colors.isDark) {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    colors.materialStroke,
+                    Color.White.copy(alpha = 0.08f),
+                ),
+            )
+        } else {
+            Brush.verticalGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.90f),
+                    colors.materialStroke,
+                ),
+            )
+        }
+    }
 
     Box(
         modifier = modifier
@@ -91,14 +123,14 @@ fun V710BottomChrome(
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        colors.background.copy(alpha = 0.84f),
+                        colors.background.copy(alpha = 0.78f),
                         colors.background.copy(alpha = 0.96f),
                     ),
                 ),
             )
             .windowInsetsPadding(WindowInsets.navigationBars)
             .padding(horizontal = V710Dimens.NavPaddingHorizontal)
-            .padding(top = 8.dp, bottom = 8.dp),
+            .padding(top = V710Dimens.NavItemPaddingTop, bottom = V710Dimens.NavItemPaddingBottom - 3.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
@@ -112,6 +144,8 @@ fun V710BottomChrome(
                     track = currentTrack,
                     isPlaying = isPlaying,
                     colors = colors,
+                    surfaceBrush = glassSurfaceBrush,
+                    borderBrush = glassBorderBrush,
                     onClick = {
                         V710Haptics.confirm(view)
                         onExpandPlayer()
@@ -137,18 +171,25 @@ fun V710BottomChrome(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // 4-Tab Floating Material Pill (80dp radius, 0.5dp stroke)
+                // 4-Tab Floating Pill — height-matched to 58dp Search FAB
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-                        .background(colors.materialBg)
+                        .height(58.dp)
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = pillShape,
+                            ambientColor = Color.Black.copy(alpha = 0.34f),
+                            spotColor = Color.Black.copy(alpha = 0.42f),
+                        )
+                        .clip(pillShape)
+                        .background(glassSurfaceBrush)
                         .border(
                             width = V710Dimens.MaterialStroke,
-                            color = colors.materialStroke,
-                            shape = RoundedCornerShape(V710Dimens.RadiusPill),
+                            brush = glassBorderBrush,
+                            shape = pillShape,
                         )
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val primaryTabs = listOf(V710Tab.HOME, V710Tab.NEW, V710Tab.RADIO, V710Tab.LIBRARY)
@@ -166,7 +207,7 @@ fun V710BottomChrome(
                     }
                 }
 
-                // Companion Circular Search FAB
+                // Height-matched 58dp Circular Search FAB
                 val searchSelected = activeTab == V710Tab.SEARCH
                 val searchBg by animateColorAsState(
                     targetValue = if (searchSelected) colors.accentRed else colors.materialBg,
@@ -181,11 +222,21 @@ fun V710BottomChrome(
                 Box(
                     modifier = Modifier
                         .size(58.dp)
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.34f),
+                            spotColor = Color.Black.copy(alpha = 0.42f),
+                        )
                         .clip(CircleShape)
                         .background(searchBg)
                         .border(
                             width = V710Dimens.MaterialStroke,
-                            color = if (searchSelected) Color.Transparent else colors.materialStroke,
+                            brush = if (searchSelected) {
+                                Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.25f), Color.Transparent))
+                            } else {
+                                glassBorderBrush
+                            },
                             shape = CircleShape,
                         )
                         .clickable {
@@ -195,10 +246,10 @@ fun V710BottomChrome(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Search,
+                        imageVector = AppleVectorIcons.SearchTab,
                         contentDescription = "Search",
                         tint = searchTint,
-                        modifier = Modifier.size(26.dp),
+                        modifier = Modifier.size(23.dp),
                     )
                 }
             }
@@ -227,7 +278,7 @@ private fun V710PillNavItem(
 
     Column(
         modifier = modifier
-            .padding(vertical = 4.dp)
+            .fillMaxHeight()
             .clip(RoundedCornerShape(V710Dimens.RadiusPill))
             .background(indicatorColor)
             .clickable(
@@ -235,10 +286,7 @@ private fun V710PillNavItem(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(
-                top = V710Dimens.NavItemPaddingTop,
-                bottom = V710Dimens.NavItemPaddingBottom,
-            ),
+            .padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -246,7 +294,7 @@ private fun V710PillNavItem(
             imageVector = tabIcon(tab),
             contentDescription = tab.label,
             tint = tint,
-            modifier = Modifier.size(V710Dimens.NavIconSize),
+            modifier = Modifier.size(V710Dimens.NavIconSize - 8.dp),
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -254,7 +302,7 @@ private fun V710PillNavItem(
             style = V710Typography.NavLabel,
             color = tint,
             maxLines = 1,
-            overflow = TextOverflow.Clip,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -269,25 +317,32 @@ fun V710MiniPlayerPill(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     isTablet: Boolean = false,
+    surfaceBrush: Brush? = null,
+    borderBrush: Brush? = null,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val dragX = remember { Animatable(0f) }
-    val dragY = remember { Animatable(0f) }
+    // Active drag mutates float states directly (zero per-frame coroutine allocations); settle animates cleanly
+    var liveDragX by remember { mutableFloatStateOf(0f) }
+    var liveDragY by remember { mutableFloatStateOf(0f) }
+    val settleX = remember { Animatable(0f) }
+    val settleY = remember { Animatable(0f) }
+    var isDragging by remember { mutableStateOf(false) }
     var nextPressed by remember { mutableStateOf(false) }
 
     val playScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1.0f else 0.96f,
+        targetValue = if (isPlaying) 1.0f else 0.94f,
         animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
         label = "mini_play_scale",
     )
     val nextScale by animateFloatAsState(
-        targetValue = if (nextPressed) 0.88f else 1.0f,
+        targetValue = if (nextPressed) 0.86f else 1.0f,
         animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
         label = "mini_next_scale",
     )
 
     val maxWidth = if (isTablet) V710Dimens.MiniPlayerMaxWidthTablet else V710Dimens.MiniPlayerMaxWidthPhone
+    val pillShape = RoundedCornerShape(V710Dimens.RadiusPill)
 
     Row(
         modifier = modifier
@@ -295,47 +350,61 @@ fun V710MiniPlayerPill(
             .widthIn(max = maxWidth)
             .height(V710Dimens.MiniPlayerHeight)
             .graphicsLayer {
-                translationX = dragX.value * 0.35f
-                translationY = dragY.value.coerceAtMost(0f) * 0.45f
+                val dx = if (isDragging) liveDragX else settleX.value
+                val dy = if (isDragging) liveDragY else settleY.value
+                translationX = dx * 0.35f
+                translationY = dy.coerceAtMost(0f) * 0.45f
             }
-            .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-            .background(colors.materialBg)
-            .border(
-                width = V710Dimens.MaterialStroke,
-                color = colors.materialStroke,
-                shape = RoundedCornerShape(V710Dimens.RadiusPill),
+            .shadow(
+                elevation = 8.dp,
+                shape = pillShape,
+                ambientColor = Color.Black.copy(alpha = 0.32f),
+                spotColor = Color.Black.copy(alpha = 0.40f),
             )
-            // Single unified gesture detector with deferred GPU drag-follow + spring settle
+            .clip(pillShape)
+            .then(
+                if (surfaceBrush != null) Modifier.background(surfaceBrush)
+                else Modifier.background(colors.materialBg),
+            )
+            .then(
+                if (borderBrush != null) Modifier.border(V710Dimens.MaterialStroke, borderBrush, pillShape)
+                else Modifier.border(V710Dimens.MaterialStroke, colors.materialStroke, pillShape),
+            )
             .pointerInput(track.id) {
                 var accumX = 0f
                 var accumY = 0f
                 detectDragGestures(
                     onDragStart = {
+                        isDragging = true
                         accumX = 0f
                         accumY = 0f
+                        liveDragX = 0f
+                        liveDragY = 0f
                     },
                     onDrag = { change, dragAmount ->
                         change.consume()
                         accumX += dragAmount.x
                         accumY += dragAmount.y
-                        scope.launch {
-                            if (abs(accumX) >= abs(accumY)) {
-                                dragX.snapTo(accumX.coerceIn(-160f, 160f))
-                                dragY.snapTo(0f)
-                            } else {
-                                dragY.snapTo(accumY.coerceIn(-100f, 16f))
-                                dragX.snapTo(0f)
-                            }
+                        if (abs(accumX) >= abs(accumY)) {
+                            liveDragX = accumX.coerceIn(-160f, 160f)
+                            liveDragY = 0f
+                        } else {
+                            liveDragY = accumY.coerceIn(-100f, 16f)
+                            liveDragX = 0f
                         }
                     },
                     onDragEnd = {
+                        val endX = liveDragX
+                        val endY = liveDragY
+                        isDragging = false
                         when {
                             abs(accumY) > abs(accumX) && accumY < -44f -> onClick()
                             accumX < -84f -> onSkipNext()
                             accumX > 84f -> onSkipPrevious()
                         }
                         scope.launch {
-                            dragX.animateTo(
+                            settleX.snapTo(endX)
+                            settleX.animateTo(
                                 targetValue = 0f,
                                 animationSpec = tween(
                                     durationMillis = V710Motion.MiniBarSweepDurationMs,
@@ -344,7 +413,8 @@ fun V710MiniPlayerPill(
                             )
                         }
                         scope.launch {
-                            dragY.animateTo(
+                            settleY.snapTo(endY)
+                            settleY.animateTo(
                                 targetValue = 0f,
                                 animationSpec = spring(
                                     dampingRatio = 0.85f,
@@ -354,8 +424,17 @@ fun V710MiniPlayerPill(
                         }
                     },
                     onDragCancel = {
-                        scope.launch { dragX.animateTo(0f, tween(V710Motion.MiniBarSweepDurationMs, easing = V710Motion.MiniBarSweepEasing)) }
-                        scope.launch { dragY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)) }
+                        val endX = liveDragX
+                        val endY = liveDragY
+                        isDragging = false
+                        scope.launch {
+                            settleX.snapTo(endX)
+                            settleX.animateTo(0f, tween(V710Motion.MiniBarSweepDurationMs, easing = V710Motion.MiniBarSweepEasing))
+                        }
+                        scope.launch {
+                            settleY.snapTo(endY)
+                            settleY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                        }
                     },
                 )
             }
@@ -369,6 +448,7 @@ fun V710MiniPlayerPill(
             contentDescription = track.title,
             cornerRadius = V710Dimens.RadiusM,
             placeholderBg = colors.tertiaryBackground,
+            decodeSizePx = 128,
             modifier = Modifier.size(V710Dimens.MiniPlayerThumbSize),
         )
         Spacer(Modifier.width(10.dp))
@@ -399,10 +479,10 @@ fun V710MiniPlayerPill(
                 },
         ) {
             Icon(
-                imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                imageVector = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = colors.labelPrimary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(18.dp),
             )
         }
         IconButton(
@@ -423,10 +503,10 @@ fun V710MiniPlayerPill(
                 },
         ) {
             Icon(
-                imageVector = Icons.Rounded.FastForward,
+                imageVector = AppleVectorIcons.Forward,
                 contentDescription = "Next",
                 tint = colors.labelPrimary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(19.dp),
             )
         }
     }
@@ -446,7 +526,7 @@ fun V710TabletSideRail(
     val view = LocalView.current
     Column(
         modifier = modifier
-            .width(220.dp)
+            .width(232.dp)
             .fillMaxHeight()
             .background(colors.materialBgThick)
             .padding(top = 48.dp, bottom = 24.dp),
@@ -465,7 +545,7 @@ fun V710TabletSideRail(
                         onSelectTab(tab)
                     }
                     .padding(
-                        horizontal = 22.dp,
+                        horizontal = V710Dimens.DrawerItemPaddingHorizontal / 2f,
                         vertical = V710Dimens.DrawerItemPaddingVertical,
                     ),
                 verticalAlignment = Alignment.CenterVertically,
@@ -474,7 +554,7 @@ fun V710TabletSideRail(
                     imageVector = tabIcon(tab),
                     contentDescription = tab.label,
                     tint = if (selected) colors.accentRed else colors.labelSecondary,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(22.dp),
                 )
                 Spacer(Modifier.width(V710Dimens.DrawerAvatarMarginEnd))
                 Text(
@@ -488,9 +568,9 @@ fun V710TabletSideRail(
 }
 
 private fun tabIcon(tab: V710Tab): ImageVector = when (tab) {
-    V710Tab.HOME -> Icons.Rounded.Home
-    V710Tab.NEW -> Icons.Rounded.GridView
-    V710Tab.RADIO -> Icons.Rounded.Radio
-    V710Tab.LIBRARY -> Icons.Rounded.LibraryMusic
-    V710Tab.SEARCH -> Icons.Rounded.Search
+    V710Tab.HOME -> AppleVectorIcons.HomeTab
+    V710Tab.NEW -> AppleVectorIcons.NewTab
+    V710Tab.RADIO -> AppleVectorIcons.RadioTab
+    V710Tab.LIBRARY -> AppleVectorIcons.LibraryTab
+    V710Tab.SEARCH -> AppleVectorIcons.SearchTab
 }
