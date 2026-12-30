@@ -78,8 +78,8 @@ object V710Colors {
         materialStroke = Color(0x33FFFFFF),
         navActiveIndicator = Color(0x1FFFFFFF),
         labelPrimary = Color(0xFFFFFFFF),
-        labelSecondary = Color(0xB3EBEBF5),
-        labelTertiary = Color(0x66EBEBF5),
+        labelSecondary = Color(0x99EBEBF5),
+        labelTertiary = Color(0x4DEBEBF5),
         lyricsBgDefault = Color(0xFF1C1C1E),
         lyricsBlackScrim = Color(0x80000000),
         lyricsWhiteScrim = Color(0x0DFFFFFF),
@@ -113,7 +113,7 @@ object V710Colors {
         navActiveIndicator = Color(0x1F767680),
         labelPrimary = Color(0xFF000000),
         labelSecondary = Color(0x993C3C43),
-        labelTertiary = Color(0x593C3C43),
+        labelTertiary = Color(0x4D3C3C43),
         lyricsBgDefault = Color(0xFF424242),
         lyricsBlackScrim = Color(0x4D000000),
         lyricsWhiteScrim = Color(0x1AFFFFFF),
@@ -206,7 +206,7 @@ object V710Dimens {
     val SearchFilterMarginBottom = 6.dp
     val SearchListImageSize = 56.dp
     val SearchNoResultsPadding = 9.dp
-    val SearchHeaderMarginHoriz = 16.dp
+    val SearchHeaderMarginHoriz = 20.dp
 
     // Library, Artist & Track Rows (resolved from library, artist, track_row_divider)
     val DefaultPadding = 20.dp
@@ -227,6 +227,25 @@ object V710Dimens {
     const val GridCColumns = 3
     const val LandingSearchColumns = 2
     const val RadioShowcaseColumns = 3
+
+    // Wave 5 extracted resources.arsc specs (Apple Music 7.1.0 build 1635)
+    val DynamicGridGutter = 20.dp
+    val DynamicGridPeek = 36.dp
+    val RadioLiveItemSpacing = 20.dp
+    val RadioLiveTileCornerRadius = 20.dp
+    val HeaderNonUberCoverArtSize = 300.dp
+    val HeaderNonUberCoverArtMarginHoriz = 72.dp
+    val HeaderNonUberCoverArtShadow = 10.dp
+    val HeaderPlayButtonSize = 36.dp
+    val HeaderUberGradientHeight = 250.dp
+    val LyricsLineMarginHoriz = 20.dp
+    val LyricsLinePaddingHoriz = 32.dp
+    val LyricsRippleCornerRadius = 16.dp
+    val UpNextShadowHeight = 6.dp
+    val SettingsRowPaddingHoriz = 20.dp
+    val SettingsRowPaddingVert = 15.dp
+    const val LyricsLineScaleNormal = 0.98f
+    const val PlayerControlsHeightPercent = 0.345f
 }
 
 @OptIn(ExperimentalTextApi::class)
@@ -294,6 +313,22 @@ object V710Typography {
         fontSize = 34.sp,
         lineHeight = 40.sp,
         letterSpacing = (-0.45).sp,
+    )
+
+    val HeaderPageATitle = TextStyle(
+        fontFamily = V710Fonts.InterDisplayBold,
+        fontWeight = FontWeight.Bold,
+        fontSize = 32.sp,
+        lineHeight = 38.sp,
+        letterSpacing = (-0.4).sp,
+    )
+
+    val ToolbarTitle = TextStyle(
+        fontFamily = V710Fonts.InterSemiBold,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 19.sp,
+        lineHeight = 24.sp,
+        letterSpacing = (-0.2).sp,
     )
 
     val SectionTitle = TextStyle(

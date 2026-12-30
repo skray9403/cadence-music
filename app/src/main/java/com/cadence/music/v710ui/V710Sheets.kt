@@ -362,7 +362,7 @@ fun V710SettingsSheet(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    .padding(horizontal = V710Dimens.SettingsRowPaddingHoriz, vertical = V710Dimens.SettingsRowPaddingVert),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
@@ -443,7 +443,7 @@ private fun V710InsetGroup(
             fontSize = 12.sp,
             letterSpacing = 0.6.sp,
             color = colors.labelSecondary,
-            modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = V710Dimens.SettingsRowPaddingHoriz, bottom = 6.dp),
         )
         Column(
             modifier = Modifier
@@ -472,7 +472,7 @@ private fun V710SettingsToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = V710Dimens.SettingsRowPaddingHoriz, vertical = V710Dimens.SettingsRowPaddingVert),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
@@ -512,7 +512,7 @@ private fun V710SettingsChipPickerRow(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = V710Dimens.SettingsRowPaddingHoriz, vertical = V710Dimens.SettingsRowPaddingVert),
     ) {
         Text(
             text = label,
@@ -585,7 +585,7 @@ fun V710TrackActionSheet(
                 .border(V710Dimens.MaterialStroke, colors.materialStroke, sheetShape)
                 .clickable(enabled = false) {}
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = V710Dimens.SettingsRowPaddingHoriz, vertical = V710Dimens.SettingsRowPaddingVert),
         ) {
             // Top drag handle
             Box(

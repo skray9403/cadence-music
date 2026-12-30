@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -934,12 +935,12 @@ fun V710RadioScreen(
                         .fillMaxWidth()
                         .padding(horizontal = V710Dimens.DefaultPadding)
                         .height(148.dp)
-                        .clip(RoundedCornerShape(V710Dimens.RadiusXl))
+                        .clip(RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius))
                         .background(Brush.linearGradient(listOf(live.startColor, live.endColor)))
                         .border(
                             V710Dimens.MaterialStroke,
                             Color.White.copy(alpha = 0.18f),
-                            RoundedCornerShape(V710Dimens.RadiusXl),
+                            RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius),
                         )
                         .clickable {
                             V710Haptics.confirm(view)
@@ -1011,13 +1012,13 @@ fun V710RadioScreen(
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .aspectRatio(0.95f)
-                                        .clip(RoundedCornerShape(V710Dimens.RadiusL))
+                                        .aspectRatio(1f)
+                                        .clip(RoundedCornerShape(V710Dimens.RadiusXl))
                                         .background(Brush.linearGradient(listOf(st.startColor, st.endColor)))
                                         .border(
                                             V710Dimens.MaterialStroke,
                                             Color.White.copy(alpha = 0.16f),
-                                            RoundedCornerShape(V710Dimens.RadiusL),
+                                            RoundedCornerShape(V710Dimens.RadiusXl),
                                         )
                                         .clickable {
                                             V710Haptics.confirm(view)
@@ -1926,74 +1927,104 @@ fun V710CollectionDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = bottomPadding),
         ) {
-            // Full-Bleed Parallax Hero Header using MotionBarrierMargin (-150dp), artistGradientTop/Bottom & motionLegibilityBase
+            // Artist = full-bleed parallax hero (HeaderUberGradientHeight 250dp); Album/Playlist = centered 300dp cover art (72dp horiz margin, 10dp shadow)
             item(key = "detail_hero") {
                 Box(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(380.dp),
-                ) {
-                    V710Artwork(
-                        artUrl = detail.artUrl ?: firstTrack?.artUrl,
-                        artRes = firstTrack?.artRes,
-                        contentDescription = detail.title,
-                        cornerRadius = 0.dp,
-                        strokeColor = null,
-                        decodeSizePx = 768,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                val scroll = if (listState.firstVisibleItemIndex == 0) {
-                                    listState.firstVisibleItemScrollOffset.toFloat()
-                                } else {
-                                    0f
-                                }
-                                translationY = scroll * 0.35f
-                            },
-                    )
-                    // Top status-bar protection gradient (`artistGradientTop`)
+                if (isArtist) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(110.dp)
-                            .align(Alignment.TopCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(colors.artistGradientTop, Color.Transparent),
-                                ),
-                            ),
-                    )
-                    // Bottom full-bleed transition scrim (`ArtistGradientHeight` 150dp + `artistGradientBottom` + `motionLegibilityBase`)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(V710Dimens.ArtistGradientHeight + 70.dp)
-                            .align(Alignment.BottomCenter)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        colors.artistGradientBottom,
-                                        colors.motionLegibilityBase,
-                                        colors.background,
+                            .height(380.dp),
+                    ) {
+                        V710Artwork(
+                            artUrl = detail.artUrl ?: firstTrack?.artUrl,
+                            artRes = firstTrack?.artRes,
+                            contentDescription = detail.title,
+                            cornerRadius = 0.dp,
+                            strokeColor = null,
+                            decodeSizePx = 768,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    val scroll = if (listState.firstVisibleItemIndex == 0) {
+                                        listState.firstVisibleItemScrollOffset.toFloat()
+                                    } else {
+                                        0f
+                                    }
+                                    translationY = scroll * 0.35f
+                                },
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(colors.artistGradientTop, Color.Transparent),
                                     ),
                                 ),
-                            ),
-                    )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(V710Dimens.HeaderUberGradientHeight)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        colors = listOf(
+                                            Color.Transparent,
+                                            colors.artistGradientBottom,
+                                            colors.motionLegibilityBase,
+                                            colors.background,
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
                 }
 
-                // Title & Controls overlapped into hero via MotionBarrierMargin (-150dp -> scaled cleanly)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 380.dp + (V710Dimens.MotionBarrierMargin / 2.2f))
+                        .then(
+                            if (isArtist) {
+                                Modifier.padding(top = 380.dp + (V710Dimens.MotionBarrierMargin / 2.2f))
+                            } else {
+                                Modifier
+                                    .windowInsetsPadding(WindowInsets.statusBars)
+                                    .padding(top = 56.dp)
+                            },
+                        )
                         .padding(horizontal = V710Dimens.DefaultPadding),
                     horizontalAlignment = if (isArtist) Alignment.Start else Alignment.CenterHorizontally,
                 ) {
+                    if (!isArtist) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = V710Dimens.HeaderNonUberCoverArtMarginHoriz - V710Dimens.DefaultPadding),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            V710Artwork(
+                                artUrl = detail.artUrl ?: firstTrack?.artUrl,
+                                artRes = firstTrack?.artRes,
+                                contentDescription = detail.title,
+                                cornerRadius = V710Dimens.RadiusL,
+                                shadowElevation = V710Dimens.HeaderNonUberCoverArtShadow,
+                                strokeColor = colors.materialStroke.copy(alpha = 0.28f),
+                                decodeSizePx = 768,
+                                modifier = Modifier
+                                    .widthIn(max = V710Dimens.HeaderNonUberCoverArtSize)
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f),
+                            )
+                        }
+                        Spacer(Modifier.height(15.dp))
+                    }
                     Text(
                         text = detail.title,
-                        style = V710Typography.LargeTitle,
+                        style = V710Typography.HeaderPageATitle,
                         color = colors.labelPrimary,
                         textAlign = if (isArtist) TextAlign.Start else TextAlign.Center,
                     )

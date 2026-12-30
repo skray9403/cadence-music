@@ -874,7 +874,7 @@ private fun V710LyricsModeBody(
                         topFeather = V710Dimens.LyricsFeatherHeight,
                         bottomFeather = V710Dimens.LyricsFeatherHeight,
                     ),
-                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 48.dp),
+                contentPadding = PaddingValues(horizontal = V710Dimens.LyricsLineMarginHoriz, vertical = 48.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing),
             ) {
                 itemsIndexed(lines, key = { index, line -> "${index}_${line.startMs}" }) { index, line ->
@@ -901,7 +901,7 @@ private fun V710LyricsModeBody(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(V710Dimens.RadiusSheet))
+                            .clip(RoundedCornerShape(V710Dimens.LyricsRippleCornerRadius))
                             .clickable {
                                 val dur = state.durationMsProvider().coerceAtLeast(1L)
                                 if (hasSynced && dur > 1L) {
