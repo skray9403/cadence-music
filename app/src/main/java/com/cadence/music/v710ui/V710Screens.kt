@@ -337,7 +337,7 @@ fun V710HomeScreen(
                         state = rowState,
                         flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState, snapPosition = SnapPosition.Start),
                         contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         val keyedHero = run {
                             val seen = HashMap<String, Int>()
@@ -1352,7 +1352,7 @@ private fun V710LibraryCategoryRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(V710Dimens.DefaultRowHeight)
+                .height(42.dp)
                 .clickable {
                     V710Haptics.scrubTick(view)
                     onClick()
@@ -1364,9 +1364,9 @@ private fun V710LibraryCategoryRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = colors.accentRed,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(24.dp),
             )
-            Spacer(Modifier.width(14.dp))
+            Spacer(Modifier.width(18.dp))
             Text(
                 text = label,
                 style = V710Typography.BodyLarge,
@@ -1716,14 +1716,14 @@ fun V710SearchScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = V710Dimens.DefaultPadding, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = V710Dimens.DefaultPadding, vertical = 5.5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         pair.forEach { (label, c1, c2) ->
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(98.dp)
+                                    .height(108.dp)
                                     .clip(RoundedCornerShape(V710Dimens.RadiusL))
                                     .background(Brush.linearGradient(listOf(c1, c2)))
                                     .border(

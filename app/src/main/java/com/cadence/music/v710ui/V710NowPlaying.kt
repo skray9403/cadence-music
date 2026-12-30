@@ -1043,14 +1043,57 @@ private fun V710QueueModeBody(
             modifier = dismissDragModifier,
         )
 
-        // Queue Controls Header (History toggle + Continue Playing + Shuffle, Repeat, Autoplay)
+        // Full-width 3-pill Queue Toggle Row matching Apple Music 7.1.0 ([84..366], [398..681], [713..996], 38dp tall, 12dp gap)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = V710Dimens.QueueLinePaddingHoriz - 8.dp,
+                    horizontal = V710Dimens.QueueLinePaddingHoriz,
+                    vertical = 10.dp,
+                ),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            V710QueueTogglePill(
+                icon = Icons.Rounded.Shuffle,
+                contentDescription = "Shuffle",
+                active = state.shuffleEnabled,
+                onClick = {
+                    V710Haptics.scrubTick(view)
+                    actions.onToggleShuffle()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            V710QueueTogglePill(
+                icon = if (state.repeatMode == AppleRepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = "Repeat",
+                active = state.repeatMode != AppleRepeatMode.OFF,
+                onClick = {
+                    V710Haptics.scrubTick(view)
+                    actions.onCycleRepeat()
+                },
+                modifier = Modifier.weight(1f),
+            )
+            V710QueueTogglePill(
+                icon = Icons.Rounded.AllInclusive,
+                contentDescription = "Autoplay",
+                active = state.autoplayEnabled,
+                onClick = {
+                    V710Haptics.scrubTick(view)
+                    actions.onToggleAutoplay(!state.autoplayEnabled)
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        // Queue Section Header (Continue Playing / History + History toggle)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = V710Dimens.QueueLinePaddingHoriz,
                     end = V710Dimens.QueueHeaderUpNextRightMargin,
-                    top = V710Dimens.QueueHeaderUpNextVerticalMargin,
+                    top = 4.dp,
                     bottom = 10.dp,
                 ),
             verticalAlignment = Alignment.CenterVertically,
@@ -1071,45 +1114,24 @@ private fun V710QueueModeBody(
                     color = Color.White.copy(alpha = 0.64f),
                 )
             }
-            V710QueueTogglePill(
-                icon = Icons.Rounded.History,
-                contentDescription = "History",
-                active = showHistory,
-                onClick = {
-                    V710Haptics.scrubTick(view)
-                    showHistory = !showHistory
-                },
-            )
-            Spacer(Modifier.width(6.dp))
-            V710QueueTogglePill(
-                icon = Icons.Rounded.Shuffle,
-                contentDescription = "Shuffle",
-                active = state.shuffleEnabled,
-                onClick = {
-                    V710Haptics.scrubTick(view)
-                    actions.onToggleShuffle()
-                },
-            )
-            Spacer(Modifier.width(6.dp))
-            V710QueueTogglePill(
-                icon = if (state.repeatMode == AppleRepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                contentDescription = "Repeat",
-                active = state.repeatMode != AppleRepeatMode.OFF,
-                onClick = {
-                    V710Haptics.scrubTick(view)
-                    actions.onCycleRepeat()
-                },
-            )
-            Spacer(Modifier.width(6.dp))
-            V710QueueTogglePill(
-                icon = Icons.Rounded.AllInclusive,
-                contentDescription = "Autoplay",
-                active = state.autoplayEnabled,
-                onClick = {
-                    V710Haptics.scrubTick(view)
-                    actions.onToggleAutoplay(!state.autoplayEnabled)
-                },
-            )
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(V710Dimens.RadiusM))
+                    .background(if (showHistory) Color.White else Color.White.copy(alpha = 0.14f))
+                    .clickable {
+                        V710Haptics.scrubTick(view)
+                        showHistory = !showHistory
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.History,
+                    contentDescription = "History",
+                    tint = if (showHistory) Color.Black else Color.White,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
 
         if (showHistory) {
@@ -1408,11 +1430,12 @@ private fun V710QueueTogglePill(
     contentDescription: String,
     active: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Box(
-        modifier = Modifier
-            .size(32.dp)
-            .clip(RoundedCornerShape(V710Dimens.RadiusM))
+        modifier = modifier
+            .height(38.dp)
+            .clip(RoundedCornerShape(V710Dimens.RadiusL))
             .background(if (active) Color.White else Color.White.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
             .padding(V710Dimens.QueueTogglePadding),
@@ -1422,7 +1445,7 @@ private fun V710QueueTogglePill(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (active) Color.Black else Color.White,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -1436,7 +1459,7 @@ private fun V710ModeToggleIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(44.dp)
+            .size(56.dp)
             .clip(RoundedCornerShape(V710Dimens.RadiusL))
             .background(if (active) Color.White.copy(alpha = 0.88f) else Color.Transparent)
             .clickable(onClick = onClick),
@@ -1446,7 +1469,7 @@ private fun V710ModeToggleIcon(
             imageVector = icon,
             contentDescription = label,
             tint = if (active) Color.Black else Color.White.copy(alpha = 0.76f),
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(23.dp),
         )
     }
 }

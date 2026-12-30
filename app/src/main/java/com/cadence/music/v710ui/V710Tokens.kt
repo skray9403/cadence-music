@@ -201,7 +201,7 @@ object V710Dimens {
     val QueueBottomGradientHeight = 16.dp
 
     // Search (resolved from search dimens)
-    val SearchBarHeight = 48.dp
+    val SearchBarHeight = 56.dp
     val SearchFilterHeight = 42.dp
     val SearchFilterMarginBottom = 6.dp
     val SearchListImageSize = 56.dp
