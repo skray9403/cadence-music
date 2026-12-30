@@ -258,6 +258,9 @@ fun V710HomeScreen(
 ) {
     val listState = rememberLazyListState()
     val view = LocalView.current
+    val heroTracks = remember(state.recommendedTracks, state.tracks) {
+        (state.recommendedTracks.ifEmpty { state.tracks }).take(8)
+    }
 
     V710CollapsingScreenContainer(
         title = "Home",
@@ -315,9 +318,6 @@ fun V710HomeScreen(
             }
 
             // Editorial Super-Hero "Top Picks for You" Cards
-            val heroTracks = remember(state.recommendedTracks, state.tracks) {
-                (state.recommendedTracks.ifEmpty { state.tracks }).take(8)
-            }
             if (heroTracks.isNotEmpty()) {
                 item(key = "home_top_picks_hdr") {
                     V710SectionHeader(title = "Top Picks for You", colors = colors)
