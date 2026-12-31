@@ -683,7 +683,7 @@ fun V710TrackActionSheet(
                 )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.QueuePlayNext,
-                    label = "Play Next",
+                    label = "Add to a Playlist...",
                     tint = colors.labelPrimary,
                     colors = colors,
                     onClick = {
@@ -694,7 +694,7 @@ fun V710TrackActionSheet(
                 )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.Album,
-                    label = "Go to Album",
+                    label = "View Album",
                     tint = colors.labelPrimary,
                     colors = colors,
                     onClick = {
@@ -705,7 +705,7 @@ fun V710TrackActionSheet(
                 )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.Person,
-                    label = "Go to Artist",
+                    label = "View Artist",
                     tint = colors.labelPrimary,
                     colors = colors,
                     onClick = {
@@ -727,7 +727,7 @@ fun V710TrackActionSheet(
                 )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.Bedtime,
-                    label = "Sleep Timer & Audio",
+                    label = "Sleep Timer",
                     tint = colors.labelPrimary,
                     colors = colors,
                     onClick = {

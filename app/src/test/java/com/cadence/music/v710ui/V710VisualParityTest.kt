@@ -224,6 +224,25 @@ class V710VisualParityTest {
     }
 
     @Test
+    fun renderV710NewScreenDirectParity() {
+        val state = sampleState()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710NewScreen(
+                state = state,
+                actions = noOpActions(),
+                colors = V710Colors.Dark,
+                bottomPadding = androidx.compose.ui.unit.Dp(120f),
+                onOpenSettings = {},
+                onNavigate = {},
+                onOpenTrackActions = {},
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_02_new_direct.png")
+    }
+
+    @Test
     fun renderV710SettingsSheetParity() {
         val state = sampleState()
         composeRule.mainClock.autoAdvance = false

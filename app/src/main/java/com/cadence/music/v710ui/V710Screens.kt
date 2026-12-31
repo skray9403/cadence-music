@@ -2733,19 +2733,78 @@ fun V710CollectionDetailScreen(
 
                 if (detail.albums.isNotEmpty()) {
                     item(key = "detail_albums_hdr") {
-                        V710SectionHeader(title = if (isArtist) "Albums" else "More Like This", colors = colors)
+                        V710SectionHeader(title = if (isArtist) "Essential Albums" else "More Like This", colors = colors)
                     }
-                    item(key = "detail_albums_row") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(detail.albums, key = { "dalb_${it.id}" }) { alb ->
-                                V710CollectionCard(
-                                    collection = alb,
-                                    colors = colors,
-                                    onClick = { actions.onOpenCollection(alb.browseId, alb.isApplePlaylist) },
-                                )
+                    if (isArtist) {
+                        itemsIndexed(detail.albums, key = { _, alb -> "dalb_ed_${alb.id}" }) { idx, alb ->
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            V710Haptics.scrubTick(view)
+                                            actions.onOpenCollection(alb.browseId, alb.isApplePlaylist)
+                                        }
+                                        .padding(horizontal = V710Dimens.DefaultPadding, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    V710Artwork(
+                                        artUrl = alb.artUrl,
+                                        contentDescription = alb.title,
+                                        cornerRadius = 10.dp,
+                                        decodeSizePx = 256,
+                                        modifier = Modifier.size(76.dp),
+                                    )
+                                    Spacer(Modifier.width(14.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = alb.title,
+                                            style = V710Typography.BodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = colors.labelPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (alb.subtitle.isNotBlank()) {
+                                            Spacer(Modifier.height(3.dp))
+                                            Text(
+                                                text = alb.subtitle,
+                                                style = V710Typography.RowSubtitle,
+                                                color = colors.labelSecondary,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = null,
+                                        tint = colors.labelTertiary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (idx < detail.albums.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = V710Dimens.DefaultPadding + 90.dp),
+                                        thickness = V710Dimens.HairlineDivider,
+                                        color = colors.separator.copy(alpha = 0.45f),
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        item(key = "detail_albums_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = V710Dimens.DefaultPadding),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(detail.albums, key = { "dalb_${it.id}" }) { alb ->
+                                    V710CollectionCard(
+                                        collection = alb,
+                                        colors = colors,
+                                        onClick = { actions.onOpenCollection(alb.browseId, alb.isApplePlaylist) },
+                                    )
+                                }
                             }
                         }
                     }
