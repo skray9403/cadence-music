@@ -72,7 +72,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import android.app.Activity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -161,10 +164,38 @@ fun V710NowPlayingSheet(
     val backdropPrimary = dynamicPrimary ?: track.accentColor
     val backdropSecondary = dynamicSecondary ?: track.warmPillTint
 
+    val isSheetMostlyExpanded by remember {
+        derivedStateOf {
+            val p = if (isSheetDragging.value) liveSheetDragProgress.floatValue else sheetProgress.value
+            p > 0.5f
+        }
+    }
+    DisposableEffect(view, isSheetMostlyExpanded) {
+        val window = (view.context as? Activity)?.window
+        val controller = if (window != null) WindowCompat.getInsetsController(window, view) else null
+        val previousLightStatusBars = controller?.isAppearanceLightStatusBars
+        if (isSheetMostlyExpanded && controller != null) {
+            controller.isAppearanceLightStatusBars = false
+        }
+        onDispose {
+            if (previousLightStatusBars != null) {
+                controller.isAppearanceLightStatusBars = previousLightStatusBars
+            }
+        }
+    }
+
+    val currentTopCornerRadius by remember {
+        derivedStateOf {
+            val p = if (isSheetDragging.value) liveSheetDragProgress.floatValue else sheetProgress.value
+            val t = ((p - 0.85f) / 0.15f).coerceIn(0f, 1f)
+            V710Dimens.RadiusXxl * (1f - t)
+        }
+    }
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(topStart = V710Dimens.RadiusXxl, topEnd = V710Dimens.RadiusXxl))
+            .clip(RoundedCornerShape(topStart = currentTopCornerRadius, topEnd = currentTopCornerRadius))
             .background(colors.playerBackdropBase),
     ) {
         val isTablet = isExpandedWidth || maxWidth >= 600.dp
@@ -389,16 +420,17 @@ private fun V710ArtworkModeBody(
 
     val fullBleed = !isTablet
     val fullBleedScaleState = animateFloatAsState(
-        targetValue = if (state.isPlaying) 1.0f else 0.985f,
+        targetValue = if (state.isPlaying) 1.015f else 1.0f,
         animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
         label = "full_bleed_pause_scale",
     )
-    val bottomFadeBrush = remember(backdropPrimary) {
+    val artworkAlphaMask = remember {
         Brush.verticalGradient(
-            0.0f to Color.Transparent,
-            0.48f to Color.Transparent,
-            0.76f to backdropPrimary.copy(alpha = 0.72f),
-            1.0f to backdropPrimary,
+            0.00f to Color.Black,
+            0.46f to Color.Black,
+            0.70f to Color.Black.copy(alpha = 0.52f),
+            0.88f to Color.Black.copy(alpha = 0.14f),
+            1.00f to Color.Transparent,
         )
     }
     val topStatusScrim = remember {
@@ -413,7 +445,7 @@ private fun V710ArtworkModeBody(
                 .fillMaxSize()
                 .then(dismissDragModifier),
         ) {
-            val artHeight = minOf(maxHeight, maxWidth * 1.18f)
+            val artHeight = minOf(maxHeight * 0.72f, maxWidth * 1.38f)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -431,9 +463,17 @@ private fun V710ArtworkModeBody(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
                             val s = fullBleedScaleState.value
                             scaleX = s
                             scaleY = s
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = artworkAlphaMask,
+                                blendMode = BlendMode.DstIn,
+                            )
                         },
                 )
                 Box(
@@ -442,11 +482,6 @@ private fun V710ArtworkModeBody(
                         .height(72.dp)
                         .align(Alignment.TopCenter)
                         .background(topStatusScrim),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(bottomFadeBrush),
                 )
             }
             Column(
@@ -1524,7 +1559,7 @@ private fun V710QueueTogglePill(
         modifier = modifier
             .height(40.dp)
             .clip(CircleShape)
-            .background(if (active) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f))
+            .background(if (active) Color.White.copy(alpha = 0.56f) else Color.White.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
             .padding(V710Dimens.QueueTogglePadding),
         contentAlignment = Alignment.Center,
@@ -1532,7 +1567,7 @@ private fun V710QueueTogglePill(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (active) Color.Black else Color.White,
+            tint = if (active) Color.Black.copy(alpha = 0.78f) else Color.White,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -1548,15 +1583,14 @@ private fun V710ModeToggleResIcon(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
+            .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = label,
-            tint = if (active) Color.White else Color.White.copy(alpha = 0.68f),
+            tint = if (active) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.62f),
             modifier = Modifier.size(24.dp),
         )
     }

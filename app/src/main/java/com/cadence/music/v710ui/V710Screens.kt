@@ -70,6 +70,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
@@ -553,12 +556,27 @@ private fun V710HomeEditorialHeroCard(
             decodeSizePx = 512,
             modifier = Modifier.fillMaxSize(),
         )
-        // Soft blurred artwork-color reflection wash behind bottom metadata (matches Apple Music 7.1.0 Top Picks)
+        // Soft blurred artwork-color reflection wash behind bottom metadata with top alpha feather (zero seam)
+        val reflectionMask = remember {
+            Brush.verticalGradient(
+                0.00f to Color.Transparent,
+                0.38f to Color.Black,
+                1.00f to Color.Black,
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(124.dp)
-                .align(Alignment.BottomCenter),
+                .height(156.dp)
+                .align(Alignment.BottomCenter)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        brush = reflectionMask,
+                        blendMode = BlendMode.DstIn,
+                    )
+                },
         ) {
             V710Artwork(
                 artUrl = track.artUrl,
