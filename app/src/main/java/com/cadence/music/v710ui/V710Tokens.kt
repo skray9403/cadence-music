@@ -42,8 +42,6 @@ data class V710ColorScheme(
     val materialBgThick: Color,
     val materialStroke: Color,
     val navActiveIndicator: Color,
-    val lyricsBlackScrim: Color = Color(0x80000000),
-    val lyricsWhiteScrim: Color = Color(0x0DFFFFFF),
     val trackHighlight: Color = Color(0x14FFFFFF),
     val labelPrimary: Color,
     val labelSecondary: Color,
