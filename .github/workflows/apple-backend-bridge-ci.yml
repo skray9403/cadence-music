@@ -48,6 +48,11 @@ jobs:
           path: |
             app/src/test/snapshots/apple_*.png
             app/src/test/snapshots/v710_*.png
+      - name: Upload V710 Roborazzi Parity Snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: cadence-v710-roborazzi
+          path: app/src/test/snapshots/v710_*.png
       - name: Assemble Debug APK
         run: gradle :app:assembleDebug --stacktrace
       - name: Upload Debug APK

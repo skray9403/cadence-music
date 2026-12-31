@@ -135,7 +135,7 @@ class V710VisualParityTest {
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_01_home.png")
 
         // New tab
-        composeRule.onAllNodesWithText("New").onLast().performClick()
+        composeRule.onNodeWithContentDescription("New").performClick()
         composeRule.mainClock.advanceTimeBy(450L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_02_new.png")
 

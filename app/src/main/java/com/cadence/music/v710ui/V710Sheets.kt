@@ -75,7 +75,7 @@ fun V710CupertinoSwitch(
 ) {
     val view = LocalView.current
     val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.keyBlue else colors.separator.copy(alpha = 0.7f),
+        targetValue = if (checked) colors.accentRed else colors.separator.copy(alpha = 0.7f),
         animationSpec = tween(V710Motion.ActivityFadeInMs, easing = V710Motion.FastOutSlowInEasing),
         label = "cupertino_switch_track",
     )

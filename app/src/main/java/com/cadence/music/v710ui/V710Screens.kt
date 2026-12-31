@@ -1103,7 +1103,7 @@ fun V710RadioScreen(
                                 Text(
                                     text = "Full Schedule",
                                     style = V710Typography.RowSubtitle,
-                                    color = colors.keyBlue,
+                                    color = colors.accentRed,
                                     maxLines = 1,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(V710Dimens.RadiusS))
@@ -1692,7 +1692,7 @@ private fun V710LibraryCategoryRow(
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = null,
-                tint = colors.labelPrimary,
+                tint = colors.accentRed,
                 modifier = Modifier.size(24.dp),
             )
             Spacer(Modifier.width(18.dp))
@@ -1708,7 +1708,14 @@ private fun V710LibraryCategoryRow(
                     style = V710Typography.RowSubtitle,
                     color = colors.labelTertiary,
                 )
+                Spacer(Modifier.width(4.dp))
             }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = colors.labelTertiary,
+                modifier = Modifier.size(16.dp),
+            )
         }
         if (showDivider) {
             HorizontalDivider(
