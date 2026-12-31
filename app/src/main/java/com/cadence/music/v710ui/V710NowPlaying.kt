@@ -56,6 +56,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.DragHandle
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -234,31 +235,15 @@ fun V710NowPlayingSheet(
             isLyricsMode = mode == V710PlayerMode.LYRICS,
         )
 
+        val fullBleedArt = mode == V710PlayerMode.ARTWORK && state.isPlaying && !(isTablet && !isTabletop)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
+                .then(if (!fullBleedArt) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)
                 .windowInsetsPadding(WindowInsets.navigationBars),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            // Top Drag Handle (plus Artwork & CompactHeader also carry dismissDragModifier)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(dismissDragModifier)
-                    .padding(top = 10.dp, bottom = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(38.dp)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.36f)),
-                )
-            }
-
-            // Main Body: Artwork / Synced Lyrics / Queue
+            // Main Body: Artwork / Synced Lyrics / Queue (no top drag bar — matches Apple Music 7.1.0)
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
@@ -306,6 +291,14 @@ fun V710NowPlayingSheet(
                     )
                 }
             }
+
+            // Persistent Scrubber + Lossless Badge + Transport Controls across Artwork, Lyrics & Queue (1000150047-49)
+            V710PersistentTransportBlock(
+                state = state,
+                positionMsProvider = { clockMs.longValue },
+                actions = actions,
+                onOpenAudioOutput = onOpenAudioOutput,
+            )
 
             // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue)
             Row(
@@ -392,35 +385,42 @@ private fun V710ArtworkModeBody(
     )
     val artMargin = if (isTablet) V710Dimens.NowPlayingArtMarginTablet else V710Dimens.NowPlayingArtMarginPhone
 
+    val fullBleed = state.isPlaying && !isTablet
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .then(dismissDragModifier)
-            .padding(top = V710Dimens.NowPlayingTopMargin / 4f),
+            .then(dismissDragModifier),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f - V710Dimens.PlayerControlsHeightPercent)
-                .padding(horizontal = artMargin),
-            contentAlignment = Alignment.Center,
+                .weight(1f)
+                .padding(horizontal = if (fullBleed) 0.dp else artMargin),
+            contentAlignment = if (fullBleed) Alignment.TopCenter else Alignment.Center,
         ) {
             V710Artwork(
                 artUrl = track.artUrl,
                 artRes = track.artRes,
                 contentDescription = track.title,
-                cornerRadius = V710Dimens.RadiusL,
-                shadowElevation = artShadow,
-                strokeColor = Color.White.copy(alpha = 0.10f),
+                cornerRadius = if (fullBleed) 0.dp else V710Dimens.RadiusL,
+                shadowElevation = if (fullBleed) 0.dp else artShadow,
+                strokeColor = if (fullBleed) null else Color.White.copy(alpha = 0.10f),
                 decodeSizePx = 768,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .graphicsLayer {
-                        scaleX = artScale
-                        scaleY = artScale
-                    },
+                modifier = if (fullBleed) {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(0.92f)
+                        .v710VerticalFadeMask(topFeather = 0.dp, bottomFeather = 96.dp)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            scaleX = artScale
+                            scaleY = artScale
+                        }
+                },
             )
         }
 
@@ -497,9 +497,44 @@ private fun V710ArtworkModeBody(
             }
         }
 
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(6.dp))
+    }
+}
 
-        // Minimal Scrubber with LosslessWave badge centered BETWEEN elapsed & remaining timestamps
+@Composable
+private fun V710PersistentTransportBlock(
+    state: AppleBridgeUiState,
+    positionMsProvider: () -> Long,
+    actions: AppleBridgeActions,
+    onOpenAudioOutput: () -> Unit,
+) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    var prevPressed by remember { mutableStateOf(false) }
+    var playPressed by remember { mutableStateOf(false) }
+    var nextPressed by remember { mutableStateOf(false) }
+    val prevScale by animateFloatAsState(
+        targetValue = if (prevPressed) 0.84f else 1f,
+        animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
+        label = "p_prev_scale",
+    )
+    val playScale by animateFloatAsState(
+        targetValue = if (playPressed) 0.86f else 1f,
+        animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
+        label = "p_play_scale",
+    )
+    val nextScale by animateFloatAsState(
+        targetValue = if (nextPressed) 0.84f else 1f,
+        animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
+        label = "p_next_scale",
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         V710MinimalScrubberDeferred(
             positionMsProvider = positionMsProvider,
             durationMsProvider = state.durationMsProvider,
@@ -518,13 +553,13 @@ private fun V710ArtworkModeBody(
                         Row(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(V710Dimens.RadiusS))
-                                .background(Color.White.copy(alpha = if (badgePressed) 0.05f else 0.08f))
+                                .background(Color.White.copy(alpha = if (badgePressed) 0.05f else 0.12f))
                                 .clickable(
                                     interactionSource = badgeInteraction,
                                     indication = null,
                                     onClick = onOpenAudioOutput,
                                 )
-                                .padding(horizontal = 7.dp, vertical = 2.dp),
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -548,9 +583,8 @@ private fun V710ArtworkModeBody(
             },
         )
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // Transport Controls (SF-style Rewind, Play/Pause, Forward with spring press bounce)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -633,8 +667,6 @@ private fun V710ArtworkModeBody(
                 )
             }
         }
-
-        Spacer(Modifier.weight(V710Dimens.PlayerControlsHeightPercent * 0.42f))
     }
 }
 
@@ -780,62 +812,7 @@ private fun V710LyricsModeBody(
             modifier = dismissDragModifier,
         )
 
-        // Optional Sing Vocal Slider & Lyrics Source Strip
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val sourceLabel = state.settings.activeLyricsSource.ifBlank { "Auto Lyrics" }
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(V710Dimens.CollabPillRadius))
-                    .background(Color.White.copy(alpha = 0.12f))
-                    .clickable {
-                        V710Haptics.scrubTick(view)
-                        val nextProvider = when (state.settings.activeLyricsSource.lowercase()) {
-                            "apple", "apple music" -> "lrclib"
-                            "lrclib" -> null
-                            else -> "apple"
-                        }
-                        actions.onSelectLyricsProviderForTrack(nextProvider)
-                    }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    text = sourceLabel,
-                    style = V710Typography.NavLabel,
-                    color = Color.White.copy(alpha = 0.78f),
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(V710Dimens.CollabPillRadius))
-                    .background(if (showSingSlider || state.vocalLevel < 0.99f) Color.White else Color.White.copy(alpha = 0.14f))
-                    .clickable {
-                        V710Haptics.scrubTick(view)
-                        showSingSlider = !showSingSlider
-                    }
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Mic,
-                    contentDescription = "Sing vocal level",
-                    tint = if (showSingSlider || state.vocalLevel < 0.99f) Color.Black else Color.White,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = "Sing",
-                    style = V710Typography.NavLabel,
-                    color = if (showSingSlider || state.vocalLevel < 0.99f) Color.Black else Color.White,
-                )
-            }
-        }
+        Spacer(Modifier.height(6.dp))
 
         AnimatedVisibility(visible = showSingSlider) {
             Row(
@@ -1105,50 +1082,47 @@ private fun V710QueueModeBody(
             )
         }
 
-        // Queue Section Header (Continue Playing / History + History toggle)
-        Row(
+        // Queue Section Header matching Apple Music 7.1.0 (1000150049): History + Clear, then Continue Playing
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
                     start = V710Dimens.QueueLinePaddingHoriz,
                     end = V710Dimens.QueueHeaderUpNextRightMargin,
-                    top = V710Dimens.QueueHeaderUpNextVerticalMargin / 2f,
-                    bottom = V710Dimens.QueueHeaderUpNextVerticalMargin,
+                    top = 6.dp,
+                    bottom = 8.dp,
                 ),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
-                    text = if (showHistory) "History" else "Continue Playing",
+                    text = "History",
                     style = V710Typography.BodyLarge,
-                    color = Color.White,
-                )
-                Text(
-                    text = when {
-                        showHistory -> "${state.recentlyPlayedTracks.size} recently played"
-                        state.autoplayEnabled -> "Similar music will keep playing"
-                        else -> "Autoplay is off"
-                    },
-                    style = V710Typography.CardSubtitle,
-                    color = Color.White.copy(alpha = 0.64f),
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(V710Dimens.RadiusM))
-                    .background(if (showHistory) Color.White else Color.White.copy(alpha = 0.14f))
-                    .clickable {
+                    color = if (showHistory) Color.White else Color.White.copy(alpha = 0.85f),
+                    modifier = Modifier.clickable {
                         V710Haptics.scrubTick(view)
                         showHistory = !showHistory
                     },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.History,
-                    contentDescription = "History",
-                    tint = if (showHistory) Color.Black else Color.White,
-                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = if (showHistory) "Done" else "Clear",
+                    style = V710Typography.RowSubtitle,
+                    color = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.clickable {
+                        V710Haptics.scrubTick(view)
+                        if (showHistory) showHistory = false else actions.onToggleAutoplay()
+                    },
+                )
+            }
+            if (!showHistory) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "Continue Playing",
+                    style = V710Typography.BodyLarge,
+                    color = Color.White,
                 )
             }
         }
@@ -1267,7 +1241,7 @@ private fun V710QueueModeBody(
                                 )
                             }
                             Icon(
-                                imageVector = Icons.Rounded.DragHandle,
+                                imageVector = Icons.Rounded.Menu,
                                 contentDescription = "Reorder",
                                 tint = Color.White.copy(alpha = 0.48f),
                                 modifier = Modifier
@@ -1464,9 +1438,9 @@ private fun V710QueueTogglePill(
 ) {
     Box(
         modifier = modifier
-            .height(38.dp)
-            .clip(RoundedCornerShape(V710Dimens.RadiusL))
-            .background(if (active) Color.White else Color.White.copy(alpha = 0.14f))
+            .height(40.dp)
+            .clip(CircleShape)
+            .background(if (active) Color.White.copy(alpha = 0.72f) else Color.White.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
             .padding(V710Dimens.QueueTogglePadding),
         contentAlignment = Alignment.Center,
@@ -1489,17 +1463,16 @@ private fun V710ModeToggleResIcon(
 ) {
     Box(
         modifier = Modifier
-            .size(56.dp)
-            .clip(RoundedCornerShape(V710Dimens.RadiusL))
-            .background(if (active) Color.White.copy(alpha = 0.88f) else Color.Transparent)
+            .size(48.dp)
+            .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = label,
-            tint = if (active) Color.Black else Color.White.copy(alpha = 0.76f),
-            modifier = Modifier.size(23.dp),
+            tint = if (active) Color.White else Color.White.copy(alpha = 0.65f),
+            modifier = Modifier.size(24.dp),
         )
     }
 }

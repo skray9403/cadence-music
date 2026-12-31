@@ -48,7 +48,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Shuffle
@@ -2297,34 +2299,7 @@ fun V710CollectionDetailScreen(
                                     ),
                                 ),
                         )
-                        if (detail.tracks.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = V710Dimens.DefaultPadding - 6.dp, bottom = 78.dp)
-                                    .size(48.dp)
-                                    .clickable {
-                                        V710Haptics.confirm(view)
-                                        actions.onPlayCollectionTracks(detail.tracks, detail.tracks.first(), shuffle = false)
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(V710Dimens.HeaderPlayButtonSize)
-                                        .clip(CircleShape)
-                                        .background(colors.accentRed),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = AppleVectorIcons.Play,
-                                        contentDescription = "Play Artist",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                }
-                            }
-                        }
+
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -2388,12 +2363,12 @@ fun V710CollectionDetailScreen(
                         color = if (isArtist) Color.White else colors.labelPrimary,
                         textAlign = TextAlign.Center,
                     )
-                    if (detail.subtitle.isNotBlank()) {
+                    if (!isArtist && detail.subtitle.isNotBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = detail.subtitle,
                             style = V710Typography.PlayerSubtitle,
-                            color = if (isArtist) Color.White.copy(alpha = 0.78f) else colors.labelSecondary,
+                            color = colors.labelSecondary,
                             textAlign = TextAlign.Center,
                         )
                     }
@@ -2434,8 +2409,8 @@ fun V710CollectionDetailScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Shuffle,
-                                    contentDescription = "Shuffle Artist",
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = "Artist Info",
                                     tint = colors.labelPrimary,
                                     modifier = Modifier.size(20.dp),
                                 )
@@ -2605,7 +2580,15 @@ fun V710CollectionDetailScreen(
             } else {
                 if (isArtist && detail.tracks.isNotEmpty()) {
                     item(key = "detail_top_songs_hdr") {
-                        V710SectionHeader(title = "Top Songs", colors = colors)
+                        V710SectionHeader(
+                            title = "Top Songs",
+                            colors = colors,
+                            onClick = {
+                                detail.tracks.firstOrNull()?.let { first ->
+                                    actions.onPlayCollectionTracks(detail.tracks, first, shuffle = false)
+                                }
+                            },
+                        )
                     }
                 }
 
@@ -2626,7 +2609,7 @@ fun V710CollectionDetailScreen(
                         isFavorite = track.id in state.favoriteTrackIds,
                         trackNumber = if (isAlbum) idx + 1 else null,
                         isPopular = isAlbum && idx < 3,
-                        showDuration = true,
+                        showDuration = !isArtist,
                         onClick = {
                             V710Haptics.confirm(view)
                             actions.onPlayCollectionTracks(detail.tracks, track, shuffle = false)
@@ -2743,33 +2726,55 @@ fun V710CollectionDetailScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            // Pin / Unpin Collection (`onTogglePinCollection`)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.36f * (1f - stickyAlpha)))
-                    .clickable {
-                        V710Haptics.confirm(view)
-                        actions.onTogglePinCollection(
-                            AppleCollectionSummary(
-                                id = detail.browseId,
-                                browseId = detail.browseId,
-                                title = detail.title,
-                                subtitle = detail.subtitle,
-                                artUrl = detail.artUrl,
-                                type = detail.type,
-                            ),
-                        )
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PushPin,
-                    contentDescription = if (isPinned) "Unpin" else "Pin",
-                    tint = if (isPinned) colors.accentRed else if (stickyAlpha > 0.5f) colors.labelPrimary else Color.White,
-                    modifier = Modifier.size(18.dp),
-                )
+            // Share + Overflow circular buttons matching Apple Music 7.1.0 (1000150046)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f * (1f - stickyAlpha)))
+                        .border(V710Dimens.MaterialStroke, Color.White.copy(alpha = 0.20f * (1f - stickyAlpha)), CircleShape)
+                        .clickable {
+                            V710Haptics.scrubTick(view)
+                            actions.onTogglePinCollection(
+                                AppleCollectionSummary(
+                                    id = detail.browseId,
+                                    browseId = detail.browseId,
+                                    title = detail.title,
+                                    subtitle = detail.subtitle,
+                                    artUrl = detail.artUrl,
+                                    type = detail.type,
+                                ),
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = "Share",
+                        tint = if (stickyAlpha > 0.5f) colors.labelPrimary else Color.White,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.42f * (1f - stickyAlpha)))
+                        .border(V710Dimens.MaterialStroke, Color.White.copy(alpha = 0.20f * (1f - stickyAlpha)), CircleShape)
+                        .clickable {
+                            V710Haptics.scrubTick(view)
+                            detail.tracks.firstOrNull()?.let(onOpenTrackActions)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = AppleVectorIcons.MoreVert,
+                        contentDescription = "More Options",
+                        tint = if (stickyAlpha > 0.5f) colors.labelPrimary else Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
