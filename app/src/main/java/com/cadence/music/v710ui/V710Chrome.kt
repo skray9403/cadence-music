@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -347,16 +348,17 @@ fun V710MiniPlayerPill(
     val settleX = remember { Animatable(0f) }
     val settleY = remember { Animatable(0f) }
     var isDragging by remember { mutableStateOf(false) }
-    var nextPressed by remember { mutableStateOf(false) }
+    val nextInteraction = remember { MutableInteractionSource() }
+    val nextPressed by nextInteraction.collectIsPressedAsState()
 
     val playScale by animateFloatAsState(
         targetValue = if (isPlaying) 1.0f else 0.94f,
-        animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 620f),
         label = "mini_play_scale",
     )
     val nextScale by animateFloatAsState(
         targetValue = if (nextPressed) 0.86f else 1.0f,
-        animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f),
         label = "mini_next_scale",
     )
 
@@ -509,14 +511,8 @@ fun V710MiniPlayerPill(
         }
         Spacer(Modifier.width(8.dp))
         IconButton(
-            onClick = {
-                nextPressed = true
-                onSkipNext()
-                scope.launch {
-                    delay(V710Motion.NextPressDurationMs.toLong())
-                    nextPressed = false
-                }
-            },
+            onClick = onSkipNext,
+            interactionSource = nextInteraction,
             modifier = Modifier
                 .padding(V710Dimens.MiniPlayerInsetButtonPadding)
                 .size(V710Dimens.MiniPlayerButtonSize)

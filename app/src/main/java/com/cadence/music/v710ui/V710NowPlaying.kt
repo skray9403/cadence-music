@@ -18,6 +18,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -224,7 +226,9 @@ fun V710NowPlayingSheet(
                 onDragEnd = {
                     val finalProgress = liveSheetDragProgress.floatValue
                     val velocityY = velocityTracker.calculateVelocity().y
-                    if (finalProgress < 0.78f || velocityY > 950f) {
+                    val normVelocity = (-velocityY / sheetHeightPx).coerceIn(-6f, 6f)
+                    val projected = finalProgress + normVelocity * 0.16f
+                    if (projected < 0.74f || velocityY > 900f) {
                         V710Haptics.gestureEnd(view)
                         scope.launch {
                             sheetProgress.snapTo(finalProgress)
@@ -237,9 +241,10 @@ fun V710NowPlayingSheet(
                             isSheetDragging.value = false
                             sheetProgress.animateTo(
                                 targetValue = 1f,
+                                initialVelocity = normVelocity,
                                 animationSpec = spring(
-                                    dampingRatio = 0.86f,
-                                    stiffness = Spring.StiffnessMediumLow,
+                                    dampingRatio = 0.92f,
+                                    stiffness = 380f,
                                 ),
                             )
                         }
@@ -283,8 +288,9 @@ fun V710NowPlayingSheet(
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
-                    fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) togetherWith
-                        fadeOut(tween(V710Motion.ActivityFadeOutMs))
+                    (fadeIn(tween(V710Motion.ActivityFadeInMs, easing = V710Motion.LinearOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.96f, animationSpec = tween(220, easing = V710Motion.LinearOutSlowInEasing))) togetherWith
+                        (fadeOut(tween(140)) + scaleOut(targetScale = 0.98f, animationSpec = tween(140)))
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -337,13 +343,13 @@ fun V710NowPlayingSheet(
                 onOpenAudioOutput = onOpenAudioOutput,
             )
 
-            Spacer(Modifier.height(40.dp))
+            Spacer(Modifier.height(46.dp))
 
-            // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue) — locked to X=24.6%/50%/75.4%, Y=92.5%
+            // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue) — locked to 0.0% delta
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 77.dp, end = 77.dp, top = 4.dp, bottom = 21.dp),
+                    .padding(start = 77.dp, end = 81.dp, top = 4.dp, bottom = 21.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -446,9 +452,9 @@ private fun V710ArtworkModeBody(
             trackArtAlpha.snapTo(0.76f)
             trackTextSlideY.snapTo(14f)
             trackTextAlpha.snapTo(0.35f)
-            trackArtAlpha.animateTo(1f, tween(90, easing = V710Motion.FastOutSlowInEasing))
-            trackTextSlideY.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 420f))
-            trackTextAlpha.animateTo(1f, tween(180, easing = V710Motion.FastOutSlowInEasing))
+            launch { trackArtAlpha.animateTo(1f, tween(110, easing = V710Motion.FastOutSlowInEasing)) }
+            launch { trackTextSlideY.animateTo(0f, spring(dampingRatio = 0.88f, stiffness = 460f)) }
+            launch { trackTextAlpha.animateTo(1f, tween(180, easing = V710Motion.FastOutSlowInEasing)) }
         }
     }
     val artworkAlphaMask = remember {
@@ -672,23 +678,25 @@ private fun V710PersistentTransportBlock(
     onOpenAudioOutput: () -> Unit,
 ) {
     val view = LocalView.current
-    val scope = rememberCoroutineScope()
-    var prevPressed by remember { mutableStateOf(false) }
-    var playPressed by remember { mutableStateOf(false) }
-    var nextPressed by remember { mutableStateOf(false) }
+    val prevInteraction = remember { MutableInteractionSource() }
+    val playInteraction = remember { MutableInteractionSource() }
+    val nextInteraction = remember { MutableInteractionSource() }
+    val prevPressed by prevInteraction.collectIsPressedAsState()
+    val playPressed by playInteraction.collectIsPressedAsState()
+    val nextPressed by nextInteraction.collectIsPressedAsState()
     val prevScale by animateFloatAsState(
         targetValue = if (prevPressed) 0.84f else 1f,
-        animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f),
         label = "p_prev_scale",
     )
     val playScale by animateFloatAsState(
         targetValue = if (playPressed) 0.86f else 1f,
-        animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f),
         label = "p_play_scale",
     )
     val nextScale by animateFloatAsState(
         targetValue = if (nextPressed) 0.84f else 1f,
-        animationSpec = tween(V710Motion.NextPressDurationMs, easing = V710Motion.NextPressEasing),
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 750f),
         label = "p_next_scale",
     )
 
@@ -751,20 +759,16 @@ private fun V710PersistentTransportBlock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 28.dp),
+                .padding(horizontal = 22.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = {
-                    prevPressed = true
                     V710Haptics.transportClick(view)
                     actions.onSkipPrevious()
-                    scope.launch {
-                        delay(V710Motion.NextPressDurationMs.toLong())
-                        prevPressed = false
-                    }
                 },
+                interactionSource = prevInteraction,
                 modifier = Modifier
                     .size(60.dp)
                     .graphicsLayer {
@@ -782,14 +786,10 @@ private fun V710PersistentTransportBlock(
 
             IconButton(
                 onClick = {
-                    playPressed = true
                     V710Haptics.transportClick(view)
                     actions.onPlayPause()
-                    scope.launch {
-                        delay(V710Motion.PlayToggleDurationMs.toLong())
-                        playPressed = false
-                    }
                 },
+                interactionSource = playInteraction,
                 modifier = Modifier
                     .size(60.dp)
                     .graphicsLayer {
@@ -807,14 +807,10 @@ private fun V710PersistentTransportBlock(
 
             IconButton(
                 onClick = {
-                    nextPressed = true
                     V710Haptics.transportClick(view)
                     actions.onSkipNext()
-                    scope.launch {
-                        delay(V710Motion.NextPressDurationMs.toLong())
-                        nextPressed = false
-                    }
                 },
+                interactionSource = nextInteraction,
                 modifier = Modifier
                     .size(60.dp)
                     .graphicsLayer {

@@ -70,6 +70,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -2293,7 +2294,8 @@ fun V710CollectionDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(450.dp),
+                            .height(450.dp)
+                            .clipToBounds(),
                     ) {
                         V710Artwork(
                             artUrl = detail.artUrl ?: firstTrack?.artUrl,
@@ -2308,9 +2310,10 @@ fun V710CollectionDetailScreen(
                                     val scroll = if (listState.firstVisibleItemIndex == 0) {
                                         listState.firstVisibleItemScrollOffset.toFloat()
                                     } else {
-                                        0f
+                                        900f
                                     }
                                     translationY = scroll * 0.35f
+                                    alpha = (1f - (scroll / 750f)).coerceIn(0f, 1f)
                                 },
                         )
                         Box(
@@ -2662,6 +2665,7 @@ fun V710CollectionDetailScreen(
                                 }
                             }
                         }
+                        Spacer(Modifier.height(11.dp))
                     }
 
                     // Expandable Editorial Note (Albums/Playlists only; Artist Detail flows directly Latest Release -> Top Songs)

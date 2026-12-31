@@ -83,13 +83,13 @@ fun V710SpecPureRoot(
         if (sheetTarget > 0.5f) {
             sheetProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 1.0f, stiffness = 280f),
+                animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f),
             )
         } else {
             val wasExpanded = sheetProgress.value > 0.15f
             sheetProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = 340f),
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = 420f),
             )
             if (wasExpanded) {
                 landingDip.snapTo(8f)
