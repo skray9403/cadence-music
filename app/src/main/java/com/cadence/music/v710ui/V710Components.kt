@@ -80,6 +80,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -217,12 +218,6 @@ fun V710Artwork(
                 .data(artUrl)
                 .size(decodeSizePx)
                 .crossfade(true)
-                .apply {
-                    if (artRes != null && artRes != 0) {
-                        error(artRes)
-                        fallback(artRes)
-                    }
-                }
                 .build()
             artRes != null && artRes != 0 -> artRes
             else -> null
@@ -261,11 +256,14 @@ fun V710Artwork(
             modifier = Modifier.size(20.dp),
         )
         if (model != null) {
+            val fallbackPainter = if (artRes != null && artRes != 0) painterResource(artRes) else null
             AsyncImage(
                 model = model,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
                 colorFilter = colorFilter,
+                error = fallbackPainter,
+                fallback = fallbackPainter,
                 modifier = Modifier.fillMaxSize(),
             )
         }
