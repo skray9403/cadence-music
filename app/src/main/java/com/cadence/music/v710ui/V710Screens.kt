@@ -2595,6 +2595,7 @@ fun V710CollectionDetailScreen(
                         ) {
                             V710Artwork(
                                 artUrl = latestAlbum.artUrl,
+                                artRes = detail.tracks.firstOrNull()?.artRes,
                                 contentDescription = latestAlbum.title,
                                 cornerRadius = 10.dp,
                                 decodeSizePx = 256,

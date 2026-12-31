@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -269,11 +270,13 @@ fun V710NowPlayingSheet(
         )
 
         val fullBleedArt = mode == V710PlayerMode.ARTWORK && !(isTablet && !isTabletop)
+        val statusTopPad = WindowInsets.statusBars.asPaddingValues().calculateTopPadding().coerceAtLeast(36.dp)
+        val navBottomPad = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().coerceAtLeast(24.dp)
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!fullBleedArt) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)
-                .windowInsetsPadding(WindowInsets.navigationBars),
+                .then(if (!fullBleedArt) Modifier.padding(top = statusTopPad) else Modifier)
+                .padding(bottom = navBottomPad),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             // Main Body: Artwork / Synced Lyrics / Queue (no top drag bar — matches Apple Music 7.1.0)
@@ -334,13 +337,13 @@ fun V710NowPlayingSheet(
                 onOpenAudioOutput = onOpenAudioOutput,
             )
 
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(54.dp))
 
             // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue) — locked to 92.5% Y
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 44.dp, end = 44.dp, top = 4.dp, bottom = 24.dp),
+                    .padding(start = 44.dp, end = 44.dp, top = 4.dp, bottom = 25.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -509,7 +512,7 @@ private fun V710ArtworkModeBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 12.dp),
+                    .padding(bottom = 14.dp),
             ) {
         // Metadata Row: FadingMarquee Title + Artist + Star + MoreVert
         Row(
@@ -739,7 +742,7 @@ private fun V710PersistentTransportBlock(
             },
         )
 
-        Spacer(Modifier.height(42.dp))
+        Spacer(Modifier.height(58.dp))
 
         Row(
             modifier = Modifier
@@ -769,7 +772,7 @@ private fun V710PersistentTransportBlock(
                     painter = painterResource(R.drawable.v710_ic_nowplaying_rewind),
                     contentDescription = "Previous",
                     tint = Color.White,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
 
@@ -794,7 +797,7 @@ private fun V710PersistentTransportBlock(
                     painter = painterResource(if (state.isPlaying) R.drawable.v710_ic_nowplaying_pause else R.drawable.v710_ic_nowplaying_play),
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(V710Dimens.NowPlayingTransportPlaySize - 4.dp),
+                    modifier = Modifier.size(40.dp),
                 )
             }
 
@@ -819,7 +822,7 @@ private fun V710PersistentTransportBlock(
                     painter = painterResource(R.drawable.v710_ic_nowplaying_fforward),
                     contentDescription = "Next",
                     tint = Color.White,
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(32.dp),
                 )
             }
         }
@@ -838,7 +841,7 @@ private fun V710CompactHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 24.dp, vertical = 10.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         V710Artwork(
@@ -981,7 +984,7 @@ private fun V710LyricsModeBody(
             modifier = dismissDragModifier,
         )
 
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(20.dp))
 
         AnimatedVisibility(visible = showSingSlider) {
             Row(

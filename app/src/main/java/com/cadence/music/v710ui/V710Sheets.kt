@@ -588,17 +588,17 @@ fun V710TrackActionSheet(
     hazeState: HazeState? = null,
 ) {
     val view = LocalView.current
-    val sheetBg = if (colors.isDark) Color(0xB8182630) else Color(0xDCF2F2F7)
-    val sheetBorder = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
+    val sheetBg = if (colors.isDark) Color(0xF21C1C1E) else Color(0xF0F2F2F7)
+    val sheetBorder = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     val sheetHazeStyle = remember(colors.isDark) {
         if (colors.isDark) {
             HazeStyle(
-                backgroundColor = Color(0xFF101C24),
-                tint = HazeTint(Color(0x8A182630)),
-                blurRadius = 26.dp,
+                backgroundColor = Color(0xFF1C1C1E),
+                tint = HazeTint(Color(0xDC1C1C1E)),
+                blurRadius = 28.dp,
                 noiseFactor = 0f,
-                fallbackTint = HazeTint(Color(0xD4182630)),
+                fallbackTint = HazeTint(Color(0xF21C1C1E)),
             )
         } else {
             HazeStyle(
@@ -613,7 +613,7 @@ fun V710TrackActionSheet(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.26f))
+            .background(Color.Black.copy(alpha = 0.50f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {

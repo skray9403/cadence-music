@@ -775,7 +775,7 @@ fun V710MinimalScrubberDeferred(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(28.dp)
+                .height(22.dp)
                 .onSizeChanged { widthPx = it.width.coerceAtLeast(1).toFloat() }
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
@@ -839,7 +839,7 @@ fun V710MinimalScrubberDeferred(
                 }
             }
         }
-        Spacer(Modifier.height(V710Dimens.MinimalSeekbarTimeMarginVertical))
+        Spacer(Modifier.height(2.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
