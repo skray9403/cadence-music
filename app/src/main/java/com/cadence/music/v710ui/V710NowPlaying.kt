@@ -1,6 +1,8 @@
 package com.cadence.music.v710ui
 
 import androidx.compose.animation.AnimatedContent
+import com.cadence.music.R
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -313,8 +315,8 @@ fun V710NowPlayingSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                V710ModeToggleIcon(
-                    icon = AppleVectorIcons.LyricsBubble,
+                V710ModeToggleResIcon(
+                    iconRes = if (mode == V710PlayerMode.LYRICS) R.drawable.v710_ic_nowplaying_lyricson else R.drawable.v710_ic_nowplaying_lyrics,
                     label = "Lyrics",
                     active = mode == V710PlayerMode.LYRICS,
                     onClick = {
@@ -322,8 +324,8 @@ fun V710NowPlayingSheet(
                         mode = if (mode == V710PlayerMode.LYRICS) V710PlayerMode.ARTWORK else V710PlayerMode.LYRICS
                     },
                 )
-                V710ModeToggleIcon(
-                    icon = AppleVectorIcons.Cast,
+                V710ModeToggleResIcon(
+                    iconRes = if (state.isBitPerfectActive) R.drawable.v710_ic_nowplaying_fullscreen_cast_on else R.drawable.v710_ic_nowplaying_fullscreen_cast,
                     label = "Audio Output",
                     active = state.isBitPerfectActive,
                     onClick = {
@@ -331,8 +333,8 @@ fun V710NowPlayingSheet(
                         onOpenAudioOutput()
                     },
                 )
-                V710ModeToggleIcon(
-                    icon = Icons.Rounded.QueueMusic,
+                V710ModeToggleResIcon(
+                    iconRes = if (mode == V710PlayerMode.QUEUE) R.drawable.v710_ic_nowplaying_queueon else R.drawable.v710_ic_nowplaying_queue,
                     label = "Playing Next",
                     active = mode == V710PlayerMode.QUEUE,
                     onClick = {
@@ -468,7 +470,7 @@ private fun V710ArtworkModeBody(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = if (state.isFavorite) AppleVectorIcons.StarFilled else AppleVectorIcons.StarOutline,
+                    painter = painterResource(if (state.isFavorite) R.drawable.v710_ic_navbar_favorite_selected else R.drawable.v710_ic_navbar_favorite),
                     contentDescription = "Favorite",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
@@ -487,7 +489,7 @@ private fun V710ArtworkModeBody(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    imageVector = AppleVectorIcons.MoreVert,
+                    painter = painterResource(R.drawable.v710_ic_nowplaying_more),
                     contentDescription = "More",
                     tint = Color.White,
                     modifier = Modifier.size(18.dp),
@@ -527,10 +529,10 @@ private fun V710ArtworkModeBody(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
-                                imageVector = AppleVectorIcons.LosslessWave,
+                                painter = painterResource(R.drawable.v710_ic_nowplaying_lossless),
                                 contentDescription = null,
                                 tint = Color.White.copy(alpha = 0.88f),
-                                modifier = Modifier.size(12.dp),
+                                modifier = Modifier.size(13.dp),
                             )
                             Text(
                                 text = cleanBadge,
@@ -574,7 +576,7 @@ private fun V710ArtworkModeBody(
                     },
             ) {
                 Icon(
-                    imageVector = AppleVectorIcons.Rewind,
+                    painter = painterResource(R.drawable.v710_ic_nowplaying_rewind),
                     contentDescription = "Previous",
                     tint = Color.White,
                     modifier = Modifier.size(34.dp),
@@ -599,7 +601,7 @@ private fun V710ArtworkModeBody(
                     },
             ) {
                 Icon(
-                    imageVector = if (state.isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
+                    painter = painterResource(if (state.isPlaying) R.drawable.v710_ic_nowplaying_pause else R.drawable.v710_ic_nowplaying_play),
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
                     modifier = Modifier.size(V710Dimens.NowPlayingTransportPlaySize - 4.dp),
@@ -624,7 +626,7 @@ private fun V710ArtworkModeBody(
                     },
             ) {
                 Icon(
-                    imageVector = AppleVectorIcons.Forward,
+                    painter = painterResource(R.drawable.v710_ic_nowplaying_fforward),
                     contentDescription = "Next",
                     tint = Color.White,
                     modifier = Modifier.size(34.dp),
@@ -1479,8 +1481,8 @@ private fun V710QueueTogglePill(
 }
 
 @Composable
-private fun V710ModeToggleIcon(
-    icon: ImageVector,
+private fun V710ModeToggleResIcon(
+    iconRes: Int,
     label: String,
     active: Boolean,
     onClick: () -> Unit,
@@ -1494,7 +1496,7 @@ private fun V710ModeToggleIcon(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = icon,
+            painter = painterResource(iconRes),
             contentDescription = label,
             tint = if (active) Color.Black else Color.White.copy(alpha = 0.76f),
             modifier = Modifier.size(23.dp),

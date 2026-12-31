@@ -1375,35 +1375,35 @@ fun V710LibraryScreen(
                 item(key = "lib_categories") {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         V710LibraryCategoryRow(
-                            icon = AppleVectorIcons.LibPlaylists,
+                            iconRes = R.drawable.v710_ic_library_link_icon_playlists,
                             label = "Playlists",
                             count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.PLAYLISTS },
                         )
                         V710LibraryCategoryRow(
-                            icon = AppleVectorIcons.LibArtists,
+                            iconRes = R.drawable.v710_ic_library_link_icon_artists,
                             label = "Artists",
                             count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.ARTISTS },
                         )
                         V710LibraryCategoryRow(
-                            icon = Icons.Rounded.Album,
+                            iconRes = R.drawable.v710_ic_library_link_icon_album,
                             label = "Albums",
                             count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.ALBUMS },
                         )
                         V710LibraryCategoryRow(
-                            icon = AppleVectorIcons.LibSongs,
+                            iconRes = R.drawable.v710_ic_library_link_icon_songs,
                             label = "Songs",
                             count = null,
                             colors = colors,
                             onClick = { subView = V710LibrarySubView.SONGS },
                         )
                         V710LibraryCategoryRow(
-                            icon = Icons.Rounded.Download,
+                            iconRes = R.drawable.v710_ic_library_link_icon_downloads,
                             label = "Downloaded",
                             count = null,
                             colors = colors,
@@ -1537,7 +1537,7 @@ fun V710LibraryScreen(
 
 @Composable
 private fun V710LibraryCategoryRow(
-    icon: ImageVector,
+    iconRes: Int,
     label: String,
     count: Int? = null,
     colors: V710ColorScheme,
@@ -1558,7 +1558,7 @@ private fun V710LibraryCategoryRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = icon,
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = colors.accentRed,
                 modifier = Modifier.size(24.dp),
@@ -1960,10 +1960,17 @@ fun V710SearchScreen(
                                         .background(Color.White.copy(alpha = 0.16f)),
                                     contentAlignment = Alignment.Center,
                                 ) {
+                                    val catIconRes = when {
+                                        label.contains("Spatial", ignoreCase = true) -> R.drawable.v710_ic_nowplaying_dolby_atmos
+                                        label.contains("Hip", ignoreCase = true) || label.contains("R&B", ignoreCase = true) -> R.drawable.v710_ic_library_link_icon_artists
+                                        label.contains("Chill", ignoreCase = true) || label.contains("Workout", ignoreCase = true) -> R.drawable.v710_ic_library_link_icon_playlists
+                                        label.contains("Electronic", ignoreCase = true) || label.contains("Radio", ignoreCase = true) -> R.drawable.v710_ic_uitabbar_radio
+                                        else -> R.drawable.v710_ic_library_link_icon_songs
+                                    }
                                     Icon(
-                                        imageVector = Icons.Rounded.Radio,
+                                        painter = painterResource(catIconRes),
                                         contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.42f),
+                                        tint = Color.White.copy(alpha = 0.55f),
                                         modifier = Modifier.size(24.dp),
                                     )
                                 }

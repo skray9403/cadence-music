@@ -1,6 +1,8 @@
 package com.cadence.music.v710ui
 
 import androidx.compose.animation.animateColorAsState
+import com.cadence.music.R
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -231,10 +233,10 @@ private fun V710PillNavItem(
         verticalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = tabIcon(tab),
+            painter = painterResource(tabIconRes(tab)),
             contentDescription = tab.label,
             tint = tint,
-            modifier = Modifier.size(V710Dimens.NavIconSize - 8.dp),
+            modifier = Modifier.size(V710Dimens.NavIconSize - 6.dp),
         )
         Spacer(Modifier.height(2.dp))
         Text(
@@ -419,7 +421,7 @@ fun V710MiniPlayerPill(
                 },
         ) {
             Icon(
-                imageVector = if (isPlaying) AppleVectorIcons.Pause else AppleVectorIcons.Play,
+                painter = painterResource(if (isPlaying) R.drawable.v710_ic_nowplaying_mp_pause else R.drawable.v710_ic_nowplaying_mp_play),
                 contentDescription = if (isPlaying) "Pause" else "Play",
                 tint = colors.labelPrimary,
                 modifier = Modifier.size(22.dp),
@@ -444,7 +446,7 @@ fun V710MiniPlayerPill(
                 },
         ) {
             Icon(
-                imageVector = AppleVectorIcons.Forward,
+                painter = painterResource(R.drawable.v710_ic_nowplaying_mp_fforward),
                 contentDescription = "Next",
                 tint = colors.labelPrimary,
                 modifier = Modifier.size(22.dp),
@@ -492,7 +494,7 @@ fun V710TabletSideRail(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = tabIcon(tab),
+                    painter = painterResource(tabIconRes(tab)),
                     contentDescription = tab.label,
                     tint = if (selected) colors.accentRed else colors.labelSecondary,
                     modifier = Modifier.size(22.dp),
@@ -508,10 +510,10 @@ fun V710TabletSideRail(
     }
 }
 
-private fun tabIcon(tab: V710Tab): ImageVector = when (tab) {
-    V710Tab.HOME -> AppleVectorIcons.HomeTab
-    V710Tab.NEW -> AppleVectorIcons.NewTab
-    V710Tab.RADIO -> AppleVectorIcons.RadioTab
-    V710Tab.LIBRARY -> AppleVectorIcons.LibraryTab
-    V710Tab.SEARCH -> AppleVectorIcons.SearchTab
+private fun tabIconRes(tab: V710Tab): Int = when (tab) {
+    V710Tab.HOME -> R.drawable.v710_tabbar_home
+    V710Tab.NEW -> R.drawable.v710_ic_uitabbar_browse
+    V710Tab.RADIO -> R.drawable.v710_ic_uitabbar_radio
+    V710Tab.LIBRARY -> R.drawable.v710_ic_uitabbar_library
+    V710Tab.SEARCH -> R.drawable.v710_ic_uitabbar_search
 }

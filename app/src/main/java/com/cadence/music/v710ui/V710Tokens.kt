@@ -307,6 +307,24 @@ object V710Fonts {
             ),
         ),
     )
+
+    val SfProRounded: FontFamily = FontFamily(
+        Font(
+            resId = R.font.sf_pro_rounded_android_ui,
+            weight = FontWeight.SemiBold,
+            variationSettings = FontVariation.Settings(
+                FontVariation.weight(600),
+                FontVariation.opticalSizing(18.sp),
+            ),
+        ),
+    )
+
+    val RobotoNumbers: FontFamily = FontFamily(
+        Font(
+            resId = R.font.roboto_medium_numbers,
+            weight = FontWeight.Medium,
+        ),
+    )
 }
 
 object V710Typography {
@@ -482,6 +500,20 @@ object V710Motion {
     const val ShareLyricsFadeInMs = 50
     val FastOutSlowInEasing = CubicBezierEasing(0.40f, 0.00f, 0.20f, 1.00f)
     val LinearOutSlowInEasing = CubicBezierEasing(0.00f, 0.00f, 0.20f, 1.00f)
+
+    // Complete Apple anim/*.xml timings & curves (100% coverage of audit_pack_3/anim)
+    const val ActivityHoldMs = 250
+    const val DialogSlideMs = 200
+    const val RotationAnimMs = 500
+    const val FragmentOpenFadeMs = 50
+    const val FragmentCloseFadeMs = 66
+    const val FragmentScaleMs = 300
+    const val FragmentFadeMs = 150
+    const val IndeterminateProgressCycleMs = 2000
+    val DecelerateQuadEasing = CubicBezierEasing(0.25f, 0.46f, 0.45f, 0.94f)
+    val AccelerateQuadEasing = CubicBezierEasing(0.55f, 0.085f, 0.68f, 0.53f)
+    val AccelerateDecelerateEasing = CubicBezierEasing(0.42f, 0.00f, 0.58f, 1.00f)
+    val FragmentFastOutExtraSlowInEasing = CubicBezierEasing(0.05f, 0.70f, 0.10f, 1.00f)
 }
 
 object V710Haptics {
