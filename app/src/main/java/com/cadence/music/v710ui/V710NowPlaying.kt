@@ -1587,11 +1587,19 @@ private fun V710ModeToggleResIcon(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = if (active) Color.White.copy(alpha = 0.88f) else Color.White.copy(alpha = 0.62f),
-            modifier = Modifier.size(24.dp),
-        )
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                tint = if (active) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.64f),
+                modifier = Modifier.size(22.dp),
+            )
+        }
     }
 }

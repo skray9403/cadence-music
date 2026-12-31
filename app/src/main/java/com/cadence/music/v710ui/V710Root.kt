@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -72,6 +73,7 @@ fun V710SpecPureRoot(
 
     val sheetTarget = if (isPlayerExpanded && bridgeState.currentTrack != null) 1f else 0f
     val sheetProgress = remember { Animatable(0f) }
+    val landingDip = remember { Animatable(0f) }
     val isSheetDragging = remember { mutableStateOf(false) }
     val liveSheetDragProgress = remember { mutableFloatStateOf(1f) }
     val readSheetProgress: () -> Float = {
@@ -81,13 +83,18 @@ fun V710SpecPureRoot(
         if (sheetTarget > 0.5f) {
             sheetProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(V710Motion.MiniExpandDurationMs, easing = V710Motion.MiniExpandEasing),
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = 280f),
             )
         } else {
+            val wasExpanded = sheetProgress.value > 0.15f
             sheetProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(V710Motion.ActivitySlideDownMs, easing = V710Motion.FastOutSlowInEasing),
+                animationSpec = spring(dampingRatio = 0.80f, stiffness = 340f),
             )
+            if (wasExpanded) {
+                landingDip.snapTo(8f)
+                landingDip.animateTo(0f, spring(dampingRatio = 0.65f, stiffness = 420f))
+            }
         }
     }
 
@@ -306,7 +313,13 @@ fun V710SpecPureRoot(
                             onSkipNext = bridgeActions::onSkipNext,
                             onSkipPrevious = bridgeActions::onSkipPrevious,
                             hazeState = activeHaze,
-                            modifier = Modifier.align(Alignment.BottomCenter),
+                            landingDipPx = { landingDip.value },
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .graphicsLayer {
+                                    val p = readSheetProgress().coerceIn(0f, 1f)
+                                    alpha = (1f - (p / 0.28f)).coerceIn(0f, 1f)
+                                },
                         )
                     } else if (bridgeState.currentTrack != null) {
                         Box(

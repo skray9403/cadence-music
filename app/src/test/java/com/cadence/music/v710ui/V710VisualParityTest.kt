@@ -1,0 +1,258 @@
+package com.cadence.music.v710ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import com.cadence.music.applebridge.AppleBridgeActions
+import com.cadence.music.applebridge.AppleBridgeUiState
+import com.cadence.music.applebridge.AppleCollectionDetailState
+import com.cadence.music.applebridge.AppleCollectionSummary
+import com.cadence.music.appleui.AppleCatalog
+import com.cadence.music.appleui.AppleLyricLine
+import com.cadence.music.appleui.AppleTrack
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w411dp-h915dp-xxhdpi")
+class V710VisualParityTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun noOpActions() = object : AppleBridgeActions {
+        override fun onPlayPause() {}
+        override fun onSkipNext() {}
+        override fun onSkipPrevious() {}
+        override fun onSeekFraction(fraction: Float) {}
+        override fun onSelectTrack(track: AppleTrack) {}
+        override fun onToggleShuffle() {}
+        override fun onCycleRepeat() {}
+        override fun onToggleFavorite() {}
+        override fun onSearchQueryChange(query: String) {}
+        override fun onToggleWaitForBestSource(enabled: Boolean) {}
+        override fun onTogglePreferOnlineLossless(enabled: Boolean) {}
+        override fun onToggleUsbDirectAudio(enabled: Boolean) {}
+        override fun onToggleTidal(enabled: Boolean) {}
+        override fun onToggleQobuz(enabled: Boolean) {}
+        override fun onToggleJioSaavn(enabled: Boolean) {}
+        override fun onToggleSkipSilence(enabled: Boolean) {}
+        override fun onSetSleepTimer(mode: String) {}
+        override fun onSetSpeedPitch(speed: Float, pitch: Float) {}
+        override fun onResetCircuitBreakers() {}
+    }
+
+    private fun sampleDivideTrack(): AppleTrack = AppleCatalog.tracks.first().copy(
+        id = "shape-of-you",
+        title = "Shape of You",
+        artist = "Ed Sheeran",
+        primaryArtist = "Ed Sheeran",
+        album = "÷ (Deluxe)",
+        badgeLabel = "Lossless",
+        durationSec = 233,
+        accentColor = Color(0xFF1A7FA6),
+        warmPillTint = Color(0xFF63B8D8),
+        lyrics = listOf(
+            AppleLyricLine(
+                timeSec = 10,
+                words = listOf("The ", "club ", "isn't ", "the ", "best ", "place ", "to ", "find ", "a ", "lover"),
+                startMs = 10_000L,
+                endMs = 14_000L,
+            ),
+            AppleLyricLine(
+                timeSec = 15,
+                words = listOf("So ", "the ", "bar ", "is ", "where ", "I ", "go"),
+                startMs = 15_000L,
+                endMs = 19_000L,
+            ),
+            AppleLyricLine(
+                timeSec = 20,
+                words = listOf("Me ", "and ", "my ", "friends ", "at ", "the ", "table ", "doing ", "shots"),
+                startMs = 20_000L,
+                endMs = 24_000L,
+            ),
+        ),
+    )
+
+    private fun sampleState(activeCollection: AppleCollectionDetailState? = null): AppleBridgeUiState {
+        val main = sampleDivideTrack()
+        val queue = listOf(main) + AppleCatalog.tracks.drop(1).take(5)
+        return AppleBridgeUiState(
+            tracks = queue,
+            currentTrack = main,
+            queue = queue,
+            isPlaying = true,
+            progressFraction = 0.08f,
+            positionMs = 12_000L,
+            durationMs = 233_000L,
+            audioBadge = "Lossless",
+            recommendedTracks = queue,
+            recentlyPlayedTracks = queue,
+            libraryTracks = queue,
+            activeCollection = activeCollection,
+        )
+    }
+
+    @Test
+    fun renderV710HomeAndBottomChromeParity() {
+        val state = sampleState()
+        val actions = noOpActions()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710SpecPureRoot(bridgeState = state, bridgeActions = actions)
+        }
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.onNodeWithText("Home").assertIsDisplayed()
+        composeRule.onNodeWithText("New").assertIsDisplayed()
+        composeRule.onNodeWithText("Radio").assertIsDisplayed()
+        composeRule.onNodeWithText("Library").assertIsDisplayed()
+        composeRule.onNodeWithText("Search").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_01_home.png")
+
+        // Deterministic tab slide filmstrip: Home -> Search
+        composeRule.onNodeWithText("Search").performClick()
+        composeRule.mainClock.advanceTimeBy(60L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_tab_slide_t01.png")
+        composeRule.mainClock.advanceTimeBy(140L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_tab_slide_t02.png")
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_02_search.png")
+    }
+
+    @Test
+    fun renderV710ArtistDetailParity() {
+        val main = sampleDivideTrack()
+        val artistDetail = AppleCollectionDetailState(
+            browseId = "artist-ed-sheeran",
+            title = "Ed Sheeran",
+            subtitle = "Artist",
+            meta = "Pop · Latest Release",
+            type = "ARTIST",
+            tracks = listOf(main) + AppleCatalog.tracks.drop(1).take(4),
+            albums = listOf(
+                AppleCollectionSummary(
+                    id = "alb-divide",
+                    browseId = "alb-divide",
+                    title = "÷ (Deluxe)",
+                    subtitle = "2017",
+                    type = "ALBUM",
+                ),
+                AppleCollectionSummary(
+                    id = "alb-x",
+                    browseId = "alb-x",
+                    title = "x (Wembley Edition)",
+                    subtitle = "2014",
+                    type = "ALBUM",
+                ),
+            ),
+        )
+        val state = sampleState(activeCollection = artistDetail)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710SpecPureRoot(bridgeState = state, bridgeActions = noOpActions())
+        }
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.onNodeWithText("Ed Sheeran").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_03_artist_detail.png")
+    }
+
+    @Test
+    fun renderV710NowPlayingArtworkLyricsQueueAndLandmarks() {
+        val state = sampleState()
+        val actions = noOpActions()
+        val sheetProgress = Animatable(1f)
+        val isDragging = mutableStateOf(false)
+        val dragProgress = mutableFloatStateOf(1f)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710NowPlayingSheet(
+                state = state,
+                actions = actions,
+                colors = V710Colors.Dark,
+                sheetProgress = sheetProgress,
+                isSheetDragging = isDragging,
+                liveSheetDragProgress = dragProgress,
+                dynamicPrimary = Color(0xFF1A7FA6),
+                dynamicSecondary = Color(0xFF0E4B66),
+                isExpandedWidth = false,
+                isTabletop = false,
+                onDismiss = {},
+                onOpenAudioOutput = {},
+                onOpenSettings = {},
+                onOpenTrackActions = {},
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(400L)
+
+        // Full-Screen Landmark-Grid Gate assertions on Now Playing Artwork
+        composeRule.onNodeWithText("Lossless").assertIsDisplayed()
+        val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
+        val rootW = (rootBounds.right - rootBounds.left).value.coerceAtLeast(1f)
+        val prevBounds = composeRule.onNodeWithContentDescription("Previous").getUnclippedBoundsInRoot()
+        val pauseBounds = composeRule.onNodeWithContentDescription("Pause").getUnclippedBoundsInRoot()
+        val nextBounds = composeRule.onNodeWithContentDescription("Next").getUnclippedBoundsInRoot()
+        val lyricsBounds = composeRule.onNodeWithContentDescription("Lyrics").getUnclippedBoundsInRoot()
+
+        val prevX = ((prevBounds.left + prevBounds.right).value * 0.5f) / rootW
+        val pauseX = ((pauseBounds.left + pauseBounds.right).value * 0.5f) / rootW
+        val nextX = ((nextBounds.left + nextBounds.right).value * 0.5f) / rootW
+        assertTrue("Previous X center drifted: $prevX", prevX in 0.16f..0.34f)
+        assertTrue("Pause X center drifted: $pauseX", pauseX in 0.45f..0.55f)
+        assertTrue("Next X center drifted: $nextX", nextX in 0.66f..0.84f)
+        assertTrue("Lyrics touch target < 44dp", (lyricsBounds.right - lyricsBounds.left).value >= 44f)
+
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_04_now_playing_artwork.png")
+
+        // Switch to Lyrics mode & verify persistent transport stays anchored
+        composeRule.onNodeWithContentDescription("Lyrics").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_05_now_playing_lyrics.png")
+
+        // Switch to Queue mode & verify persistent transport stays anchored
+        composeRule.onNodeWithContentDescription("Playing Next").performClick()
+        composeRule.mainClock.advanceTimeBy(350L)
+        composeRule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_06_now_playing_queue.png")
+    }
+
+    @Test
+    fun renderV710TrackActionSheetParity() {
+        val main = sampleDivideTrack()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710TrackActionSheet(
+                track = main,
+                isFavorite = false,
+                colors = V710Colors.Dark,
+                onDismiss = {},
+                onPlayNext = {},
+                onToggleFavorite = {},
+                onOpenAlbum = {},
+                onOpenArtist = {},
+                onStartRadio = {},
+                onDownload = {},
+                onOpenSettings = {},
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(300L)
+        composeRule.onNodeWithText("Shape of You").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_07_track_action_sheet.png")
+    }
+}

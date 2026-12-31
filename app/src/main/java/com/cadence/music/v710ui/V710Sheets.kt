@@ -583,8 +583,8 @@ fun V710TrackActionSheet(
     onOpenSettings: () -> Unit,
 ) {
     val view = LocalView.current
-    val sheetBg = if (colors.isDark) Color(0xFF1C1C1E) else colors.secondaryBackground
-    val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+    val sheetBg = if (colors.isDark) Color(0xEE1C1C1E) else Color(0xF2F2F2F7)
+    val sheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()

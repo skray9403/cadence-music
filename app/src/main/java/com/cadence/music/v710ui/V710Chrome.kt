@@ -15,6 +15,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -80,6 +82,7 @@ fun V710BottomChrome(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     hazeState: HazeState? = null,
+    landingDipPx: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -144,6 +147,7 @@ fun V710BottomChrome(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer { translationY = landingDipPx() }
             // Zero bottom scrim behind floating Mini-Player and 5-tab pill (verified in Apple Music 7.1.0 captures)
             .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
@@ -187,7 +191,14 @@ fun V710BottomChrome(
             }
 
             // Unified 5-Tab Floating Live-Blur Pill matching Apple Music 7.1.0 (18dp side margins, 64dp height)
-            Row(
+            // with fluid sliding frosted active capsule (GPU-phase graphicsLayer translation + subtle stretch)
+            val activeIndex = activeTab.ordinal.toFloat()
+            val animatedIndex by animateFloatAsState(
+                targetValue = activeIndex,
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+                label = "nav_pill_slide_index",
+            )
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
@@ -211,19 +222,39 @@ fun V710BottomChrome(
                         shape = pillShape,
                     )
                     .padding(horizontal = 6.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                V710Tab.entries.forEach { tab ->
-                    V710PillNavItem(
-                        tab = tab,
-                        selected = activeTab == tab,
-                        colors = colors,
-                        onClick = {
-                            V710Haptics.scrubTick(view)
-                            onSelectTab(tab)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
+                val tabCount = V710Tab.entries.size.coerceAtLeast(1)
+                val slotWidth = maxWidth / tabCount
+                // Sliding frosted selection capsule behind the active tab
+                Box(
+                    modifier = Modifier
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            val travelDelta = abs(animatedIndex - activeIndex).coerceIn(0f, 1f)
+                            translationX = animatedIndex * size.width
+                            scaleX = 1f + (travelDelta * 0.14f)
+                            scaleY = 1f - (travelDelta * 0.05f)
+                        }
+                        .clip(pillShape)
+                        .background(colors.navActiveIndicator),
+                )
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    V710Tab.entries.forEach { tab ->
+                        V710PillNavItem(
+                            tab = tab,
+                            selected = activeTab == tab,
+                            colors = colors,
+                            onClick = {
+                                V710Haptics.scrubTick(view)
+                                onSelectTab(tab)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         }
