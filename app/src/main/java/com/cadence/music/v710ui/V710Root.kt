@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
 import com.cadence.music.appleui.AppleTrack
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 /**
  * Ground-up Apple Music Android v7.1.0 Spec-Pure UI Root (10/10 Overhaul):
@@ -57,6 +60,8 @@ fun V710SpecPureRoot(
     val isDark = isSystemInDarkTheme()
     val colors = if (isDark) V710Colors.Dark else V710Colors.Light
     val tabStateHolder = rememberSaveableStateHolder()
+    val isChromeBlurEnabled = HazeDefaults.blurEnabled()
+    val chromeHazeState = rememberHazeState(blurEnabled = isChromeBlurEnabled)
 
     var activeTab by remember { mutableStateOf(V710Tab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
@@ -147,6 +152,11 @@ fun V710SpecPureRoot(
                         .weight(1f)
                         .fillMaxSize(),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .hazeSource(state = chromeHazeState),
+                    ) {
                     val activeCollection = bridgeState.activeCollection
                     if (activeCollection != null) {
                         V710CollectionDetailScreen(
@@ -215,7 +225,10 @@ fun V710SpecPureRoot(
                         }
                     }
 
-                    // Floating Mini-Player + 58dp 4-Tab Nav Pill + 58dp Search FAB
+                    }
+
+                    // Floating Live-Blur Mini-Player + 5-Tab Pill (Android 12+ RenderEffect via Haze)
+                    val activeHaze = if (isChromeBlurEnabled) chromeHazeState else null
                     if (!isTablet) {
                         V710BottomChrome(
                             currentTrack = bridgeState.currentTrack,
@@ -230,6 +243,7 @@ fun V710SpecPureRoot(
                             onPlayPause = bridgeActions::onPlayPause,
                             onSkipNext = bridgeActions::onSkipNext,
                             onSkipPrevious = bridgeActions::onSkipPrevious,
+                            hazeState = activeHaze,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     } else if (bridgeState.currentTrack != null) {
@@ -243,6 +257,7 @@ fun V710SpecPureRoot(
                                 isPlaying = bridgeState.isPlaying,
                                 colors = colors,
                                 isTablet = true,
+                                hazeState = activeHaze,
                                 onClick = { isPlayerExpanded = true },
                                 onPlayPause = bridgeActions::onPlayPause,
                                 onSkipNext = bridgeActions::onSkipNext,

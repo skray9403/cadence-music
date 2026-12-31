@@ -94,6 +94,12 @@ import com.cadence.music.applebridge.AppleCollectionDetailState
 import com.cadence.music.applebridge.AppleCollectionSummary
 import com.cadence.music.appleui.AppleTrack
 import com.cadence.music.appleui.AppleVectorIcons
+import dev.chrisbanes.haze.HazeDefaults
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 // ---------------------------------------------------------------------------
 // Shared Collapsing Large Header & Sticky Compact Top Bar
@@ -118,17 +124,51 @@ private fun V710CollapsingScreenContainer(
         label = "compact_bar_alpha",
     )
 
-    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
-        content(listState)
+    val isTopBlurEnabled = HazeDefaults.blurEnabled()
+    val topHazeState = rememberHazeState(blurEnabled = isTopBlurEnabled)
+    val topBarHazeStyle = remember(colors.isDark) {
+        if (colors.isDark) {
+            HazeStyle(
+                backgroundColor = Color(0xFF000000),
+                tint = HazeTint(Color(0xB818181A)),
+                blurRadius = 22.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xEB18181A)),
+            )
+        } else {
+            HazeStyle(
+                backgroundColor = Color(0xFFFFFFFF),
+                tint = HazeTint(Color(0xCCFFFFFF)),
+                blurRadius = 22.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xF2F2F2F7)),
+            )
+        }
+    }
 
-        // Sticky Collapsing Compact Top Bar (pure Compose layered translucency)
+    Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (isTopBlurEnabled) Modifier.hazeSource(state = topHazeState) else Modifier),
+        ) {
+            content(listState)
+        }
+
+        // Sticky Collapsing Compact Top Bar with real Android 12+ Haze blur
         if (compactAlpha > 0.01f) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
                     .graphicsLayer { alpha = compactAlpha }
-                    .background(colors.materialBg)
+                    .then(
+                        if (isTopBlurEnabled) {
+                            Modifier.hazeEffect(state = topHazeState, style = topBarHazeStyle)
+                        } else {
+                            Modifier.background(colors.materialBg)
+                        },
+                    )
                     .windowInsetsPadding(WindowInsets.statusBars),
             ) {
                 Row(
@@ -207,8 +247,8 @@ private fun V710LargeHeader(
             .padding(
                 start = V710Dimens.DefaultPadding,
                 end = V710Dimens.DefaultPadding,
-                top = 18.dp,
-                bottom = 12.dp,
+                top = 14.dp,
+                bottom = 6.dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -387,7 +427,7 @@ fun V710HomeScreen(
                         items(recentCarouselTracks, key = { "rec_${it.id}" }) { track ->
                             Column(
                                 modifier = Modifier
-                                    .width(154.dp)
+                                    .width(162.dp)
                                     .clickable {
                                         V710Haptics.confirm(view)
                                         actions.onSelectTrack(track)
@@ -487,11 +527,11 @@ private fun V710HomeEditorialHeroCard(
     onClick: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onMoreClick: () -> Unit,
 ) {
-    // Matches real Apple Music 7.1.0 Top Picks card: full-bleed art, eyebrow+title+artist inside bottom gradient, zero inner overflow button
+    // Matches real Apple Music 7.1.0 Top Picks card (1000149820.png): 244x336dp full-bleed art + blurred artwork-color bottom wash
     Box(
         modifier = Modifier
-            .width(248.dp)
-            .height(324.dp)
+            .width(244.dp)
+            .height(336.dp)
             .clip(RoundedCornerShape(V710Dimens.RadiusXl))
             .border(
                 V710Dimens.MaterialStroke,
@@ -509,6 +549,26 @@ private fun V710HomeEditorialHeroCard(
             decodeSizePx = 512,
             modifier = Modifier.fillMaxSize(),
         )
+        // Soft blurred artwork-color reflection wash behind bottom metadata (matches Apple Music 7.1.0 Top Picks)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(124.dp)
+                .align(Alignment.BottomCenter),
+        ) {
+            V710Artwork(
+                artUrl = track.artUrl,
+                artRes = track.artRes,
+                contentDescription = null,
+                cornerRadius = 0.dp,
+                strokeColor = null,
+                decodeSizePx = 256,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { scaleY = -1f }
+                    .blur(26.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -518,8 +578,8 @@ private fun V710HomeEditorialHeroCard(
                     Brush.verticalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            colors.motionBlackScrim,
-                            colors.motionLegibilityBase,
+                            colors.motionBlackScrim.copy(alpha = 0.34f),
+                            colors.motionLegibilityBase.copy(alpha = 0.62f),
                         ),
                     ),
                 ),

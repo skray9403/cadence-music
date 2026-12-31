@@ -53,6 +53,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cadence.music.appleui.AppleTrack
 import com.cadence.music.appleui.AppleVectorIcons
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -75,10 +79,30 @@ fun V710BottomChrome(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
     val pillShape = RoundedCornerShape(V710Dimens.RadiusPill)
+    val pillHazeStyle = remember(colors.isDark) {
+        if (colors.isDark) {
+            HazeStyle(
+                backgroundColor = Color(0xFF161618),
+                tint = HazeTint(Color(0xB81E1E20)),
+                blurRadius = 24.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xEE1E1E20)),
+            )
+        } else {
+            HazeStyle(
+                backgroundColor = Color(0xFFF2F2F7),
+                tint = HazeTint(Color(0xCCFFFFFF)),
+                blurRadius = 24.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xF2F2F2F7)),
+            )
+        }
+    }
     val glassSurfaceBrush = remember(colors.isDark, colors.materialBg) {
         if (colors.isDark) {
             Brush.verticalGradient(
@@ -123,8 +147,8 @@ fun V710BottomChrome(
             // Zero bottom scrim behind floating Mini-Player and 5-tab pill (verified in Apple Music 7.1.0 captures)
             .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = V710Dimens.NavPaddingHorizontal)
-            .padding(top = V710Dimens.NavItemPaddingTop, bottom = V710Dimens.NavItemPaddingBottom - 3.dp),
+            .padding(horizontal = 18.dp)
+            .padding(top = 6.dp, bottom = 8.dp),
         contentAlignment = Alignment.BottomCenter,
     ) {
         Column(
@@ -138,6 +162,8 @@ fun V710BottomChrome(
                     track = currentTrack,
                     isPlaying = isPlaying,
                     colors = colors,
+                    hazeState = hazeState,
+                    hazeStyle = pillHazeStyle,
                     surfaceBrush = glassSurfaceBrush,
                     borderBrush = glassBorderBrush,
                     onClick = {
@@ -157,29 +183,34 @@ fun V710BottomChrome(
                         onSkipPrevious()
                     },
                 )
-                Spacer(Modifier.height(V710Dimens.MiniPlayerGapToNav))
+                Spacer(Modifier.height(10.dp))
             }
 
-            // Unified 5-Tab Floating Pill matching Apple Music 7.1.0 ([85,2174][995,2337] = 32dp side margins, 62dp height)
+            // Unified 5-Tab Floating Live-Blur Pill matching Apple Music 7.1.0 (18dp side margins, 64dp height)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = V710Dimens.NavPillExtraHorizontalInset)
-                    .height(V710Dimens.NavPillHeight)
+                    .height(64.dp)
                     .shadow(
-                        elevation = 10.dp,
+                        elevation = 12.dp,
                         shape = pillShape,
-                        ambientColor = Color.Black.copy(alpha = 0.34f),
-                        spotColor = Color.Black.copy(alpha = 0.42f),
+                        ambientColor = Color.Black.copy(alpha = 0.36f),
+                        spotColor = Color.Black.copy(alpha = 0.45f),
                     )
                     .clip(pillShape)
-                    .background(glassSurfaceBrush)
+                    .then(
+                        if (hazeState != null) {
+                            Modifier.hazeEffect(state = hazeState, style = pillHazeStyle)
+                        } else {
+                            Modifier.background(glassSurfaceBrush)
+                        },
+                    )
                     .border(
                         width = V710Dimens.MaterialStroke,
                         brush = glassBorderBrush,
                         shape = pillShape,
                     )
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 V710Tab.entries.forEach { tab ->
@@ -253,10 +284,31 @@ fun V710MiniPlayerPill(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     isTablet: Boolean = false,
+    hazeState: HazeState? = null,
+    hazeStyle: HazeStyle? = null,
     surfaceBrush: Brush? = null,
     borderBrush: Brush? = null,
     modifier: Modifier = Modifier,
 ) {
+    val resolvedHazeStyle = hazeStyle ?: remember(colors.isDark) {
+        if (colors.isDark) {
+            HazeStyle(
+                backgroundColor = Color(0xFF161618),
+                tint = HazeTint(Color(0xBA1E1E20)),
+                blurRadius = 24.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xEE1E1E20)),
+            )
+        } else {
+            HazeStyle(
+                backgroundColor = Color(0xFFF2F2F7),
+                tint = HazeTint(Color(0xCCFFFFFF)),
+                blurRadius = 24.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xF2F2F2F7)),
+            )
+        }
+    }
     val scope = rememberCoroutineScope()
     // Active drag mutates float states directly (zero per-frame coroutine allocations); settle animates cleanly
     var liveDragX by remember { mutableFloatStateOf(0f) }
@@ -284,7 +336,7 @@ fun V710MiniPlayerPill(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = maxWidth)
-            .height(V710Dimens.MiniPlayerHeight + 6.dp)
+            .height(56.dp)
             .graphicsLayer {
                 val dx = if (isDragging) liveDragX else settleX.value
                 val dy = if (isDragging) liveDragY else settleY.value
@@ -299,8 +351,11 @@ fun V710MiniPlayerPill(
             )
             .clip(pillShape)
             .then(
-                if (surfaceBrush != null) Modifier.background(surfaceBrush)
-                else Modifier.background(colors.materialBg),
+                when {
+                    hazeState != null -> Modifier.hazeEffect(state = hazeState, style = resolvedHazeStyle)
+                    surfaceBrush != null -> Modifier.background(surfaceBrush)
+                    else -> Modifier.background(colors.materialBg)
+                },
             )
             .then(
                 if (borderBrush != null) Modifier.border(V710Dimens.MaterialStroke, borderBrush, pillShape)
