@@ -58,6 +58,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
 import com.cadence.music.appleui.AppleTrack
@@ -581,15 +585,35 @@ fun V710TrackActionSheet(
     onStartRadio: () -> Unit,
     onDownload: () -> Unit,
     onOpenSettings: () -> Unit,
+    hazeState: HazeState? = null,
 ) {
     val view = LocalView.current
-    val sheetBg = if (colors.isDark) Color(0xCC1E2228) else Color(0xE6F2F2F7)
-    val sheetBorder = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val sheetBg = if (colors.isDark) Color(0xB8182630) else Color(0xDCF2F2F7)
+    val sheetBorder = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.Black.copy(alpha = 0.08f)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+    val sheetHazeStyle = remember(colors.isDark) {
+        if (colors.isDark) {
+            HazeStyle(
+                backgroundColor = Color(0xFF101C24),
+                tint = HazeTint(Color(0x8A182630)),
+                blurRadius = 26.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xD4182630)),
+            )
+        } else {
+            HazeStyle(
+                backgroundColor = Color(0xFFF2F2F7),
+                tint = HazeTint(Color(0xA6FFFFFF)),
+                blurRadius = 26.dp,
+                noiseFactor = 0f,
+                fallbackTint = HazeTint(Color(0xE8F2F2F7)),
+            )
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.34f))
+            .background(Color.Black.copy(alpha = 0.26f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -597,7 +621,13 @@ fun V710TrackActionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(sheetShape)
-                .background(sheetBg)
+                .then(
+                    if (hazeState != null) {
+                        Modifier.hazeEffect(state = hazeState, style = sheetHazeStyle)
+                    } else {
+                        Modifier.background(sheetBg)
+                    },
+                )
                 .border(0.75.dp, sheetBorder, sheetShape)
                 .clickable(enabled = false) {}
                 .windowInsetsPadding(WindowInsets.navigationBars)

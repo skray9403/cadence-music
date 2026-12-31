@@ -90,19 +90,19 @@ fun V710BottomChrome(
     val pillHazeStyle = remember(colors.isDark) {
         if (colors.isDark) {
             HazeStyle(
-                backgroundColor = Color(0xFF161618),
-                tint = HazeTint(Color(0xB81E1E20)),
-                blurRadius = 24.dp,
+                backgroundColor = Color(0xFF121418),
+                tint = HazeTint(Color(0x781C1E24)),
+                blurRadius = 28.dp,
                 noiseFactor = 0f,
-                fallbackTint = HazeTint(Color(0xEE1E1E20)),
+                fallbackTint = HazeTint(Color(0xD81C1E24)),
             )
         } else {
             HazeStyle(
                 backgroundColor = Color(0xFFF2F2F7),
-                tint = HazeTint(Color(0xCCFFFFFF)),
-                blurRadius = 24.dp,
+                tint = HazeTint(Color(0x9EFFFFFF)),
+                blurRadius = 28.dp,
                 noiseFactor = 0f,
-                fallbackTint = HazeTint(Color(0xF2F2F2F7)),
+                fallbackTint = HazeTint(Color(0xE8F4F4F8)),
             )
         }
     }
@@ -187,7 +187,7 @@ fun V710BottomChrome(
                         onSkipPrevious()
                     },
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(8.dp))
             }
 
             // Unified 5-Tab Floating Live-Blur Pill matching Apple Music 7.1.0 (18dp side margins, 64dp height)
@@ -201,7 +201,7 @@ fun V710BottomChrome(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
+                    .height(52.dp)
                     .shadow(
                         elevation = 12.dp,
                         shape = pillShape,
@@ -324,19 +324,19 @@ fun V710MiniPlayerPill(
     val resolvedHazeStyle = hazeStyle ?: remember(colors.isDark) {
         if (colors.isDark) {
             HazeStyle(
-                backgroundColor = Color(0xFF161618),
-                tint = HazeTint(Color(0xBA1E1E20)),
-                blurRadius = 24.dp,
+                backgroundColor = Color(0xFF121418),
+                tint = HazeTint(Color(0x781C1E24)),
+                blurRadius = 28.dp,
                 noiseFactor = 0f,
-                fallbackTint = HazeTint(Color(0xEE1E1E20)),
+                fallbackTint = HazeTint(Color(0xD81C1E24)),
             )
         } else {
             HazeStyle(
                 backgroundColor = Color(0xFFF2F2F7),
-                tint = HazeTint(Color(0xCCFFFFFF)),
-                blurRadius = 24.dp,
+                tint = HazeTint(Color(0x9EFFFFFF)),
+                blurRadius = 28.dp,
                 noiseFactor = 0f,
-                fallbackTint = HazeTint(Color(0xF2F2F2F7)),
+                fallbackTint = HazeTint(Color(0xE8F4F4F8)),
             )
         }
     }
