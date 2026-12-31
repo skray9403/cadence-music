@@ -2293,7 +2293,7 @@ fun V710CollectionDetailScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(380.dp),
+                            .height(450.dp),
                     ) {
                         V710Artwork(
                             artUrl = detail.artUrl ?: firstTrack?.artUrl,
@@ -2349,7 +2349,7 @@ fun V710CollectionDetailScreen(
                         .fillMaxWidth()
                         .then(
                             if (isArtist) {
-                                Modifier.padding(top = 380.dp + (V710Dimens.MotionBarrierMargin / 2.2f))
+                                Modifier.padding(top = 358.dp)
                             } else {
                                 Modifier
                                     .windowInsetsPadding(WindowInsets.statusBars)

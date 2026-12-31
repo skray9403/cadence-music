@@ -332,11 +332,13 @@ fun V710NowPlayingSheet(
                 onOpenAudioOutput = onOpenAudioOutput,
             )
 
-            // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue)
+            Spacer(Modifier.height(32.dp))
+
+            // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue) — locked to 92.5% Y
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 44.dp, vertical = 12.dp),
+                    .padding(start = 44.dp, end = 44.dp, top = 4.dp, bottom = 24.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -443,9 +445,9 @@ private fun V710ArtworkModeBody(
     val artworkAlphaMask = remember {
         Brush.verticalGradient(
             0.00f to Color.Black,
-            0.46f to Color.Black,
-            0.70f to Color.Black.copy(alpha = 0.52f),
-            0.88f to Color.Black.copy(alpha = 0.14f),
+            0.56f to Color.Black,
+            0.78f to Color.Black.copy(alpha = 0.42f),
+            0.94f to Color.Black.copy(alpha = 0.08f),
             1.00f to Color.Transparent,
         )
     }
@@ -461,7 +463,7 @@ private fun V710ArtworkModeBody(
                 .fillMaxSize()
                 .then(dismissDragModifier),
         ) {
-            val artHeight = minOf(maxHeight * 0.72f, maxWidth * 1.38f)
+            val artHeight = minOf(maxHeight * 0.80f, maxWidth * 1.18f)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -505,7 +507,7 @@ private fun V710ArtworkModeBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 4.dp),
+                    .padding(bottom = 12.dp),
             ) {
         // Metadata Row: FadingMarquee Title + Artist + Star + MoreVert
         Row(
@@ -524,24 +526,33 @@ private fun V710ArtworkModeBody(
             ) {
                 V710FadingMarqueeText(
                     text = track.title,
-                    style = V710Typography.PlayerTitle,
+                    style = V710Typography.PlayerTitle.copy(
+                        fontFamily = V710Fonts.InterSemiBold,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 19.sp,
+                        letterSpacing = (-0.25).sp,
+                    ),
                     color = Color.White,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(2.dp))
                 Box(
                     modifier = Modifier
-                        .heightIn(min = 44.dp)
+                        .heightIn(min = 24.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onOpenArtist,
                         ),
-                    contentAlignment = Alignment.TopStart,
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     V710FadingMarqueeText(
                         text = track.artist,
-                        style = V710Typography.PlayerSubtitle,
-                        color = Color.White.copy(alpha = 0.72f),
+                        style = V710Typography.PlayerSubtitle.copy(
+                            fontFamily = V710Fonts.InterRegular,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 17.sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.68f),
                     )
                 }
             }
@@ -726,7 +737,7 @@ private fun V710PersistentTransportBlock(
             },
         )
 
-        Spacer(Modifier.height(14.dp))
+        Spacer(Modifier.height(42.dp))
 
         Row(
             modifier = Modifier
@@ -937,7 +948,17 @@ private fun V710LyricsModeBody(
         }
     }
 
-    val activeStyle = if (isTablet) V710Typography.LyricsActiveTablet else V710Typography.LyricsActive
+    val activeStyle = if (isTablet) {
+        V710Typography.LyricsActiveTablet
+    } else {
+        V710Typography.LyricsActive.copy(
+            fontFamily = V710Fonts.InterBold,
+            fontWeight = FontWeight.Bold,
+            fontSize = 27.sp,
+            lineHeight = 33.sp,
+            letterSpacing = (-0.35).sp,
+        )
+    }
     // Wire V710Typography.LyricsInactive weight/tracking while keeping identical fontSize/lineHeight for 0dp calm baseline
     val inactiveStyle = remember(activeStyle) {
         V710Typography.LyricsInactive.copy(
@@ -955,7 +976,7 @@ private fun V710LyricsModeBody(
             modifier = dismissDragModifier,
         )
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(36.dp))
 
         AnimatedVisibility(visible = showSingSlider) {
             Row(

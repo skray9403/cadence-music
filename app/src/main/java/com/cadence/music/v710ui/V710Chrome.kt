@@ -237,7 +237,7 @@ fun V710BottomChrome(
                             scaleY = 1f - (travelDelta * 0.05f)
                         }
                         .clip(pillShape)
-                        .background(colors.navActiveIndicator),
+                        .background(if (colors.isDark) Color.White.copy(alpha = 0.14f) else colors.navActiveIndicator),
                 )
                 Row(
                     modifier = Modifier.fillMaxSize(),
