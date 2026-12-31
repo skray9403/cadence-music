@@ -60,6 +60,7 @@ fun V710SpecPureRoot(
     val isDark = isSystemInDarkTheme()
     val colors = if (isDark) V710Colors.Dark else V710Colors.Light
     val tabStateHolder = rememberSaveableStateHolder()
+    val tabBackStacks = rememberV710TabBackStacks()
     val isChromeBlurEnabled = HazeDefaults.blurEnabled()
     val chromeHazeState = rememberHazeState(blurEnabled = isChromeBlurEnabled)
 
@@ -101,6 +102,7 @@ fun V710SpecPureRoot(
             showSettings ||
             isPlayerExpanded ||
             bridgeState.activeCollection != null ||
+            tabBackStacks.canPop(activeTab) ||
             activeTab != V710Tab.HOME,
     ) {
         when {
@@ -109,6 +111,7 @@ fun V710SpecPureRoot(
             showSettings -> showSettings = false
             isPlayerExpanded -> isPlayerExpanded = false
             bridgeState.activeCollection != null -> bridgeActions.onCloseCollection()
+            tabBackStacks.pop(activeTab) -> Unit
             activeTab != V710Tab.HOME -> activeTab = V710Tab.HOME
         }
     }
@@ -142,7 +145,7 @@ fun V710SpecPureRoot(
                         colors = colors,
                         onSelectTab = { tab ->
                             if (bridgeState.activeCollection != null) bridgeActions.onCloseCollection()
-                            activeTab = tab
+                            if (tab == activeTab) tabBackStacks.popToRoot(tab) else activeTab = tab
                         },
                     )
                 }
@@ -175,49 +178,108 @@ fun V710SpecPureRoot(
                             label = "v710_tab_crossfade",
                         ) { tab ->
                             tabStateHolder.SaveableStateProvider(key = tab.name) {
-                                when (tab) {
-                                    V710Tab.HOME -> V710HomeScreen(
+                                val currentRoute = tabBackStacks.current(tab)
+                                when (currentRoute) {
+                                    V710Route.TabRoot -> when (tab) {
+                                        V710Tab.HOME -> V710HomeScreen(
+                                            state = bridgeState,
+                                            actions = bridgeActions,
+                                            colors = colors,
+                                            bottomPadding = bottomChromeClearance,
+                                            onOpenSettings = { showSettings = true },
+                                            onOpenTrackActions = { track -> actionSheetTrack = track },
+                                            onNavigate = { route -> tabBackStacks.push(tab, route) },
+                                        )
+
+                                        V710Tab.NEW -> V710NewScreen(
+                                            state = bridgeState,
+                                            actions = bridgeActions,
+                                            colors = colors,
+                                            bottomPadding = bottomChromeClearance,
+                                            onOpenSettings = { showSettings = true },
+                                            onOpenTrackActions = { track -> actionSheetTrack = track },
+                                            onNavigate = { route -> tabBackStacks.push(tab, route) },
+                                        )
+
+                                        V710Tab.RADIO -> V710RadioScreen(
+                                            state = bridgeState,
+                                            actions = bridgeActions,
+                                            colors = colors,
+                                            bottomPadding = bottomChromeClearance,
+                                            onOpenSettings = { showSettings = true },
+                                            onOpenTrackActions = { track -> actionSheetTrack = track },
+                                            onNavigate = { route -> tabBackStacks.push(tab, route) },
+                                        )
+
+                                        V710Tab.LIBRARY -> V710LibraryScreen(
+                                            state = bridgeState,
+                                            actions = bridgeActions,
+                                            colors = colors,
+                                            bottomPadding = bottomChromeClearance,
+                                            onOpenSettings = { showSettings = true },
+                                            onOpenTrackActions = { track -> actionSheetTrack = track },
+                                            onNavigate = { route -> tabBackStacks.push(tab, route) },
+                                        )
+
+                                        V710Tab.SEARCH -> V710SearchScreen(
+                                            state = bridgeState,
+                                            actions = bridgeActions,
+                                            colors = colors,
+                                            bottomPadding = bottomChromeClearance,
+                                            onOpenSettings = { showSettings = true },
+                                            onOpenTrackActions = { track -> actionSheetTrack = track },
+                                            onNavigate = { route -> tabBackStacks.push(tab, route) },
+                                        )
+                                    }
+
+                                    V710Route.RecentlyPlayed -> V710RecentlyPlayedScreen(
                                         state = bridgeState,
                                         actions = bridgeActions,
                                         colors = colors,
                                         bottomPadding = bottomChromeClearance,
-                                        onOpenSettings = { showSettings = true },
+                                        onBack = { tabBackStacks.pop(tab) },
                                         onOpenTrackActions = { track -> actionSheetTrack = track },
                                     )
 
-                                    V710Tab.NEW -> V710NewScreen(
+                                    is V710Route.NewSectionDetail -> V710NewSectionDetailScreen(
+                                        title = currentRoute.title,
                                         state = bridgeState,
                                         actions = bridgeActions,
                                         colors = colors,
                                         bottomPadding = bottomChromeClearance,
-                                        onOpenSettings = { showSettings = true },
+                                        onBack = { tabBackStacks.pop(tab) },
                                         onOpenTrackActions = { track -> actionSheetTrack = track },
                                     )
 
-                                    V710Tab.RADIO -> V710RadioScreen(
+                                    is V710Route.RadioSchedule -> V710RadioScheduleScreen(
+                                        stationName = currentRoute.stationName,
+                                        query = currentRoute.query,
+                                        accentHex = currentRoute.accentHex,
+                                        actions = bridgeActions,
+                                        colors = colors,
+                                        bottomPadding = bottomChromeClearance,
+                                        onBack = { tabBackStacks.pop(tab) },
+                                    )
+
+                                    is V710Route.LibraryCategory -> V710LibraryCategoryDetailScreen(
+                                        category = currentRoute.category,
                                         state = bridgeState,
                                         actions = bridgeActions,
                                         colors = colors,
                                         bottomPadding = bottomChromeClearance,
-                                        onOpenSettings = { showSettings = true },
+                                        onBack = { tabBackStacks.pop(tab) },
                                         onOpenTrackActions = { track -> actionSheetTrack = track },
                                     )
 
-                                    V710Tab.LIBRARY -> V710LibraryScreen(
+                                    is V710Route.SearchCategoryHub -> V710SearchCategoryHubScreen(
+                                        title = currentRoute.title,
+                                        accentStartHex = currentRoute.accentStartHex,
+                                        accentEndHex = currentRoute.accentEndHex,
                                         state = bridgeState,
                                         actions = bridgeActions,
                                         colors = colors,
                                         bottomPadding = bottomChromeClearance,
-                                        onOpenSettings = { showSettings = true },
-                                        onOpenTrackActions = { track -> actionSheetTrack = track },
-                                    )
-
-                                    V710Tab.SEARCH -> V710SearchScreen(
-                                        state = bridgeState,
-                                        actions = bridgeActions,
-                                        colors = colors,
-                                        bottomPadding = bottomChromeClearance,
-                                        onOpenSettings = { showSettings = true },
+                                        onBack = { tabBackStacks.pop(tab) },
                                         onOpenTrackActions = { track -> actionSheetTrack = track },
                                     )
                                 }
@@ -237,7 +299,7 @@ fun V710SpecPureRoot(
                             colors = colors,
                             onSelectTab = { tab ->
                                 if (bridgeState.activeCollection != null) bridgeActions.onCloseCollection()
-                                activeTab = tab
+                                if (tab == activeTab) tabBackStacks.popToRoot(tab) else activeTab = tab
                             },
                             onExpandPlayer = { isPlayerExpanded = true },
                             onPlayPause = bridgeActions::onPlayPause,

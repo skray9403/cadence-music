@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.SolidColor
@@ -315,6 +316,7 @@ fun V710HomeScreen(
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
     onOpenTrackActions: (AppleTrack) -> Unit,
+    onNavigate: (V710Route) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -413,7 +415,7 @@ fun V710HomeScreen(
                     V710SectionHeader(
                         title = "Recently Played",
                         colors = colors,
-                        onClick = { recentCarouselTracks.firstOrNull()?.let(actions::onSelectTrack) },
+                        onClick = { onNavigate(V710Route.RecentlyPlayed) },
                     )
                 }
                 item(key = "home_recent_row") {
@@ -642,6 +644,7 @@ fun V710NewScreen(
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
     onOpenTrackActions: (AppleTrack) -> Unit,
+    onNavigate: (V710Route) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -809,7 +812,11 @@ fun V710NewScreen(
             // Numbered 3-Row Horizontal Snapping Top Charts Pages
             if (chartColumns.isNotEmpty()) {
                 item(key = "new_charts_hdr") {
-                    V710SectionHeader(title = "Top Charts", colors = colors)
+                    V710SectionHeader(
+                        title = "Top Charts",
+                        colors = colors,
+                        onClick = { onNavigate(V710Route.NewSectionDetail("Top Charts")) },
+                    )
                 }
                 item(key = "new_charts_pager") {
                     val rowState = rememberLazyListState()
@@ -953,7 +960,11 @@ fun V710NewScreen(
             // Latest Songs
             if (chartTracks.isNotEmpty()) {
                 item(key = "new_latest_hdr") {
-                    V710SectionHeader(title = "Latest Songs", colors = colors)
+                    V710SectionHeader(
+                        title = "Latest Songs",
+                        colors = colors,
+                        onClick = { onNavigate(V710Route.NewSectionDetail("Latest Songs")) },
+                    )
                 }
                 items(chartTracks.take(8), key = { "new_trk_${it.id}" }) { track ->
                     V710TrackRow(
@@ -998,6 +1009,7 @@ fun V710RadioScreen(
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
     onOpenTrackActions: (AppleTrack) -> Unit,
+    onNavigate: (V710Route) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -1073,6 +1085,19 @@ fun V710RadioScreen(
                                     style = V710Typography.RowSubtitle,
                                     color = colors.keyBlue,
                                     maxLines = 1,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(V710Dimens.RadiusS))
+                                        .clickable {
+                                            V710Haptics.scrubTick(view)
+                                            onNavigate(
+                                                V710Route.RadioSchedule(
+                                                    stationName = st.fullName,
+                                                    query = st.query,
+                                                    accentHex = st.startColor.toArgb().toLong() and 0xFFFFFFFFL,
+                                                ),
+                                            )
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
                                 )
                             }
                             Text(
@@ -1351,6 +1376,7 @@ fun V710LibraryScreen(
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
     onOpenTrackActions: (AppleTrack) -> Unit,
+    onNavigate: (V710Route) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -1446,35 +1472,35 @@ fun V710LibraryScreen(
                             label = "Playlists",
                             count = null,
                             colors = colors,
-                            onClick = { subView = V710LibrarySubView.PLAYLISTS },
+                            onClick = { onNavigate(V710Route.LibraryCategory("Playlists")) },
                         )
                         V710LibraryCategoryRow(
                             iconRes = R.drawable.v710_ic_library_link_icon_artists,
                             label = "Artists",
                             count = null,
                             colors = colors,
-                            onClick = { subView = V710LibrarySubView.ARTISTS },
+                            onClick = { onNavigate(V710Route.LibraryCategory("Artists")) },
                         )
                         V710LibraryCategoryRow(
                             iconRes = R.drawable.v710_ic_library_link_icon_album,
                             label = "Albums",
                             count = null,
                             colors = colors,
-                            onClick = { subView = V710LibrarySubView.ALBUMS },
+                            onClick = { onNavigate(V710Route.LibraryCategory("Albums")) },
                         )
                         V710LibraryCategoryRow(
                             iconRes = R.drawable.v710_ic_library_link_icon_songs,
                             label = "Songs",
                             count = null,
                             colors = colors,
-                            onClick = { subView = V710LibrarySubView.SONGS },
+                            onClick = { onNavigate(V710Route.LibraryCategory("Songs")) },
                         )
                         V710LibraryCategoryRow(
                             iconRes = R.drawable.v710_ic_library_link_icon_downloads,
                             label = "Downloaded",
                             count = null,
                             colors = colors,
-                            onClick = { subView = V710LibrarySubView.DOWNLOADED },
+                            onClick = { onNavigate(V710Route.LibraryCategory("Downloaded")) },
                             showDivider = false,
                         )
                     }
@@ -1746,6 +1772,7 @@ fun V710SearchScreen(
     bottomPadding: Dp,
     onOpenSettings: () -> Unit,
     onOpenTrackActions: (AppleTrack) -> Unit,
+    onNavigate: (V710Route) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val view = LocalView.current
@@ -2023,8 +2050,13 @@ fun V710SearchScreen(
                                     )
                                     .clickable {
                                         V710Haptics.scrubTick(view)
-                                        actions.onAddRecentSearch(label)
-                                        actions.onSearchQueryChange(label)
+                                        onNavigate(
+                                            V710Route.SearchCategoryHub(
+                                                title = label,
+                                                accentStartHex = c1.toArgb().toLong() and 0xFFFFFFFFL,
+                                                accentEndHex = c2.toArgb().toLong() and 0xFFFFFFFFL,
+                                            ),
+                                        )
                                     },
                             ) {
                                 if (artUrl != null) {
