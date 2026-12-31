@@ -42,6 +42,9 @@ data class V710ColorScheme(
     val materialBgThick: Color,
     val materialStroke: Color,
     val navActiveIndicator: Color,
+    val lyricsBlackScrim: Color = Color(0x80000000),
+    val lyricsWhiteScrim: Color = Color(0x0DFFFFFF),
+    val trackHighlight: Color = Color(0x14FFFFFF),
     val labelPrimary: Color,
     val labelSecondary: Color,
     val labelTertiary: Color,
@@ -252,7 +255,7 @@ object V710Dimens {
 object V710Fonts {
     val InterRegular: FontFamily = FontFamily(
         Font(
-            resId = R.font.inter_variable,
+            resId = R.font.sf_pro_android_ui,
             weight = FontWeight.Normal,
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(400),
@@ -263,7 +266,7 @@ object V710Fonts {
 
     val InterMedium: FontFamily = FontFamily(
         Font(
-            resId = R.font.inter_variable,
+            resId = R.font.sf_pro_android_ui,
             weight = FontWeight.Medium,
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(500),
@@ -274,7 +277,7 @@ object V710Fonts {
 
     val InterSemiBold: FontFamily = FontFamily(
         Font(
-            resId = R.font.inter_variable,
+            resId = R.font.sf_pro_android_ui,
             weight = FontWeight.SemiBold,
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(600),
@@ -285,7 +288,7 @@ object V710Fonts {
 
     val InterBold: FontFamily = FontFamily(
         Font(
-            resId = R.font.inter_variable,
+            resId = R.font.sf_pro_android_ui,
             weight = FontWeight.Bold,
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(700),
@@ -296,7 +299,7 @@ object V710Fonts {
 
     val InterDisplayBold: FontFamily = FontFamily(
         Font(
-            resId = R.font.inter_variable,
+            resId = R.font.sf_pro_android_ui,
             weight = FontWeight.Bold,
             variationSettings = FontVariation.Settings(
                 FontVariation.weight(700),

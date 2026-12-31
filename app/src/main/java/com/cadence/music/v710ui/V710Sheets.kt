@@ -70,7 +70,7 @@ fun V710CupertinoSwitch(
 ) {
     val view = LocalView.current
     val trackColor by animateColorAsState(
-        targetValue = if (checked) colors.accentRed else colors.separator.copy(alpha = 0.7f),
+        targetValue = if (checked) colors.keyBlue else colors.separator.copy(alpha = 0.7f),
         animationSpec = tween(V710Motion.ActivityFadeInMs, easing = V710Motion.FastOutSlowInEasing),
         label = "cupertino_switch_track",
     )
@@ -133,30 +133,44 @@ fun V710SettingsSheet(
             .windowInsetsPadding(WindowInsets.statusBars)
             .windowInsetsPadding(WindowInsets.navigationBars),
     ) {
-        // Top Navigation Bar
-        Row(
+        // Apple Music 7.1.0 Settings Top Bar: circular frosted back button + centered title
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            Text(
-                text = "Settings",
-                style = V710Typography.SectionTitle,
-                color = colors.labelPrimary,
-            )
-            Text(
-                text = "Done",
-                style = V710Typography.BodyLarge,
-                color = colors.accentRed,
+            Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(V710Dimens.RadiusM))
+                    .align(Alignment.CenterStart)
+                    .size(48.dp)
+                    .clip(CircleShape)
                     .clickable {
                         V710Haptics.scrubTick(view)
                         onDismiss()
-                    }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(if (colors.isDark) Color(0xCC242426) else Color(0xEEF2F2F7))
+                        .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = AppleVectorIcons.ArrowBack,
+                        contentDescription = "Back",
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Text(
+                text = "Settings",
+                style = V710Typography.BodyLarge,
+                color = colors.labelPrimary,
+                modifier = Modifier.align(Alignment.Center),
             )
         }
         HorizontalDivider(thickness = V710Dimens.HairlineDivider, color = colors.separator.copy(alpha = 0.6f))
@@ -449,12 +463,7 @@ private fun V710InsetGroup(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(V710Dimens.RadiusXl))
-                .background(colors.backgroundLayer1)
-                .border(
-                    V710Dimens.MaterialStroke,
-                    colors.materialStroke.copy(alpha = 0.45f),
-                    RoundedCornerShape(V710Dimens.RadiusXl),
-                ),
+                .background(colors.backgroundLayer1),
             content = content,
         )
     }

@@ -1,6 +1,9 @@
 package com.cadence.music.v710ui
 
 import androidx.compose.animation.AnimatedVisibility
+import com.cadence.music.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.draw.blur
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -293,25 +296,7 @@ fun V710HomeScreen(
                     title = "Home",
                     colors = colors,
                     onOpenSettings = onOpenSettings,
-                    trailingAction = if (state.homeShelves.isEmpty() && !state.isLoadingHome) {
-                        {
-                            Text(
-                                text = "Refresh",
-                                style = V710Typography.CardTitle,
-                                color = colors.accentRed,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-                                    .background(colors.tertiaryBackground)
-                                    .clickable {
-                                        V710Haptics.scrubTick(view)
-                                        actions.onRefreshHome()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                            )
-                        }
-                    } else {
-                        null
-                    },
+                    trailingAction = null,
                 )
             }
 
@@ -747,39 +732,61 @@ fun V710NewScreen(
                             Column(modifier = Modifier.width(308.dp)) {
                                 colTracks.forEachIndexed { rowIdx, track ->
                                     val rank = colIdx * 3 + rowIdx + 1
+                                    // swiping_chart_item_a2.xml exact row geometry
+                                    val isFavChart = track.id in state.favoriteTrackIds
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .height(58.dp)
+                                            .height(60.dp)
                                             .clickable {
                                                 V710Haptics.confirm(view)
                                                 actions.onSelectTrack(track)
                                             },
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        Box(
+                                            modifier = Modifier.size(16.dp).padding(3.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (isFavChart) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.v710_list_item_favorite_icon),
+                                                    contentDescription = "Favorited",
+                                                    tint = colors.accentRed,
+                                                    modifier = Modifier.fillMaxSize(),
+                                                )
+                                            }
+                                        }
                                         V710Artwork(
                                             artUrl = track.artUrl,
                                             artRes = track.artRes,
                                             contentDescription = track.title,
                                             cornerRadius = V710Dimens.RadiusS,
                                             decodeSizePx = 160,
-                                            modifier = Modifier.size(48.dp),
+                                            modifier = Modifier
+                                                .padding(vertical = 4.dp)
+                                                .size(48.dp),
                                         )
-                                        Spacer(Modifier.width(10.dp))
+                                        Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = rank.toString(),
                                             style = V710Typography.BodyLarge.copy(fontFeatureSettings = "tnum"),
                                             color = colors.labelPrimary,
-                                            modifier = Modifier.width(24.dp),
+                                            modifier = Modifier.widthIn(min = 32.dp),
                                         )
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(start = 8.dp, top = 8.dp, bottom = 8.dp),
+                                        ) {
                                             Text(
                                                 text = track.title,
                                                 style = V710Typography.RowTitle,
-                                                color = if (state.currentTrack?.id == track.id) colors.accentRed else colors.labelPrimary,
+                                                color = if (state.currentTrack?.id == track.id) colors.keyBlue else colors.labelPrimary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
+                                            Spacer(Modifier.height(2.dp))
                                             Text(
                                                 text = track.artist,
                                                 style = V710Typography.RowSubtitle,
@@ -793,7 +800,7 @@ fun V710NewScreen(
                                             modifier = Modifier.size(32.dp),
                                         ) {
                                             Icon(
-                                                imageVector = AppleVectorIcons.MoreVert,
+                                                painter = painterResource(R.drawable.v710_ic_actionitem_more),
                                                 contentDescription = "More",
                                                 tint = colors.labelSecondary,
                                                 modifier = Modifier.size(18.dp),
@@ -802,7 +809,7 @@ fun V710NewScreen(
                                     }
                                     if (rowIdx < colTracks.lastIndex) {
                                         HorizontalDivider(
-                                            modifier = Modifier.padding(start = 58.dp),
+                                            modifier = Modifier.padding(start = 104.dp),
                                             thickness = V710Dimens.HairlineDivider,
                                             color = colors.separator.copy(alpha = 0.5f),
                                         )
@@ -967,115 +974,160 @@ fun V710RadioScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(2.dp))
+                            // multiply_radio_showcase.xml exact layout + scaleY(-1) blurred mirror footer
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                Text(
+                                    text = st.fullName,
+                                    style = V710Typography.SectionTitle,
+                                    color = colors.labelPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    text = "Full Schedule",
+                                    style = V710Typography.RowSubtitle,
+                                    color = colors.keyBlue,
+                                    maxLines = 1,
+                                )
+                            }
                             Text(
-                                text = st.fullName,
-                                style = V710Typography.BodyLarge,
-                                color = colors.labelPrimary,
+                                text = "${st.query} • Live Worldwide",
+                                style = V710Typography.RowSubtitle,
+                                color = colors.labelSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(Modifier.height(8.dp))
-                            Box(
+                            Spacer(Modifier.height(12.dp))
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(206.dp)
-                                    .clip(RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius))
+                                    .clip(RoundedCornerShape(V710Dimens.RadiusXl))
                                     .background(Brush.linearGradient(listOf(st.startColor, st.endColor)))
                                     .border(
                                         V710Dimens.MaterialStroke,
-                                        Color.White.copy(alpha = 0.16f),
-                                        RoundedCornerShape(V710Dimens.RadioLiveTileCornerRadius),
+                                        colors.labelTertiary,
+                                        RoundedCornerShape(V710Dimens.RadiusXl),
                                     ),
                             ) {
-                                if (artTrack?.artUrl != null || artTrack?.artRes != null) {
-                                    V710Artwork(
-                                        artUrl = artTrack.artUrl,
-                                        artRes = artTrack.artRes,
-                                        contentDescription = st.fullName,
-                                        cornerRadius = V710Dimens.RadioLiveTileCornerRadius,
-                                        strokeColor = null,
-                                        decodeSizePx = 512,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                // ep_multiply_radio_showcase_param_basic_types: fill_mask (black_alpha_25) + super_hero_legibility_gradient (0 -> 30% -> 40%)
+                                // Top artwork (multiply_radio_image)
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.25f))
-                                        .background(
-                                            Brush.verticalGradient(
-                                                colors = listOf(
-                                                    Color.Transparent,
-                                                    Color.Black.copy(alpha = 0.30f),
-                                                    Color.Black.copy(alpha = 0.44f),
-                                                ),
-                                            ),
-                                        ),
-                                )
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.TopStart)
-                                        .padding(12.dp)
-                                        .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-                                        .background(Color.Black.copy(alpha = 0.42f))
-                                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(colors.accentRed),
-                                    )
-                                    Text(
-                                        text = "LIVE",
-                                        fontFamily = V710Fonts.InterBold,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 10.sp,
-                                        letterSpacing = 0.7.sp,
-                                        color = Color.White,
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier
-                                        .align(Alignment.BottomStart)
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 12.dp, bottom = 14.dp),
-                                    verticalAlignment = Alignment.Bottom,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        .height(176.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = st.fullName,
-                                            style = V710Typography.SectionTitle,
-                                            color = Color.White,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Text(
-                                            text = artTrack?.let { "${it.title} • ${it.artist}" } ?: "${st.query} live broadcast",
-                                            style = V710Typography.RowSubtitle,
-                                            color = Color.White.copy(alpha = 0.88f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
+                                    if (artTrack?.artUrl != null || artTrack?.artRes != null) {
+                                        V710Artwork(
+                                            artUrl = artTrack.artUrl,
+                                            artRes = artTrack.artRes,
+                                            contentDescription = st.fullName,
+                                            cornerRadius = 0.dp,
+                                            strokeColor = null,
+                                            decodeSizePx = 512,
+                                            modifier = Modifier.fillMaxSize(),
                                         )
                                     }
-                                    // multiply_station_play_button circular play platter
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.TopStart)
+                                            .padding(12.dp)
+                                            .clip(RoundedCornerShape(V710Dimens.RadiusPill))
+                                            .background(Color.Black.copy(alpha = 0.45f))
+                                            .padding(horizontal = 9.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(colors.accentRed),
+                                        )
+                                        Text(
+                                            text = "LIVE",
+                                            fontFamily = V710Fonts.InterBold,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 10.sp,
+                                            letterSpacing = 0.7.sp,
+                                            color = Color.White,
+                                        )
+                                    }
+                                }
+                                // Vertically flipped (scaleY = -1f) blurred mirror footer + black_alpha_25 fill_mask
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(86.dp),
+                                ) {
+                                    if (artTrack?.artUrl != null || artTrack?.artRes != null) {
+                                        V710Artwork(
+                                            artUrl = artTrack.artUrl,
+                                            artRes = artTrack.artRes,
+                                            contentDescription = null,
+                                            cornerRadius = 0.dp,
+                                            strokeColor = null,
+                                            decodeSizePx = 256,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer { scaleY = -1f }
+                                                .blur(22.dp),
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.White.copy(alpha = 0.92f)),
-                                        contentAlignment = Alignment.Center,
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.25f)),
+                                    )
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(start = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(
-                                            imageVector = AppleVectorIcons.Play,
-                                            contentDescription = "Play ${st.fullName}",
-                                            tint = Color.Black,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(vertical = 10.dp),
+                                        ) {
+                                            Text(
+                                                text = "LIVE NOW",
+                                                style = V710Typography.RowSubtitle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                                                color = Color.White.copy(alpha = 0.80f),
+                                                maxLines = 1,
+                                            )
+                                            Text(
+                                                text = st.fullName,
+                                                style = V710Typography.CardTitle,
+                                                color = Color.White,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                text = artTrack?.let { "${it.title} • ${it.artist}" } ?: "${st.query} live broadcast",
+                                                style = V710Typography.RowSubtitle,
+                                                color = Color.White.copy(alpha = 0.80f),
+                                                minLines = 2,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(20.dp)
+                                                .size(28.dp),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.v710_ic_radio_play),
+                                                contentDescription = "Play ${st.fullName}",
+                                                tint = Color.White.copy(alpha = 0.80f),
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
                                     }
                                 }
                             }
