@@ -270,7 +270,7 @@ private fun V710PillNavItem(
     modifier: Modifier = Modifier,
 ) {
     val tint by animateColorAsState(
-        targetValue = if (selected) colors.keyBlue else colors.labelPrimary,
+        targetValue = if (selected) colors.accentRed else colors.labelPrimary,
         animationSpec = tween(V710Motion.TabIndicatorMs, easing = V710Motion.FastOutSlowInEasing),
         label = "nav_tint_${tab.name}",
     )

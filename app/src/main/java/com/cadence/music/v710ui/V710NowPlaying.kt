@@ -341,7 +341,7 @@ fun V710NowPlayingSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 V710ModeToggleResIcon(
-                    iconRes = if (mode == V710PlayerMode.LYRICS) R.drawable.v710_ic_nowplaying_lyricson else R.drawable.v710_ic_nowplaying_lyrics,
+                    iconRes = R.drawable.v710_ic_nowplaying_lyrics,
                     label = "Lyrics",
                     active = mode == V710PlayerMode.LYRICS,
                     onClick = {
@@ -350,7 +350,7 @@ fun V710NowPlayingSheet(
                     },
                 )
                 V710ModeToggleResIcon(
-                    iconRes = if (state.isBitPerfectActive) R.drawable.v710_ic_nowplaying_fullscreen_cast_on else R.drawable.v710_ic_nowplaying_fullscreen_cast,
+                    iconRes = R.drawable.v710_ic_nowplaying_fullscreen_cast,
                     label = "Audio Output",
                     active = state.isBitPerfectActive,
                     onClick = {
@@ -359,7 +359,7 @@ fun V710NowPlayingSheet(
                     },
                 )
                 V710ModeToggleResIcon(
-                    iconRes = if (mode == V710PlayerMode.QUEUE) R.drawable.v710_ic_nowplaying_queueon else R.drawable.v710_ic_nowplaying_queue,
+                    iconRes = R.drawable.v710_ic_nowplaying_queue,
                     label = "Playing Next",
                     active = mode == V710PlayerMode.QUEUE,
                     onClick = {
@@ -424,6 +424,22 @@ private fun V710ArtworkModeBody(
         animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
         label = "full_bleed_pause_scale",
     )
+    // 4-stage TrackChoreography skip ladder (Artwork 90ms -> Metadata 180ms, rapid-skip cancels cleanly)
+    val trackArtAlpha = remember { Animatable(1f) }
+    val trackTextSlideY = remember { Animatable(0f) }
+    val trackTextAlpha = remember { Animatable(1f) }
+    var lastChoreoTrackId by remember { mutableStateOf(track.id) }
+    LaunchedEffect(track.id) {
+        if (track.id != lastChoreoTrackId) {
+            lastChoreoTrackId = track.id
+            trackArtAlpha.snapTo(0.76f)
+            trackTextSlideY.snapTo(14f)
+            trackTextAlpha.snapTo(0.35f)
+            trackArtAlpha.animateTo(1f, tween(90, easing = V710Motion.FastOutSlowInEasing))
+            trackTextSlideY.animateTo(0f, spring(dampingRatio = 0.86f, stiffness = 420f))
+            trackTextAlpha.animateTo(1f, tween(180, easing = V710Motion.FastOutSlowInEasing))
+        }
+    }
     val artworkAlphaMask = remember {
         Brush.verticalGradient(
             0.00f to Color.Black,
@@ -464,9 +480,10 @@ private fun V710ArtworkModeBody(
                         .fillMaxSize()
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
-                            val s = fullBleedScaleState.value
+                            val s = fullBleedScaleState.value * (0.97f + 0.03f * trackArtAlpha.value)
                             scaleX = s
                             scaleY = s
+                            alpha = trackArtAlpha.value
                         }
                         .drawWithContent {
                             drawContent()
@@ -497,7 +514,14 @@ private fun V710ArtworkModeBody(
                 .padding(horizontal = V710Dimens.SeekbarPaddingHorizontal),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer {
+                        translationY = trackTextSlideY.value
+                        alpha = trackTextAlpha.value
+                    },
+            ) {
                 V710FadingMarqueeText(
                     text = track.title,
                     style = V710Typography.PlayerTitle,

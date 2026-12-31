@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -146,6 +147,7 @@ fun V710FadingMarqueeText(
     color: Color,
     modifier: Modifier = Modifier,
 ) {
+    var isOverflowing by remember(text) { mutableStateOf(false) }
     Text(
         text = text,
         style = style,
@@ -153,28 +155,38 @@ fun V710FadingMarqueeText(
         maxLines = 1,
         softWrap = false,
         overflow = TextOverflow.Clip,
+        onTextLayout = { result ->
+            isOverflowing = result.hasVisualOverflow
+        },
         modifier = modifier
-            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                val edgePx = 14.dp.toPx().coerceAtMost(size.width * 0.14f)
-                if (edgePx > 0f && size.width > edgePx * 2f) {
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Black, Color.Transparent),
-                            startX = size.width - edgePx,
-                            endX = size.width,
-                        ),
-                        topLeft = Offset(size.width - edgePx, 0f),
-                        size = Size(edgePx, size.height),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
-            .basicMarquee(
-                iterations = Int.MAX_VALUE,
-                initialDelayMillis = 2200,
-                velocity = 34.dp,
+            .then(
+                if (isOverflowing) {
+                    Modifier
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val edgePx = 14.dp.toPx().coerceAtMost(size.width * 0.14f)
+                            if (edgePx > 0f && size.width > edgePx * 2f) {
+                                drawRect(
+                                    brush = Brush.horizontalGradient(
+                                        colors = listOf(Color.Black, Color.Transparent),
+                                        startX = size.width - edgePx,
+                                        endX = size.width,
+                                    ),
+                                    topLeft = Offset(size.width - edgePx, 0f),
+                                    size = Size(edgePx, size.height),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                        .basicMarquee(
+                            iterations = Int.MAX_VALUE,
+                            initialDelayMillis = 2200,
+                            velocity = 34.dp,
+                        )
+                } else {
+                    Modifier
+                },
             ),
     )
 }
@@ -723,8 +735,8 @@ fun V710MinimalScrubberDeferred(
     durationMsProvider: () -> Long,
     onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    activeColor: Color = Color.White,
-    trackColor: Color = Color.White.copy(alpha = 0.24f),
+    activeColor: Color = Color.White.copy(alpha = 0.68f),
+    trackColor: Color = Color.White.copy(alpha = 0.20f),
     centerBadge: (@Composable () -> Unit)? = null,
 ) {
     val view = LocalView.current
@@ -734,9 +746,14 @@ fun V710MinimalScrubberDeferred(
     var lastHapticBucket by remember { mutableIntStateOf(-1) }
 
     val barHeight by animateDpAsState(
-        targetValue = if (isDragging) 10.dp else V710Dimens.MinimalSeekbarHeight,
+        targetValue = if (isDragging) 9.dp else 4.5.dp,
         animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
         label = "scrubber_height",
+    )
+    val fillAlpha by animateFloatAsState(
+        targetValue = if (isDragging) 1.0f else 0.72f,
+        animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
+        label = "scrubber_fill_alpha",
     )
 
     // Only recomposes timestamps once per second (or while dragging)
@@ -815,7 +832,7 @@ fun V710MinimalScrubberDeferred(
                 val fillW = (size.width * frac).coerceIn(0f, size.width)
                 if (fillW > 0f) {
                     drawRoundRect(
-                        color = activeColor,
+                        color = Color.White.copy(alpha = fillAlpha),
                         size = Size(fillW, size.height),
                         cornerRadius = CornerRadius(radius, radius),
                     )

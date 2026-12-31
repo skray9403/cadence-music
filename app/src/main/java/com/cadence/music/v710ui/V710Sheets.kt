@@ -583,12 +583,13 @@ fun V710TrackActionSheet(
     onOpenSettings: () -> Unit,
 ) {
     val view = LocalView.current
-    val sheetBg = if (colors.isDark) Color(0xEE1C1C1E) else Color(0xF2F2F2F7)
-    val sheetShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+    val sheetBg = if (colors.isDark) Color(0xCC1E2228) else Color(0xE6F2F2F7)
+    val sheetBorder = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.08f)
+    val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
+            .background(Color.Black.copy(alpha = 0.34f))
             .clickable(onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -597,10 +598,21 @@ fun V710TrackActionSheet(
                 .fillMaxWidth()
                 .clip(sheetShape)
                 .background(sheetBg)
+                .border(0.75.dp, sheetBorder, sheetShape)
                 .clickable(enabled = false) {}
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(top = 8.dp, bottom = 10.dp),
+                .padding(top = 8.dp, bottom = 12.dp),
         ) {
+            // Subtle iOS/Apple Music sheet grabber pill
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 4.dp)
+                    .width(36.dp)
+                    .height(4.dp)
+                    .clip(CircleShape)
+                    .background(colors.labelPrimary.copy(alpha = 0.24f)),
+            )
             // Track Header matching Apple Music 7.1.0 (1000150050): 64dp art + 3-line Title/Artist/Album
             Row(
                 modifier = Modifier

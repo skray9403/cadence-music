@@ -2390,7 +2390,7 @@ fun V710CollectionDetailScreen(
                             textAlign = TextAlign.Center,
                         )
                     }
-                    if (!detail.meta.isNullOrBlank()) {
+                    if (!isArtist && !detail.meta.isNullOrBlank()) {
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = detail.meta,
@@ -2402,9 +2402,16 @@ fun V710CollectionDetailScreen(
                     Spacer(Modifier.height(16.dp))
 
                     // Apple Music 7.1.0 verified centered 3-button action group
-                    val circleGlassBg = if (colors.isDark) Color(0xCC242426) else colors.tertiaryBackground
-                    val primaryPillBg = if (colors.isDark) Color.White else Color(0xFF1C1C1E)
-                    val primaryPillFg = if (colors.isDark) Color.Black else Color.White
+                    val circleGlassBg = if (isArtist) {
+                        Color.White.copy(alpha = 0.18f)
+                    } else if (colors.isDark) {
+                        Color(0xCC242426)
+                    } else {
+                        colors.tertiaryBackground
+                    }
+                    val artistIconTint = if (isArtist) Color.White else colors.labelPrimary
+                    val primaryPillBg = if (isArtist || colors.isDark) Color.White else Color(0xFF1C1C1E)
+                    val primaryPillFg = if (isArtist || colors.isDark) Color.Black else Color.White
                     if (isArtist) {
                         // Artist Detail (1000149634): Shuffle circle | Large white Play circle | Favorite circle
                         Row(
@@ -2429,7 +2436,7 @@ fun V710CollectionDetailScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Info,
                                     contentDescription = "Artist Info",
-                                    tint = colors.labelPrimary,
+                                    tint = artistIconTint,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -2468,7 +2475,7 @@ fun V710CollectionDetailScreen(
                                 Icon(
                                     imageVector = AppleVectorIcons.StarOutline,
                                     contentDescription = "Favorite Artist",
-                                    tint = colors.labelPrimary,
+                                    tint = artistIconTint,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -2640,8 +2647,8 @@ fun V710CollectionDetailScreen(
                         }
                     }
 
-                    // Expandable Editorial Note
-                    val note = firstTrack?.editorialNote?.takeIf { it.isNotBlank() }
+                    // Expandable Editorial Note (Albums/Playlists only; Artist Detail flows directly Latest Release -> Top Songs)
+                    val note = if (isArtist) null else firstTrack?.editorialNote?.takeIf { it.isNotBlank() }
                     if (note != null) {
                         Spacer(Modifier.height(14.dp))
                         Text(
