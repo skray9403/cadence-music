@@ -2384,7 +2384,16 @@ fun V710CollectionDetailScreen(
                     }
                     Text(
                         text = detail.title,
-                        style = V710Typography.HeaderPageATitle,
+                        style = if (isArtist) {
+                            V710Typography.HeaderPageATitle.copy(
+                                fontFamily = V710Fonts.InterDisplayBold,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 34.sp,
+                                lineHeight = 38.sp,
+                            )
+                        } else {
+                            V710Typography.HeaderPageATitle
+                        },
                         color = if (isArtist) Color.White else colors.labelPrimary,
                         textAlign = TextAlign.Center,
                     )
@@ -2423,12 +2432,12 @@ fun V710CollectionDetailScreen(
                         // Artist Detail (1000149634): Shuffle circle | Large white Play circle | Favorite circle
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(50.dp)
                                     .clip(CircleShape)
                                     .background(circleGlassBg)
                                     .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
@@ -2449,7 +2458,7 @@ fun V710CollectionDetailScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(60.dp)
+                                    .size(68.dp)
                                     .clip(CircleShape)
                                     .background(primaryPillBg)
                                     .clickable {
@@ -2464,12 +2473,12 @@ fun V710CollectionDetailScreen(
                                     imageVector = AppleVectorIcons.Play,
                                     contentDescription = "Play Artist",
                                     tint = primaryPillFg,
-                                    modifier = Modifier.size(26.dp),
+                                    modifier = Modifier.size(30.dp),
                                 )
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(50.dp)
                                     .clip(CircleShape)
                                     .background(circleGlassBg)
                                     .border(V710Dimens.MaterialStroke, colors.materialStroke, CircleShape)
@@ -2578,7 +2587,7 @@ fun V710CollectionDetailScreen(
                     // Artist Latest Release glass card matching Apple Music 7.1.0 (1000150046)
                     val latestAlbum = if (isArtist) detail.albums.firstOrNull() else null
                     if (latestAlbum != null) {
-                        Spacer(Modifier.height(20.dp))
+                        Spacer(Modifier.height(28.dp))
                         val cardBg = if (colors.isDark) Color(0xDD1C1C1E) else colors.secondaryBackground
                         Row(
                             modifier = Modifier

@@ -337,13 +337,13 @@ fun V710NowPlayingSheet(
                 onOpenAudioOutput = onOpenAudioOutput,
             )
 
-            Spacer(Modifier.height(54.dp))
+            Spacer(Modifier.height(40.dp))
 
-            // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue) — locked to 92.5% Y
+            // Bottom Mode Toggle Row (LyricsBubble, Cast/AirPlay, Queue) — locked to X=24.6%/50%/75.4%, Y=92.5%
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 44.dp, end = 44.dp, top = 4.dp, bottom = 25.dp),
+                    .padding(start = 77.dp, end = 77.dp, top = 4.dp, bottom = 21.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -356,15 +356,19 @@ fun V710NowPlayingSheet(
                         mode = if (mode == V710PlayerMode.LYRICS) V710PlayerMode.ARTWORK else V710PlayerMode.LYRICS
                     },
                 )
-                V710ModeToggleResIcon(
-                    iconRes = R.drawable.v710_ic_nowplaying_fullscreen_cast,
-                    label = "Audio Output",
-                    active = state.isBitPerfectActive,
-                    onClick = {
-                        V710Haptics.scrubTick(view)
-                        onOpenAudioOutput()
-                    },
-                )
+                if (mode == V710PlayerMode.LYRICS) {
+                    Spacer(Modifier.size(48.dp))
+                } else {
+                    V710ModeToggleResIcon(
+                        iconRes = R.drawable.v710_ic_nowplaying_fullscreen_cast,
+                        label = "Audio Output",
+                        active = state.isBitPerfectActive,
+                        onClick = {
+                            V710Haptics.scrubTick(view)
+                            onOpenAudioOutput()
+                        },
+                    )
+                }
                 V710ModeToggleResIcon(
                     iconRes = R.drawable.v710_ic_nowplaying_queue,
                     label = "Playing Next",
@@ -512,7 +516,7 @@ private fun V710ArtworkModeBody(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 14.dp),
+                    .padding(bottom = 10.dp),
             ) {
         // Metadata Row: FadingMarquee Title + Artist + Star + MoreVert
         Row(
@@ -747,7 +751,7 @@ private fun V710PersistentTransportBlock(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 36.dp),
+                .padding(horizontal = 28.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -762,7 +766,7 @@ private fun V710PersistentTransportBlock(
                     }
                 },
                 modifier = Modifier
-                    .size(V710Dimens.NowPlayingTransportTouchTarget)
+                    .size(60.dp)
                     .graphicsLayer {
                         scaleX = prevScale
                         scaleY = prevScale
@@ -772,7 +776,7 @@ private fun V710PersistentTransportBlock(
                     painter = painterResource(R.drawable.v710_ic_nowplaying_rewind),
                     contentDescription = "Previous",
                     tint = Color.White,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(44.dp),
                 )
             }
 
@@ -787,7 +791,7 @@ private fun V710PersistentTransportBlock(
                     }
                 },
                 modifier = Modifier
-                    .size(V710Dimens.NowPlayingTransportTouchTarget)
+                    .size(60.dp)
                     .graphicsLayer {
                         scaleX = playScale
                         scaleY = playScale
@@ -797,7 +801,7 @@ private fun V710PersistentTransportBlock(
                     painter = painterResource(if (state.isPlaying) R.drawable.v710_ic_nowplaying_pause else R.drawable.v710_ic_nowplaying_play),
                     contentDescription = if (state.isPlaying) "Pause" else "Play",
                     tint = Color.White,
-                    modifier = Modifier.size(40.dp),
+                    modifier = Modifier.size(46.dp),
                 )
             }
 
@@ -812,7 +816,7 @@ private fun V710PersistentTransportBlock(
                     }
                 },
                 modifier = Modifier
-                    .size(V710Dimens.NowPlayingTransportTouchTarget)
+                    .size(60.dp)
                     .graphicsLayer {
                         scaleX = nextScale
                         scaleY = nextScale
@@ -822,7 +826,7 @@ private fun V710PersistentTransportBlock(
                     painter = painterResource(R.drawable.v710_ic_nowplaying_fforward),
                     contentDescription = "Next",
                     tint = Color.White,
-                    modifier = Modifier.size(32.dp),
+                    modifier = Modifier.size(44.dp),
                 )
             }
         }
@@ -841,7 +845,7 @@ private fun V710CompactHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 10.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         V710Artwork(
@@ -850,7 +854,7 @@ private fun V710CompactHeader(
             contentDescription = track.title,
             cornerRadius = V710Dimens.RadiusM,
             decodeSizePx = 192,
-            modifier = Modifier.size(V710Dimens.NowPlayingCompactThumb),
+            modifier = Modifier.size(54.dp),
         )
         Spacer(Modifier.width(14.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -962,8 +966,8 @@ private fun V710LyricsModeBody(
         V710Typography.LyricsActive.copy(
             fontFamily = V710Fonts.InterBold,
             fontWeight = FontWeight.Bold,
-            fontSize = 27.sp,
-            lineHeight = 33.sp,
+            fontSize = 31.sp,
+            lineHeight = 38.sp,
             letterSpacing = (-0.35).sp,
         )
     }
@@ -984,7 +988,7 @@ private fun V710LyricsModeBody(
             modifier = dismissDragModifier,
         )
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(34.dp))
 
         AnimatedVisibility(visible = showSingSlider) {
             Row(
@@ -1642,16 +1646,16 @@ private fun V710ModeToggleResIcon(
     ) {
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (active) Color.White.copy(alpha = 0.22f) else Color.Transparent),
+                .size(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (active) Color.White.copy(alpha = 0.86f) else Color.Transparent),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = label,
-                tint = if (active) Color.White.copy(alpha = 0.96f) else Color.White.copy(alpha = 0.64f),
-                modifier = Modifier.size(22.dp),
+                tint = if (active) Color(0xFF0B3B4E) else Color.White.copy(alpha = 0.70f),
+                modifier = Modifier.size(26.dp),
             )
         }
     }

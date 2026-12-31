@@ -217,6 +217,12 @@ fun V710Artwork(
                 .data(artUrl)
                 .size(decodeSizePx)
                 .crossfade(true)
+                .apply {
+                    if (artRes != null && artRes != 0) {
+                        error(artRes)
+                        fallback(artRes)
+                    }
+                }
                 .build()
             artRes != null && artRes != 0 -> artRes
             else -> null
@@ -746,7 +752,7 @@ fun V710MinimalScrubberDeferred(
     var lastHapticBucket by remember { mutableIntStateOf(-1) }
 
     val barHeight by animateDpAsState(
-        targetValue = if (isDragging) 9.dp else 4.5.dp,
+        targetValue = if (isDragging) 10.dp else 6.5.dp,
         animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
         label = "scrubber_height",
     )
