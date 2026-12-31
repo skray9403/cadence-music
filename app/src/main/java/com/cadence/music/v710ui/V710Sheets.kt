@@ -29,6 +29,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Person
@@ -578,7 +583,8 @@ fun V710TrackActionSheet(
     onOpenSettings: () -> Unit,
 ) {
     val view = LocalView.current
-    val sheetShape = RoundedCornerShape(topStart = V710Dimens.RadiusXxl, topEnd = V710Dimens.RadiusXxl)
+    val sheetBg = if (colors.isDark) Color(0xFF1C1C1E) else colors.secondaryBackground
+    val sheetShape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -590,111 +596,90 @@ fun V710TrackActionSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(sheetShape)
-                .background(colors.secondaryBackground)
-                .border(V710Dimens.MaterialStroke, colors.materialStroke, sheetShape)
+                .background(sheetBg)
                 .clickable(enabled = false) {}
                 .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(horizontal = V710Dimens.SettingsRowPaddingHoriz, vertical = V710Dimens.SettingsRowPaddingVert),
+                .padding(top = 8.dp, bottom = 10.dp),
         ) {
-            // Top drag handle
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(colors.labelTertiary.copy(alpha = 0.55f)),
-            )
-            Spacer(Modifier.height(14.dp))
-
-            // Track Header
+            // Track Header matching Apple Music 7.1.0 (1000150050): 64dp art + 3-line Title/Artist/Album
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 V710Artwork(
                     artUrl = track.artUrl,
                     artRes = track.artRes,
                     contentDescription = track.title,
-                    cornerRadius = V710Dimens.RadiusM,
+                    cornerRadius = 8.dp,
                     decodeSizePx = 192,
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(64.dp),
                 )
-                Spacer(Modifier.width(12.dp))
+                Spacer(Modifier.width(16.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        style = V710Typography.BodyLarge,
+                        style = V710Typography.BodyLarge.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
                         color = colors.labelPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${track.artist}${if (track.album.isNotBlank()) " — ${track.album}" else ""}",
-                        style = V710Typography.RowSubtitle,
-                        color = colors.labelSecondary,
+                        text = track.artist,
+                        style = V710Typography.RowSubtitle.copy(fontSize = 15.sp),
+                        color = colors.labelPrimary.copy(alpha = 0.80f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (track.album.isNotBlank()) {
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = track.album,
+                            style = V710Typography.RowSubtitle.copy(fontSize = 14.sp),
+                            color = colors.labelSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            HorizontalDivider(
+                thickness = V710Dimens.HairlineDivider,
+                color = colors.separator.copy(alpha = 0.45f),
+            )
 
-            // Quick 3-tile Apple Music Action Strip
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            // Clean flat monochrome vertical action list matching Apple Music 7.1.0 (1000150050)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
             ) {
-                V710QuickActionTile(
-                    icon = Icons.Rounded.QueuePlayNext,
-                    label = "Play Next",
-                    tint = colors.swipePlayNext,
+                V710ActionSheetRow(
+                    icon = Icons.Rounded.Add,
+                    label = "Add to Library",
+                    tint = colors.labelPrimary,
                     colors = colors,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        V710Haptics.confirm(view)
-                        onPlayNext()
-                        onDismiss()
-                    },
-                )
-                V710QuickActionTile(
-                    icon = if (isFavorite) AppleVectorIcons.StarFilled else AppleVectorIcons.StarOutline,
-                    label = if (isFavorite) "Favorited" else "Favorite",
-                    tint = colors.accentRed,
-                    colors = colors,
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        V710Haptics.confirm(view)
-                        onToggleFavorite()
-                        onDismiss()
-                    },
-                )
-                V710QuickActionTile(
-                    icon = Icons.Rounded.Download,
-                    label = "Download",
-                    tint = colors.swipeDownload,
-                    colors = colors,
-                    modifier = Modifier.weight(1f),
                     onClick = {
                         V710Haptics.confirm(view)
                         onDownload()
                         onDismiss()
                     },
                 )
-            }
-
-            Spacer(Modifier.height(14.dp))
-
-            // Grouped Inset Menu Rows with Icons
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(V710Dimens.ActionSheetRadius))
-                    .background(colors.tertiaryBackground),
-            ) {
+                V710ActionSheetRow(
+                    icon = Icons.Rounded.QueuePlayNext,
+                    label = "Play Next",
+                    tint = colors.labelPrimary,
+                    colors = colors,
+                    onClick = {
+                        V710Haptics.confirm(view)
+                        onPlayNext()
+                        onDismiss()
+                    },
+                )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.Album,
                     label = "Go to Album",
@@ -705,11 +690,6 @@ fun V710TrackActionSheet(
                         onOpenAlbum()
                         onDismiss()
                     },
-                )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 48.dp),
-                    thickness = V710Dimens.HairlineDivider,
-                    color = colors.separator.copy(alpha = 0.5f),
                 )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.Person,
@@ -722,11 +702,6 @@ fun V710TrackActionSheet(
                         onDismiss()
                     },
                 )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 48.dp),
-                    thickness = V710Dimens.HairlineDivider,
-                    color = colors.separator.copy(alpha = 0.5f),
-                )
                 V710ActionSheetRow(
                     icon = Icons.Rounded.Radio,
                     label = "Create Station",
@@ -738,15 +713,10 @@ fun V710TrackActionSheet(
                         onDismiss()
                     },
                 )
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 48.dp),
-                    thickness = V710Dimens.HairlineDivider,
-                    color = colors.separator.copy(alpha = 0.5f),
-                )
                 V710ActionSheetRow(
-                    icon = Icons.Rounded.Tune,
-                    label = "Audio & Playback Settings",
-                    tint = colors.keyBlue,
+                    icon = Icons.Rounded.Bedtime,
+                    label = "Sleep Timer & Audio",
+                    tint = colors.labelPrimary,
                     colors = colors,
                     onClick = {
                         V710Haptics.scrubTick(view)
@@ -754,42 +724,19 @@ fun V710TrackActionSheet(
                         onOpenSettings()
                     },
                 )
+                V710ActionSheetRow(
+                    icon = if (isFavorite) AppleVectorIcons.StarFilled else AppleVectorIcons.StarOutline,
+                    label = if (isFavorite) "Favourited" else "Favourite",
+                    tint = if (isFavorite) colors.accentRed else colors.labelPrimary,
+                    colors = colors,
+                    onClick = {
+                        V710Haptics.confirm(view)
+                        onToggleFavorite()
+                        onDismiss()
+                    },
+                )
             }
-            Spacer(Modifier.height(6.dp))
         }
-    }
-}
-
-@Composable
-private fun V710QuickActionTile(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    colors: V710ColorScheme,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(V710Dimens.RadiusL))
-            .background(colors.tertiaryBackground)
-            .clickable(onClick = onClick)
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = label,
-            style = V710Typography.NavLabel,
-            color = colors.labelPrimary,
-            maxLines = 1,
-        )
     }
 }
 
@@ -804,21 +751,24 @@ private fun V710ActionSheetRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 52.dp)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(24.dp),
         )
-        Spacer(Modifier.width(14.dp))
+        Spacer(Modifier.width(18.dp))
         Text(
             text = label,
-            style = V710Typography.BodyLarge,
-            color = tint,
+            style = V710Typography.BodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Normal),
+            color = colors.labelPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

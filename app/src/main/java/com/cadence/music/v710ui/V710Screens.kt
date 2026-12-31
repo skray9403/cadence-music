@@ -2543,6 +2543,85 @@ fun V710CollectionDetailScreen(
                         }
                     }
 
+                    // Artist Latest Release glass card matching Apple Music 7.1.0 (1000150046)
+                    val latestAlbum = if (isArtist) detail.albums.firstOrNull() else null
+                    if (latestAlbum != null) {
+                        Spacer(Modifier.height(20.dp))
+                        val cardBg = if (colors.isDark) Color(0xDD1C1C1E) else colors.secondaryBackground
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(cardBg)
+                                .border(V710Dimens.MaterialStroke, colors.materialStroke, RoundedCornerShape(16.dp))
+                                .clickable {
+                                    V710Haptics.scrubTick(view)
+                                    actions.onOpenCollection(latestAlbum.browseId, latestAlbum.isApplePlaylist)
+                                }
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            V710Artwork(
+                                artUrl = latestAlbum.artUrl,
+                                contentDescription = latestAlbum.title,
+                                cornerRadius = 10.dp,
+                                decodeSizePx = 256,
+                                modifier = Modifier.size(84.dp),
+                            )
+                            Spacer(Modifier.width(14.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = latestAlbum.subtitle.ifBlank { "Latest Release" },
+                                    style = V710Typography.Timestamp,
+                                    color = colors.labelSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = latestAlbum.title,
+                                    style = V710Typography.BodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.labelPrimary,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    text = latestAlbum.type.lowercase().replaceFirstChar { it.uppercase() },
+                                    style = V710Typography.Timestamp,
+                                    color = colors.labelSecondary,
+                                    maxLines = 1,
+                                )
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        V710Haptics.confirm(view)
+                                        actions.onTogglePinCollection(latestAlbum)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White.copy(alpha = 0.14f)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = "Add Latest Release",
+                                        tint = colors.labelPrimary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Expandable Editorial Note
                     val note = firstTrack?.editorialNote?.takeIf { it.isNotBlank() }
                     if (note != null) {

@@ -235,7 +235,7 @@ fun V710NowPlayingSheet(
             isLyricsMode = mode == V710PlayerMode.LYRICS,
         )
 
-        val fullBleedArt = mode == V710PlayerMode.ARTWORK && state.isPlaying && !(isTablet && !isTabletop)
+        val fullBleedArt = mode == V710PlayerMode.ARTWORK && !(isTablet && !isTabletop)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -259,6 +259,7 @@ fun V710NowPlayingSheet(
                     V710PlayerMode.ARTWORK -> V710ArtworkModeBody(
                         track = track,
                         state = state,
+                        backdropPrimary = backdropPrimary,
                         positionMsProvider = { clockMs.longValue },
                         isTablet = isTablet && !isTabletop,
                         actions = actions,
@@ -344,6 +345,7 @@ fun V710NowPlayingSheet(
 private fun V710ArtworkModeBody(
     track: AppleTrack,
     state: AppleBridgeUiState,
+    backdropPrimary: Color,
     positionMsProvider: () -> Long,
     isTablet: Boolean,
     actions: AppleBridgeActions,
@@ -385,47 +387,74 @@ private fun V710ArtworkModeBody(
     )
     val artMargin = if (isTablet) V710Dimens.NowPlayingArtMarginTablet else V710Dimens.NowPlayingArtMarginPhone
 
-    val fullBleed = state.isPlaying && !isTablet
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(dismissDragModifier),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
+    val fullBleed = !isTablet
+    val fullBleedScaleState = animateFloatAsState(
+        targetValue = if (state.isPlaying) 1.0f else 0.985f,
+        animationSpec = tween(V710Motion.PlayToggleDurationMs, easing = V710Motion.PlayToggleEasing),
+        label = "full_bleed_pause_scale",
+    )
+    val bottomFadeBrush = remember(backdropPrimary) {
+        Brush.verticalGradient(
+            0.0f to Color.Transparent,
+            0.48f to Color.Transparent,
+            0.76f to backdropPrimary.copy(alpha = 0.72f),
+            1.0f to backdropPrimary,
+        )
+    }
+    val topStatusScrim = remember {
+        Brush.verticalGradient(
+            0.0f to Color.Black.copy(alpha = 0.24f),
+            1.0f to Color.Transparent,
+        )
+    }
+    if (fullBleed) {
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = if (fullBleed) 0.dp else artMargin),
-            contentAlignment = if (fullBleed) Alignment.TopCenter else Alignment.Center,
+                .fillMaxSize()
+                .then(dismissDragModifier),
         ) {
-            V710Artwork(
-                artUrl = track.artUrl,
-                artRes = track.artRes,
-                contentDescription = track.title,
-                cornerRadius = if (fullBleed) 0.dp else V710Dimens.RadiusL,
-                shadowElevation = if (fullBleed) 0.dp else artShadow,
-                strokeColor = if (fullBleed) null else Color.White.copy(alpha = 0.10f),
-                decodeSizePx = 768,
-                modifier = if (fullBleed) {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(0.92f)
-                        .v710VerticalFadeMask(topFeather = 0.dp, bottomFeather = 96.dp)
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
+            val artHeight = minOf(maxHeight, maxWidth * 1.18f)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(artHeight)
+                    .align(Alignment.TopCenter),
+            ) {
+                V710Artwork(
+                    artUrl = track.artUrl,
+                    artRes = track.artRes,
+                    contentDescription = track.title,
+                    cornerRadius = 0.dp,
+                    shadowElevation = 0.dp,
+                    strokeColor = null,
+                    decodeSizePx = 768,
+                    modifier = Modifier
+                        .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = artScale
-                            scaleY = artScale
-                        }
-                },
-            )
-        }
-
-        Spacer(Modifier.weight(0.55f))
-
+                            val s = fullBleedScaleState.value
+                            scaleX = s
+                            scaleY = s
+                        },
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .align(Alignment.TopCenter)
+                        .background(topStatusScrim),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(bottomFadeBrush),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp),
+            ) {
         // Metadata Row: FadingMarquee Title + Artist + Star + MoreVert
         Row(
             modifier = Modifier
@@ -497,7 +526,62 @@ private fun V710ArtworkModeBody(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(dismissDragModifier),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = artMargin),
+                contentAlignment = Alignment.Center,
+            ) {
+                V710Artwork(
+                    artUrl = track.artUrl,
+                    artRes = track.artRes,
+                    contentDescription = track.title,
+                    cornerRadius = V710Dimens.RadiusL,
+                    shadowElevation = artShadow,
+                    strokeColor = Color.White.copy(alpha = 0.10f),
+                    decodeSizePx = 768,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .graphicsLayer {
+                            scaleX = artScale
+                            scaleY = artScale
+                        },
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = V710Dimens.SeekbarPaddingHorizontal, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    V710FadingMarqueeText(
+                        text = track.title,
+                        style = V710Typography.PlayerTitle,
+                        color = Color.White,
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = track.artist,
+                        style = V710Typography.PlayerSubtitle,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1464,14 +1548,15 @@ private fun V710ModeToggleResIcon(
     Box(
         modifier = Modifier
             .size(48.dp)
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (active) Color.White.copy(alpha = 0.18f) else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = label,
-            tint = if (active) Color.White else Color.White.copy(alpha = 0.65f),
+            tint = if (active) Color.White else Color.White.copy(alpha = 0.68f),
             modifier = Modifier.size(24.dp),
         )
     }
