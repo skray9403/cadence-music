@@ -71,6 +71,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -194,6 +195,7 @@ fun V710Artwork(
     circle: Boolean = false,
     strokeColor: Color? = Color.White.copy(alpha = 0.08f),
     decodeSizePx: Int = 384,
+    colorFilter: ColorFilter? = null,
 ) {
     val shape = if (circle) CircleShape else RoundedCornerShape(cornerRadius)
     val context = LocalContext.current
@@ -245,6 +247,7 @@ fun V710Artwork(
                 model = model,
                 contentDescription = contentDescription,
                 contentScale = ContentScale.Crop,
+                colorFilter = colorFilter,
                 modifier = Modifier.fillMaxSize(),
             )
         }

@@ -83,17 +83,17 @@ fun V710BottomChrome(
         if (colors.isDark) {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xC42C2C2E),
-                    Color(0xBF262628),
-                    Color(0xC41E1E20),
+                    Color(0xF02A2A2C),
+                    Color(0xEB222224),
+                    Color(0xF01A1A1C),
                 ),
             )
         } else {
             Brush.verticalGradient(
                 colors = listOf(
-                    Color(0xEBF7F7FA),
-                    Color(0xE6F2F2F7),
-                    Color(0xE4EBEBF0),
+                    Color(0xF5F7F7FA),
+                    Color(0xF2F2F2F7),
+                    Color(0xF0EBEBF0),
                 ),
             )
         }
@@ -208,21 +208,15 @@ private fun V710PillNavItem(
     modifier: Modifier = Modifier,
 ) {
     val tint by animateColorAsState(
-        targetValue = if (selected) colors.keyBlue else colors.labelSecondary,
+        targetValue = if (selected) colors.keyBlue else colors.labelPrimary,
         animationSpec = tween(V710Motion.TabIndicatorMs, easing = V710Motion.FastOutSlowInEasing),
         label = "nav_tint_${tab.name}",
-    )
-    val indicatorColor by animateColorAsState(
-        targetValue = if (selected) colors.navActiveIndicator else Color.Transparent,
-        animationSpec = tween(V710Motion.TabIndicatorMs, easing = V710Motion.FastOutSlowInEasing),
-        label = "nav_bg_${tab.name}",
     )
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .clip(RoundedCornerShape(V710Dimens.RadiusPill))
-            .background(indicatorColor)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -290,7 +284,7 @@ fun V710MiniPlayerPill(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = maxWidth)
-            .height(V710Dimens.MiniPlayerHeight)
+            .height(V710Dimens.MiniPlayerHeight + 6.dp)
             .graphicsLayer {
                 val dx = if (isDragging) liveDragX else settleX.value
                 val dy = if (isDragging) liveDragY else settleY.value
@@ -381,7 +375,7 @@ fun V710MiniPlayerPill(
                 )
             }
             .clickable(onClick = onClick)
-            .padding(start = 6.dp, end = 8.dp),
+            .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         V710Artwork(
@@ -391,7 +385,7 @@ fun V710MiniPlayerPill(
             cornerRadius = V710Dimens.RadiusM,
             placeholderBg = colors.tertiaryBackground,
             decodeSizePx = 160,
-            modifier = Modifier.size(V710Dimens.MiniPlayerThumbSize),
+            modifier = Modifier.size(V710Dimens.MiniPlayerThumbSize + 8.dp),
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
