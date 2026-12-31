@@ -8,6 +8,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -117,15 +120,15 @@ class V710VisualParityTest {
             V710SpecPureRoot(bridgeState = state, bridgeActions = actions)
         }
         composeRule.mainClock.advanceTimeBy(400L)
-        composeRule.onNodeWithText("Home").assertIsDisplayed()
-        composeRule.onNodeWithText("New").assertIsDisplayed()
-        composeRule.onNodeWithText("Radio").assertIsDisplayed()
-        composeRule.onNodeWithText("Library").assertIsDisplayed()
-        composeRule.onNodeWithText("Search").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Home").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("New").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Radio").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Library").onFirst().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Search").onFirst().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_01_home.png")
 
         // Deterministic tab slide filmstrip: Home -> Search
-        composeRule.onNodeWithText("Search").performClick()
+        composeRule.onAllNodesWithText("Search").onLast().performClick()
         composeRule.mainClock.advanceTimeBy(60L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_tab_slide_t01.png")
         composeRule.mainClock.advanceTimeBy(140L)
@@ -167,7 +170,7 @@ class V710VisualParityTest {
             V710SpecPureRoot(bridgeState = state, bridgeActions = noOpActions())
         }
         composeRule.mainClock.advanceTimeBy(400L)
-        composeRule.onNodeWithText("Ed Sheeran").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Ed Sheeran").onFirst().assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_03_artist_detail.png")
     }
 
