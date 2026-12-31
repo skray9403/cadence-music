@@ -1220,7 +1220,7 @@ fun V710RadioScreen(
                                         ) {
                                             Text(
                                                 text = "LIVE NOW",
-                                                style = V710Typography.RowSubtitle.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
+                                                style = V710Typography.RowSubtitle.copy(fontFamily = V710Fonts.InterBold, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp),
                                                 color = Color.White.copy(alpha = 0.80f),
                                                 maxLines = 1,
                                             )
@@ -2612,7 +2612,7 @@ fun V710CollectionDetailScreen(
                                 Spacer(Modifier.height(3.dp))
                                 Text(
                                     text = latestAlbum.title,
-                                    style = V710Typography.BodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    style = V710Typography.BodyLarge.copy(fontFamily = V710Fonts.InterSemiBold, fontWeight = FontWeight.SemiBold),
                                     color = colors.labelPrimary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
@@ -2759,7 +2759,7 @@ fun V710CollectionDetailScreen(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = alb.title,
-                                            style = V710Typography.BodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            style = V710Typography.BodyLarge.copy(fontFamily = V710Fonts.InterSemiBold, fontWeight = FontWeight.SemiBold),
                                             color = colors.labelPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,

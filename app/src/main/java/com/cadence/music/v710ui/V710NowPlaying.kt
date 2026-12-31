@@ -102,7 +102,9 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
 import com.cadence.music.appleui.AppleLyricLine
@@ -851,7 +853,10 @@ private fun V710CompactHeader(
         Column(modifier = Modifier.weight(1f)) {
             V710FadingMarqueeText(
                 text = track.title,
-                style = V710Typography.BodyLarge,
+                style = V710Typography.BodyLarge.copy(
+                    fontFamily = V710Fonts.InterSemiBold,
+                    fontWeight = FontWeight.SemiBold,
+                ),
                 color = Color.White,
             )
             V710FadingMarqueeText(

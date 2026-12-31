@@ -662,7 +662,7 @@ fun V710TrackActionSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = track.title,
-                        style = V710Typography.BodyLarge.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
+                        style = V710Typography.BodyLarge.copy(fontFamily = V710Fonts.InterSemiBold, fontWeight = FontWeight.SemiBold, fontSize = 17.sp),
                         color = colors.labelPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -807,7 +807,7 @@ private fun V710ActionSheetRow(
         Spacer(Modifier.width(18.dp))
         Text(
             text = label,
-            style = V710Typography.BodyLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Normal),
+            style = V710Typography.BodyLarge.copy(fontFamily = V710Fonts.InterRegular, fontWeight = FontWeight.Normal, fontSize = 16.sp),
             color = colors.labelPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
