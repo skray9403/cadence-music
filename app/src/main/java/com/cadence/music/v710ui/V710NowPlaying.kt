@@ -1113,7 +1113,7 @@ private fun V710QueueModeBody(
                     color = Color.White.copy(alpha = 0.72f),
                     modifier = Modifier.clickable {
                         V710Haptics.scrubTick(view)
-                        if (showHistory) showHistory = false else actions.onToggleAutoplay()
+                        if (showHistory) showHistory = false else actions.onToggleAutoplay(false)
                     },
                 )
             }
