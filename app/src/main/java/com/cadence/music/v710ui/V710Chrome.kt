@@ -51,6 +51,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -466,6 +468,7 @@ fun V710MiniPlayerPill(
             .padding(start = 8.dp, end = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        val morph = LocalV710MorphCoordinator.current
         V710Artwork(
             artUrl = track.artUrl,
             artRes = track.artRes,
@@ -473,7 +476,16 @@ fun V710MiniPlayerPill(
             cornerRadius = V710Dimens.RadiusM,
             placeholderBg = colors.tertiaryBackground,
             decodeSizePx = 160,
-            modifier = Modifier.size(V710Dimens.MiniPlayerThumbSize + 8.dp),
+            modifier = Modifier
+                .size(V710Dimens.MiniPlayerThumbSize + 8.dp)
+                .onGloballyPositioned { coords ->
+                    if (morph != null && !morph.isMorphActive()) {
+                        morph.miniArtRect = coords.boundsInRoot()
+                    }
+                }
+                .graphicsLayer {
+                    alpha = morph?.miniArtAlpha() ?: 1f
+                },
         )
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {

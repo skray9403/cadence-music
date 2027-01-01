@@ -344,4 +344,27 @@ class V710VisualParityTest {
         composeRule.onNodeWithText("Add to Library").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_12_track_action_sheet.png")
     }
+
+    @Test
+    fun renderV710SharedElementMorphMidFlight() {
+        val state = sampleState()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710SpecPureRoot(
+                bridgeState = state,
+                bridgeActions = noOpActions(),
+                dynamicPrimary = Color(0xFF1A7FA6),
+                dynamicSecondary = Color(0xFF0E4B66),
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(300L)
+        // Tap mini-player to trigger shared-element morph into Now Playing
+        composeRule.onAllNodesWithText("Shape of You").onFirst().performClick()
+        composeRule.mainClock.advanceTimeBy(95L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t45.png")
+        composeRule.mainClock.advanceTimeBy(110L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t80.png")
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t100.png")
+    }
 }

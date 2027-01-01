@@ -76,6 +76,21 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import android.app.Activity
+import android.os.Build
+import android.view.LayoutInflater
+import androidx.annotation.OptIn
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
+import androidx.media3.ui.AspectRatioFrameLayout
+import androidx.media3.ui.PlayerView
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.core.view.WindowCompat
@@ -153,6 +168,8 @@ fun V710NowPlayingSheet(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(V710PlayerMode.ARTWORK) }
+    val sheetMorph = LocalV710MorphCoordinator.current
+    LaunchedEffect(mode, sheetMorph) { sheetMorph?.isArtworkModeActive = (mode == V710PlayerMode.ARTWORK) }
 
     // Playback-gated clock (zero idle churn when paused; deferred lambda read in Canvas)
     val clockMs = remember(track.id) { mutableLongStateOf(state.positionMsProvider()) }
@@ -166,7 +183,13 @@ fun V710NowPlayingSheet(
         }
     }
 
-    val backdropPrimary = dynamicPrimary ?: track.accentColor
+    val motionBgColor = remember(track.motionBgColorHex) {
+        track.motionBgColorHex?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
+            val hex = if (raw.startsWith("#")) raw else "#$raw"
+            runCatching { Color(android.graphics.Color.parseColor(hex)) }.getOrNull()
+        }
+    }
+    val backdropPrimary = dynamicPrimary ?: motionBgColor ?: track.accentColor
     val backdropSecondary = dynamicSecondary ?: track.warmPillTint
 
     val isSheetMostlyExpanded by remember {
@@ -479,20 +502,24 @@ private fun V710ArtworkModeBody(
                 .then(dismissDragModifier),
         ) {
             val artHeight = minOf(maxHeight * 0.80f, maxWidth * 1.18f)
+            val morph = LocalV710MorphCoordinator.current
+            val motionUrl = track.motionPosterUrl?.trim()?.takeIf { it.isNotEmpty() }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(artHeight)
-                    .align(Alignment.TopCenter),
+                    .align(Alignment.TopCenter)
+                    .onGloballyPositioned { coords ->
+                        if (morph != null) {
+                            val raw = coords.boundsInRoot()
+                            val p = morph.progressProvider().coerceIn(0f, 1f)
+                            val dy = (1f - p) * morph.rootHeightPx
+                            morph.expandedArtRect = raw.translate(0f, -dy)
+                            morph.expandedIsFullBleed = true
+                        }
+                    },
             ) {
-                V710Artwork(
-                    artUrl = track.artUrl,
-                    artRes = track.artRes,
-                    contentDescription = track.title,
-                    cornerRadius = 0.dp,
-                    shadowElevation = 0.dp,
-                    strokeColor = null,
-                    decodeSizePx = 768,
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
@@ -500,7 +527,7 @@ private fun V710ArtworkModeBody(
                             val s = fullBleedScaleState.value * (0.97f + 0.03f * trackArtAlpha.value)
                             scaleX = s
                             scaleY = s
-                            alpha = trackArtAlpha.value
+                            alpha = trackArtAlpha.value * (morph?.expandedArtAlpha() ?: 1f)
                         }
                         .drawWithContent {
                             drawContent()
@@ -509,7 +536,25 @@ private fun V710ArtworkModeBody(
                                 blendMode = BlendMode.DstIn,
                             )
                         },
-                )
+                ) {
+                    V710Artwork(
+                        artUrl = track.artUrl,
+                        artRes = track.artRes,
+                        contentDescription = track.title,
+                        cornerRadius = 0.dp,
+                        shadowElevation = 0.dp,
+                        strokeColor = null,
+                        decodeSizePx = 768,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (motionUrl != null) {
+                        V710MotionArtworkLayer(
+                            url = motionUrl,
+                            isPlaying = state.isPlaying,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -627,22 +672,47 @@ private fun V710ArtworkModeBody(
                     .padding(horizontal = artMargin),
                 contentAlignment = Alignment.Center,
             ) {
-                V710Artwork(
-                    artUrl = track.artUrl,
-                    artRes = track.artRes,
-                    contentDescription = track.title,
-                    cornerRadius = V710Dimens.RadiusL,
-                    shadowElevation = artShadow,
-                    strokeColor = Color.White.copy(alpha = 0.10f),
-                    decodeSizePx = 768,
+                val morph = LocalV710MorphCoordinator.current
+                val motionUrl = track.motionPosterUrl?.trim()?.takeIf { it.isNotEmpty() }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(1f)
+                        .onGloballyPositioned { coords ->
+                            if (morph != null) {
+                                val raw = coords.boundsInRoot()
+                                val p = morph.progressProvider().coerceIn(0f, 1f)
+                                val dy = (1f - p) * morph.rootHeightPx
+                                morph.expandedArtRect = raw.translate(0f, -dy)
+                                morph.expandedIsFullBleed = false
+                            }
+                        }
                         .graphicsLayer {
                             scaleX = artScale
                             scaleY = artScale
+                            alpha = morph?.expandedArtAlpha() ?: 1f
                         },
-                )
+                ) {
+                    V710Artwork(
+                        artUrl = track.artUrl,
+                        artRes = track.artRes,
+                        contentDescription = track.title,
+                        cornerRadius = V710Dimens.RadiusL,
+                        shadowElevation = artShadow,
+                        strokeColor = Color.White.copy(alpha = 0.10f),
+                        decodeSizePx = 768,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (motionUrl != null) {
+                        V710MotionArtworkLayer(
+                            url = motionUrl,
+                            isPlaying = state.isPlaying,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(V710Dimens.RadiusL)),
+                        )
+                    }
+                }
             }
             Row(
                 modifier = Modifier
@@ -1655,4 +1725,83 @@ private fun V710ModeToggleResIcon(
             )
         }
     }
+}
+
+/**
+ * Pause-aware, headless-safe animated album artwork layer for Apple Music editorialVideo streams.
+ * Renders via Media3 ExoPlayer + TextureView (player_view_texture) with silent looping, crossfading
+ * over static V710Artwork once the first frame renders, and pausing whenever music pauses.
+ */
+@OptIn(UnstableApi::class)
+@Composable
+private fun V710MotionArtworkLayer(
+    url: String,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    if (LocalInspectionMode.current || Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) {
+        return
+    }
+    val context = LocalContext.current
+    var videoReady by remember(url) { mutableStateOf(false) }
+    val videoAlpha by animateFloatAsState(
+        targetValue = if (videoReady) 1f else 0f,
+        animationSpec = tween(durationMillis = 260, easing = V710Motion.FastOutSlowInEasing),
+        label = "v710_motion_artwork_alpha",
+    )
+
+    val exoPlayer = remember(url) {
+        val trackSelector = DefaultTrackSelector(context).apply {
+            setParameters(buildUponParameters().setMaxVideoSize(1920, 1080))
+        }
+        ExoPlayer.Builder(context)
+            .setTrackSelector(trackSelector)
+            .build()
+            .apply {
+                volume = 0f
+                repeatMode = Player.REPEAT_MODE_ONE
+                playWhenReady = isPlaying
+                setMediaItem(MediaItem.fromUri(url))
+                addListener(object : Player.Listener {
+                    override fun onRenderedFirstFrame() {
+                        videoReady = true
+                    }
+                })
+                prepare()
+            }
+    }
+
+    LaunchedEffect(exoPlayer, isPlaying) {
+        exoPlayer.playWhenReady = isPlaying
+    }
+
+    DisposableEffect(exoPlayer) {
+        onDispose {
+            runCatching { exoPlayer.release() }
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            (LayoutInflater.from(ctx).inflate(R.layout.player_view_texture, null) as PlayerView).apply {
+                useController = false
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setKeepContentOnPlayerReset(true)
+                visibility = android.view.View.VISIBLE
+                alpha = 0f
+                player = exoPlayer
+            }
+        },
+        update = { view ->
+            if (view.player !== exoPlayer) {
+                view.player = exoPlayer
+            }
+            if (view.visibility != android.view.View.VISIBLE) {
+                view.visibility = android.view.View.VISIBLE
+            }
+            view.alpha = videoAlpha
+        },
+        modifier = modifier.graphicsLayer { alpha = videoAlpha },
+    )
 }
