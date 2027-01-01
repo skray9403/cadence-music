@@ -358,13 +358,14 @@ class V710VisualParityTest {
             )
         }
         composeRule.mainClock.advanceTimeBy(300L)
-        // Tap mini-player to trigger shared-element morph into Now Playing
-        composeRule.onAllNodesWithText("Shape of You").onFirst().performClick()
+        // Tap bottom mini-player (last "Shape of You" node) to trigger shared-element morph into Now Playing
+        composeRule.onAllNodesWithText("Shape of You").onLast().performClick()
         composeRule.mainClock.advanceTimeBy(95L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t45.png")
         composeRule.mainClock.advanceTimeBy(110L)
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t80.png")
         composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.onNodeWithText("Lossless").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t100.png")
     }
 }
