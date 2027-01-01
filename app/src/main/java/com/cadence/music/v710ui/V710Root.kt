@@ -545,10 +545,10 @@ private fun V710SharedArtworkMorphOverlay(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .layout { measurable, _ ->
+            .layout { measurable, constraints ->
                 val p = morph.progressProvider().coerceIn(0f, 1f)
                 if (!morph.isMorphActive(p)) {
-                    layout(0, 0) {}
+                    layout(constraints.maxWidth, constraints.maxHeight) {}
                 } else {
                     val src = morph.miniArtRect
                     val dst = morph.expandedArtRect
@@ -557,7 +557,7 @@ private fun V710SharedArtworkMorphOverlay(
                     val w = lerp(src.width, dst.width, p).roundToInt().coerceAtLeast(1)
                     val h = lerp(src.height, dst.height, p).roundToInt().coerceAtLeast(1)
                     val placeable = measurable.measure(Constraints.fixed(w, h))
-                    layout(w, h) {
+                    layout(constraints.maxWidth, constraints.maxHeight) {
                         placeable.placeRelative(left.roundToInt(), top.roundToInt())
                     }
                 }
