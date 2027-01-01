@@ -303,6 +303,14 @@ fun V710NowPlayingSheet(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val p = if (isSheetDragging.value) liveSheetDragProgress.floatValue else sheetProgress.value
+                    if (p < 0.995f) {
+                        val contentAlpha = ((p - 0.14f) / 0.42f).coerceIn(0f, 1f)
+                        alpha = contentAlpha
+                        translationY = (1f - p) * 48.dp.toPx()
+                    }
+                }
                 .then(if (!fullBleedArt) Modifier.padding(top = statusTopPad) else Modifier)
                 .padding(bottom = navBottomPad),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -511,10 +519,7 @@ private fun V710ArtworkModeBody(
                     .align(Alignment.TopCenter)
                     .onGloballyPositioned { coords ->
                         if (morph != null) {
-                            val raw = coords.boundsInRoot()
-                            val p = morph.progressProvider().coerceIn(0f, 1f)
-                            val dy = (1f - p) * morph.rootHeightPx
-                            morph.expandedArtRect = raw.translate(0f, -dy)
+                            morph.expandedArtRect = coords.boundsInRoot()
                             morph.expandedIsFullBleed = true
                         }
                     },
@@ -680,10 +685,7 @@ private fun V710ArtworkModeBody(
                         .aspectRatio(1f)
                         .onGloballyPositioned { coords ->
                             if (morph != null) {
-                                val raw = coords.boundsInRoot()
-                                val p = morph.progressProvider().coerceIn(0f, 1f)
-                                val dy = (1f - p) * morph.rootHeightPx
-                                morph.expandedArtRect = raw.translate(0f, -dy)
+                                morph.expandedArtRect = coords.boundsInRoot()
                                 morph.expandedIsFullBleed = false
                             }
                         }

@@ -201,10 +201,16 @@ fun V710BottomChrome(
                 animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
                 label = "nav_pill_slide_index",
             )
+            val tabMorph = LocalV710MorphCoordinator.current
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
+                    .graphicsLayer {
+                        val p = tabMorph?.progressProvider()?.coerceIn(0f, 1f) ?: 0f
+                        translationY = p * 110.dp.toPx()
+                        alpha = (1f - (p / 0.45f)).coerceIn(0f, 1f)
+                    }
                     .shadow(
                         elevation = 12.dp,
                         shape = pillShape,
@@ -367,16 +373,23 @@ fun V710MiniPlayerPill(
     val maxWidth = if (isTablet) V710Dimens.MiniPlayerMaxWidthTablet else V710Dimens.MiniPlayerMaxWidthPhone
     val pillShape = RoundedCornerShape(V710Dimens.RadiusPill)
 
+    val pillMorph = LocalV710MorphCoordinator.current
     Row(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = maxWidth)
             .height(56.dp)
+            .onGloballyPositioned { coords ->
+                if (pillMorph != null && !pillMorph.isContainerMorphActive()) {
+                    pillMorph.miniPillRect = coords.boundsInRoot()
+                }
+            }
             .graphicsLayer {
                 val dx = if (isDragging) liveDragX else settleX.value
                 val dy = if (isDragging) liveDragY else settleY.value
                 translationX = dx * 0.35f
                 translationY = dy.coerceAtMost(0f) * 0.45f
+                alpha = pillMorph?.miniPillAlpha() ?: 1f
             }
             .shadow(
                 elevation = 8.dp,

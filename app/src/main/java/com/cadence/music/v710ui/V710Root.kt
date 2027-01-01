@@ -39,6 +39,13 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -64,18 +71,42 @@ internal class V710MorphCoordinator(
     val progressProvider: () -> Float,
 ) {
     var rootHeightPx: Float = 0f
+    var miniPillRect: Rect = Rect.Zero
     var miniArtRect: Rect = Rect.Zero
     var expandedArtRect: Rect = Rect.Zero
     var expandedIsFullBleed: Boolean = true
     var isArtworkModeActive: Boolean = true
 
-    fun isMorphActive(progress: Float = progressProvider()): Boolean {
+    fun isContainerMorphActive(progress: Float = progressProvider()): Boolean {
         val p = progress.coerceIn(0f, 1f)
-        return isArtworkModeActive && p > 0.01f && p < 0.99f && miniArtRect.width > 1f && expandedArtRect.width > 1f
+        return p > 0.005f && p < 0.995f && miniPillRect.width > 1f
     }
 
+    fun isMorphActive(progress: Float = progressProvider()): Boolean {
+        val p = progress.coerceIn(0f, 1f)
+        return isArtworkModeActive && p > 0.005f && p < 0.995f && miniArtRect.width > 1f && expandedArtRect.width > 1f
+    }
+
+    fun miniPillAlpha(): Float = if (isContainerMorphActive()) 0f else 1f
     fun miniArtAlpha(): Float = if (isMorphActive()) 0f else 1f
     fun expandedArtAlpha(): Float = if (isMorphActive()) 0f else 1f
+}
+
+private class V710MorphRectShape(
+    private val left: Float,
+    private val top: Float,
+    private val right: Float,
+    private val bottom: Float,
+    private val radiusPx: Float,
+) : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density,
+    ): Outline {
+        val r = CornerRadius(radiusPx, radiusPx)
+        return Outline.Rounded(RoundRect(left, top, right, bottom, r, r, r, r))
+    }
 }
 
 internal val LocalV710MorphCoordinator = compositionLocalOf<V710MorphCoordinator?> { null }
@@ -357,12 +388,7 @@ fun V710SpecPureRoot(
                             onSkipPrevious = bridgeActions::onSkipPrevious,
                             hazeState = activeHaze,
                             landingDipPx = { landingDip.value },
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .graphicsLayer {
-                                    val p = readSheetProgress().coerceIn(0f, 1f)
-                                    alpha = (1f - (p / 0.28f)).coerceIn(0f, 1f)
-                                },
+                            modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     } else if (bridgeState.currentTrack != null) {
                         Box(
@@ -395,14 +421,35 @@ fun V710SpecPureRoot(
             )
         }
 
-        // Full-Screen Now Playing Sheet (GPU-only translationY morph driven by sheetProgress)
+        // Unified Apple Music Single-Container Expanding Now Playing Sheet
+        // Clips the sheet + morphing artwork inside one continuous mini-player -> full-screen container
         if (mountPlayerSheet && bridgeState.currentTrack != null) {
+            val endCornerPx = with(density) { V710Dimens.RadiusXxl.toPx() }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         val p = readSheetProgress().coerceIn(0f, 1f)
-                        translationY = (1f - p) * size.height
+                        val pill = morphCoordinator.miniPillRect
+                        if (pill.width > 1f && p < 0.995f) {
+                            val l = lerp(pill.left, 0f, p)
+                            val t = lerp(pill.top, 0f, p)
+                            val r = lerp(pill.right, size.width, p)
+                            val b = lerp(pill.bottom, size.height, p)
+                            val startRadius = (pill.height * 0.5f).coerceAtLeast(1f)
+                            val targetRadius = if (p > 0.85f) {
+                                val endT = ((p - 0.85f) / 0.15f).coerceIn(0f, 1f)
+                                endCornerPx * (1f - endT)
+                            } else {
+                                endCornerPx
+                            }
+                            val radius = lerp(startRadius, targetRadius, p)
+                            shape = V710MorphRectShape(l, t, r, b, radius)
+                            clip = true
+                            shadowElevation = lerp(12f, 24f, p) * (1f - p)
+                        } else if (pill.width <= 1f && p < 0.995f) {
+                            translationY = (1f - p) * size.height
+                        }
                     },
             ) {
                 V710NowPlayingSheet(
@@ -421,16 +468,14 @@ fun V710SpecPureRoot(
                     onOpenSettings = { showSettings = true },
                     onOpenTrackActions = { track -> actionSheetTrack = track },
                 )
-            }
-        }
 
-        // Shared-Element Mini-Player <-> Now Playing Artwork Morph Bridge (GPU/layout-phase only)
-        if (mountPlayerSheet && bridgeState.currentTrack != null) {
-            V710SharedArtworkMorphOverlay(
-                track = bridgeState.currentTrack,
-                morph = morphCoordinator,
-                colors = colors,
-            )
+                // In-container morphing artwork (clipped cleanly by the expanding sheet corners!)
+                V710SharedArtworkMorphOverlay(
+                    track = bridgeState.currentTrack,
+                    morph = morphCoordinator,
+                    colors = colors,
+                )
+            }
         }
 
         // Audio Output (Cast / AirPlay / USB Direct) Sheet
@@ -552,10 +597,21 @@ private fun V710SharedArtworkMorphOverlay(
                 } else {
                     val src = morph.miniArtRect
                     val dst = morph.expandedArtRect
+                    val easeOutP = 1f - (1f - p) * (1f - p)
                     val left = lerp(src.left, dst.left, p)
                     val top = lerp(src.top, dst.top, p)
-                    val w = lerp(src.width, dst.width, p).roundToInt().coerceAtLeast(1)
-                    val h = lerp(src.height, dst.height, p).roundToInt().coerceAtLeast(1)
+                    val right = if (morph.expandedIsFullBleed) {
+                        lerp(src.right, dst.right, easeOutP)
+                    } else {
+                        lerp(src.right, dst.right, p)
+                    }
+                    val bottom = if (morph.expandedIsFullBleed) {
+                        lerp(src.bottom, dst.bottom, easeOutP)
+                    } else {
+                        lerp(src.bottom, dst.bottom, p)
+                    }
+                    val w = (right - left).roundToInt().coerceAtLeast(1)
+                    val h = (bottom - top).roundToInt().coerceAtLeast(1)
                     val placeable = measurable.measure(Constraints.fixed(w, h))
                     layout(constraints.maxWidth, constraints.maxHeight) {
                         placeable.placeRelative(left.roundToInt(), top.roundToInt())
@@ -591,7 +647,7 @@ private fun V710SharedArtworkMorphOverlay(
                     drawContent()
                     if (morph.expandedIsFullBleed) {
                         val p = morph.progressProvider().coerceIn(0f, 1f)
-                        val maskStrength = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f)
+                        val maskStrength = ((p - 0.18f) / 0.62f).coerceIn(0f, 1f)
                         if (maskStrength > 0.001f) {
                             drawRect(
                                 brush = Brush.verticalGradient(
