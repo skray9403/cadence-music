@@ -242,9 +242,10 @@ fun V710SpecPureRoot(
     }
 
     // Derived mount flag avoids root composition read of sheetProgress.value on every animation frame
-    val mountPlayerSheet by remember {
-        derivedStateOf { readSheetProgress() > 0.001f || isSheetDragging.value || isPlayerExpanded }
+    val sheetProgressActive by remember {
+        derivedStateOf { sheetProgress.value > 0.001f }
     }
+    val mountPlayerSheet = isSheetDragging.value || isPlayerExpanded || sheetProgressActive
 
     BackHandler(
         enabled = actionSheetTrack != null ||
@@ -532,7 +533,7 @@ fun V710SpecPureRoot(
                             val pill = morphCoordinator.miniPillRect
                             if (pill.width > 1f && p < 0.995f) {
                                 translationY = lerp(pill.top, 0f, p)
-                                alpha = (p / 0.20f).coerceIn(0f, 1f)
+                                alpha = (p / 0.12f).coerceIn(0f, 1f)
                             }
                         },
                 ) {

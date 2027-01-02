@@ -393,7 +393,8 @@ class V710VisualParityTest {
                 moveBy(Offset(0f, -62f), delayMillis = 16L)
             }
         }
-        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.mainClock.advanceTimeBy(48L)
+        composeRule.onNodeWithText("Lossless").assertExists()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_swipeup_35.png")
 
         // Continue dragging up with finger still held to ~70% (~1560px total)

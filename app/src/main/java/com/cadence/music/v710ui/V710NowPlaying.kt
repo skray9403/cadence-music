@@ -306,7 +306,7 @@ fun V710NowPlayingSheet(
                 .graphicsLayer {
                     val p = if (isSheetDragging.value) liveSheetDragProgress.floatValue else sheetProgress.value
                     if (p < 0.995f) {
-                        alpha = (p / 0.28f).coerceIn(0f, 1f)
+                        alpha = (p / 0.18f).coerceIn(0f, 1f)
                     }
                 }
                 .then(if (!fullBleedArt) Modifier.padding(top = statusTopPad) else Modifier)

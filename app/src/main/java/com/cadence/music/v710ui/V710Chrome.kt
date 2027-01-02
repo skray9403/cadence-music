@@ -431,12 +431,14 @@ fun V710MiniPlayerPill(
                     onDrag = { change, dragAmount ->
                         accumX += dragAmount.x
                         accumY += dragAmount.y
+                        var lockedThisEvent = false
                         if (axisLock == 0 && hypot(accumX, accumY) >= slop) {
                             axisLock = when {
                                 abs(accumX) >= abs(accumY) -> 1
                                 accumY < 0f && pillMorph != null -> {
                                     pillMorph.onExpandDragStart()
                                     pillMorph.onExpandDragDelta(accumY)
+                                    lockedThisEvent = true
                                     2
                                 }
                                 else -> 1
@@ -446,7 +448,9 @@ fun V710MiniPlayerPill(
                             2 -> {
                                 change.consume()
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                pillMorph?.onExpandDragDelta(dragAmount.y)
+                                if (!lockedThisEvent) {
+                                    pillMorph?.onExpandDragDelta(dragAmount.y)
+                                }
                             }
                             1 -> {
                                 change.consume()
