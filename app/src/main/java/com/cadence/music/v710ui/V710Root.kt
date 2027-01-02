@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -53,6 +54,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import com.cadence.music.applebridge.AppleBridgeActions
 import com.cadence.music.applebridge.AppleBridgeUiState
@@ -76,6 +78,10 @@ internal class V710MorphCoordinator(
     var expandedArtRect: Rect = Rect.Zero
     var expandedIsFullBleed: Boolean = true
     var isArtworkModeActive: Boolean = true
+    var onExpandDragStart: () -> Unit = {}
+    var onExpandDragDelta: (Float) -> Unit = {}
+    var onExpandDragEnd: (Float) -> Unit = {}
+    var onExpandDragCancel: () -> Unit = {}
 
     fun isContainerMorphActive(progress: Float = progressProvider()): Boolean {
         val p = progress.coerceIn(0f, 1f)
@@ -144,22 +150,85 @@ fun V710SpecPureRoot(
     var showAudioOutput by remember { mutableStateOf(false) }
     var actionSheetTrack by remember { mutableStateOf<AppleTrack?>(null) }
 
+    val scope = rememberCoroutineScope()
     val sheetTarget = if (isPlayerExpanded && bridgeState.currentTrack != null) 1f else 0f
     val sheetProgress = remember { Animatable(0f) }
     val landingDip = remember { Animatable(0f) }
     val isSheetDragging = remember { mutableStateOf(false) }
-    val liveSheetDragProgress = remember { mutableFloatStateOf(1f) }
+    val liveSheetDragProgress = remember { mutableFloatStateOf(0f) }
+    val pendingExpandVelocity = remember { mutableFloatStateOf(0f) }
     val readSheetProgress: () -> Float = {
         if (isSheetDragging.value) liveSheetDragProgress.floatValue else sheetProgress.value
     }
     val morphCoordinator = remember { V710MorphCoordinator(readSheetProgress) }
+    morphCoordinator.onExpandDragStart = {
+        liveSheetDragProgress.floatValue = sheetProgress.value
+        isSheetDragging.value = true
+    }
+    morphCoordinator.onExpandDragDelta = { deltaY ->
+        val travelPx = morphCoordinator.miniPillRect.top
+            .takeIf { it > 1f }
+            ?: (morphCoordinator.rootHeightPx * 0.72f).coerceAtLeast(1f)
+        liveSheetDragProgress.floatValue =
+            (liveSheetDragProgress.floatValue - deltaY / travelPx).coerceIn(0f, 1f)
+    }
+    morphCoordinator.onExpandDragEnd = { velocityY ->
+        val finalProgress = liveSheetDragProgress.floatValue
+        val travelPx = morphCoordinator.miniPillRect.top
+            .takeIf { it > 1f }
+            ?: (morphCoordinator.rootHeightPx * 0.72f).coerceAtLeast(1f)
+        val normVelocity = (-velocityY / travelPx).coerceIn(-6f, 6f)
+        val projected = finalProgress + normVelocity * 0.16f
+        val shouldExpand = projected > 0.26f || velocityY < -900f
+        scope.launch {
+            sheetProgress.snapTo(finalProgress)
+            isSheetDragging.value = false
+            if (shouldExpand) {
+                pendingExpandVelocity.floatValue = normVelocity
+                if (isPlayerExpanded) {
+                    sheetProgress.animateTo(
+                        targetValue = 1f,
+                        initialVelocity = normVelocity,
+                        animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f),
+                    )
+                } else {
+                    isPlayerExpanded = true
+                }
+            } else {
+                sheetProgress.animateTo(
+                    targetValue = 0f,
+                    initialVelocity = normVelocity,
+                    animationSpec = spring(dampingRatio = 1.0f, stiffness = 420f),
+                )
+                if (finalProgress > 0.12f) {
+                    landingDip.snapTo(6f)
+                    landingDip.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 420f))
+                }
+            }
+        }
+    }
+    morphCoordinator.onExpandDragCancel = {
+        val finalProgress = liveSheetDragProgress.floatValue
+        scope.launch {
+            sheetProgress.snapTo(finalProgress)
+            isSheetDragging.value = false
+            sheetProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = 1.0f, stiffness = 420f),
+            )
+        }
+    }
     LaunchedEffect(sheetTarget) {
         if (sheetTarget > 0.5f) {
+            val initVel = pendingExpandVelocity.floatValue
+            pendingExpandVelocity.floatValue = 0f
             sheetProgress.animateTo(
                 targetValue = 1f,
+                initialVelocity = initVel,
                 animationSpec = spring(dampingRatio = 0.92f, stiffness = 360f),
             )
         } else {
+            pendingExpandVelocity.floatValue = 0f
             val wasExpanded = sheetProgress.value > 0.15f
             sheetProgress.animateTo(
                 targetValue = 0f,
@@ -174,7 +243,7 @@ fun V710SpecPureRoot(
 
     // Derived mount flag avoids root composition read of sheetProgress.value on every animation frame
     val mountPlayerSheet by remember {
-        derivedStateOf { readSheetProgress() > 0.001f || isPlayerExpanded }
+        derivedStateOf { readSheetProgress() > 0.001f || isSheetDragging.value || isPlayerExpanded }
     }
 
     BackHandler(

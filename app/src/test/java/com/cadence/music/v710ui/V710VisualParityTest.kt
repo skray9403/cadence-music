@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -367,5 +368,47 @@ class V710VisualParityTest {
         composeRule.mainClock.advanceTimeBy(450L)
         composeRule.onNodeWithText("Lossless").assertIsDisplayed()
         composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_morph_t100.png")
+    }
+
+    @Test
+    fun renderV710SwipeUpOneToOneDrag() {
+        val state = sampleState()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            V710SpecPureRoot(
+                bridgeState = state,
+                bridgeActions = noOpActions(),
+                dynamicPrimary = Color(0xFF1A7FA6),
+                dynamicSecondary = Color(0xFF0E4B66),
+            )
+        }
+        composeRule.mainClock.advanceTimeBy(300L)
+
+        // Finger-held 1:1 upward drag on the bottom mini-player (zero lift between captures!)
+        val miniNode = composeRule.onAllNodesWithText("Shape of You").onLast()
+        miniNode.performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -40f), delayMillis = 16L)
+            repeat(12) {
+                moveBy(Offset(0f, -62f), delayMillis = 16L)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_swipeup_35.png")
+
+        // Continue dragging up with finger still held to ~70% (~1560px total)
+        miniNode.performTouchInput {
+            repeat(12) {
+                moveBy(Offset(0f, -65f), delayMillis = 16L)
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(32L)
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_swipeup_70.png")
+
+        // Release finger -> velocity handoff settles cleanly at full-screen Now Playing
+        miniNode.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.onNodeWithText("Lossless").assertIsDisplayed()
+        composeRule.onRoot().captureRoboImage("src/test/snapshots/v710_motion_swipeup_settled.png")
     }
 }

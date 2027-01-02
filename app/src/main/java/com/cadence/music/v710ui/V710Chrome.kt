@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
@@ -65,6 +66,7 @@ import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Floating v7.1.0 Bottom Chrome (Apple Music 7.1.0 matched proportions, pure Compose layered glass):
@@ -409,9 +411,13 @@ fun V710MiniPlayerPill(
                 if (borderBrush != null) Modifier.border(V710Dimens.MaterialStroke, borderBrush, pillShape)
                 else Modifier.border(V710Dimens.MaterialStroke, colors.materialStroke, pillShape),
             )
-            .pointerInput(track.id) {
+            .pointerInput(track.id, pillMorph) {
                 var accumX = 0f
                 var accumY = 0f
+                // 0 = unlocked, 1 = horizontal skip sweep, 2 = 1:1 vertical expand drag
+                var axisLock = 0
+                val velocityTracker = VelocityTracker()
+                val slop = viewConfiguration.touchSlop.coerceAtLeast(8f)
                 detectDragGestures(
                     onDragStart = {
                         isDragging = true
@@ -419,60 +425,98 @@ fun V710MiniPlayerPill(
                         accumY = 0f
                         liveDragX = 0f
                         liveDragY = 0f
+                        axisLock = 0
+                        velocityTracker.resetTracking()
                     },
                     onDrag = { change, dragAmount ->
-                        change.consume()
                         accumX += dragAmount.x
                         accumY += dragAmount.y
-                        if (abs(accumX) >= abs(accumY)) {
-                            liveDragX = accumX.coerceIn(-160f, 160f)
-                            liveDragY = 0f
-                        } else {
-                            liveDragY = accumY.coerceIn(-100f, 16f)
-                            liveDragX = 0f
+                        if (axisLock == 0 && hypot(accumX, accumY) >= slop) {
+                            axisLock = when {
+                                abs(accumX) >= abs(accumY) -> 1
+                                accumY < 0f && pillMorph != null -> {
+                                    pillMorph.onExpandDragStart()
+                                    pillMorph.onExpandDragDelta(accumY)
+                                    2
+                                }
+                                else -> 1
+                            }
+                        }
+                        when (axisLock) {
+                            2 -> {
+                                change.consume()
+                                velocityTracker.addPosition(change.uptimeMillis, change.position)
+                                pillMorph?.onExpandDragDelta(dragAmount.y)
+                            }
+                            1 -> {
+                                change.consume()
+                                if (abs(accumX) >= abs(accumY)) {
+                                    liveDragX = accumX.coerceIn(-160f, 160f)
+                                    liveDragY = 0f
+                                } else {
+                                    liveDragY = accumY.coerceIn(0f, 16f)
+                                    liveDragX = 0f
+                                }
+                            }
+                            else -> {
+                                change.consume()
+                            }
                         }
                     },
                     onDragEnd = {
                         val endX = liveDragX
                         val endY = liveDragY
+                        val lockedAxis = axisLock
                         isDragging = false
-                        when {
-                            abs(accumY) > abs(accumX) && accumY < -44f -> onClick()
-                            accumX < -84f -> onSkipNext()
-                            accumX > 84f -> onSkipPrevious()
-                        }
-                        scope.launch {
-                            settleX.snapTo(endX)
-                            settleX.animateTo(
-                                targetValue = 0f,
-                                animationSpec = tween(
-                                    durationMillis = V710Motion.MiniBarSweepDurationMs,
-                                    easing = V710Motion.MiniBarSweepEasing,
-                                ),
-                            )
-                        }
-                        scope.launch {
-                            settleY.snapTo(endY)
-                            settleY.animateTo(
-                                targetValue = 0f,
-                                animationSpec = spring(
-                                    dampingRatio = 0.85f,
-                                    stiffness = Spring.StiffnessMediumLow,
-                                ),
-                            )
+                        axisLock = 0
+                        if (lockedAxis == 2 && pillMorph != null) {
+                            val vy = velocityTracker.calculateVelocity().y
+                            pillMorph.onExpandDragEnd(vy)
+                        } else {
+                            when {
+                                abs(accumY) > abs(accumX) && accumY < -44f -> onClick()
+                                accumX < -84f -> onSkipNext()
+                                accumX > 84f -> onSkipPrevious()
+                            }
+                            scope.launch {
+                                settleX.snapTo(endX)
+                                settleX.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = tween(
+                                        durationMillis = V710Motion.MiniBarSweepDurationMs,
+                                        easing = V710Motion.MiniBarSweepEasing,
+                                    ),
+                                )
+                            }
+                            scope.launch {
+                                settleY.snapTo(endY)
+                                settleY.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.85f,
+                                        stiffness = Spring.StiffnessMediumLow,
+                                    ),
+                                )
+                            }
                         }
                     },
                     onDragCancel = {
                         val endX = liveDragX
                         val endY = liveDragY
+                        val lockedAxis = axisLock
                         isDragging = false
-                        scope.launch {
-                            settleX.snapTo(endX)
-                            settleX.animateTo(0f, tween(V710Motion.MiniBarSweepDurationMs, easing = V710Motion.MiniBarSweepEasing))
-                        }
-                        scope.launch {
-                            settleY.snapTo(endY)
-                            settleY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                        axisLock = 0
+                        if (lockedAxis == 2 && pillMorph != null) {
+                            pillMorph.onExpandDragCancel()
+                        } else {
+                            scope.launch {
+                                settleX.snapTo(endX)
+                                settleX.animateTo(0f, tween(V710Motion.MiniBarSweepDurationMs, easing = V710Motion.MiniBarSweepEasing))
+                            }
+                            scope.launch {
+                                settleY.snapTo(endY)
+                                settleY.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow))
+                            }
                         }
                     },
                 )
