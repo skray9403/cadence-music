@@ -597,19 +597,10 @@ private fun V710SharedArtworkMorphOverlay(
                 } else {
                     val src = morph.miniArtRect
                     val dst = morph.expandedArtRect
-                    val easeOutP = 1f - (1f - p) * (1f - p)
                     val left = lerp(src.left, dst.left, p)
                     val top = lerp(src.top, dst.top, p)
-                    val right = if (morph.expandedIsFullBleed) {
-                        lerp(src.right, dst.right, easeOutP)
-                    } else {
-                        lerp(src.right, dst.right, p)
-                    }
-                    val bottom = if (morph.expandedIsFullBleed) {
-                        lerp(src.bottom, dst.bottom, easeOutP)
-                    } else {
-                        lerp(src.bottom, dst.bottom, p)
-                    }
+                    val right = lerp(src.right, dst.right, p)
+                    val bottom = lerp(src.bottom, dst.bottom, p)
                     val w = (right - left).roundToInt().coerceAtLeast(1)
                     val h = (bottom - top).roundToInt().coerceAtLeast(1)
                     val placeable = measurable.measure(Constraints.fixed(w, h))
@@ -647,7 +638,7 @@ private fun V710SharedArtworkMorphOverlay(
                     drawContent()
                     if (morph.expandedIsFullBleed) {
                         val p = morph.progressProvider().coerceIn(0f, 1f)
-                        val maskStrength = ((p - 0.18f) / 0.62f).coerceIn(0f, 1f)
+                        val maskStrength = ((p - 0.30f) / 0.55f).coerceIn(0f, 1f)
                         if (maskStrength > 0.001f) {
                             drawRect(
                                 brush = Brush.verticalGradient(
