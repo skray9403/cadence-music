@@ -87,9 +87,12 @@ internal class V710MorphCoordinator(
         return isArtworkModeActive && p > 0.005f && p < 0.995f && miniArtRect.width > 1f && expandedArtRect.width > 1f
     }
 
-    fun miniPillAlpha(): Float = if (isContainerMorphActive()) 0f else 1f
-    fun miniArtAlpha(): Float = if (isMorphActive()) 0f else 1f
-    fun expandedArtAlpha(): Float = if (isMorphActive()) 0f else 1f
+    fun miniPillAlpha(): Float {
+        val p = progressProvider().coerceIn(0f, 1f)
+        return (1f - (p / 0.22f)).coerceIn(0f, 1f)
+    }
+    fun miniArtAlpha(): Float = 1f
+    fun expandedArtAlpha(): Float = 1f
 }
 
 private class V710MorphRectShape(
@@ -452,29 +455,35 @@ fun V710SpecPureRoot(
                         }
                     },
             ) {
-                V710NowPlayingSheet(
-                    state = bridgeState,
-                    actions = bridgeActions,
-                    colors = colors,
-                    sheetProgress = sheetProgress,
-                    isSheetDragging = isSheetDragging,
-                    liveSheetDragProgress = liveSheetDragProgress,
-                    dynamicPrimary = dynamicPrimary,
-                    dynamicSecondary = dynamicSecondary,
-                    isExpandedWidth = isTablet,
-                    isTabletop = isTabletop,
-                    onDismiss = { isPlayerExpanded = false },
-                    onOpenAudioOutput = { showAudioOutput = true },
-                    onOpenSettings = { showSettings = true },
-                    onOpenTrackActions = { track -> actionSheetTrack = track },
-                )
-
-                // In-container morphing artwork (clipped cleanly by the expanding sheet corners!)
-                V710SharedArtworkMorphOverlay(
-                    track = bridgeState.currentTrack,
-                    morph = morphCoordinator,
-                    colors = colors,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = readSheetProgress().coerceIn(0f, 1f)
+                            val pill = morphCoordinator.miniPillRect
+                            if (pill.width > 1f && p < 0.995f) {
+                                translationY = lerp(pill.top, 0f, p)
+                                alpha = (p / 0.20f).coerceIn(0f, 1f)
+                            }
+                        },
+                ) {
+                    V710NowPlayingSheet(
+                        state = bridgeState,
+                        actions = bridgeActions,
+                        colors = colors,
+                        sheetProgress = sheetProgress,
+                        isSheetDragging = isSheetDragging,
+                        liveSheetDragProgress = liveSheetDragProgress,
+                        dynamicPrimary = dynamicPrimary,
+                        dynamicSecondary = dynamicSecondary,
+                        isExpandedWidth = isTablet,
+                        isTabletop = isTabletop,
+                        onDismiss = { isPlayerExpanded = false },
+                        onOpenAudioOutput = { showAudioOutput = true },
+                        onOpenSettings = { showSettings = true },
+                        onOpenTrackActions = { track -> actionSheetTrack = track },
+                    )
+                }
             }
         }
 
